@@ -31,14 +31,3 @@ EXPOSE 8080
 
 # Run the application
 ENTRYPOINT ["java", "-jar", "app.jar"]
-```
-
-### 2. Aggiungi anche un .dockerignore
-
-Nella root del progetto, crea anche `.dockerignore`:
-```
-target/
-.git
-.gitignore
-*.md
-.env
