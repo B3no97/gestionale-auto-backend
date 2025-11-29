@@ -22,7 +22,8 @@ public class CorsConfig {
         config.setAllowedOrigins(Arrays.asList(
             "http://localhost:4200",
             "http://localhost:4201",
-            "https://gestionale-auto-delta.vercel.app"
+            "https://gestionale-auto-delta.vercel.app",
+            "https://mcauto.vercel.app"
         ));
         
         config.setAllowedHeaders(Arrays.asList("*"));
