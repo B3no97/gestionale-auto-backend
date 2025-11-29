@@ -37,7 +37,7 @@ public class Auto {
     private Integer chilometraggio;
 
     @Column(length = 20)
-    private String alimentazione;
+    private String carburante;
 
     @Column(length = 20)
     private String tipoCambio;

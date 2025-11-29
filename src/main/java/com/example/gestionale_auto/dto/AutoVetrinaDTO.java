@@ -64,7 +64,7 @@ public class AutoVetrinaDTO {
             dto.setModello(entity.getAuto().getModello());
             dto.setTarga(entity.getAuto().getTarga());
             dto.setAnnoImmatricolazione(entity.getAuto().getAnnoImmatricolazione());
-            dto.setAlimentazione(entity.getAuto().getAlimentazione());
+            dto.setAlimentazione(entity.getAuto().getCarburante());
             dto.setChilometraggio(entity.getAuto().getChilometraggio());
             dto.setTipoCambio(entity.getAuto().getTipoCambio());
         }
