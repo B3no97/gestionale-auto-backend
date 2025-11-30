@@ -1,13 +1,17 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
+// ========================================
+// FILE 3: CheckVetrinaResponse.java - GIÀ CORRETTO
+// Path: src/main/java/com/example/gestionale_auto/dto/CheckVetrinaResponse.java
+// ========================================
 package com.example.gestionale_auto.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * DTO per verificare se un'auto ha una vetrina
+ * ✅ Già corretto (camelCase)
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
