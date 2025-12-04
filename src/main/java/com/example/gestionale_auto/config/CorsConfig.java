@@ -10,13 +10,16 @@ import java.util.Arrays;
 
 @Configuration
 public class CorsConfig {
-
+    
     @Bean
     public CorsFilter corsFilter() {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         CorsConfiguration config = new CorsConfiguration();
         
-        config.setAllowCredentials(true);
+        // ✅ CAMBIATO: false invece di true
+        // Quando usi allowCredentials(true), devi specificare origin esatti (no wildcard)
+        // Per applicazioni pubbliche senza autenticazione, usa false
+        config.setAllowCredentials(false);
         
         // Permetti richieste dal frontend
         config.setAllowedOrigins(Arrays.asList(
@@ -26,8 +29,29 @@ public class CorsConfig {
             "https://mcauto.vercel.app"
         ));
         
-        config.setAllowedHeaders(Arrays.asList("*"));
-        config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
+        // ✅ IMPORTANTE: Specifica esplicitamente Content-Type
+        config.setAllowedHeaders(Arrays.asList(
+            "Content-Type",
+            "Accept",
+            "Authorization",
+            "X-Requested-With",
+            "Origin"
+        ));
+        
+        config.setAllowedMethods(Arrays.asList(
+            "GET", 
+            "POST", 
+            "PUT", 
+            "DELETE", 
+            "OPTIONS", 
+            "PATCH"
+        ));
+        
+        // ✅ AGGIUNTO: Esponi gli header della risposta
+        config.setExposedHeaders(Arrays.asList("*"));
+        
+        // ✅ AGGIUNTO: Cache della preflight request (1 ora)
+        config.setMaxAge(3600L);
         
         source.registerCorsConfiguration("/**", config);
         return new CorsFilter(source);

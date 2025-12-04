@@ -1,25 +1,38 @@
 /*
- * ImmagineGalleriaDTO.java
- * DTO per ricevere immagini già caricate dal frontend
+ * ImmagineGalleriaDTO.java - STANDARDIZED VERSION
+ * DTO per response immagini galleria
  */
 package com.example.gestionale_auto.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
+import lombok.AllArgsConstructor;
+import lombok.NoArgsConstructor;
 
 @Data
+@NoArgsConstructor
+@AllArgsConstructor
 public class ImmagineGalleriaDTO {
-    private Long auto_id;
-    private String url_immagine;
+    
+    @JsonProperty("autoId")
+    private Long autoId;
+    
+    @JsonProperty("urlImmagine")
+    private String urlImmagine;
+    
+    @JsonProperty("ordine")
     private Integer ordine;
-    private String nome_file;
-    private Long dimensione_bytes;
-
-    // Costruttori
-    public ImmagineGalleriaDTO() {}
-
-    public ImmagineGalleriaDTO(Long auto_id, String url_immagine, Integer ordine) {
-        this.auto_id = auto_id;
-        this.url_immagine = url_immagine;
+    
+    @JsonProperty("nomeFile")
+    private String nomeFile;
+    
+    @JsonProperty("dimensioneBytes")
+    private Long dimensioneBytes;
+    
+    // Costruttore semplificato
+    public ImmagineGalleriaDTO(Long autoId, String urlImmagine, Integer ordine) {
+        this.autoId = autoId;
+        this.urlImmagine = urlImmagine;
         this.ordine = ordine;
     }
 }

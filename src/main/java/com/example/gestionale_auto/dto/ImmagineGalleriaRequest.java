@@ -1,7 +1,3 @@
-// ========================================
-// FILE 2: ImmagineGalleriaRequest.java - VERSIONE CORRETTA
-// Path: src/main/java/com/example/gestionale_auto/dto/ImmagineGalleriaRequest.java
-// ========================================
 package com.example.gestionale_auto.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -11,70 +7,56 @@ import lombok.NoArgsConstructor;
 
 /**
  * DTO per salvare una singola immagine della galleria
- * ✅ Usa @JsonProperty per accettare camelCase da Angular
- * ✅ Internamente usa snake_case per compatibilità con DB MySQL
+ * ✅ Usa camelCase per tutto (campi + JSON)
+ * ✅ Compatibile con Angular frontend
+ * ✅ Lombok @Data genera automaticamente getter/setter corretti
  */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 public class ImmagineGalleriaRequest {
     
-    // ✅ Angular invia "autoId" (camelCase) -> mappa su auto_id (snake_case)
+    /**
+     * ID dell'auto (FK verso tabella auto)
+     * Angular invia: "autoId" → Java riceve: autoId
+     */
     @JsonProperty("autoId")
-    private Long auto_id;
+    private Long autoId;
     
-    // ✅ Angular invia "urlImmagine" (camelCase) -> mappa su url_immagine (snake_case)
+    /**
+     * URL pubblico dell'immagine su Supabase
+     * Angular invia: "urlImmagine" → Java riceve: urlImmagine
+     */
     @JsonProperty("urlImmagine")
-    private String url_immagine;
+    private String urlImmagine;
     
+    /**
+     * Ordine di visualizzazione (1, 2, 3...)
+     * Angular invia: "ordine" → Java riceve: ordine
+     */
     @JsonProperty("ordine")
     private Integer ordine;
     
-    // ✅ Angular invia "nomeFile" (camelCase) -> mappa su nome_file (snake_case)
+    /**
+     * Nome del file originale
+     * Angular invia: "nomeFile" → Java riceve: nomeFile
+     */
     @JsonProperty("nomeFile")
-    private String nome_file;
+    private String nomeFile;
     
-    // ✅ Angular invia "dimensioneBytes" (camelCase) -> mappa su dimensione_bytes (snake_case)
+    /**
+     * Dimensione in bytes del file
+     * Angular invia: "dimensioneBytes" → Java riceve: dimensioneBytes
+     */
     @JsonProperty("dimensioneBytes")
-    private Long dimensione_bytes;
+    private Long dimensioneBytes;
     
-    // Getter con nome Java-friendly per il Service
-    public Long getAutoId() {
-        return auto_id;
-    }
-    
-    public void setAutoId(Long auto_id) {
-        this.auto_id = auto_id;
-    }
-    
-    public String getUrlImmagine() {
-        return url_immagine;
-    }
-    
-    public void setUrlImmagine(String url_immagine) {
-        this.url_immagine = url_immagine;
-    }
-    
-    public String getNomeFile() {
-        return nome_file;
-    }
-    
-    public void setNomeFile(String nome_file) {
-        this.nome_file = nome_file;
-    }
-    
-    public Long getDimensioneBytes() {
-        return dimensione_bytes;
-    }
-    
-    public void setDimensioneBytes(Long dimensione_bytes) {
-        this.dimensione_bytes = dimensione_bytes;
-    }
-    
-    // Costruttore alternativo (mantiene compatibilità)
-    public ImmagineGalleriaRequest(Long auto_id, String url_immagine, Integer ordine) {
-        this.auto_id = auto_id;
-        this.url_immagine = url_immagine;
+    /**
+     * Costruttore semplificato per creare immagini senza metadata
+     */
+    public ImmagineGalleriaRequest(Long autoId, String urlImmagine, Integer ordine) {
+        this.autoId = autoId;
+        this.urlImmagine = urlImmagine;
         this.ordine = ordine;
     }
 }

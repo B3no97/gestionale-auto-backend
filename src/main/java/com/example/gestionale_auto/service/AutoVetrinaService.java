@@ -158,11 +158,13 @@ public class AutoVetrinaService {
         // Aggiungi nuove immagini
         for (ImmagineGalleriaRequest dto : immagini) {
             AutoVetrinaImmagine immagine = new AutoVetrinaImmagine();
-            immagine.setUrlImmagine(dto.getUrl_immagine());
-            immagine.setOrdine(dto.getOrdine());
-            immagine.setNomeFile(dto.getNome_file());
-            immagine.setDimensioneBytes(dto.getDimensione_bytes() != null ? dto.getDimensione_bytes() : 0L);
-            
+
+            // ✅ FIX: Usa camelCase per i getter
+            immagine.setUrlImmagine(dto.getUrlImmagine());        // ✅ era: dto.getUrl_immagine()
+            immagine.setOrdine(dto.getOrdine());                   // ✅ OK
+            immagine.setNomeFile(dto.getNomeFile());               // ✅ era: dto.getNome_file()
+            immagine.setDimensioneBytes(dto.getDimensioneBytes() != null ? dto.getDimensioneBytes() : 0L);  // ✅ era: dto.getDimensione_bytes()
+
             vetrina.addImmagine(immagine);
         }
 

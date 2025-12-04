@@ -1,62 +1,51 @@
-// ========================================
-// FILE 1: SaveVetrinaRequest.java - VERSIONE CORRETTA
-// Path: src/main/java/com/example/gestionale_auto/dto/SaveVetrinaRequest.java
-// ========================================
 package com.example.gestionale_auto.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 import lombok.AllArgsConstructor;
 import lombok.NoArgsConstructor;
+
 import java.math.BigDecimal;
 
 /**
  * DTO per salvare i dati base della vetrina
- * ✅ Usa @JsonProperty per accettare camelCase da Angular
- * ✅ Internamente usa snake_case per compatibilità con DB MySQL
+ * ✅ Usa camelCase per tutto (campi + JSON)
+ * ✅ Compatibile con Angular frontend
  */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 public class SaveVetrinaRequest {
     
-    // ✅ Angular invia "autoId" (camelCase) -> mappa su auto_id (snake_case)
+    /**
+     * ID dell'auto (FK verso tabella auto)
+     * Angular invia: "autoId"
+     * Java riceve: autoId
+     */
     @JsonProperty("autoId")
-    private Long auto_id;
+    private Long autoId;
     
+    /**
+     * Descrizione dell'auto per la vetrina
+     * Angular invia: "descrizione"
+     * Java riceve: descrizione
+     */
     @JsonProperty("descrizione")
     private String descrizione;
     
-    // ✅ Angular invia "prezzoVendita" (camelCase) -> mappa su prezzo_vendita (snake_case)
+    /**
+     * Prezzo di vendita dell'auto
+     * Angular invia: "prezzoVendita"
+     * Java riceve: prezzoVendita
+     */
     @JsonProperty("prezzoVendita")
-    private BigDecimal prezzo_vendita;
+    private BigDecimal prezzoVendita;
     
-    // ✅ Angular invia "immaginePrincipale" (camelCase) -> mappa su immagine_principale (snake_case)
+    /**
+     * URL dell'immagine principale
+     * Angular invia: "immaginePrincipale"
+     * Java riceve: immaginePrincipale
+     */
     @JsonProperty("immaginePrincipale")
-    private String immagine_principale;
-    
-    // Getter con nome Java-friendly per il Service
-    public Long getAutoId() {
-        return auto_id;
-    }
-    
-    public void setAutoId(Long auto_id) {
-        this.auto_id = auto_id;
-    }
-    
-    public BigDecimal getPrezzoVendita() {
-        return prezzo_vendita;
-    }
-    
-    public void setPrezzoVendita(BigDecimal prezzo_vendita) {
-        this.prezzo_vendita = prezzo_vendita;
-    }
-    
-    public String getImmaginePrincipale() {
-        return immagine_principale;
-    }
-    
-    public void setImmaginePrincipale(String immagine_principale) {
-        this.immagine_principale = immagine_principale;
-    }
+    private String immaginePrincipale;
 }

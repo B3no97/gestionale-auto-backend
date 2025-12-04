@@ -1,7 +1,6 @@
 /*
- * AutoVetrinaController.java - FIXED VERSION WITH CAMELCASE
- * ✅ Usa camelCase per tutti i campi (autoId, prezzoVendita, ecc.)
- * ✅ Compatibile con il frontend Angular
+ * AutoVetrinaController.java - FIXED VERSION
+ * ✅ SOLO endpoint JSON attivo
  */
 package com.example.gestionale_auto.controller;
 
@@ -28,9 +27,6 @@ public class AutoVetrinaController {
 
     private final AutoVetrinaService vetrinaService;
 
-    /**
-     * GET /api/vetrina - Lista tutte le auto pubblicate (PUBBLICO)
-     */
     @GetMapping
     public ResponseEntity<List<AutoVetrinaDTO>> getAllPubblicate() {
         log.info("Getting all published auto");
@@ -38,14 +34,9 @@ public class AutoVetrinaController {
         return ResponseEntity.ok(vetrine);
     }
 
-    /**
-     * ✅ GET /api/vetrina/{autoId} - Dettaglio vetrina
-     * Ritorna 404 se non esiste
-     */
     @GetMapping("/{autoId}")
     public ResponseEntity<?> getById(@PathVariable Long autoId) {
         log.info("Getting vetrina for auto: {}", autoId);
-        
         Optional<AutoVetrinaDTO> vetrina = vetrinaService.getById(autoId);
         
         if (vetrina.isEmpty()) {
@@ -58,20 +49,19 @@ public class AutoVetrinaController {
     }
 
     /**
-     * ✅ POST /api/vetrina - Salva SOLO dati vetrina (senza upload immagini)
-     * Usato dal frontend Angular per salvare descrizione + prezzo + immagine principale
-     * IMPORTANTE: Accetta camelCase (autoId, prezzoVendita, immaginePrincipale)
+     * ✅ POST /api/vetrina - Salva SOLO dati vetrina (JSON)
      */
-    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> saveVetrinaData(@RequestBody SaveVetrinaRequest request) {
         try {
             log.info("📥 Saving vetrina data for auto: {}", request.getAutoId());
-            log.debug("Request details: descrizione={}, prezzoVendita={}, immaginePrincipale={}", 
+            log.info("📦 Request body: autoId={}, descrizione={}, prezzoVendita={}, immaginePrincipale={}", 
+                request.getAutoId(), 
                 request.getDescrizione(), 
                 request.getPrezzoVendita(), 
                 request.getImmaginePrincipale());
             
-            // ✅ Validazione
+            // Validazione
             if (request.getAutoId() == null) {
                 log.error("❌ autoId is null");
                 return ResponseEntity.badRequest()
@@ -90,7 +80,7 @@ public class AutoVetrinaController {
                     .body(new ErrorResponse("prezzoVendita è obbligatorio"));
             }
             
-            // ✅ Salva nel database
+            // Salva nel database
             vetrinaService.saveVetrinaData(
                 request.getAutoId(),
                 request.getDescrizione(),
@@ -110,8 +100,6 @@ public class AutoVetrinaController {
 
     /**
      * ✅ POST /api/vetrina/{autoId}/immagini - Salva galleria immagini
-     * Usato dal frontend Angular dopo aver caricato le immagini su Supabase
-     * IMPORTANTE: Accetta camelCase (autoId, urlImmagine, nomeFile, dimensioneBytes)
      */
     @PostMapping("/{autoId}/immagini")
     public ResponseEntity<?> saveGalleriaImmagini(
@@ -121,14 +109,12 @@ public class AutoVetrinaController {
         try {
             log.info("📥 Saving {} images for auto: {}", immagini.size(), autoId);
             
-            // ✅ Validazione
             if (immagini == null || immagini.isEmpty()) {
                 log.error("❌ No images provided");
                 return ResponseEntity.badRequest()
                     .body(new ErrorResponse("Nessuna immagine fornita"));
             }
             
-            // Verifica che tutti i record abbiano autoId corretto
             for (ImmagineGalleriaRequest img : immagini) {
                 if (!autoId.equals(img.getAutoId())) {
                     log.error("❌ Mismatch autoId: path={}, body={}", autoId, img.getAutoId());
@@ -137,7 +123,6 @@ public class AutoVetrinaController {
                 }
             }
             
-            // ✅ Salva nel database
             vetrinaService.saveGalleriaImmaginiFromUrls(autoId, immagini);
             
             log.info("✅ Gallery saved successfully for auto: {}", autoId);
@@ -150,46 +135,21 @@ public class AutoVetrinaController {
         }
     }
 
-    /**
-     * POST /api/vetrina (MULTIPART) - Crea/Aggiorna vetrina con upload immagini
-     * [Manteniamo questo per compatibilità futura o uso diretto]
-     */
-    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<?> createOrUpdate(
-            @RequestParam("autoId") Long autoId,
-            @RequestParam("descrizione") String descrizione,
-            @RequestParam("prezzoVendita") String prezzoVendita,
-            @RequestParam(value = "immaginePrincipale", required = false) String immaginePrincipale,
-            @RequestParam(value = "pubblicata", defaultValue = "true") boolean pubblicata,
-            @RequestParam(value = "files", required = false) List<MultipartFile> files) {
-        
-        try {
-            log.info("Creating/Updating vetrina for auto: {}", autoId);
-            
-            AutoVetrinaCreateRequest request = new AutoVetrinaCreateRequest();
-            request.setAutoId(autoId);
-            request.setDescrizione(descrizione);
-            request.setPrezzoVendita(new java.math.BigDecimal(prezzoVendita));
-            request.setImmaginePrincipale(immaginePrincipale);
-            request.setPubblicata(pubblicata);
-
-            AutoVetrinaDTO result = vetrinaService.createOrUpdate(request, files);
-            return ResponseEntity.status(HttpStatus.CREATED).body(result);
-            
-        } catch (IOException e) {
-            log.error("Error uploading images", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse("Errore upload immagini: " + e.getMessage()));
-        } catch (Exception e) {
-            log.error("Error creating vetrina", e);
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new ErrorResponse("Errore creazione vetrina: " + e.getMessage()));
-        }
+    /* ========================================
+     * ❌ METODO MULTIPART DISABILITATO
+     * ========================================
+     * Se hai bisogno del metodo MULTIPART in futuro, 
+     * spostalo su un path diverso tipo /api/vetrina/multipart
+     * 
+    @PostMapping(
+        path = "/multipart",
+        consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ResponseEntity<?> createOrUpdateMultipart(...) {
+        // ... codice commentato
     }
+    */
 
-    /**
-     * POST /api/vetrina/{autoId}/upload - Upload singola immagine
-     */
     @PostMapping("/{autoId}/upload")
     public ResponseEntity<?> uploadSingleImage(
             @PathVariable Long autoId,
@@ -207,9 +167,6 @@ public class AutoVetrinaController {
         }
     }
 
-    /**
-     * DELETE /api/vetrina/{autoId} - Elimina vetrina
-     */
     @DeleteMapping("/{autoId}")
     public ResponseEntity<?> delete(@PathVariable Long autoId) {
         try {
@@ -228,9 +185,6 @@ public class AutoVetrinaController {
         }
     }
 
-    /**
-     * GET /api/vetrina/{autoId}/check - Verifica se auto ha vetrina
-     */
     @GetMapping("/{autoId}/check")
     public ResponseEntity<CheckVetrinaResponse> checkHasVetrina(@PathVariable Long autoId) {
         log.info("Checking if auto {} has vetrina", autoId);
@@ -238,9 +192,6 @@ public class AutoVetrinaController {
         return ResponseEntity.ok(response);
     }
 
-    /**
-     * PATCH /api/vetrina/{autoId}/pubblicata - Aggiorna stato pubblicazione
-     */
     @PatchMapping("/{autoId}/pubblicata")
     public ResponseEntity<?> updatePubblicata(
             @PathVariable Long autoId,
