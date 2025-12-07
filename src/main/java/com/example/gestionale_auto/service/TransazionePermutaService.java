@@ -1,0 +1,189 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ */
+package com.example.gestionale_auto.service;
+
+import com.example.gestionale_auto.dto.*;
+import com.example.gestionale_auto.model.*;
+import com.example.gestionale_auto.repository.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class TransazionePermutaService {
+
+    private final TransazionePermutaRepository permutaRepository;
+    private final AutoRepository autoRepository;
+    private final MovimentoRepository movimentoRepository;
+
+    // ========== GET ALL ==========
+    
+    public List<TransazionePermutaCompletaResponse> getAllTransazioni() {
+        List<Object[]> results = permutaRepository.findAllComplete();
+        return results.stream()
+            .map(this::mapToCompletaResponse)
+            .collect(Collectors.toList());
+    }
+
+    // ========== GET BY ID ==========
+    
+    public TransazionePermutaCompletaResponse getTransazioneById(Long id) {
+        Object[] result = permutaRepository.findCompleteById(id)
+            .orElseThrow(() -> new RuntimeException("Transazione permuta non trovata con ID: " + id));
+        
+        return mapToCompletaResponse(result);
+    }
+
+    // ========== GET BY AUTO VENDUTA ==========
+    
+    public TransazionePermutaCompletaResponse getTransazioneByAutoVenduta(Long autoVendutaId) {
+        Object[] result = permutaRepository.findCompleteByAutoVendutaId(autoVendutaId)
+            .orElseThrow(() -> new RuntimeException("Nessuna transazione trovata per auto venduta ID: " + autoVendutaId));
+        
+        return mapToCompletaResponse(result);
+    }
+
+    // ========== GET BY AUTO RICEVUTA ==========
+    
+    public TransazionePermutaCompletaResponse getTransazioneByAutoRicevuta(Long autoRicevutaId) {
+        Object[] result = permutaRepository.findCompleteByAutoRicevutaId(autoRicevutaId)
+            .orElseThrow(() -> new RuntimeException("Nessuna transazione trovata per auto ricevuta ID: " + autoRicevutaId));
+        
+        return mapToCompletaResponse(result);
+    }
+
+    // ========== CHECK IF AUTO IN PERMUTA ==========
+    
+    public boolean isAutoInPermuta(Long autoId) {
+        return permutaRepository.existsByAutoVendutaIdOrAutoRicevutaId(autoId, autoId);
+    }
+
+    // ========== CREATE ==========
+    
+    @Transactional
+    public TransazionePermutaResponse createTransazione(TransazionePermutaRequest request) {
+        
+        // Validazioni
+        if (request.getAutoVendutaId().equals(request.getAutoRicevutaId())) {
+            throw new IllegalArgumentException("Auto venduta e ricevuta devono essere diverse");
+        }
+
+        // Verifica che le auto esistano
+        if (!autoRepository.existsById(request.getAutoVendutaId())) {
+            throw new RuntimeException("Auto venduta non trovata");
+        }
+        if (!autoRepository.existsById(request.getAutoRicevutaId())) {
+            throw new RuntimeException("Auto ricevuta non trovata");
+        }
+
+        // Verifica che il movimento esista
+        if (!movimentoRepository.existsById(request.getMovimentoVenditaId())) {
+            throw new RuntimeException("Movimento vendita non trovato");
+        }
+
+        // Verifica che le auto non siano già in altre permute
+        if (permutaRepository.existsByAutoVendutaId(request.getAutoVendutaId())) {
+            throw new IllegalStateException("Auto venduta già coinvolta in un'altra permuta");
+        }
+        if (permutaRepository.existsByAutoRicevutaId(request.getAutoRicevutaId())) {
+            throw new IllegalStateException("Auto ricevuta già coinvolta in un'altra permuta");
+        }
+
+        // Crea entità
+        TransazionePermuta transazione = new TransazionePermuta();
+        transazione.setAutoVendutaId(request.getAutoVendutaId());
+        transazione.setAutoRicevutaId(request.getAutoRicevutaId());
+        transazione.setMovimentoVenditaId(request.getMovimentoVenditaId());
+        transazione.setDataTransazione(request.getDataTransazione());
+        transazione.setPrezzoVendita(request.getPrezzoVendita());
+
+        // Salva
+        TransazionePermuta saved = permutaRepository.save(transazione);
+
+        return mapToResponse(saved);
+    }
+
+    // ========== DELETE ==========
+    
+    @Transactional
+    public void deleteTransazione(Long id) {
+        
+        TransazionePermuta transazione = permutaRepository.findById(id)
+            .orElseThrow(() -> new RuntimeException("Transazione non trovata"));
+
+        Long autoVendutaId = transazione.getAutoVendutaId();
+        Long autoRicevutaId = transazione.getAutoRicevutaId();
+        Long movimentoVenditaId = transazione.getMovimentoVenditaId();
+
+        // 1. Elimina movimento vendita
+        movimentoRepository.deleteById(movimentoVenditaId);
+
+        // 2. Ripristina stato auto venduta a "Disponibile"
+        Auto autoVenduta = autoRepository.findById(autoVendutaId)
+            .orElseThrow(() -> new RuntimeException("Auto venduta non trovata"));
+        autoVenduta.setStato(Auto.StatoAuto.Disponibile);
+        autoRepository.save(autoVenduta);
+
+        // 3. Elimina auto ricevuta (CASCADE elimina anche i suoi movimenti e la transazione)
+        autoRepository.deleteById(autoRicevutaId);
+        
+        // Note: la transazione viene eliminata automaticamente grazie al CASCADE
+    }
+
+    // ========== MAPPER METHODS ==========
+    
+    private TransazionePermutaResponse mapToResponse(TransazionePermuta entity) {
+        TransazionePermutaResponse response = new TransazionePermutaResponse();
+        response.setId(entity.getId());
+        response.setAutoVendutaId(entity.getAutoVendutaId());
+        response.setAutoRicevutaId(entity.getAutoRicevutaId());
+        response.setMovimentoVenditaId(entity.getMovimentoVenditaId());
+        response.setDataTransazione(entity.getDataTransazione());
+        response.setPrezzoVendita(entity.getPrezzoVendita());
+        response.setCreatedAt(entity.getCreatedAt());
+        response.setUpdatedAt(entity.getUpdatedAt());
+        return response;
+    }
+
+    private TransazionePermutaCompletaResponse mapToCompletaResponse(Object[] row) {
+        TransazionePermutaCompletaResponse response = new TransazionePermutaCompletaResponse();
+        
+        int i = 0;
+        response.setId(((Number) row[i++]).longValue());
+        response.setDataTransazione(((java.sql.Date) row[i++]).toLocalDate());
+        response.setPrezzoVendita((BigDecimal) row[i++]);
+        response.setMovimentoVenditaId(((Number) row[i++]).longValue());
+        
+        // Auto venduta
+        response.setAutoVendutaId(((Number) row[i++]).longValue());
+        response.setAutoVendutaMarca((String) row[i++]);
+        response.setAutoVendutaModello((String) row[i++]);
+        response.setAutoVendutaTarga((String) row[i++]);
+        response.setAutoVendutaStato((String) row[i++]);
+        response.setAutoVendutaAnno((Integer) row[i++]);
+        
+        // Auto ricevuta
+        response.setAutoRicevutaId(((Number) row[i++]).longValue());
+        response.setAutoRicevutaMarca((String) row[i++]);
+        response.setAutoRicevutaModello((String) row[i++]);
+        response.setAutoRicevutaTarga((String) row[i++]);
+        response.setAutoRicevutaStato((String) row[i++]);
+        response.setAutoRicevutaAnno((Integer) row[i++]);
+        
+        // Timestamp
+        response.setCreatedAt(((Timestamp) row[i++]).toLocalDateTime());
+        response.setUpdatedAt(((Timestamp) row[i++]).toLocalDateTime());
+        
+        return response;
+    }
+}
