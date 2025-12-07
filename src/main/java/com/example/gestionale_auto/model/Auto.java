@@ -32,15 +32,20 @@ public class Auto {
     @Column(name = "anno_immatricolazione")
     private Integer annoImmatricolazione;
 
-
     @Column
     private Integer chilometraggio;
+    
+    @Column
+    private Integer potenzaKw;
+        
+    @Column
+    private Integer cilindrataCc;
 
     @Column(length = 20)
     private String carburante;
 
     @Column(length = 20)
-    private String tipoCambio;
+    private String cambio;
 
     @Column(length = 20)
     private String colore;

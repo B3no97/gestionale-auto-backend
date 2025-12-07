@@ -61,17 +61,18 @@ public class AutoService {
     @Transactional
     public Auto updateAuto(Long id, Auto auto) {
         Auto existingAuto = getAutoById(id);
-
+        
         existingAuto.setMarca(auto.getMarca());
         existingAuto.setModello(auto.getModello());
         existingAuto.setTarga(auto.getTarga().toUpperCase());
+        existingAuto.setAnnoImmatricolazione(auto.getAnnoImmatricolazione());
+        existingAuto.setCarburante(auto.getCarburante());
+        existingAuto.setCambio(auto.getCambio());
+        existingAuto.setPotenzaKw(auto.getPotenzaKw());
+        existingAuto.setCilindrataCc(auto.getCilindrataCc());
         existingAuto.setDataAcquisto(auto.getDataAcquisto());
         existingAuto.setStato(auto.getStato());
-        /*existingAuto.setPrezzo(auto.getPrezzo());
-        existingAuto.setSpese(auto.getSpese());
-        existingAuto.setPrezzoVendita(auto.getPrezzoVendita());
-        existingAuto.setDataVendita(auto.getDataVendita());
-        existingAuto.setNote(auto.getNote());*/
+        //existingAuto.setNote(auto.getNote());
 
         return autoRepository.save(existingAuto);
     }
