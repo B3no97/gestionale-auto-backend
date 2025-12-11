@@ -31,3 +31,28 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# ============================================
+# ⚠️ VARIABILI D'AMBIENTE E SEGRETI
+# ============================================
+.env
+*.env
+.env.local
+.env.*.local
+application-dev.properties
+application-local.properties
+src/main/resources/application-dev.properties
+src/main/resources/application-local.properties
+
+# ============================================
+# LOG FILES
+# ============================================
+*.log
+*.log.*
+
+# ============================================
+# SISTEMA OPERATIVO
+# ============================================
+.DS_Store
+Thumbs.db
+Desktop.ini
