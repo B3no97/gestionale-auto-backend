@@ -27,6 +27,9 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
 
+    /**
+     * ✅ REGISTRAZIONE (semplificata - solo JWT)
+     */
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         
@@ -53,11 +56,9 @@ public class AuthService {
         log.info("Nuovo utente registrato: {}", savedUser.getUsername());
 
         String token = jwtService.generateToken(savedUser);
-        String refreshToken = jwtService.generateRefreshToken(savedUser);
 
         return new AuthResponse(
             token,
-            refreshToken,
             savedUser.getId(),
             savedUser.getUsername(),
             savedUser.getEmail(),
@@ -66,6 +67,9 @@ public class AuthService {
         );
     }
 
+    /**
+     * ✅ LOGIN (semplificato - solo JWT)
+     */
     @Transactional
     public AuthResponse login(LoginRequest request) {
         
@@ -87,11 +91,9 @@ public class AuthService {
         log.info("Utente autenticato: {}", user.getUsername());
 
         String token = jwtService.generateToken(user);
-        String refreshToken = jwtService.generateRefreshToken(user);
 
         return new AuthResponse(
             token,
-            refreshToken,
             user.getId(),
             user.getUsername(),
             user.getEmail(),
@@ -100,32 +102,9 @@ public class AuthService {
         );
     }
 
-    public AuthResponse refreshToken(RefreshTokenRequest request) {
-        
-        String refreshToken = request.getRefreshToken();
-        String username = jwtService.extractUsername(refreshToken);
-
-        User user = userRepository.findByUsername(username)
-            .orElseThrow(() -> new RuntimeException("Utente non trovato"));
-
-        if (!jwtService.isTokenValid(refreshToken, user)) {
-            throw new RuntimeException("Refresh token non valido o scaduto");
-        }
-
-        String newToken = jwtService.generateToken(user);
-        String newRefreshToken = jwtService.generateRefreshToken(user);
-
-        return new AuthResponse(
-            newToken,
-            newRefreshToken,
-            user.getId(),
-            user.getUsername(),
-            user.getEmail(),
-            user.getNomeCompleto(),
-            jwtService.getExpirationTime()
-        );
-    }
-
+    /**
+     * ✅ CAMBIO PASSWORD
+     */
     @Transactional
     public void changePassword(String username, ChangePasswordRequest request) {
         
@@ -142,6 +121,9 @@ public class AuthService {
         log.info("Password cambiata per utente: {}", username);
     }
 
+    /**
+     * ✅ GET CURRENT USER
+     */
     public UserResponse getCurrentUser(String username) {
         User user = userRepository.findByUsername(username)
             .orElseThrow(() -> new RuntimeException("Utente non trovato"));
@@ -156,6 +138,9 @@ public class AuthService {
         );
     }
     
+    /**
+     * ✅ GET ALL USERS
+     */
     public List<UserResponse> getAllUsers() {
         return userRepository.findAll().stream()
             .map(user -> new UserResponse(

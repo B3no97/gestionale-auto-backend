@@ -22,6 +22,9 @@ public class AuthController {
 
     private final AuthService authService;
 
+    /**
+     * ✅ REGISTRAZIONE
+     */
     @PostMapping("/register")
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
         try {
@@ -36,6 +39,9 @@ public class AuthController {
         }
     }
 
+    /**
+     * ✅ LOGIN
+     */
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
         try {
@@ -50,20 +56,9 @@ public class AuthController {
         }
     }
 
-    @PostMapping("/refresh")
-    public ResponseEntity<?> refreshToken(@Valid @RequestBody RefreshTokenRequest request) {
-        try {
-            log.info("Richiesta refresh token");
-            AuthResponse response = authService.refreshToken(request);
-            return ResponseEntity.ok(response);
-            
-        } catch (RuntimeException e) {
-            log.error("Errore refresh token: {}", e.getMessage());
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(Map.of("error", e.getMessage()));
-        }
-    }
-
+    /**
+     * ✅ GET CURRENT USER
+     */
     @GetMapping("/me")
     public ResponseEntity<?> getCurrentUser() {
         try {
@@ -80,6 +75,9 @@ public class AuthController {
         }
     }
 
+    /**
+     * ✅ CAMBIO PASSWORD
+     */
     @PostMapping("/change-password")
     public ResponseEntity<?> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
         try {
@@ -97,12 +95,18 @@ public class AuthController {
         }
     }
 
+    /**
+     * ✅ LOGOUT (endpoint simbolico - il logout reale è client-side)
+     */
     @PostMapping("/logout")
     public ResponseEntity<?> logout() {
         log.info("Logout effettuato");
         return ResponseEntity.ok(Map.of("message", "Logout effettuato con successo"));
     }
 
+    /**
+     * ✅ HEALTH CHECK
+     */
     @GetMapping("/health")
     public ResponseEntity<?> health() {
         return ResponseEntity.ok(Map.of(

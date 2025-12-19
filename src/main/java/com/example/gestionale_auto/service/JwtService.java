@@ -24,26 +24,17 @@ public class JwtService {
     @Value("${jwt.expiration}")
     private Long expiration;
 
-    @Value("${jwt.refresh.expiration}")
-    private Long refreshExpiration;
-
+    /**
+     * ✅ Genera JWT token (semplificato - un solo tipo di token)
+     */
     public String generateToken(UserDetails userDetails) {
         return generateToken(new HashMap<>(), userDetails);
     }
 
+    /**
+     * ✅ Genera JWT token con claims personalizzati
+     */
     public String generateToken(Map<String, Object> extraClaims, UserDetails userDetails) {
-        return buildToken(extraClaims, userDetails, expiration);
-    }
-
-    public String generateRefreshToken(UserDetails userDetails) {
-        return buildToken(new HashMap<>(), userDetails, refreshExpiration);
-    }
-
-    private String buildToken(
-            Map<String, Object> extraClaims,
-            UserDetails userDetails,
-            Long expiration
-    ) {
         return Jwts.builder()
                 .claims(extraClaims)
                 .subject(userDetails.getUsername())
@@ -53,28 +44,51 @@ public class JwtService {
                 .compact();
     }
 
+    /**
+     * ✅ Estrai username dal token
+     */
     public String extractUsername(String token) {
         return extractClaim(token, Claims::getSubject);
     }
 
+    /**
+     * ✅ Estrai claim generico
+     */
     public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
         final Claims claims = extractAllClaims(token);
         return claimsResolver.apply(claims);
     }
 
+    /**
+     * ✅ Valida il token
+     */
     public boolean isTokenValid(String token, UserDetails userDetails) {
-        final String username = extractUsername(token);
-        return (username.equals(userDetails.getUsername())) && !isTokenExpired(token);
+        try {
+            final String username = extractUsername(token);
+            return (username.equals(userDetails.getUsername())) && !isTokenExpired(token);
+        } catch (JwtException e) {
+            log.error("Token non valido: {}", e.getMessage());
+            return false;
+        }
     }
 
+    /**
+     * ✅ Verifica se il token è scaduto
+     */
     private boolean isTokenExpired(String token) {
         return extractExpiration(token).before(new Date());
     }
 
+    /**
+     * ✅ Estrai data di scadenza
+     */
     private Date extractExpiration(String token) {
         return extractClaim(token, Claims::getExpiration);
     }
 
+    /**
+     * ✅ Estrai tutti i claims
+     */
     private Claims extractAllClaims(String token) {
         return Jwts.parser()
                 .verifyWith(getSignInKey())
@@ -83,11 +97,17 @@ public class JwtService {
                 .getPayload();
     }
 
+    /**
+     * ✅ Ottieni chiave di firma
+     */
     private SecretKey getSignInKey() {
         byte[] keyBytes = Decoders.BASE64.decode(secret);
         return Keys.hmacShaKeyFor(keyBytes);
     }
 
+    /**
+     * ✅ Ottieni durata token in millisecondi
+     */
     public Long getExpirationTime() {
         return expiration;
     }
