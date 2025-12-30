@@ -26,7 +26,8 @@ public class CorsConfig {
             "http://localhost:4200",
             "http://localhost:4201",
             "https://gestionale-auto-delta.vercel.app",
-            "https://mcauto.vercel.app"
+            "https://mcauto.vercel.app",
+            "https://mc-auto.it"
         ));
         
         // ✅ IMPORTANTE: Specifica esplicitamente Content-Type
