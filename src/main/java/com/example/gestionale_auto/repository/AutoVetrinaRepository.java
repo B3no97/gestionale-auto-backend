@@ -24,12 +24,6 @@ public interface AutoVetrinaRepository extends JpaRepository<AutoVetrina, Long> 
     @Query("SELECT v FROM AutoVetrina v LEFT JOIN FETCH v.auto WHERE v.pubblicata = true")
     List<AutoVetrina> findAllPubblicate();
 
-    // Trova tutte con auto disponibile
-    @Query("SELECT v FROM AutoVetrina v " +
-           "LEFT JOIN FETCH v.auto a " +
-           "WHERE a.stato = 'Disponibile' AND v.pubblicata = true")
-    List<AutoVetrina> findAllDisponibiliPubblicate();
-
     // Verifica se auto ha vetrina
     boolean existsByAutoId(Long autoId);
 
