@@ -37,7 +37,7 @@ public class AutoVetrinaService {
      */
     @Transactional(readOnly = true)
     public List<AutoVetrinaDTO> getAllPubblicate() {
-        return vetrinaRepository.findAllPubblicate()
+        return vetrinaRepository.findAllPubblicateOrderByAnnoDesc()
             .stream()
             .map(AutoVetrinaDTO::fromEntity)
             .collect(Collectors.toList());
