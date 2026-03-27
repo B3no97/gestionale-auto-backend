@@ -21,8 +21,14 @@ public interface AutoVetrinaRepository extends JpaRepository<AutoVetrina, Long> 
     Optional<AutoVetrina> findByIdWithImmagini(@Param("autoId") Long autoId);
 
     // Trova tutte pubblicate
-    @Query("SELECT v FROM AutoVetrina v LEFT JOIN FETCH v.auto WHERE v.pubblicata = true")
-    List<AutoVetrina> findAllPubblicate();
+    @Query("""
+        SELECT v 
+        FROM AutoVetrina v 
+        LEFT JOIN FETCH v.auto a 
+        WHERE v.pubblicata = true
+        ORDER BY a.annoImmatricolazione DESC
+    """)
+    List<AutoVetrina> findAllPubblicateOrderByAnnoDesc();
 
     // Verifica se auto ha vetrina
     boolean existsByAutoId(Long autoId);
