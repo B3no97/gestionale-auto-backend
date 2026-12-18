@@ -1,0 +1,243 @@
+/*
+ * AutoVetrinaService.java - FIXED VERSION
+ * ✅ Gestisce correttamente il caso "vetrina non trovata"
+ */
+package com.example.gestionale_auto.service;
+
+import com.example.gestionale_auto.dto.*;
+import com.example.gestionale_auto.model.Auto;
+import com.example.gestionale_auto.model.AutoVetrina;
+import com.example.gestionale_auto.model.AutoVetrinaImmagine;
+import com.example.gestionale_auto.repository.AutoRepository;
+import com.example.gestionale_auto.repository.AutoVetrinaImmagineRepository;
+import com.example.gestionale_auto.repository.AutoVetrinaRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class AutoVetrinaService {
+
+    private final AutoVetrinaRepository vetrinaRepository;
+    private final AutoVetrinaImmagineRepository immagineRepository;
+    private final AutoRepository autoRepository;
+    private final SupabaseStorageService storageService;
+
+    /**
+     * Ottieni tutte le auto pubblicate nella vetrina (per frontend pubblico)
+     */
+    @Transactional(readOnly = true)
+    public List<AutoVetrinaDTO> getAllPubblicate() {
+        return vetrinaRepository.findAllPubblicateOrderByAnnoDesc()
+            .stream()
+            .map(AutoVetrinaDTO::fromEntity)
+            .collect(Collectors.toList());
+    }
+
+    /**
+     * ✅ FIX: Ottieni dettaglio vetrina per ID
+     * Ora ritorna Optional invece di lanciare eccezione
+     */
+    @Transactional(readOnly = true)
+    public Optional<AutoVetrinaDTO> getById(Long autoId) {
+        log.info("Getting vetrina for auto ID: {}", autoId);
+        
+        Optional<AutoVetrina> vetrinaOpt = vetrinaRepository.findByIdWithImmagini(autoId);
+        
+        if (vetrinaOpt.isEmpty()) {
+            log.debug("Vetrina not found for auto ID: {}", autoId);
+            return Optional.empty();
+        }
+        
+        return Optional.of(AutoVetrinaDTO.fromEntity(vetrinaOpt.get()));
+    }
+
+    /**
+     * Crea/Aggiorna vetrina + Upload immagini
+     */
+    @Transactional
+    public AutoVetrinaDTO createOrUpdate(AutoVetrinaCreateRequest request, List<MultipartFile> files) throws IOException {
+        // 1. Verifica auto esiste
+        Auto auto = autoRepository.findById(request.getAutoId())
+            .orElseThrow(() -> new RuntimeException("Auto non trovata"));
+
+        // 2. Crea o aggiorna vetrina
+        AutoVetrina vetrina = vetrinaRepository.findById(request.getAutoId())
+            .orElse(new AutoVetrina());
+
+        vetrina.setAuto(auto);
+        vetrina.setDescrizione(request.getDescrizione());
+        vetrina.setPrezzoVendita(request.getPrezzoVendita());
+        vetrina.setPubblicata(request.getPubblicata());
+
+        // 3. Upload immagini su Supabase
+        if (files != null && !files.isEmpty()) {
+            log.info("Uploading {} images for auto {}", files.size(), request.getAutoId());
+            
+            // Elimina vecchie immagini dal database
+            immagineRepository.deleteAllByAutoId(request.getAutoId());
+            vetrina.clearImmagini();
+
+            // Upload nuove immagini
+            List<String> imageUrls = storageService.uploadMultipleFiles(request.getAutoId(), files);
+
+            // Salva URL nel database
+            for (int i = 0; i < imageUrls.size(); i++) {
+                AutoVetrinaImmagine immagine = new AutoVetrinaImmagine();
+                immagine.setUrlImmagine(imageUrls.get(i));
+                immagine.setOrdine(i);
+                immagine.setNomeFile(files.get(i).getOriginalFilename());
+                immagine.setDimensioneBytes(files.get(i).getSize());
+                
+                vetrina.addImmagine(immagine);
+            }
+
+            // Imposta immagine principale se non specificata
+            if (request.getImmaginePrincipale() == null && !imageUrls.isEmpty()) {
+                vetrina.setImmaginePrincipale(imageUrls.get(0));
+            }
+        }
+
+        if (request.getImmaginePrincipale() != null) {
+            vetrina.setImmaginePrincipale(request.getImmaginePrincipale());
+        }
+
+        // 4. Salva nel database
+        AutoVetrina saved = vetrinaRepository.save(vetrina);
+        log.info("Vetrina saved for auto {}", saved.getAutoId());
+
+        return AutoVetrinaDTO.fromEntity(saved);
+    }
+
+    /**
+     * ✅ Salva solo dati vetrina (senza immagini)
+     * Usato dal flusso frontend Angular
+     */
+    @Transactional
+    public void saveVetrinaData(Long autoId, String descrizione, java.math.BigDecimal prezzoVendita, String immaginePrincipale) {
+        // Verifica auto esiste
+        Auto auto = autoRepository.findById(autoId)
+            .orElseThrow(() -> new RuntimeException("Auto non trovata"));
+
+        // Crea o aggiorna vetrina
+        AutoVetrina vetrina = vetrinaRepository.findById(autoId)
+            .orElse(new AutoVetrina());
+
+        vetrina.setAuto(auto);
+        vetrina.setDescrizione(descrizione);
+        vetrina.setPrezzoVendita(prezzoVendita);
+        vetrina.setImmaginePrincipale(immaginePrincipale);
+        vetrina.setPubblicata(true);
+
+        vetrinaRepository.save(vetrina);
+        log.info("Vetrina data saved for auto {}", autoId);
+    }
+
+    /**
+     * ✅ Salva galleria immagini da URL già caricati su Supabase
+     * Usato dal flusso frontend Angular
+     */
+    @Transactional
+    public void saveGalleriaImmaginiFromUrls(Long autoId, List<ImmagineGalleriaRequest> immagini) {
+        AutoVetrina vetrina = vetrinaRepository.findById(autoId)
+            .orElseThrow(() -> new RuntimeException("Vetrina non trovata"));
+
+        // Elimina vecchie immagini dal database
+        immagineRepository.deleteAllByAutoId(autoId);
+        vetrina.clearImmagini();
+
+        // Aggiungi nuove immagini
+        for (ImmagineGalleriaRequest dto : immagini) {
+            AutoVetrinaImmagine immagine = new AutoVetrinaImmagine();
+
+            // ✅ FIX: Usa camelCase per i getter
+            immagine.setUrlImmagine(dto.getUrlImmagine());        // ✅ era: dto.getUrl_immagine()
+            immagine.setOrdine(dto.getOrdine());                   // ✅ OK
+            immagine.setNomeFile(dto.getNomeFile());               // ✅ era: dto.getNome_file()
+            immagine.setDimensioneBytes(dto.getDimensioneBytes() != null ? dto.getDimensioneBytes() : 0L);  // ✅ era: dto.getDimensione_bytes()
+
+            vetrina.addImmagine(immagine);
+        }
+
+        vetrinaRepository.save(vetrina);
+        log.info("Gallery saved for auto {} with {} images", autoId, immagini.size());
+    }
+
+    /**
+     * Salva solo galleria immagini (vecchio metodo, manteniamo per compatibilità)
+     */
+    @Transactional
+    public void saveGalleriaImmagini(Long autoId, List<String> imageUrls) {
+        AutoVetrina vetrina = vetrinaRepository.findById(autoId)
+            .orElseThrow(() -> new RuntimeException("Vetrina non trovata"));
+
+        // Elimina vecchie immagini
+        immagineRepository.deleteAllByAutoId(autoId);
+        vetrina.clearImmagini();
+
+        // Aggiungi nuove immagini
+        for (int i = 0; i < imageUrls.size(); i++) {
+            AutoVetrinaImmagine immagine = new AutoVetrinaImmagine();
+            immagine.setUrlImmagine(imageUrls.get(i));
+            immagine.setOrdine(i);
+            vetrina.addImmagine(immagine);
+        }
+
+        vetrinaRepository.save(vetrina);
+    }
+
+    /**
+     * Upload singola immagine
+     */
+    public String uploadSingleImage(Long autoId, MultipartFile file, int index) throws IOException {
+        return storageService.uploadFile(autoId, file, index);
+    }
+
+    /**
+     * Elimina vetrina e immagini
+     */
+    @Transactional
+    public void delete(Long autoId) throws IOException {
+        if (!vetrinaRepository.existsByAutoId(autoId)) {
+            throw new RuntimeException("Vetrina non trovata");
+        }
+
+        // Elimina immagini da Supabase Storage
+        storageService.deleteAllFilesForAuto(autoId);
+
+        // Elimina dal database (CASCADE eliminerà anche le immagini)
+        vetrinaRepository.deleteByAutoId(autoId);
+        
+        log.info("Vetrina deleted for auto {}", autoId);
+    }
+
+    /**
+     * Verifica se auto ha vetrina
+     */
+    @Transactional(readOnly = true)
+    public CheckVetrinaResponse checkHasVetrina(Long autoId) {
+        boolean hasVetrina = vetrinaRepository.existsByAutoId(autoId);
+        return new CheckVetrinaResponse(hasVetrina);
+    }
+
+    /**
+     * Aggiorna stato pubblicazione
+     */
+    @Transactional
+    public void updatePubblicata(Long autoId, boolean pubblicata) {
+        AutoVetrina vetrina = vetrinaRepository.findById(autoId)
+            .orElseThrow(() -> new RuntimeException("Vetrina non trovata"));
+        
+        vetrina.setPubblicata(pubblicata);
+        vetrinaRepository.save(vetrina);
+    }
+}
