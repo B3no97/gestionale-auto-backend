@@ -25,6 +25,7 @@ public interface AutoVetrinaRepository extends JpaRepository<AutoVetrina, Long> 
         SELECT v 
         FROM AutoVetrina v 
         LEFT JOIN FETCH v.auto a 
+        LEFT JOIN FETCH v.immagini 
         WHERE v.pubblicata = true
         ORDER BY a.annoImmatricolazione DESC
     """)
@@ -38,4 +39,4 @@ public interface AutoVetrinaRepository extends JpaRepository<AutoVetrina, Long> 
 
     // Elimina per auto ID
     void deleteByAutoId(Long autoId);
-}
+}

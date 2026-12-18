@@ -21,7 +21,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/auto")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "http://localhost:4200")
 public class AutoController {
 
     private final AutoService autoService;

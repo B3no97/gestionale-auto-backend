@@ -12,7 +12,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/movimenti")
-@CrossOrigin(origins = "http://localhost:4200")
 public class MovimentoController {
 
     @Autowired

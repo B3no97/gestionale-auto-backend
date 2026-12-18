@@ -18,7 +18,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/permute")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*") // Configura in base alle tue esigenze
 public class TransazionePermutaController {
 
     private final TransazionePermutaService permutaService;
@@ -136,4 +135,4 @@ public class TransazionePermutaController {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
             .body(Map.of("error", e.getMessage()));
     }
-}
+}

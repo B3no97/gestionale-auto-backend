@@ -36,6 +36,9 @@ public class AutoVetrinaDTO {
     private String alimentazione;
     private Integer chilometraggio;
     private String tipoCambio;
+    private Integer potenzaKw;
+    private Integer cilindrataCc;
+    private String colore;
     private String stato;
 
     // ===== FACTORY METHOD =====
@@ -68,6 +71,9 @@ public class AutoVetrinaDTO {
             dto.setAlimentazione(entity.getAuto().getCarburante());
             dto.setChilometraggio(entity.getAuto().getChilometraggio());
             dto.setTipoCambio(entity.getAuto().getCambio());
+            dto.setPotenzaKw(entity.getAuto().getPotenzaKw());
+            dto.setCilindrataCc(entity.getAuto().getCilindrataCc());
+            dto.setColore(entity.getAuto().getColore());
             if (entity.getAuto().getStato() != null) {
                 dto.setStato(entity.getAuto().getStato().name());
             }

@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.cors.CorsConfiguration;
@@ -7,9 +8,14 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 
 import java.util.Arrays;
+import java.util.List;
 
 @Configuration
 public class CorsConfig {
+
+    // Configurabile con CORS_ALLOWED_ORIGINS (elenco separato da virgole) senza ricompilare
+    @Value("${cors.allowed-origins:http://localhost:4200,http://localhost:4201,https://gestionale-auto-delta.vercel.app,https://mcauto.vercel.app,https://mc-auto.it,https://www.mc-auto.it}")
+    private List<String> allowedOrigins;
     
     @Bean
     public CorsFilter corsFilter() {
@@ -22,13 +28,7 @@ public class CorsConfig {
         config.setAllowCredentials(false);
         
         // Permetti richieste dal frontend
-        config.setAllowedOrigins(Arrays.asList(
-            "http://localhost:4200",
-            "http://localhost:4201",
-            "https://gestionale-auto-delta.vercel.app",
-            "https://mcauto.vercel.app",
-            "https://mc-auto.it"
-        ));
+        config.setAllowedOrigins(allowedOrigins);
         
         // ✅ IMPORTANTE: Specifica esplicitamente Content-Type
         config.setAllowedHeaders(Arrays.asList(
@@ -57,4 +57,4 @@ public class CorsConfig {
         source.registerCorsConfiguration("/**", config);
         return new CorsFilter(source);
     }
-}
+}

@@ -3,6 +3,7 @@
 // ============================================
 package com.example.gestionale_auto.service;
 
+import com.example.gestionale_auto.exception.NotFoundException;
 import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.repository.AutoRepository;
 import lombok.RequiredArgsConstructor;
@@ -35,14 +36,14 @@ public class AutoService {
     @Transactional(readOnly = true)
     public Auto getAutoById(Long id) {
         return autoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Auto non trovata con id: " + id));
+                .orElseThrow(() -> new NotFoundException("Auto non trovata con id: " + id));
     }
 
     // READ - Get by targa
     @Transactional(readOnly = true)
     public Auto getAutoByTarga(String targa) {
         return autoRepository.findByTarga(targa.toUpperCase())
-                .orElseThrow(() -> new RuntimeException("Auto non trovata con targa: " + targa));
+                .orElseThrow(() -> new NotFoundException("Auto non trovata con targa: " + targa));
     }
 
     // READ - Get by stato
@@ -66,6 +67,9 @@ public class AutoService {
         existingAuto.setModello(auto.getModello());
         existingAuto.setTarga(auto.getTarga().toUpperCase());
         existingAuto.setAnnoImmatricolazione(auto.getAnnoImmatricolazione());
+        // Prima chilometraggio e colore venivano ignorati: la modifica non veniva salvata
+        existingAuto.setChilometraggio(auto.getChilometraggio());
+        existingAuto.setColore(auto.getColore());
         existingAuto.setCarburante(auto.getCarburante());
         existingAuto.setCambio(auto.getCambio());
         existingAuto.setPotenzaKw(auto.getPotenzaKw());
@@ -81,7 +85,7 @@ public class AutoService {
     @Transactional
     public void deleteAuto(Long id) {
         if (!autoRepository.existsById(id)) {
-            throw new RuntimeException("Auto non trovata con id: " + id);
+            throw new NotFoundException("Auto non trovata con id: " + id);
         }
         autoRepository.deleteById(id);
     }
@@ -99,4 +103,4 @@ public class AutoService {
         LocalDate dataLimite = LocalDate.now().minusDays(90);
         return autoRepository.findAutoFerme(dataLimite);
     }
-}
+}

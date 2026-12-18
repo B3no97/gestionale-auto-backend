@@ -8,44 +8,69 @@ import com.example.gestionale_auto.dto.*;
 import com.example.gestionale_auto.service.AutoVetrinaService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/vetrina")
 @RequiredArgsConstructor
 @Slf4j
-@CrossOrigin(origins = "*")
 public class AutoVetrinaController {
 
     private final AutoVetrinaService vetrinaService;
 
     @GetMapping
-    public ResponseEntity<List<AutoVetrinaDTO>> getAllPubblicate() {
+    public ResponseEntity<List<AutoVetrinaDTO>> getAllPubblicate(Authentication authentication) {
         log.info("Getting all published auto");
         List<AutoVetrinaDTO> vetrine = vetrinaService.getAllPubblicate();
-        return ResponseEntity.ok(vetrine);
+        if (isStaff(authentication)) {
+            return ResponseEntity.ok(vetrine);
+        }
+
+        // Visitatori del sito: la targa non serve alla vetrina e non va esposta pubblicamente.
+        // La risposta è uguale per tutti, quindi può essere messa in cache (browser/CDN) per 1 minuto.
+        vetrine.forEach(v -> v.setTarga(null));
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.maxAge(60, TimeUnit.SECONDS).cachePublic())
+            .body(vetrine);
+    }
+
+    /** True se la richiesta arriva da un utente autenticato (gestionale), false per i visitatori. */
+    private boolean isStaff(Authentication authentication) {
+        return authentication != null
+            && authentication.isAuthenticated()
+            && !(authentication instanceof AnonymousAuthenticationToken);
     }
 
     @GetMapping("/{autoId}")
-    public ResponseEntity<?> getById(@PathVariable Long autoId) {
+    public ResponseEntity<?> getById(@PathVariable Long autoId, Authentication authentication) {
         log.info("Getting vetrina for auto: {}", autoId);
         Optional<AutoVetrinaDTO> vetrina = vetrinaService.getById(autoId);
         
-        if (vetrina.isEmpty()) {
+        // I visitatori non devono poter aprire (indovinando l'ID) una vetrina non pubblicata
+        if (vetrina.isEmpty()
+                || (!isStaff(authentication) && !Boolean.TRUE.equals(vetrina.get().getPubblicata()))) {
             log.debug("Vetrina not found for auto: {}", autoId);
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(new ErrorResponse("Vetrina non trovata per questa auto"));
         }
         
-        return ResponseEntity.ok(vetrina.get());
+        AutoVetrinaDTO dto = vetrina.get();
+        if (!isStaff(authentication)) {
+            dto.setTarga(null);
+        }
+        return ResponseEntity.ok(dto);
     }
 
     /**
@@ -257,4 +282,4 @@ public class AutoVetrinaController {
             this.url = url;
         }
     }
-}
+}

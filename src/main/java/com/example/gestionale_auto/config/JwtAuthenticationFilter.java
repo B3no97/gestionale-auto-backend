@@ -26,6 +26,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
 
+    /**
+     * Il filtro salta solo gli endpoint che non possono avere un token (login e registrazione).
+     * Prima saltava tutto /api/auth/*: così /api/auth/me e /api/auth/change-password
+     * non vedevano mai l'utente autenticato e rispondevano sempre 403.
+     */
+    @Override
+    protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
+        final String path = request.getServletPath();
+        return path.equals("/api/auth/login") || path.equals("/api/auth/register");
+    }
+
     @Override
     protected void doFilterInternal(
             @NonNull HttpServletRequest request,
@@ -33,14 +44,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
         
-        final String requestPath = request.getServletPath();
-        if (requestPath.startsWith("/api/auth/") || 
-            requestPath.equals("/") || 
-            requestPath.startsWith("/home")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
         final String authHeader = request.getHeader("Authorization");
         
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
@@ -75,9 +78,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
         } catch (Exception e) {
-            log.error("Errore autenticazione JWT: {}", e.getMessage());
+            // Token scaduto o non valido: non è un errore del server (la richiesta prosegue
+            // senza autenticazione e verrà respinta con 401 dove serve)
+            log.debug("Token JWT non valido: {}", e.getMessage());
         }
 
         filterChain.doFilter(request, response);
     }
-}
+}

@@ -17,16 +17,24 @@ import java.util.Map;
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
 @Slf4j
-@CrossOrigin(origins = "*")
 public class AuthController {
 
     private final AuthService authService;
+
+    // Con la registrazione aperta chiunque potrebbe creare un account e vedere/modificare
+    // auto e movimenti. Si riattiva solo in caso di necessità con REGISTRATION_ENABLED=true.
+    @org.springframework.beans.factory.annotation.Value("${app.registration.enabled:false}")
+    private boolean registrationEnabled;
 
     /**
      * ✅ REGISTRAZIONE
      */
     @PostMapping("/register")
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
+        if (!registrationEnabled) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("error", "Registrazione non disponibile"));
+        }
         try {
             log.info("Tentativo registrazione per username: {}", request.getUsername());
             AuthResponse response = authService.register(request);
@@ -115,4 +123,4 @@ public class AuthController {
             "timestamp", System.currentTimeMillis()
         ));
     }
-}
+}
