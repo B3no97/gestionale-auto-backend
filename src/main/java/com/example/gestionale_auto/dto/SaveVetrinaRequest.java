@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.dto;
 
+import com.example.gestionale_auto.model.Categoria;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 import lombok.AllArgsConstructor;
@@ -48,4 +49,12 @@ public class SaveVetrinaRequest {
      */
     @JsonProperty("immaginePrincipale")
     private String immaginePrincipale;
+
+    /**
+     * Categoria dell'annuncio (AUTO, MOTO, CERCHI_IN_LEGA, ALTRO).
+     * Opzionale: se assente, un nuovo annuncio è AUTO e uno esistente mantiene la categoria attuale.
+     * Un valore non valido viene rifiutato con 400 da Jackson/GlobalExceptionHandler.
+     */
+    @JsonProperty("categoria")
+    private Categoria categoria;
 }

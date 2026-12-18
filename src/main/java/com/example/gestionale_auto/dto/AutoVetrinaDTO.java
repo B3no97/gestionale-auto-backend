@@ -5,6 +5,7 @@
 package com.example.gestionale_auto.dto;
 
 import com.example.gestionale_auto.model.AutoVetrina;
+import com.example.gestionale_auto.model.Categoria;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -24,6 +25,7 @@ public class AutoVetrinaDTO {
     private BigDecimal prezzoVendita;
     private String immaginePrincipale;
     private Boolean pubblicata;
+    private Categoria categoria;
     private LocalDateTime dataPubblicazione;
     private LocalDateTime dataModifica;
     private List<AutoVetrinaImmagineDTO> immagini;
@@ -50,6 +52,7 @@ public class AutoVetrinaDTO {
         dto.setPrezzoVendita(entity.getPrezzoVendita());
         dto.setImmaginePrincipale(entity.getImmaginePrincipale());
         dto.setPubblicata(entity.getPubblicata());
+        dto.setCategoria(entity.getCategoria() != null ? entity.getCategoria() : Categoria.AUTO);
         dto.setDataPubblicazione(entity.getDataPubblicazione());
         dto.setDataModifica(entity.getDataModifica());
 
@@ -89,6 +92,7 @@ public class AutoVetrinaDTO {
         entity.setPrezzoVendita(this.prezzoVendita);
         entity.setImmaginePrincipale(this.immaginePrincipale);
         entity.setPubblicata(this.pubblicata != null ? this.pubblicata : true);
+        entity.setCategoria(this.categoria != null ? this.categoria : Categoria.AUTO);
         return entity;
     }
 }

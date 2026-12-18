@@ -52,6 +52,13 @@ public class AutoVetrina {
     @Column(name = "pubblicata", nullable = false)
     private Boolean pubblicata = true;
 
+    // Il DEFAULT nella definizione fa sì che Hibernate (ddl-auto=update) aggiunga la colonna
+    // anche su una tabella già popolata: gli annunci esistenti risultano AUTO.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "categoria", nullable = false, length = 30,
+            columnDefinition = "VARCHAR(30) NOT NULL DEFAULT 'AUTO'")
+    private Categoria categoria = Categoria.AUTO;
+
     @OneToMany(mappedBy = "autoVetrina", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("ordine ASC")
     private List<AutoVetrinaImmagine> immagini = new ArrayList<>();

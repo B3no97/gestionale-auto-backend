@@ -4,6 +4,7 @@
 // ========================================
 package com.example.gestionale_auto.dto;
 
+import com.example.gestionale_auto.model.Categoria;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
@@ -41,4 +42,7 @@ public class AutoVetrinaCreateRequest {
     
     @JsonProperty("pubblicata")
     private Boolean pubblicata = true;
+
+    @JsonProperty("categoria")
+    private Categoria categoria;
 }

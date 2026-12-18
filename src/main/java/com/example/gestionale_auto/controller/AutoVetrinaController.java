@@ -110,9 +110,10 @@ public class AutoVetrinaController {
                 request.getAutoId(),
                 request.getDescrizione(),
                 request.getPrezzoVendita(),
-                request.getImmaginePrincipale()
+                request.getImmaginePrincipale(),
+                request.getCategoria()
             );
-            
+
             log.info("✅ Vetrina data saved successfully for auto: {}", request.getAutoId());
             return ResponseEntity.ok(new SuccessResponse("Dati vetrina salvati con successo"));
             

@@ -8,6 +8,7 @@ import com.example.gestionale_auto.dto.*;
 import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.model.AutoVetrina;
 import com.example.gestionale_auto.model.AutoVetrinaImmagine;
+import com.example.gestionale_auto.model.Categoria;
 import com.example.gestionale_auto.repository.AutoRepository;
 import com.example.gestionale_auto.repository.AutoVetrinaImmagineRepository;
 import com.example.gestionale_auto.repository.AutoVetrinaRepository;
@@ -78,6 +79,9 @@ public class AutoVetrinaService {
         vetrina.setDescrizione(request.getDescrizione());
         vetrina.setPrezzoVendita(request.getPrezzoVendita());
         vetrina.setPubblicata(request.getPubblicata());
+        if (request.getCategoria() != null) {
+            vetrina.setCategoria(request.getCategoria());
+        }
 
         // 3. Upload immagini su Supabase
         if (files != null && !files.isEmpty()) {
@@ -123,7 +127,8 @@ public class AutoVetrinaService {
      * Usato dal flusso frontend Angular
      */
     @Transactional
-    public void saveVetrinaData(Long autoId, String descrizione, java.math.BigDecimal prezzoVendita, String immaginePrincipale) {
+    public void saveVetrinaData(Long autoId, String descrizione, java.math.BigDecimal prezzoVendita,
+                                String immaginePrincipale, Categoria categoria) {
         // Verifica auto esiste
         Auto auto = autoRepository.findById(autoId)
             .orElseThrow(() -> new RuntimeException("Auto non trovata"));
@@ -137,6 +142,10 @@ public class AutoVetrinaService {
         vetrina.setPrezzoVendita(prezzoVendita);
         vetrina.setImmaginePrincipale(immaginePrincipale);
         vetrina.setPubblicata(true);
+        // Categoria assente: nuova vetrina = AUTO (default dell'entità), esistente = invariata
+        if (categoria != null) {
+            vetrina.setCategoria(categoria);
+        }
 
         vetrinaRepository.save(vetrina);
         log.info("Vetrina data saved for auto {}", autoId);
