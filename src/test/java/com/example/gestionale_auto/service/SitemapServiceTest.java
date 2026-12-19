@@ -1,0 +1,88 @@
+package com.example.gestionale_auto.service;
+
+import com.example.gestionale_auto.model.AutoVetrina;
+import com.example.gestionale_auto.repository.AutoVetrinaRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class SitemapServiceTest {
+
+    @Mock private AutoVetrinaRepository vetrinaRepository;
+
+    private AutoVetrina vetrina(long id, LocalDateTime modifica) {
+        AutoVetrina v = new AutoVetrina();
+        v.setAutoId(id);
+        v.setDataModifica(modifica);
+        return v;
+    }
+
+    @Test
+    void contienePagineFisseESchedeDisponibili() {
+        when(vetrinaRepository.findPubblicateDisponibili()).thenReturn(List.of(
+            vetrina(7, LocalDateTime.of(2026, 12, 1, 10, 0)),
+            vetrina(12, LocalDateTime.of(2026, 12, 15, 9, 30))));
+
+        String xml = new SitemapService(vetrinaRepository, "https://mc-auto.it/").generaXml();
+
+        assertTrue(xml.startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
+        assertTrue(xml.contains("<loc>https://mc-auto.it/home</loc>"));
+        assertTrue(xml.contains("<loc>https://mc-auto.it/privacy</loc>"));
+        assertTrue(xml.contains("<loc>https://mc-auto.it/home/auto/7</loc>"));
+        assertTrue(xml.contains("<loc>https://mc-auto.it/home/auto/12</loc>"));
+        // lo slash finale della base non genera doppi slash
+        assertFalse(xml.contains("mc-auto.it//"));
+    }
+
+    @Test
+    void laHomeHaLaDataDellUltimaModifica() {
+        when(vetrinaRepository.findPubblicateDisponibili()).thenReturn(List.of(
+            vetrina(7, LocalDateTime.of(2026, 12, 1, 10, 0)),
+            vetrina(12, LocalDateTime.of(2026, 12, 15, 9, 30))));
+
+        String xml = new SitemapService(vetrinaRepository, "https://mc-auto.it").generaXml();
+        String home = xml.substring(xml.indexOf("/home</loc>"), xml.indexOf("</url>", xml.indexOf("/home</loc>")));
+
+        assertTrue(home.contains("<lastmod>2026-12-15</lastmod>"));
+        assertTrue(xml.contains("<lastmod>2026-12-01</lastmod>"));
+    }
+
+    @Test
+    void senzaAutoDisponibiliRestanoLePagineFisseSenzaDataInventata() {
+        when(vetrinaRepository.findPubblicateDisponibili()).thenReturn(List.of());
+
+        String xml = new SitemapService(vetrinaRepository, "https://mc-auto.it").generaXml();
+
+        assertTrue(xml.contains("<loc>https://mc-auto.it/home</loc>"));
+        assertFalse(xml.contains("/home/auto/"));
+        assertFalse(xml.contains("<lastmod>"));
+    }
+
+    @Test
+    void usaLaDataDiPubblicazioneSeMancaQuellaDiModifica() {
+        AutoVetrina v = vetrina(3, null);
+        v.setDataPubblicazione(LocalDateTime.of(2026, 11, 20, 8, 0));
+        when(vetrinaRepository.findPubblicateDisponibili()).thenReturn(List.of(v));
+
+        String xml = new SitemapService(vetrinaRepository, "https://mc-auto.it").generaXml();
+
+        assertTrue(xml.contains("<lastmod>2026-11-20</lastmod>"));
+    }
+
+    @Test
+    void escapaICaratteriSpecialiDellaBase() {
+        when(vetrinaRepository.findPubblicateDisponibili()).thenReturn(List.of());
+
+        String xml = new SitemapService(vetrinaRepository, "https://esempio.it/?a=1&b=2").generaXml();
+
+        assertTrue(xml.contains("https://esempio.it/?a=1&amp;b=2/home"));
+    }
+}

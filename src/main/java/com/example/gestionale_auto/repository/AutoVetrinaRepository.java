@@ -31,6 +31,17 @@ public interface AutoVetrinaRepository extends JpaRepository<AutoVetrina, Long> 
     """)
     List<AutoVetrina> findAllPubblicateOrderByAnnoDesc();
 
+    // Annunci pubblici e ancora disponibili (per la sitemap): senza immagini, la query è leggera
+    @Query("""
+        SELECT v
+        FROM AutoVetrina v
+        JOIN FETCH v.auto a
+        WHERE v.pubblicata = true
+          AND a.stato <> com.example.gestionale_auto.model.Auto.StatoAuto.Venduta
+        ORDER BY v.autoId
+    """)
+    List<AutoVetrina> findPubblicateDisponibili();
+
     // Verifica se auto ha vetrina
     boolean existsByAutoId(Long autoId);
 

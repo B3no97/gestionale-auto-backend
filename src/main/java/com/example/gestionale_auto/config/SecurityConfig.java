@@ -46,6 +46,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/register").permitAll()
                 .requestMatchers("/api/auth/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/vetrina/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/sitemap.xml").permitAll()
                 .anyRequest().authenticated()
             )
             
