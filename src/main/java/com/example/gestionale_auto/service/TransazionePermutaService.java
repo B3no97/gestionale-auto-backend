@@ -25,6 +25,7 @@ public class TransazionePermutaService {
     private final TransazionePermutaRepository permutaRepository;
     private final AutoRepository autoRepository;
     private final MovimentoRepository movimentoRepository;
+    private final RipubblicazioneSitoService ripubblicazioneSito;
 
     // ========== GET ALL ==========
     
@@ -136,6 +137,7 @@ public class TransazionePermutaService {
 
         // 3. Elimina auto ricevuta (CASCADE elimina anche i suoi movimenti e la transazione)
         autoRepository.deleteById(autoRicevutaId);
+        ripubblicazioneSito.richiediRipubblicazione();
         
         // Note: la transazione viene eliminata automaticamente grazie al CASCADE
     }

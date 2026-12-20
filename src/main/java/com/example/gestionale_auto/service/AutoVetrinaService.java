@@ -32,6 +32,7 @@ public class AutoVetrinaService {
     private final AutoVetrinaImmagineRepository immagineRepository;
     private final AutoRepository autoRepository;
     private final SupabaseStorageService storageService;
+    private final RipubblicazioneSitoService ripubblicazioneSito;
 
     /**
      * Ottieni tutte le auto pubblicate nella vetrina (per frontend pubblico)
@@ -118,6 +119,7 @@ public class AutoVetrinaService {
         // 4. Salva nel database
         AutoVetrina saved = vetrinaRepository.save(vetrina);
         log.info("Vetrina saved for auto {}", saved.getAutoId());
+        ripubblicazioneSito.richiediRipubblicazione();
 
         return AutoVetrinaDTO.fromEntity(saved);
     }
@@ -149,6 +151,7 @@ public class AutoVetrinaService {
 
         vetrinaRepository.save(vetrina);
         log.info("Vetrina data saved for auto {}", autoId);
+        ripubblicazioneSito.richiediRipubblicazione();
     }
 
     /**
@@ -227,6 +230,7 @@ public class AutoVetrinaService {
         vetrinaRepository.deleteByAutoId(autoId);
         
         log.info("Vetrina deleted for auto {}", autoId);
+        ripubblicazioneSito.richiediRipubblicazione();
     }
 
     /**
@@ -248,5 +252,6 @@ public class AutoVetrinaService {
         
         vetrina.setPubblicata(pubblicata);
         vetrinaRepository.save(vetrina);
+        ripubblicazioneSito.richiediRipubblicazione();
     }
 }

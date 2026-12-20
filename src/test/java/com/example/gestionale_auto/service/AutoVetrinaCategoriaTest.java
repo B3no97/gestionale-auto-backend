@@ -35,12 +35,13 @@ class AutoVetrinaCategoriaTest {
     @Mock private AutoVetrinaImmagineRepository immagineRepository;
     @Mock private AutoRepository autoRepository;
     @Mock private SupabaseStorageService storageService;
+    @Mock private RipubblicazioneSitoService ripubblicazioneSito;
 
     private AutoVetrinaService service;
 
     @BeforeEach
     void setUp() {
-        service = new AutoVetrinaService(vetrinaRepository, immagineRepository, autoRepository, storageService);
+        service = new AutoVetrinaService(vetrinaRepository, immagineRepository, autoRepository, storageService, ripubblicazioneSito);
     }
 
     private Auto auto(long id) {

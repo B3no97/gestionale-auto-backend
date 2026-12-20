@@ -18,6 +18,7 @@ import java.util.List;
 public class AutoService {
 
     private final AutoRepository autoRepository;
+    private final RipubblicazioneSitoService ripubblicazioneSito;
 
     // CREATE
     @Transactional
@@ -78,7 +79,10 @@ public class AutoService {
         existingAuto.setStato(auto.getStato());
         //existingAuto.setNote(auto.getNote());
 
-        return autoRepository.save(existingAuto);
+        Auto salvata = autoRepository.save(existingAuto);
+        // Lo stato (es. Venduta) cambia cosa mostra il sito: chiede di ripubblicarlo
+        ripubblicazioneSito.richiediRipubblicazione();
+        return salvata;
     }
 
     // DELETE
@@ -88,6 +92,7 @@ public class AutoService {
             throw new NotFoundException("Auto non trovata con id: " + id);
         }
         autoRepository.deleteById(id);
+        ripubblicazioneSito.richiediRipubblicazione();
     }
 
     // UTILITY - Count by stato
