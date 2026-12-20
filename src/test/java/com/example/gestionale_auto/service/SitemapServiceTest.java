@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.service;
 
+import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.model.AutoVetrina;
 import com.example.gestionale_auto.repository.AutoVetrinaRepository;
 import org.junit.jupiter.api.Test;
@@ -84,5 +85,27 @@ class SitemapServiceTest {
         String xml = new SitemapService(vetrinaRepository, "https://esempio.it/?a=1&b=2").generaXml();
 
         assertTrue(xml.contains("https://esempio.it/?a=1&amp;b=2/home"));
+    }
+
+    @Test
+    void leSchedeHannoLoSlugDescrittivoCheCoincideConQuelloDelSito() {
+        Auto auto = new Auto();
+        auto.setMarca("JEEP");
+        auto.setModello("Compass 1.6 Mjt");
+        auto.setAnnoImmatricolazione(2018);
+        AutoVetrina v = vetrina(20, LocalDateTime.of(2026, 12, 1, 10, 0));
+        v.setAuto(auto);
+        when(vetrinaRepository.findPubblicateDisponibili()).thenReturn(List.of(v));
+
+        String xml = new SitemapService(vetrinaRepository, "https://mc-auto.it").generaXml();
+
+        assertTrue(xml.contains("<loc>https://mc-auto.it/home/auto/20-jeep-compass-1-6-mjt-2018</loc>"));
+    }
+
+    @Test
+    void slugSenzaAccentiNeSimboli() {
+        assertEquals("5-citroen-c3-picasso-1-6-hdi", SlugAuto.auto(5L, "Citroën", "C3 Picasso 1.6 HDi", 0));
+        assertEquals("9", SlugAuto.auto(9L, "", null, null));
+        assertEquals("20-jeep-compass-2018", SlugAuto.auto(20L, "Jeep", "Compass", 2018));
     }
 }

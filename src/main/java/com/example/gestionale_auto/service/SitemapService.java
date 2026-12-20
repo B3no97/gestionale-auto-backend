@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.service;
 
+import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.model.AutoVetrina;
 import com.example.gestionale_auto.repository.AutoVetrinaRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,10 +40,18 @@ public class SitemapService {
         aggiungi(xml, "/privacy", null, "yearly", "0.3");
 
         for (AutoVetrina v : disponibili) {
-            aggiungi(xml, "/home/auto/" + v.getAutoId(), dataModifica(v), "weekly", "0.8");
+            aggiungi(xml, "/home/auto/" + slug(v), dataModifica(v), "weekly", "0.8");
         }
 
         return xml.append("</urlset>\n").toString();
+    }
+
+    /** Indirizzo descrittivo della scheda, uguale a quello del sito (id + marca, modello, anno) */
+    private String slug(AutoVetrina v) {
+        Auto auto = v.getAuto();
+        return auto == null
+            ? String.valueOf(v.getAutoId())
+            : SlugAuto.auto(v.getAutoId(), auto.getMarca(), auto.getModello(), auto.getAnnoImmatricolazione());
     }
 
     private void aggiungi(StringBuilder xml, String path, LocalDate lastmod, String changefreq, String priority) {
