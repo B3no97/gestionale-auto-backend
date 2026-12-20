@@ -1,7 +1,3 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package com.example.gestionale_auto.controller;
 
 import com.example.gestionale_auto.dto.*;
@@ -15,6 +11,11 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Gli errori (404 per risorse inesistenti, 400 per dati non validi) sono gestiti da
+ * GlobalExceptionHandler. Prima un handler locale su Exception.class trasformava in 500
+ * anche gli errori di validazione e restituiva i messaggi interni delle eccezioni.
+ */
 @RestController
 @RequestMapping("/api/permute")
 @RequiredArgsConstructor
@@ -22,117 +23,47 @@ public class TransazionePermutaController {
 
     private final TransazionePermutaService permutaService;
 
-    // ========================================
-    // GET ALL TRANSAZIONI
-    // ========================================
-    
     @GetMapping
     public ResponseEntity<List<TransazionePermutaCompletaResponse>> getAllTransazioni() {
-        List<TransazionePermutaCompletaResponse> transazioni = permutaService.getAllTransazioni();
-        return ResponseEntity.ok(transazioni);
+        return ResponseEntity.ok(permutaService.getAllTransazioni());
     }
 
-    // ========================================
-    // GET TRANSAZIONE BY ID
-    // ========================================
-    
     @GetMapping("/{id}")
-    public ResponseEntity<TransazionePermutaCompletaResponse> getTransazioneById(
-            @PathVariable Long id) {
-        try {
-            TransazionePermutaCompletaResponse transazione = permutaService.getTransazioneById(id);
-            return ResponseEntity.ok(transazione);
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+    public ResponseEntity<TransazionePermutaCompletaResponse> getTransazioneById(@PathVariable Long id) {
+        return ResponseEntity.ok(permutaService.getTransazioneById(id));
     }
 
-    // ========================================
-    // GET TRANSAZIONE BY AUTO VENDUTA
-    // ========================================
-    
     @GetMapping("/auto-venduta/{autoId}")
     public ResponseEntity<TransazionePermutaCompletaResponse> getTransazioneByAutoVenduta(
             @PathVariable Long autoId) {
-        try {
-            TransazionePermutaCompletaResponse transazione = 
-                permutaService.getTransazioneByAutoVenduta(autoId);
-            return ResponseEntity.ok(transazione);
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(permutaService.getTransazioneByAutoVenduta(autoId));
     }
 
-    // ========================================
-    // GET TRANSAZIONE BY AUTO RICEVUTA
-    // ========================================
-    
     @GetMapping("/auto-ricevuta/{autoId}")
     public ResponseEntity<TransazionePermutaCompletaResponse> getTransazioneByAutoRicevuta(
             @PathVariable Long autoId) {
-        try {
-            TransazionePermutaCompletaResponse transazione = 
-                permutaService.getTransazioneByAutoRicevuta(autoId);
-            return ResponseEntity.ok(transazione);
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        return ResponseEntity.ok(permutaService.getTransazioneByAutoRicevuta(autoId));
     }
 
-    // ========================================
-    // CHECK IF AUTO IN PERMUTA
-    // ========================================
-    
     @GetMapping("/check/{autoId}")
-    public ResponseEntity<Map<String, Boolean>> checkAutoInPermuta(
-            @PathVariable Long autoId) {
-        boolean isInPermuta = permutaService.isAutoInPermuta(autoId);
-        return ResponseEntity.ok(Map.of("isInPermuta", isInPermuta));
+    public ResponseEntity<Map<String, Boolean>> checkAutoInPermuta(@PathVariable Long autoId) {
+        return ResponseEntity.ok(Map.of("isInPermuta", permutaService.isAutoInPermuta(autoId)));
     }
 
-    // ========================================
-    // CREATE TRANSAZIONE
-    // ========================================
-    
     @PostMapping
-    public ResponseEntity<?> createTransazione(
-            @Valid @RequestBody TransazionePermutaRequest request) {
+    public ResponseEntity<?> createTransazione(@Valid @RequestBody TransazionePermutaRequest request) {
         try {
             TransazionePermutaResponse created = permutaService.createTransazione(request);
             return ResponseEntity.status(HttpStatus.CREATED).body(created);
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest()
-                .body(Map.of("error", e.getMessage()));
-        } catch (RuntimeException e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(Map.of("error", "Errore durante la creazione della transazione"));
+        } catch (IllegalStateException e) {
+            // Auto già coinvolta in un'altra permuta
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
         }
     }
 
-    // ========================================
-    // DELETE TRANSAZIONE
-    // ========================================
-    
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteTransazione(@PathVariable Long id) {
-        try {
-            permutaService.deleteTransazione(id);
-            return ResponseEntity.ok(Map.of(
-                "message", "Transazione eliminata con successo"
-            ));
-        } catch (RuntimeException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(Map.of("error", e.getMessage()));
-        }
+        permutaService.deleteTransazione(id);
+        return ResponseEntity.ok(Map.of("message", "Transazione eliminata con successo"));
     }
-
-    // ========================================
-    // EXCEPTION HANDLER (opzionale)
-    // ========================================
-    
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, String>> handleException(Exception e) {
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-            .body(Map.of("error", e.getMessage()));
-    }
-}
+}

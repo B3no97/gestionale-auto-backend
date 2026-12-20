@@ -5,6 +5,7 @@
 package com.example.gestionale_auto.controller;
 
 import com.example.gestionale_auto.dto.*;
+import com.example.gestionale_auto.exception.NotFoundException;
 import com.example.gestionale_auto.service.AutoVetrinaService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -117,10 +118,13 @@ public class AutoVetrinaController {
             log.info("✅ Vetrina data saved successfully for auto: {}", request.getAutoId());
             return ResponseEntity.ok(new SuccessResponse("Dati vetrina salvati con successo"));
             
+        } catch (NotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ErrorResponse(e.getMessage()));
         } catch (Exception e) {
             log.error("❌ Error saving vetrina data", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse("Errore salvataggio: " + e.getMessage()));
+                .body(new ErrorResponse("Errore durante il salvataggio dei dati vetrina"));
         }
     }
 
@@ -154,10 +158,13 @@ public class AutoVetrinaController {
             log.info("✅ Gallery saved successfully for auto: {}", autoId);
             return ResponseEntity.ok(new SuccessResponse("Galleria salvata con successo"));
             
+        } catch (NotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ErrorResponse(e.getMessage()));
         } catch (Exception e) {
             log.error("❌ Error saving gallery for auto: {}", autoId, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse("Errore salvataggio galleria: " + e.getMessage()));
+                .body(new ErrorResponse("Errore durante il salvataggio della galleria"));
         }
     }
 
@@ -189,7 +196,7 @@ public class AutoVetrinaController {
         } catch (IOException e) {
             log.error("Error uploading image", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse("Errore upload: " + e.getMessage()));
+                .body(new ErrorResponse("Errore durante il caricamento dell'immagine"));
         }
     }
 
@@ -203,7 +210,7 @@ public class AutoVetrinaController {
         } catch (IOException e) {
             log.error("❌ Error deleting vetrina images", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse("Errore eliminazione immagini: " + e.getMessage()));
+                .body(new ErrorResponse("Errore durante l'eliminazione delle immagini"));
         } catch (RuntimeException e) {
             log.error("❌ Vetrina not found", e);
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -283,4 +290,4 @@ public class AutoVetrinaController {
             this.url = url;
         }
     }
-}
+}

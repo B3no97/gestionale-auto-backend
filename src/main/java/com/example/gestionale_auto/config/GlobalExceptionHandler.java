@@ -41,7 +41,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException ex) {
-        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        String messaggio = ex.getMessage() != null ? ex.getMessage() : "Richiesta non valida";
+        return ResponseEntity.badRequest().body(Map.of("error", messaggio));
     }
 
     /** Errori di validazione (@Valid): 400 con il dettaglio per campo. */

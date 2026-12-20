@@ -5,6 +5,9 @@
 package com.example.gestionale_auto.model;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -16,25 +19,32 @@ public class Movimento {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @NotNull(message = "Il veicolo è obbligatorio")
     @Column(name = "veicolo_id", nullable = false)
     private Long veicoloId;
 
+    @NotBlank(message = "La targa del veicolo è obbligatoria")
     @Column(name = "veicolo_targa", nullable = false)
     private String veicoloTarga;
 
+    @NotNull(message = "Il tipo di movimento è obbligatorio")
     @Column(name = "tipo", nullable = false)
     @Enumerated(EnumType.STRING)
     private TipoMovimento tipo; // Costo o Ricavo
 
+    @NotBlank(message = "La categoria è obbligatoria")
     @Column(name = "categoria", nullable = false)
     private String categoria;
 
+    @Size(max = 255, message = "La descrizione può avere al massimo 255 caratteri")
     @Column(name = "descrizione")
     private String descrizione;
 
+    @NotNull(message = "La data è obbligatoria")
     @Column(name = "data_movimento", nullable = false)
     private LocalDate data;
 
+    @NotNull(message = "L'importo è obbligatorio")
     @Column(name = "importo", nullable = false, precision = 12, scale = 2)
     private BigDecimal importo;
 

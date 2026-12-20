@@ -16,12 +16,23 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class SupabaseStorageService {
+
+    // Tipi ammessi e relativa estensione: il bucket è pubblico, quindi non si accetta altro che immagini
+    private static final Map<String, String> ESTENSIONI_IMMAGINE = Map.of(
+        "image/jpeg", ".jpg",
+        "image/jpg", ".jpg",
+        "image/png", ".png",
+        "image/webp", ".webp",
+        "image/gif", ".gif",
+        "image/avif", ".avif"
+    );
 
     private final SupabaseConfig supabaseConfig;
     private final OkHttpClient httpClient = new OkHttpClient();
@@ -32,16 +43,20 @@ public class SupabaseStorageService {
     public String uploadFile(Long autoId, MultipartFile file, int index) throws IOException {
         // Genera nome file unico
         String timestamp = String.valueOf(System.currentTimeMillis());
-        String originalFilename = file.getOriginalFilename();
-        String extension = originalFilename != null ? 
-            originalFilename.substring(originalFilename.lastIndexOf(".")) : ".jpg";
+        // Prima l'estensione veniva presa dal nome file: senza punto il metodo andava in errore,
+        // e qualsiasi tipo di file (es. HTML o SVG) finiva nel bucket pubblico
+        String contentType = file.getContentType() != null ? file.getContentType().toLowerCase() : null;
+        String extension = contentType != null ? ESTENSIONI_IMMAGINE.get(contentType) : null;
+        if (extension == null) {
+            throw new IllegalArgumentException("Formato non supportato: sono ammesse solo immagini JPEG, PNG, WebP, GIF o AVIF");
+        }
         
         String fileName = String.format("%d/%s_%d%s", autoId, timestamp, index, extension);
 
         // Prepara request body
         RequestBody requestBody = RequestBody.create(
             file.getBytes(),
-            MediaType.parse(file.getContentType())
+            MediaType.parse(contentType)
         );
 
         // Build URL
@@ -53,7 +68,7 @@ public class SupabaseStorageService {
             .url(uploadUrl)
             .addHeader("Authorization", "Bearer " + supabaseConfig.getSupabaseKey())
             .addHeader("apikey", supabaseConfig.getSupabaseKey())
-            .addHeader("Content-Type", file.getContentType())
+            .addHeader("Content-Type", contentType)
             .post(requestBody)
             .build();
 

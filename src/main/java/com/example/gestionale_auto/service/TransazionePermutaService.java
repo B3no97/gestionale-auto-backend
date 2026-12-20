@@ -5,6 +5,7 @@
 package com.example.gestionale_auto.service;
 
 import com.example.gestionale_auto.dto.*;
+import com.example.gestionale_auto.exception.NotFoundException;
 import com.example.gestionale_auto.model.*;
 import com.example.gestionale_auto.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +41,7 @@ public class TransazionePermutaService {
     
     public TransazionePermutaCompletaResponse getTransazioneById(Long id) {
         Object[] result = permutaRepository.findCompleteById(id)
-            .orElseThrow(() -> new RuntimeException("Transazione permuta non trovata con ID: " + id));
+            .orElseThrow(() -> new NotFoundException("Transazione permuta non trovata con ID: " + id));
         
         return mapToCompletaResponse(result);
     }
@@ -49,7 +50,7 @@ public class TransazionePermutaService {
     
     public TransazionePermutaCompletaResponse getTransazioneByAutoVenduta(Long autoVendutaId) {
         Object[] result = permutaRepository.findCompleteByAutoVendutaId(autoVendutaId)
-            .orElseThrow(() -> new RuntimeException("Nessuna transazione trovata per auto venduta ID: " + autoVendutaId));
+            .orElseThrow(() -> new NotFoundException("Nessuna transazione trovata per auto venduta ID: " + autoVendutaId));
         
         return mapToCompletaResponse(result);
     }
@@ -58,7 +59,7 @@ public class TransazionePermutaService {
     
     public TransazionePermutaCompletaResponse getTransazioneByAutoRicevuta(Long autoRicevutaId) {
         Object[] result = permutaRepository.findCompleteByAutoRicevutaId(autoRicevutaId)
-            .orElseThrow(() -> new RuntimeException("Nessuna transazione trovata per auto ricevuta ID: " + autoRicevutaId));
+            .orElseThrow(() -> new NotFoundException("Nessuna transazione trovata per auto ricevuta ID: " + autoRicevutaId));
         
         return mapToCompletaResponse(result);
     }
@@ -81,15 +82,15 @@ public class TransazionePermutaService {
 
         // Verifica che le auto esistano
         if (!autoRepository.existsById(request.getAutoVendutaId())) {
-            throw new RuntimeException("Auto venduta non trovata");
+            throw new NotFoundException("Auto venduta non trovata");
         }
         if (!autoRepository.existsById(request.getAutoRicevutaId())) {
-            throw new RuntimeException("Auto ricevuta non trovata");
+            throw new NotFoundException("Auto ricevuta non trovata");
         }
 
         // Verifica che il movimento esista
         if (!movimentoRepository.existsById(request.getMovimentoVenditaId())) {
-            throw new RuntimeException("Movimento vendita non trovato");
+            throw new NotFoundException("Movimento vendita non trovato");
         }
 
         // Verifica che le auto non siano già in altre permute
@@ -120,7 +121,7 @@ public class TransazionePermutaService {
     public void deleteTransazione(Long id) {
         
         TransazionePermuta transazione = permutaRepository.findById(id)
-            .orElseThrow(() -> new RuntimeException("Transazione non trovata"));
+            .orElseThrow(() -> new NotFoundException("Transazione non trovata"));
 
         Long autoVendutaId = transazione.getAutoVendutaId();
         Long autoRicevutaId = transazione.getAutoRicevutaId();
@@ -131,7 +132,7 @@ public class TransazionePermutaService {
 
         // 2. Ripristina stato auto venduta a "Disponibile"
         Auto autoVenduta = autoRepository.findById(autoVendutaId)
-            .orElseThrow(() -> new RuntimeException("Auto venduta non trovata"));
+            .orElseThrow(() -> new NotFoundException("Auto venduta non trovata"));
         autoVenduta.setStato(Auto.StatoAuto.Disponibile);
         autoRepository.save(autoVenduta);
 

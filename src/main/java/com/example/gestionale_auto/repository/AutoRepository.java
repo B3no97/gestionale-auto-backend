@@ -20,20 +20,20 @@ public interface AutoRepository extends JpaRepository<Auto, Long> {
     Optional<Auto> findByTarga(String targa);
 
     // Find by stato
-    List<Auto> findByStato(String stato);
+    List<Auto> findByStato(Auto.StatoAuto stato);
 
     // Find by date range
     List<Auto> findByDataAcquistoBetween(LocalDate start, LocalDate end);
 
     // Count by stato
     @Query("SELECT COUNT(a) FROM Auto a WHERE a.stato = :stato")
-    Long countByStato(@Param("stato") String stato);
+    Long countByStato(@Param("stato") Auto.StatoAuto stato);
 
 
     // Check if targa exists
     boolean existsByTarga(String targa);
 
     // Find auto ferme (più di 90 giorni)
-    @Query("SELECT a FROM Auto a WHERE a.stato = 'Disponibile' AND a.dataAcquisto < :dataLimite")
+    @Query("SELECT a FROM Auto a WHERE a.stato = com.example.gestionale_auto.model.Auto.StatoAuto.Disponibile AND a.dataAcquisto < :dataLimite")
     List<Auto> findAutoFerme(@Param("dataLimite") LocalDate dataLimite);
 }

@@ -8,6 +8,7 @@ package com.example.gestionale_auto.controller;
 import com.example.gestionale_auto.model.Auto;
 //import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.service.AutoService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -27,7 +28,7 @@ public class AutoController {
 
     // CREATE
     @PostMapping
-    public ResponseEntity<Auto> createAuto(@RequestBody Auto auto) {
+    public ResponseEntity<Auto> createAuto(@Valid @RequestBody Auto auto) {
         Auto createdAuto = autoService.createAuto(auto);
         return ResponseEntity.status(HttpStatus.CREATED).body(createdAuto);
     }
@@ -66,7 +67,7 @@ public class AutoController {
 
     // UPDATE
     @PutMapping("/{id}")
-    public ResponseEntity<Auto> updateAuto(@PathVariable Long id, @RequestBody Auto auto) {
+    public ResponseEntity<Auto> updateAuto(@PathVariable Long id, @Valid @RequestBody Auto auto) {
         Auto updatedAuto = autoService.updateAuto(id, auto);
         return ResponseEntity.ok(updatedAuto);
     }

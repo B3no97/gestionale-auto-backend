@@ -1,6 +1,9 @@
 package com.example.gestionale_auto.model;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.AllArgsConstructor;
@@ -17,15 +20,22 @@ public class Auto {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @NotBlank(message = "La marca è obbligatoria")
+    @Size(max = 50, message = "La marca può avere al massimo 50 caratteri")
     @Column(length = 50, nullable = false)
     private String marca;
 
+    @NotBlank(message = "Il modello è obbligatorio")
+    @Size(max = 50, message = "Il modello può avere al massimo 50 caratteri")
     @Column(length = 50, nullable = false)
     private String modello;
 
+    @NotBlank(message = "La targa è obbligatoria")
+    @Size(max = 15, message = "La targa può avere al massimo 15 caratteri")
     @Column(length = 15, nullable = false, unique = true)
     private String targa;
 
+    @NotNull(message = "La data di acquisto è obbligatoria")
     @Column(name = "data_acquisto", nullable = false)
     private LocalDate dataAcquisto;
 
@@ -50,6 +60,7 @@ public class Auto {
     @Column(length = 20)
     private String colore;
 
+    @NotNull(message = "Lo stato è obbligatorio")
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private StatoAuto stato;

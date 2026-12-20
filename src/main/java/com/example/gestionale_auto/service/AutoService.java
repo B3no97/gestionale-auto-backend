@@ -23,6 +23,8 @@ public class AutoService {
     // CREATE
     @Transactional
     public Auto createAuto(Auto auto) {
+        // Un id inviato dal client trasformerebbe l'inserimento in una sovrascrittura di un'auto esistente
+        auto.setId(null);
         auto.setTarga(auto.getTarga().toUpperCase());
         return autoRepository.save(auto);
     }
@@ -50,7 +52,7 @@ public class AutoService {
     // READ - Get by stato
     @Transactional(readOnly = true)
     public List<Auto> getAutoByStato(String stato) {
-        return autoRepository.findByStato(stato);
+        return autoRepository.findByStato(parseStato(stato));
     }
 
     // READ - Get by date range
@@ -98,9 +100,19 @@ public class AutoService {
     // UTILITY - Count by stato
     @Transactional(readOnly = true)
     public Long countByStato(String stato) {
-        return autoRepository.countByStato(stato);
+        return autoRepository.countByStato(parseStato(stato));
     }
 
+
+    // Lo stato dell'auto è un enum: il valore ricevuto come testo va convertito (400 se non valido)
+    private Auto.StatoAuto parseStato(String stato) {
+        for (Auto.StatoAuto s : Auto.StatoAuto.values()) {
+            if (s.name().equalsIgnoreCase(stato)) {
+                return s;
+            }
+        }
+        throw new IllegalArgumentException("Stato non valido: " + stato + " (valori ammessi: Disponibile, Venduta)");
+    }
 
     // UTILITY - Get auto ferme
     @Transactional(readOnly = true)
@@ -108,4 +120,4 @@ public class AutoService {
         LocalDate dataLimite = LocalDate.now().minusDays(90);
         return autoRepository.findAutoFerme(dataLimite);
     }
-}
+}

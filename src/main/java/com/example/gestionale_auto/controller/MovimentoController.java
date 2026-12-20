@@ -2,6 +2,7 @@ package com.example.gestionale_auto.controller;
 
 import com.example.gestionale_auto.model.Movimento;
 import com.example.gestionale_auto.service.MovimentoService;
+import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -35,7 +36,9 @@ public class MovimentoController {
     }
 
     @PostMapping
-    public ResponseEntity<Movimento> createMovimento(@RequestBody Movimento movimento) {
+    public ResponseEntity<Movimento> createMovimento(@Valid @RequestBody Movimento movimento) {
+        // Un id inviato dal client sovrascriverebbe un movimento esistente invece di crearne uno nuovo
+        movimento.setId(null);
         Movimento nuovo = movimentoService.saveMovimento(movimento);
         return ResponseEntity.status(HttpStatus.CREATED).body(nuovo);
     }
@@ -43,7 +46,7 @@ public class MovimentoController {
     @PutMapping("/{id}")
     public ResponseEntity<Movimento> updateMovimento(
             @PathVariable Long id,
-            @RequestBody Movimento movimento) {
+            @Valid @RequestBody Movimento movimento) {
         return movimentoService.getMovimentoById(id)
                 .map(existing -> {
                     movimento.setId(id);

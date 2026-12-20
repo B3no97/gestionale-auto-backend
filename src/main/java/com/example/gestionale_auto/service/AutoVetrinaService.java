@@ -5,6 +5,7 @@
 package com.example.gestionale_auto.service;
 
 import com.example.gestionale_auto.dto.*;
+import com.example.gestionale_auto.exception.NotFoundException;
 import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.model.AutoVetrina;
 import com.example.gestionale_auto.model.AutoVetrinaImmagine;
@@ -133,7 +134,7 @@ public class AutoVetrinaService {
                                 String immaginePrincipale, Categoria categoria) {
         // Verifica auto esiste
         Auto auto = autoRepository.findById(autoId)
-            .orElseThrow(() -> new RuntimeException("Auto non trovata"));
+            .orElseThrow(() -> new NotFoundException("Auto non trovata"));
 
         // Crea o aggiorna vetrina
         AutoVetrina vetrina = vetrinaRepository.findById(autoId)
@@ -161,7 +162,7 @@ public class AutoVetrinaService {
     @Transactional
     public void saveGalleriaImmaginiFromUrls(Long autoId, List<ImmagineGalleriaRequest> immagini) {
         AutoVetrina vetrina = vetrinaRepository.findById(autoId)
-            .orElseThrow(() -> new RuntimeException("Vetrina non trovata"));
+            .orElseThrow(() -> new NotFoundException("Vetrina non trovata"));
 
         // Elimina vecchie immagini dal database
         immagineRepository.deleteAllByAutoId(autoId);
@@ -182,6 +183,8 @@ public class AutoVetrinaService {
 
         vetrinaRepository.save(vetrina);
         log.info("Gallery saved for auto {} with {} images", autoId, immagini.size());
+        // Le immagini cambiano cosa mostra il sito: prima la galleria restava vecchia fino alla modifica successiva
+        ripubblicazioneSito.richiediRipubblicazione();
     }
 
     /**
