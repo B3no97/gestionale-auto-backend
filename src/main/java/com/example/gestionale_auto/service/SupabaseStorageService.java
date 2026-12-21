@@ -5,8 +5,6 @@
 package com.example.gestionale_auto.service;
 
 import com.example.gestionale_auto.config.SupabaseConfig;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.*;
@@ -51,7 +49,7 @@ public class SupabaseStorageService {
             throw new IllegalArgumentException("Formato non supportato: sono ammesse solo immagini JPEG, PNG, WebP, GIF o AVIF");
         }
         
-        String fileName = String.format("%d/%s_%d%s", autoId, timestamp, index, extension);
+        String fileName = String.format("auto-vetrina/%d/%s_%d%s", autoId, timestamp, index, extension);
 
         // Prepara request body
         RequestBody requestBody = RequestBody.create(
@@ -69,6 +67,8 @@ public class SupabaseStorageService {
             .addHeader("Authorization", "Bearer " + supabaseConfig.getSupabaseKey())
             .addHeader("apikey", supabaseConfig.getSupabaseKey())
             .addHeader("Content-Type", contentType)
+            // Il nome contiene il timestamp: il file non cambia mai, quindi può restare in cache un anno
+            .addHeader("cache-control", "max-age=31536000")
             .post(requestBody)
             .build();
 
@@ -121,56 +121,6 @@ public class SupabaseStorageService {
                 log.error("Delete failed: {}", response.code());
                 return false;
             }
-            return true;
-        }
-    }
-
-    /**
-     * Elimina tutti i file di un'auto
-     */
-    public boolean deleteAllFilesForAuto(Long autoId) throws IOException {
-        // Lista tutti i file nella cartella dell'auto
-        String listUrl = supabaseConfig.getStorageUrl() + 
-            "/object/list/" + supabaseConfig.getStorageBucket() + 
-            "?prefix=" + autoId + "/";
-
-        Request listRequest = new Request.Builder()
-            .url(listUrl)
-            .addHeader("Authorization", "Bearer " + supabaseConfig.getSupabaseKey())
-            .addHeader("apikey", supabaseConfig.getSupabaseKey())
-            .get()
-            .build();
-
-        try (Response response = httpClient.newCall(listRequest).execute()) {
-            if (!response.isSuccessful()) {
-                log.error("List files failed: {}", response.code());
-                return false;
-            }
-
-            String responseBody = response.body().string();
-            
-            // Parse JSON response per ottenere lista file
-            JsonObject jsonResponse = JsonParser.parseString(responseBody).getAsJsonObject();
-            
-            if (jsonResponse.has("error")) {
-                log.error("Error listing files: {}", jsonResponse.get("error"));
-                return false;
-            }
-
-            // Elimina ogni file
-            if (jsonResponse.has("data") && jsonResponse.get("data").isJsonArray()) {
-                jsonResponse.getAsJsonArray("data").forEach(fileElement -> {
-                    try {
-                        JsonObject fileObj = fileElement.getAsJsonObject();
-                        String fileName = fileObj.get("name").getAsString();
-                        String filePath = autoId + "/" + fileName;
-                        deleteFile(filePath);
-                    } catch (IOException e) {
-                        log.error("Error deleting file", e);
-                    }
-                });
-            }
-
             return true;
         }
     }

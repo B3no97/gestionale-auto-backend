@@ -21,6 +21,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -226,8 +228,18 @@ public class AutoVetrinaService {
             throw new RuntimeException("Vetrina non trovata");
         }
 
-        // Elimina immagini da Supabase Storage
-        storageService.deleteAllFilesForAuto(autoId);
+        // Elimina dallo storage i file registrati per questo annuncio (galleria e principale).
+        // Si parte dagli URL salvati: le cartelle usate nel tempo non sono tutte uguali.
+        Set<String> urlImmagini = new LinkedHashSet<>();
+        immagineRepository.findByAutoVetrinaAutoIdOrderByOrdineAsc(autoId)
+            .forEach(immagine -> urlImmagini.add(immagine.getUrlImmagine()));
+        vetrinaRepository.findById(autoId)
+            .ifPresent(vetrina -> urlImmagini.add(vetrina.getImmaginePrincipale()));
+        for (String url : urlImmagini) {
+            if (url != null && !url.isBlank()) {
+                storageService.deleteFile(url);
+            }
+        }
 
         // Elimina dal database (CASCADE eliminerà anche le immagini)
         vetrinaRepository.deleteByAutoId(autoId);
