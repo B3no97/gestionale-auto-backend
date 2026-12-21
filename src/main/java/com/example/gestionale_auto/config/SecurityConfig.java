@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.config;
 
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -41,6 +42,9 @@ public class SecurityConfig {
             .cors(cors -> cors.configure(http))
             
             .authorizeHttpRequests(auth -> auth
+                // Gli errori interni (500) passano dalla pagina /error: senza questa riga il token non c'è più
+                // e il 500 diventa un 401, che il gestionale scambia per sessione scaduta
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers("/").permitAll()
                 .requestMatchers("/api/auth/login").permitAll()
                 .requestMatchers("/api/auth/register").permitAll()

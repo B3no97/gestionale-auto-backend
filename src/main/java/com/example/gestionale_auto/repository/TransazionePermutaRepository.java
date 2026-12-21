@@ -48,10 +48,33 @@ public interface TransazionePermutaRepository extends JpaRepository<TransazioneP
     // ========== QUERY NATIVE PER DATI COMPLETI ==========
 
     /**
-     * Recupera tutte le transazioni con dettagli completi (dalla vista)
+     * Recupera tutte le transazioni con dettagli completi (join diretta: non dipende dalla vista v_permute_complete)
      */
-    @Query(value = "SELECT * FROM v_permute_complete ORDER BY data_transazione DESC", 
-           nativeQuery = true)
+    @Query(value = """
+        SELECT 
+            tp.id,
+            tp.data_transazione,
+            tp.prezzo_vendita,
+            tp.movimento_vendita_id,
+            tp.auto_venduta_id,
+            av.marca AS auto_venduta_marca,
+            av.modello AS auto_venduta_modello,
+            av.targa AS auto_venduta_targa,
+            av.stato AS auto_venduta_stato,
+            av.anno_immatricolazione AS auto_venduta_anno,
+            tp.auto_ricevuta_id,
+            ar.marca AS auto_ricevuta_marca,
+            ar.modello AS auto_ricevuta_modello,
+            ar.targa AS auto_ricevuta_targa,
+            ar.stato AS auto_ricevuta_stato,
+            ar.anno_immatricolazione AS auto_ricevuta_anno,
+            tp.created_at,
+            tp.updated_at
+        FROM transazioni_permuta tp
+        INNER JOIN auto av ON tp.auto_venduta_id = av.id
+        INNER JOIN auto ar ON tp.auto_ricevuta_id = ar.id
+        ORDER BY tp.data_transazione DESC
+        """, nativeQuery = true)
     List<Object[]> findAllComplete();
 
     /**

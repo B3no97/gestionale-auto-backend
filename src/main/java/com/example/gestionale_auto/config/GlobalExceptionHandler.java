@@ -39,6 +39,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ));
     }
 
+    /** Errori del database (es. vista non valida): 500 esplicito, senza dettagli all'esterno. */
+    @ExceptionHandler(org.springframework.dao.DataAccessException.class)
+    public ResponseEntity<Map<String, String>> handleDataAccess(org.springframework.dao.DataAccessException ex) {
+        org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).error("Errore database", ex);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", "Errore temporaneo del database"));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException ex) {
         String messaggio = ex.getMessage() != null ? ex.getMessage() : "Richiesta non valida";
