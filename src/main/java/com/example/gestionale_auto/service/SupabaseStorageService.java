@@ -103,6 +103,12 @@ public class SupabaseStorageService {
      * Elimina file singolo
      */
     public boolean deleteFile(String filePath) throws IOException {
+        // Un URL che non appartiene al nostro bucket (es. link esterno) non va mai cancellato
+        if (filePath.startsWith("http")
+                && !filePath.contains("/object/public/" + supabaseConfig.getStorageBucket() + "/")) {
+            log.warn("URL non appartenente al bucket, non eliminato");
+            return false;
+        }
         // Estrai il path relativo dall'URL pubblico se necessario
         String relativePath = extractRelativePath(filePath);
 

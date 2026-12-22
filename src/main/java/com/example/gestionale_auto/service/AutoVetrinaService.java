@@ -166,6 +166,13 @@ public class AutoVetrinaService {
         AutoVetrina vetrina = vetrinaRepository.findById(autoId)
             .orElseThrow(() -> new NotFoundException("Vetrina non trovata"));
 
+        // Foto che erano in galleria e non lo sono più: vanno tolte anche dallo storage (altrimenti restano orfane)
+        Set<String> urlRimossi = new LinkedHashSet<>();
+        immagineRepository.findByAutoVetrinaAutoIdOrderByOrdineAsc(autoId)
+            .forEach(vecchia -> urlRimossi.add(vecchia.getUrlImmagine()));
+        immagini.forEach(nuova -> urlRimossi.remove(nuova.getUrlImmagine()));
+        String principale = vetrina.getImmaginePrincipale();
+
         // Elimina vecchie immagini dal database
         immagineRepository.deleteAllByAutoId(autoId);
         vetrina.clearImmagini();
@@ -185,6 +192,17 @@ public class AutoVetrinaService {
 
         vetrinaRepository.save(vetrina);
         log.info("Gallery saved for auto {} with {} images", autoId, immagini.size());
+        // Cancella dallo storage solo dopo il salvataggio; un errore qui non deve annullare la modifica.
+        // La principale non si tocca: è aggiornata dalla chiamata che salva i dati della vetrina.
+        for (String url : urlRimossi) {
+            if (url != null && !url.isBlank() && !url.equals(principale)) {
+                try {
+                    storageService.deleteFile(url);
+                } catch (IOException e) {
+                    log.warn("Foto rimossa dalla galleria ma non eliminata dallo storage", e);
+                }
+            }
+        }
         // Le immagini cambiano cosa mostra il sito: prima la galleria restava vecchia fino alla modifica successiva
         ripubblicazioneSito.richiediRipubblicazione();
     }
@@ -228,8 +246,21 @@ public class AutoVetrinaService {
             throw new RuntimeException("Vetrina non trovata");
         }
 
-        // Elimina dallo storage i file registrati per questo annuncio (galleria e principale).
-        // Si parte dagli URL salvati: le cartelle usate nel tempo non sono tutte uguali.
+        eliminaFotoDallaStorage(autoId);
+
+        // Elimina dal database (CASCADE eliminerà anche le immagini)
+        vetrinaRepository.deleteByAutoId(autoId);
+        
+        log.info("Vetrina deleted for auto {}", autoId);
+        ripubblicazioneSito.richiediRipubblicazione();
+    }
+
+    /**
+     * Elimina dallo storage i file registrati per l'annuncio (galleria e principale).
+     * Si parte dagli URL salvati: le cartelle usate nel tempo non sono tutte uguali.
+     * Non fa nulla se l'auto non ha vetrina.
+     */
+    public void eliminaFotoDallaStorage(Long autoId) throws IOException {
         Set<String> urlImmagini = new LinkedHashSet<>();
         immagineRepository.findByAutoVetrinaAutoIdOrderByOrdineAsc(autoId)
             .forEach(immagine -> urlImmagini.add(immagine.getUrlImmagine()));
@@ -240,12 +271,6 @@ public class AutoVetrinaService {
                 storageService.deleteFile(url);
             }
         }
-
-        // Elimina dal database (CASCADE eliminerà anche le immagini)
-        vetrinaRepository.deleteByAutoId(autoId);
-        
-        log.info("Vetrina deleted for auto {}", autoId);
-        ripubblicazioneSito.richiediRipubblicazione();
     }
 
     /**
