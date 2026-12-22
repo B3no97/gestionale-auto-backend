@@ -96,7 +96,7 @@ public class AutoVetrinaService {
             vetrina.clearImmagini();
 
             // Upload nuove immagini
-            List<String> imageUrls = storageService.uploadMultipleFiles(request.getAutoId(), files);
+            List<String> imageUrls = storageService.uploadMultipleFiles(request.getAutoId(), cartellaFoto(request.getAutoId()), files);
 
             // Salva URL nel database
             for (int i = 0; i < imageUrls.size(); i++) {
@@ -234,7 +234,14 @@ public class AutoVetrinaService {
      * Upload singola immagine
      */
     public String uploadSingleImage(Long autoId, MultipartFile file, int index) throws IOException {
-        return storageService.uploadFile(autoId, file, index);
+        return storageService.uploadFile(autoId, cartellaFoto(autoId), file, index);
+    }
+
+    /** Nome della cartella delle foto: id, marca, modello e anno (es. "20-jeep-compass-2018"). */
+    private String cartellaFoto(Long autoId) {
+        return autoRepository.findById(autoId)
+            .map(a -> SlugAuto.auto(autoId, a.getMarca(), a.getModello(), a.getAnnoImmatricolazione()))
+            .orElse(String.valueOf(autoId));
     }
 
     /**

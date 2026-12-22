@@ -39,6 +39,17 @@ public class SupabaseStorageService {
      * Upload singolo file su Supabase Storage
      */
     public String uploadFile(Long autoId, MultipartFile file, int index) throws IOException {
+        return uploadFile(autoId, String.valueOf(autoId), file, index);
+    }
+
+    /**
+     * Upload singolo file nella cartella indicata (es. "20-jeep-compass-2018").
+     * La cartella è già uno slug sicuro: lettere minuscole, cifre e trattini.
+     */
+    public String uploadFile(Long autoId, String cartella, MultipartFile file, int index) throws IOException {
+        if (cartella == null || !cartella.matches("[a-z0-9-]+")) {
+            cartella = String.valueOf(autoId);
+        }
         // Genera nome file unico
         String timestamp = String.valueOf(System.currentTimeMillis());
         // Prima l'estensione veniva presa dal nome file: senza punto il metodo andava in errore,
@@ -49,7 +60,7 @@ public class SupabaseStorageService {
             throw new IllegalArgumentException("Formato non supportato: sono ammesse solo immagini JPEG, PNG, WebP, GIF o AVIF");
         }
         
-        String fileName = String.format("auto-vetrina/%d/%s_%d%s", autoId, timestamp, index, extension);
+        String fileName = String.format("auto-vetrina/%s/%s_%d%s", cartella, timestamp, index, extension);
 
         // Prepara request body
         RequestBody requestBody = RequestBody.create(
@@ -88,11 +99,11 @@ public class SupabaseStorageService {
     /**
      * Upload multipli file
      */
-    public List<String> uploadMultipleFiles(Long autoId, List<MultipartFile> files) throws IOException {
+    public List<String> uploadMultipleFiles(Long autoId, String cartella, List<MultipartFile> files) throws IOException {
         List<String> urls = new ArrayList<>();
         
         for (int i = 0; i < files.size(); i++) {
-            String url = uploadFile(autoId, files.get(i), i);
+            String url = uploadFile(autoId, cartella, files.get(i), i);
             urls.add(url);
         }
         
