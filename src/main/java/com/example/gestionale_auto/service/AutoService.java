@@ -7,6 +7,7 @@ import com.example.gestionale_auto.exception.NotFoundException;
 import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.repository.AutoRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -15,10 +16,12 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AutoService {
 
     private final AutoRepository autoRepository;
     private final RipubblicazioneSitoService ripubblicazioneSito;
+    private final AutoVetrinaService vetrinaService;
 
     // CREATE
     @Transactional
@@ -92,6 +95,12 @@ public class AutoService {
     public void deleteAuto(Long id) {
         if (!autoRepository.existsById(id)) {
             throw new NotFoundException("Auto non trovata con id: " + id);
+        }
+        // Prima le foto dello storage (si ricavano dagli URL nel database), poi i dati
+        try {
+            vetrinaService.eliminaFotoDallaStorage(id);
+        } catch (java.io.IOException e) {
+            log.warn("Foto dell'auto {} non eliminate dallo storage", id, e);
         }
         autoRepository.deleteById(id);
         ripubblicazioneSito.richiediRipubblicazione();
