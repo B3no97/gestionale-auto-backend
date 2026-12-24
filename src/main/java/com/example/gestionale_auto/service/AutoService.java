@@ -3,6 +3,9 @@
 // ============================================
 package com.example.gestionale_auto.service;
 
+import com.example.gestionale_auto.economia.CalcoloEconomico;
+import com.example.gestionale_auto.model.Movimento;
+import com.example.gestionale_auto.repository.MovimentoRepository;
 import com.example.gestionale_auto.exception.NotFoundException;
 import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.repository.AutoRepository;
@@ -20,6 +23,7 @@ import java.util.List;
 public class AutoService {
 
     private final AutoRepository autoRepository;
+    private final MovimentoRepository movimentoRepository;
     private final RipubblicazioneSitoService ripubblicazioneSito;
     private final AutoVetrinaService vetrinaService;
 
@@ -68,6 +72,11 @@ public class AutoService {
     @Transactional
     public Auto updateAuto(Long id, Auto auto) {
         Auto existingAuto = getAutoById(id);
+        if (existingAuto.getStato() == Auto.StatoAuto.Venduta && auto.getStato() == Auto.StatoAuto.Disponibile
+                && movimentoRepository.findByVeicoloId(id).stream().anyMatch(m -> CalcoloEconomico.isVendita(
+                        m.getTipo() == Movimento.TipoMovimento.Costo, m.getCategoria()))) {
+            throw new IllegalArgumentException("Elimina prima il movimento di vendita per riportare il veicolo Disponibile");
+        }
         
         existingAuto.setMarca(auto.getMarca());
         existingAuto.setModello(auto.getModello());
