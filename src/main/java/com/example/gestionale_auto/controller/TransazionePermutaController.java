@@ -50,6 +50,17 @@ public class TransazionePermutaController {
         return ResponseEntity.ok(Map.of("isInPermuta", permutaService.isAutoInPermuta(autoId)));
     }
 
+    @PostMapping("/completa")
+    public ResponseEntity<?> createPermutaCompleta(
+            @Valid @RequestBody PermutaCompletaRequest request) {
+        try {
+            TransazionePermutaResponse created = permutaService.createPermutaCompleta(request);
+            return ResponseEntity.status(HttpStatus.CREATED).body(created);
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
+        }
+    }
+
     @PostMapping
     public ResponseEntity<?> createTransazione(@Valid @RequestBody TransazionePermutaRequest request) {
         try {

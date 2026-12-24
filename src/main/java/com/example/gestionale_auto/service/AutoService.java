@@ -90,6 +90,7 @@ public class AutoService {
         existingAuto.setPotenzaKw(auto.getPotenzaKw());
         existingAuto.setCilindrataCc(auto.getCilindrataCc());
         existingAuto.setDataAcquisto(auto.getDataAcquisto());
+        existingAuto.setDataScadenzaRevisione(auto.getDataScadenzaRevisione());
         existingAuto.setStato(auto.getStato());
         //existingAuto.setNote(auto.getNote());
 

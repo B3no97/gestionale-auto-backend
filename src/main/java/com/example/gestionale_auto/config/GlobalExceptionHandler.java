@@ -46,6 +46,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", "Errore temporaneo del database"));
     }
 
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, String>> handleConflict(IllegalStateException ex) {
+        String messaggio = ex.getMessage() != null ? ex.getMessage() : "Operazione non consentita";
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", messaggio));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException ex) {
         String messaggio = ex.getMessage() != null ? ex.getMessage() : "Richiesta non valida";

@@ -7,6 +7,7 @@ import com.example.gestionale_auto.exception.NotFoundException;
 import com.example.gestionale_auto.model.Movimento;
 import com.example.gestionale_auto.repository.AutoRepository;
 import com.example.gestionale_auto.repository.MovimentoRepository;
+import com.example.gestionale_auto.repository.TransazionePermutaRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -22,6 +23,9 @@ public class MovimentoService {
 
     @Autowired
     private AutoRepository autoRepository;
+
+    @Autowired
+    private TransazionePermutaRepository permutaRepository;
 
     @Autowired
     private RipubblicazioneSitoService ripubblicazioneSito;
@@ -72,6 +76,10 @@ public class MovimentoService {
 
     @Transactional
     public void deleteMovimento(Long id) {
+        if (permutaRepository.existsByMovimentoVenditaId(id)) {
+            throw new IllegalStateException(
+                "Il movimento è collegato a una permuta: utilizzare la procedura di annullamento dedicata");
+        }
         Movimento movimento = movimentoRepository.findById(id).orElse(null);
         movimentoRepository.deleteById(id);
         if (movimento != null && isVendita(movimento)

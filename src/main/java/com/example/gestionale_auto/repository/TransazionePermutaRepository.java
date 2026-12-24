@@ -45,6 +45,8 @@ public interface TransazionePermutaRepository extends JpaRepository<TransazioneP
      */
     boolean existsByAutoRicevutaId(Long autoRicevutaId);
 
+    boolean existsByMovimentoVenditaId(Long movimentoVenditaId);
+
     // ========== QUERY NATIVE PER DATI COMPLETI ==========
 
     /**
