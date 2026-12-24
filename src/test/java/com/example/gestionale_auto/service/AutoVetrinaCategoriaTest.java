@@ -9,6 +9,7 @@ import com.example.gestionale_auto.model.Categoria;
 import com.example.gestionale_auto.repository.AutoRepository;
 import com.example.gestionale_auto.repository.AutoVetrinaImmagineRepository;
 import com.example.gestionale_auto.repository.AutoVetrinaRepository;
+import com.example.gestionale_auto.repository.MovimentoRepository;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.MapperFeature;
@@ -36,6 +37,7 @@ class AutoVetrinaCategoriaTest {
     @Mock private AutoVetrinaRepository vetrinaRepository;
     @Mock private AutoVetrinaImmagineRepository immagineRepository;
     @Mock private AutoRepository autoRepository;
+    @Mock private MovimentoRepository movimentoRepository;
     @Mock private SupabaseStorageService storageService;
     @Mock private RipubblicazioneSitoService ripubblicazioneSito;
 
@@ -43,7 +45,7 @@ class AutoVetrinaCategoriaTest {
 
     @BeforeEach
     void setUp() {
-        service = new AutoVetrinaService(vetrinaRepository, immagineRepository, autoRepository, storageService, ripubblicazioneSito);
+        service = new AutoVetrinaService(vetrinaRepository, immagineRepository, autoRepository, movimentoRepository, storageService, ripubblicazioneSito);
     }
 
     private Auto auto(long id) {
