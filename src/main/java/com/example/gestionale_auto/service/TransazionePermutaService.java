@@ -76,7 +76,8 @@ public class TransazionePermutaService {
      */
     @Transactional
     public TransazionePermutaResponse createPermutaCompleta(PermutaCompletaRequest request) {
-        Auto autoVenduta = autoRepository.findById(request.getAutoVendutaId())
+        // Serializza le permute concorrenti sulla stessa auto ceduta.
+        Auto autoVenduta = autoRepository.findByIdForUpdate(request.getAutoVendutaId())
             .orElseThrow(() -> new NotFoundException("Auto ceduta non trovata"));
 
         if (autoVenduta.getStato() != Auto.StatoAuto.Disponibile) {
