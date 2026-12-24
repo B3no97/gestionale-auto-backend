@@ -58,7 +58,7 @@ public class AutoVetrinaController {
     /** Endpoint riservato al gestionale: evita una richiesta per ogni veicolo. */
     @GetMapping("/gestionale")
     @PreAuthorize("isFullyAuthenticated()")
-    public ResponseEntity<List<AutoVetrinaDTO>> getAllForGestionale() {
+    public ResponseEntity<List<AutoVetrinaRiepilogoDTO>> getAllForGestionale() {
         return ResponseEntity.ok(vetrinaService.getAllForGestionale());
     }
 
