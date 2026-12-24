@@ -169,35 +169,28 @@ public class AutoVetrinaController {
     public ResponseEntity<?> saveGalleriaImmagini(
             @PathVariable Long autoId,
             @RequestBody List<ImmagineGalleriaRequest> immagini) {
-        
-        try {
-            log.info("📥 Saving {} images for auto: {}", immagini.size(), autoId);
-            
-            if (immagini == null || immagini.isEmpty()) {
-                log.error("❌ No images provided");
+
+        if (immagini == null || immagini.isEmpty() || immagini.size() > 20) {
+            return ResponseEntity.badRequest()
+                .body(new ErrorResponse("La galleria deve contenere da 1 a 20 immagini"));
+        }
+
+        for (ImmagineGalleriaRequest immagine : immagini) {
+            if (immagine == null || !autoId.equals(immagine.getAutoId())) {
                 return ResponseEntity.badRequest()
-                    .body(new ErrorResponse("La galleria deve contenere da 1 a 20 immagini"));
+                    .body(new ErrorResponse("autoId non corrispondente o immagine non valida"));
             }
-            
-            log.info("Salvataggio galleria di {} immagini per auto {}", immagini.size(), autoId);
-            for (ImmagineGalleriaRequest img : immagini) {
-                if (!autoId.equals(img.getAutoId())) {
-                    log.error("❌ Mismatch autoId: path={}, body={}", autoId, img.getAutoId());
-                    return ResponseEntity.badRequest()
-                        .body(new ErrorResponse("autoId non corrispondente"));
-                }
-            }
-            
+        }
+
+        try {
             vetrinaService.saveGalleriaImmaginiFromUrls(autoId, immagini);
-            
-            log.info("✅ Gallery saved successfully for auto: {}", autoId);
             return ResponseEntity.ok(new SuccessResponse("Galleria salvata con successo"));
-            
         } catch (NotFoundException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(new ErrorResponse(e.getMessage()));
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
         } catch (Exception e) {
-            log.error("❌ Error saving gallery for auto: {}", autoId, e);
+            log.error("Errore salvataggio galleria per auto {}", autoId, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("Errore durante il salvataggio della galleria"));
         }
