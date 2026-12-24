@@ -154,11 +154,12 @@ public class SupabaseStorageService {
 
     /** Verifica che l'URL appartenga esattamente al bucket e alla cartella gestita. */
     public boolean isManagedPublicUrl(String url) {
-        if (url == null || url.contains("?") || url.contains("#") || url.contains("..")
-                || url.indexOf('\\') >= 0) {
+        String prefix = supabaseConfig.getPublicUrl("auto-vetrina/");
+        if (url == null || !url.startsWith(prefix) || url.contains("?") || url.contains("#")) {
             return false;
         }
-        return url.startsWith(supabaseConfig.getPublicUrl("auto-vetrina/"));
+        String relativePath = url.substring(prefix.length());
+        return relativePath.matches("[a-z0-9-]+/[0-9]+_[0-9]+\\.(jpg|png|webp|gif|avif)");
     }
 
     /** Verifica che l'URL appartenga alla cartella di una specifica auto. */
