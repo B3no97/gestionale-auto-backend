@@ -5,6 +5,7 @@ import com.example.gestionale_auto.repository.AutoRepository;
 import com.example.gestionale_auto.repository.AutoVetrinaImmagineRepository;
 import com.example.gestionale_auto.repository.AutoVetrinaRepository;
 import org.junit.jupiter.api.Test;
+import com.example.gestionale_auto.exception.NotFoundException;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -41,12 +42,15 @@ class AutoVetrinaCartellaFotoTest {
     }
 
     @Test
-    void senzaAutoUsaSoloLId() throws Exception {
+    void rifiutaUploadSeAutoNonEsiste() {
         when(autoRepository.findById(5L)).thenReturn(Optional.empty());
         MockMultipartFile file = new MockMultipartFile("file", "a.jpg", "image/jpeg", new byte[]{1});
 
-        service.uploadSingleImage(5L, file, 0);
+        org.junit.jupiter.api.Assertions.assertThrows(
+            NotFoundException.class,
+            () -> service.uploadSingleImage(5L, file, 0)
+        );
 
-        verify(storageService).uploadFile(5L, "5", file, 0);
+        verifyNoInteractions(storageService);
     }
 }

@@ -17,6 +17,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -46,6 +48,12 @@ public class AutoVetrinaService {
             .stream()
             .map(AutoVetrinaDTO::fromEntity)
             .collect(Collectors.toList());
+    }
+
+    /** Riepilogo leggero per il gestionale, senza caricare la galleria. */
+    @Transactional(readOnly = true)
+    public List<AutoVetrinaRiepilogoDTO> getAllForGestionale() {
+        return vetrinaRepository.findAllRiepiloghi();
     }
 
     /**
@@ -128,33 +136,119 @@ public class AutoVetrinaService {
     }
 
     /**
-     * ✅ Salva solo dati vetrina (senza immagini)
-     * Usato dal flusso frontend Angular
+     * Salva dati e galleria nella stessa transazione: l'annuncio diventa pubblico
+     * solo quando l'intero contenuto è persistito.
      */
+    @Transactional
+    public void saveVetrinaCompleta(Long autoId, String descrizione, java.math.BigDecimal prezzoVendita,
+                                    String immaginePrincipale, Categoria categoria,
+                                    List<ImmagineGalleriaRequest> immagini) {
+        if (descrizione == null || descrizione.isBlank() || descrizione.length() > 2000) {
+            throw new IllegalArgumentException("La descrizione è obbligatoria e non può superare 2000 caratteri");
+        }
+        if (prezzoVendita == null || prezzoVendita.signum() <= 0) {
+            throw new IllegalArgumentException("Il prezzo di vendita deve essere maggiore di zero");
+        }
+        if (immagini == null || immagini.isEmpty() || immagini.size() > 20) {
+            throw new IllegalArgumentException("La galleria deve contenere da 1 a 20 immagini");
+        }
+
+        Auto auto = autoRepository.findById(autoId)
+            .orElseThrow(() -> new NotFoundException("Auto non trovata"));
+        AutoVetrina vetrina = vetrinaRepository.findByIdWithImmagini(autoId)
+            .orElseGet(AutoVetrina::new);
+
+        Set<String> nuoviUrl = new LinkedHashSet<>();
+        for (ImmagineGalleriaRequest immagine : immagini) {
+            if (immagine == null || !autoId.equals(immagine.getAutoId())
+                    || immagine.getUrlImmagine() == null
+                    || !storageService.isManagedPublicUrlForAuto(immagine.getUrlImmagine(), autoId)
+                    || !nuoviUrl.add(immagine.getUrlImmagine())) {
+                throw new IllegalArgumentException("La galleria contiene un'immagine non valida o duplicata");
+            }
+        }
+        if (!nuoviUrl.contains(immaginePrincipale)) {
+            throw new IllegalArgumentException("L'immagine principale deve appartenere alla galleria");
+        }
+
+        Set<String> urlDaEliminare = new LinkedHashSet<>();
+        immagineRepository.findByAutoVetrinaAutoIdOrderByOrdineAsc(autoId)
+            .forEach(img -> urlDaEliminare.add(img.getUrlImmagine()));
+        if (vetrina.getImmaginePrincipale() != null) {
+            urlDaEliminare.add(vetrina.getImmaginePrincipale());
+        }
+        urlDaEliminare.removeAll(nuoviUrl);
+
+        vetrina.setAuto(auto);
+        vetrina.setDescrizione(descrizione.trim());
+        vetrina.setPrezzoVendita(prezzoVendita);
+        vetrina.setImmaginePrincipale(immaginePrincipale);
+        vetrina.setPubblicata(true);
+        if (categoria != null) {
+            vetrina.setCategoria(categoria);
+        }
+
+        immagineRepository.deleteAllByAutoId(autoId);
+        vetrina.clearImmagini();
+        for (int i = 0; i < immagini.size(); i++) {
+            ImmagineGalleriaRequest dto = immagini.get(i);
+            AutoVetrinaImmagine immagine = new AutoVetrinaImmagine();
+            immagine.setUrlImmagine(dto.getUrlImmagine());
+            immagine.setOrdine(i);
+            immagine.setNomeFile(dto.getNomeFile());
+            immagine.setDimensioneBytes(dto.getDimensioneBytes() != null ? dto.getDimensioneBytes() : 0L);
+            vetrina.addImmagine(immagine);
+        }
+
+        vetrinaRepository.save(vetrina);
+        log.info("Vetrina salvata per auto {} con {} immagini", autoId, immagini.size());
+        dopoCommit(() -> {
+            for (String url : urlDaEliminare) {
+                try {
+                    storageService.deleteFile(url);
+                } catch (Exception e) {
+                    log.warn("Immagine rimossa dalla galleria ma non eliminata dallo storage");
+                }
+            }
+            ripubblicazioneSito.richiediRipubblicazione();
+        });
+    }
+
+    /**
+     * Compatibilità temporanea con le versioni precedenti del frontend.
+     * Le nuove versioni devono usare saveVetrinaCompleta per salvare dati e galleria insieme.
+     */
+    @Deprecated
     @Transactional
     public void saveVetrinaData(Long autoId, String descrizione, java.math.BigDecimal prezzoVendita,
                                 String immaginePrincipale, Categoria categoria) {
-        // Verifica auto esiste
         Auto auto = autoRepository.findById(autoId)
             .orElseThrow(() -> new NotFoundException("Auto non trovata"));
-
-        // Crea o aggiorna vetrina
-        AutoVetrina vetrina = vetrinaRepository.findById(autoId)
-            .orElse(new AutoVetrina());
-
+        AutoVetrina vetrina = vetrinaRepository.findById(autoId).orElseGet(AutoVetrina::new);
         vetrina.setAuto(auto);
         vetrina.setDescrizione(descrizione);
         vetrina.setPrezzoVendita(prezzoVendita);
         vetrina.setImmaginePrincipale(immaginePrincipale);
         vetrina.setPubblicata(true);
-        // Categoria assente: nuova vetrina = AUTO (default dell'entità), esistente = invariata
         if (categoria != null) {
             vetrina.setCategoria(categoria);
         }
-
         vetrinaRepository.save(vetrina);
-        log.info("Vetrina data saved for auto {}", autoId);
-        ripubblicazioneSito.richiediRipubblicazione();
+        dopoCommit(ripubblicazioneSito::richiediRipubblicazione);
+    }
+
+    /** Esegue operazioni esterne solo dopo il commit del database. */
+    private void dopoCommit(Runnable azione) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    azione.run();
+                }
+            });
+        } else {
+            azione.run();
+        }
     }
 
     /**
@@ -163,6 +257,18 @@ public class AutoVetrinaService {
      */
     @Transactional
     public void saveGalleriaImmaginiFromUrls(Long autoId, List<ImmagineGalleriaRequest> immagini) {
+        if (immagini == null || immagini.isEmpty() || immagini.size() > 20) {
+            throw new IllegalArgumentException("La galleria deve contenere da 1 a 20 immagini");
+        }
+        Set<String> nuoviUrl = new LinkedHashSet<>();
+        for (ImmagineGalleriaRequest immagine : immagini) {
+            if (immagine == null || !autoId.equals(immagine.getAutoId())
+                    || !storageService.isManagedPublicUrlForAuto(immagine.getUrlImmagine(), autoId)
+                    || !nuoviUrl.add(immagine.getUrlImmagine())) {
+                throw new IllegalArgumentException("La galleria contiene un'immagine non valida o duplicata");
+            }
+        }
+
         AutoVetrina vetrina = vetrinaRepository.findById(autoId)
             .orElseThrow(() -> new NotFoundException("Vetrina non trovata"));
 
@@ -192,19 +298,19 @@ public class AutoVetrinaService {
 
         vetrinaRepository.save(vetrina);
         log.info("Gallery saved for auto {} with {} images", autoId, immagini.size());
-        // Cancella dallo storage solo dopo il salvataggio; un errore qui non deve annullare la modifica.
-        // La principale non si tocca: è aggiornata dalla chiamata che salva i dati della vetrina.
-        for (String url : urlRimossi) {
-            if (url != null && !url.isBlank() && !url.equals(principale)) {
-                try {
-                    storageService.deleteFile(url);
-                } catch (IOException e) {
-                    log.warn("Foto rimossa dalla galleria ma non eliminata dallo storage", e);
+        // Storage e rebuild solo dopo il commit del database.
+        dopoCommit(() -> {
+            for (String url : urlRimossi) {
+                if (url != null && !url.isBlank() && !url.equals(principale)) {
+                    try {
+                        storageService.deleteFile(url);
+                    } catch (Exception e) {
+                        log.warn("Foto rimossa dalla galleria ma non eliminata dallo storage");
+                    }
                 }
             }
-        }
-        // Le immagini cambiano cosa mostra il sito: prima la galleria restava vecchia fino alla modifica successiva
-        ripubblicazioneSito.richiediRipubblicazione();
+            ripubblicazioneSito.richiediRipubblicazione();
+        });
     }
 
     /**
@@ -231,10 +337,35 @@ public class AutoVetrinaService {
     }
 
     /**
+     * Compensa upload non associati ad alcuna vetrina dopo un errore del flusso frontend.
+     */
+    public void deleteUploadedImages(Long autoId, List<String> urls) throws IOException {
+        if (urls == null || urls.isEmpty() || urls.size() > 20) {
+            throw new IllegalArgumentException("Elenco immagini temporanee non valido");
+        }
+        if (!autoRepository.existsById(autoId)) {
+            throw new NotFoundException("Auto non trovata");
+        }
+
+        Set<String> unici = new LinkedHashSet<>(urls);
+        if (unici.size() != urls.size()
+                || unici.stream().anyMatch(url -> !storageService.isManagedPublicUrlForAuto(url, autoId))) {
+            throw new IllegalArgumentException("Uno o più URL non appartengono alle immagini temporanee dell'auto");
+        }
+
+        for (String url : unici) {
+            storageService.deleteFile(url);
+        }
+    }
+
+    /**
      * Upload singola immagine
      */
     public String uploadSingleImage(Long autoId, MultipartFile file, int index) throws IOException {
-        return storageService.uploadFile(autoId, cartellaFoto(autoId), file, index);
+        Auto auto = autoRepository.findById(autoId)
+            .orElseThrow(() -> new NotFoundException("Auto non trovata"));
+        String cartella = SlugAuto.auto(autoId, auto.getMarca(), auto.getModello(), auto.getAnnoImmatricolazione());
+        return storageService.uploadFile(autoId, cartella, file, index);
     }
 
     /** Nome della cartella delle foto: id, marca, modello e anno (es. "20-jeep-compass-2018"). */
@@ -253,13 +384,26 @@ public class AutoVetrinaService {
             throw new RuntimeException("Vetrina non trovata");
         }
 
-        eliminaFotoDallaStorage(autoId);
+        Set<String> urlDaEliminare = new LinkedHashSet<>();
+        immagineRepository.findByAutoVetrinaAutoIdOrderByOrdineAsc(autoId)
+            .forEach(img -> urlDaEliminare.add(img.getUrlImmagine()));
+        vetrinaRepository.findById(autoId)
+            .map(AutoVetrina::getImmaginePrincipale)
+            .ifPresent(urlDaEliminare::add);
 
-        // Elimina dal database (CASCADE eliminerà anche le immagini)
+        // Prima si conferma la rimozione dal database; lo storage viene aggiornato dopo il commit.
         vetrinaRepository.deleteByAutoId(autoId);
-        
-        log.info("Vetrina deleted for auto {}", autoId);
-        ripubblicazioneSito.richiediRipubblicazione();
+        log.info("Vetrina rimossa dal database per auto {}", autoId);
+        dopoCommit(() -> {
+            for (String url : urlDaEliminare) {
+                try {
+                    storageService.deleteFile(url);
+                } catch (Exception e) {
+                    log.warn("Vetrina rimossa ma un'immagine non è stata eliminata dallo storage");
+                }
+            }
+            ripubblicazioneSito.richiediRipubblicazione();
+        });
     }
 
     /**
@@ -272,12 +416,19 @@ public class AutoVetrinaService {
         immagineRepository.findByAutoVetrinaAutoIdOrderByOrdineAsc(autoId)
             .forEach(immagine -> urlImmagini.add(immagine.getUrlImmagine()));
         vetrinaRepository.findById(autoId)
-            .ifPresent(vetrina -> urlImmagini.add(vetrina.getImmaginePrincipale()));
-        for (String url : urlImmagini) {
-            if (url != null && !url.isBlank()) {
-                storageService.deleteFile(url);
+            .map(AutoVetrina::getImmaginePrincipale)
+            .ifPresent(urlImmagini::add);
+
+        // Chiamato anche da AutoService.deleteAuto: non eliminare file prima del commit DB.
+        dopoCommit(() -> {
+            for (String url : urlImmagini) {
+                try {
+                    storageService.deleteFile(url);
+                } catch (Exception e) {
+                    log.warn("Immagine dell'auto {} non eliminata dallo storage", autoId);
+                }
             }
-        }
+        });
     }
 
     /**
@@ -299,6 +450,6 @@ public class AutoVetrinaService {
         
         vetrina.setPubblicata(pubblicata);
         vetrinaRepository.save(vetrina);
-        ripubblicazioneSito.richiediRipubblicazione();
+        dopoCommit(ripubblicazioneSito::richiediRipubblicazione);
     }
 }

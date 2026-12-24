@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -54,6 +55,13 @@ public class AutoVetrinaController {
             && !(authentication instanceof AnonymousAuthenticationToken);
     }
 
+    /** Endpoint riservato al gestionale: evita una richiesta per ogni veicolo. */
+    @GetMapping("/gestionale")
+    @PreAuthorize("isFullyAuthenticated()")
+    public ResponseEntity<List<AutoVetrinaRiepilogoDTO>> getAllForGestionale() {
+        return ResponseEntity.ok(vetrinaService.getAllForGestionale());
+    }
+
     @GetMapping("/{autoId}")
     public ResponseEntity<?> getById(@PathVariable Long autoId, Authentication authentication) {
         log.info("Getting vetrina for auto: {}", autoId);
@@ -75,38 +83,69 @@ public class AutoVetrinaController {
     }
 
     /**
-     * ✅ POST /api/vetrina - Salva SOLO dati vetrina (JSON)
+     * POST /api/vetrina/pubblicazione - Salva dati e galleria in modo atomico
      */
+    @PostMapping(path = "/pubblicazione", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> saveVetrinaCompleta(@RequestBody SaveVetrinaRequest request) {
+        try {
+            if (request == null || request.getAutoId() == null) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("autoId è obbligatorio"));
+            }
+            if (request.getDescrizione() == null || request.getDescrizione().isBlank()
+                    || request.getDescrizione().length() > 2000) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("La descrizione è obbligatoria (massimo 2000 caratteri)"));
+            }
+            if (request.getPrezzoVendita() == null || request.getPrezzoVendita().signum() <= 0) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("Il prezzo di vendita deve essere maggiore di zero"));
+            }
+            if (request.getImmagini() == null || request.getImmagini().isEmpty()
+                    || request.getImmagini().size() > 20) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("La galleria deve contenere da 1 a 20 immagini"));
+            }
+            if (request.getImmaginePrincipale() == null || request.getImmaginePrincipale().isBlank()) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("L'immagine principale è obbligatoria"));
+            }
+
+            vetrinaService.saveVetrinaCompleta(
+                request.getAutoId(),
+                request.getDescrizione(),
+                request.getPrezzoVendita(),
+                request.getImmaginePrincipale(),
+                request.getCategoria(),
+                request.getImmagini()
+            );
+
+            return ResponseEntity.ok(new SuccessResponse("Vetrina salvata e pubblicata con successo"));
+        } catch (NotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
+        } catch (Exception e) {
+            log.error("Errore durante il salvataggio della vetrina per auto {}", request == null ? null : request.getAutoId(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new ErrorResponse("Errore durante il salvataggio della vetrina"));
+        }
+    }
+
+    /**
+     * Endpoint legacy mantenuto per compatibilità con le versioni precedenti del frontend.
+     * Le nuove versioni devono usare POST /pubblicazione per salvare dati e galleria insieme.
+     */
+    @Deprecated
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> saveVetrinaData(@RequestBody SaveVetrinaRequest request) {
         try {
-            log.info("📥 Saving vetrina data for auto: {}", request.getAutoId());
-            log.info("📦 Request body: autoId={}, descrizione={}, prezzoVendita={}, immaginePrincipale={}", 
-                request.getAutoId(), 
-                request.getDescrizione(), 
-                request.getPrezzoVendita(), 
-                request.getImmaginePrincipale());
-            
-            // Validazione
-            if (request.getAutoId() == null) {
-                log.error("❌ autoId is null");
-                return ResponseEntity.badRequest()
-                    .body(new ErrorResponse("autoId è obbligatorio"));
+            if (request == null || request.getAutoId() == null) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("autoId è obbligatorio"));
             }
-            
-            if (request.getDescrizione() == null || request.getDescrizione().trim().isEmpty()) {
-                log.error("❌ descrizione is null or empty");
-                return ResponseEntity.badRequest()
-                    .body(new ErrorResponse("descrizione è obbligatoria"));
+            if (request.getDescrizione() == null || request.getDescrizione().isBlank()
+                    || request.getDescrizione().length() > 2000) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("La descrizione è obbligatoria (massimo 2000 caratteri)"));
             }
-            
-            if (request.getPrezzoVendita() == null) {
-                log.error("❌ prezzoVendita is null");
-                return ResponseEntity.badRequest()
-                    .body(new ErrorResponse("prezzoVendita è obbligatorio"));
+            if (request.getPrezzoVendita() == null || request.getPrezzoVendita().signum() <= 0) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("Il prezzo di vendita deve essere maggiore di zero"));
             }
-            
-            // Salva nel database
+
             vetrinaService.saveVetrinaData(
                 request.getAutoId(),
                 request.getDescrizione(),
@@ -114,55 +153,44 @@ public class AutoVetrinaController {
                 request.getImmaginePrincipale(),
                 request.getCategoria()
             );
-
-            log.info("✅ Vetrina data saved successfully for auto: {}", request.getAutoId());
             return ResponseEntity.ok(new SuccessResponse("Dati vetrina salvati con successo"));
-            
         } catch (NotFoundException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(new ErrorResponse(e.getMessage()));
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
         } catch (Exception e) {
-            log.error("❌ Error saving vetrina data", e);
+            log.error("Errore durante il salvataggio legacy della vetrina", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("Errore durante il salvataggio dei dati vetrina"));
         }
     }
 
-    /**
-     * ✅ POST /api/vetrina/{autoId}/immagini - Salva galleria immagini
-     */
     @PostMapping("/{autoId}/immagini")
     public ResponseEntity<?> saveGalleriaImmagini(
             @PathVariable Long autoId,
             @RequestBody List<ImmagineGalleriaRequest> immagini) {
-        
-        try {
-            log.info("📥 Saving {} images for auto: {}", immagini.size(), autoId);
-            
-            if (immagini == null || immagini.isEmpty()) {
-                log.error("❌ No images provided");
+
+        if (immagini == null || immagini.isEmpty() || immagini.size() > 20) {
+            return ResponseEntity.badRequest()
+                .body(new ErrorResponse("La galleria deve contenere da 1 a 20 immagini"));
+        }
+
+        for (ImmagineGalleriaRequest immagine : immagini) {
+            if (immagine == null || !autoId.equals(immagine.getAutoId())) {
                 return ResponseEntity.badRequest()
-                    .body(new ErrorResponse("Nessuna immagine fornita"));
+                    .body(new ErrorResponse("autoId non corrispondente o immagine non valida"));
             }
-            
-            for (ImmagineGalleriaRequest img : immagini) {
-                if (!autoId.equals(img.getAutoId())) {
-                    log.error("❌ Mismatch autoId: path={}, body={}", autoId, img.getAutoId());
-                    return ResponseEntity.badRequest()
-                        .body(new ErrorResponse("autoId non corrispondente"));
-                }
-            }
-            
+        }
+
+        try {
             vetrinaService.saveGalleriaImmaginiFromUrls(autoId, immagini);
-            
-            log.info("✅ Gallery saved successfully for auto: {}", autoId);
             return ResponseEntity.ok(new SuccessResponse("Galleria salvata con successo"));
-            
         } catch (NotFoundException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(new ErrorResponse(e.getMessage()));
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
         } catch (Exception e) {
-            log.error("❌ Error saving gallery for auto: {}", autoId, e);
+            log.error("Errore salvataggio galleria per auto {}", autoId, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("Errore durante il salvataggio della galleria"));
         }
@@ -188,15 +216,39 @@ public class AutoVetrinaController {
             @PathVariable Long autoId,
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "index", defaultValue = "0") int index) {
-        
+
         try {
-            log.info("Uploading single image for auto: {}", autoId);
             String url = vetrinaService.uploadSingleImage(autoId, file, index);
             return ResponseEntity.ok(new UploadImageResponse(url));
+        } catch (NotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
         } catch (IOException e) {
-            log.error("Error uploading image", e);
+            log.error("Errore upload immagine per auto {}", autoId, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("Errore durante il caricamento dell'immagine"));
+        }
+    }
+
+    /**
+     * Elimina immagini appena caricate ma non associate a una pubblicazione completata.
+     */
+    @DeleteMapping("/{autoId}/upload")
+    public ResponseEntity<?> deleteUploadedImages(
+            @PathVariable Long autoId,
+            @RequestBody List<String> urls) {
+        try {
+            vetrinaService.deleteUploadedImages(autoId, urls);
+            return ResponseEntity.noContent().build();
+        } catch (NotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
+        } catch (IOException e) {
+            log.warn("Pulizia upload temporanei non completata per auto {}", autoId);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new ErrorResponse("Impossibile eliminare tutte le immagini temporanee"));
         }
     }
 

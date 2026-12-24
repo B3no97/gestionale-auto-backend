@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * DTO per salvare i dati base della vetrina
@@ -57,4 +58,8 @@ public class SaveVetrinaRequest {
      */
     @JsonProperty("categoria")
     private Categoria categoria;
+
+    /** Galleria completa da salvare insieme ai dati dell'annuncio. */
+    @JsonProperty("immagini")
+    private List<ImmagineGalleriaRequest> immagini;
 }

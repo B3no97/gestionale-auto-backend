@@ -1,6 +1,7 @@
 package com.example.gestionale_auto.service;
 
 import com.example.gestionale_auto.dto.AutoVetrinaDTO;
+import com.example.gestionale_auto.dto.ImmagineGalleriaRequest;
 import com.example.gestionale_auto.dto.SaveVetrinaRequest;
 import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.model.AutoVetrina;
@@ -21,6 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -54,9 +56,13 @@ class AutoVetrinaCategoriaTest {
 
     private AutoVetrina salva(Long autoId, Optional<AutoVetrina> esistente, Categoria categoria) {
         when(autoRepository.findById(autoId)).thenReturn(Optional.of(auto(autoId)));
-        when(vetrinaRepository.findById(autoId)).thenReturn(esistente);
+        when(vetrinaRepository.findByIdWithImmagini(autoId)).thenReturn(esistente);
+        when(immagineRepository.findByAutoVetrinaAutoIdOrderByOrdineAsc(autoId)).thenReturn(List.of());
+        String url = "https://x/storage/v1/object/public/auto-images/auto-vetrina/" + autoId + "/a.jpg";
+        when(storageService.isManagedPublicUrlForAuto(url, autoId)).thenReturn(true);
 
-        service.saveVetrinaData(autoId, "descrizione", new BigDecimal("1000"), "img.jpg", categoria);
+        service.saveVetrinaCompleta(autoId, "descrizione", new BigDecimal("1000"), url, categoria,
+            List.of(new ImmagineGalleriaRequest(autoId, url, 0)));
 
         ArgumentCaptor<AutoVetrina> captor = ArgumentCaptor.forClass(AutoVetrina.class);
         verify(vetrinaRepository).save(captor.capture());
