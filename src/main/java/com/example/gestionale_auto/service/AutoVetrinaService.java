@@ -305,10 +305,10 @@ public class AutoVetrinaService {
      * Upload singola immagine
      */
     public String uploadSingleImage(Long autoId, MultipartFile file, int index) throws IOException {
-        if (!autoRepository.existsById(autoId)) {
-            throw new NotFoundException("Auto non trovata");
-        }
-        return storageService.uploadFile(autoId, cartellaFoto(autoId), file, index);
+        Auto auto = autoRepository.findById(autoId)
+            .orElseThrow(() -> new NotFoundException("Auto non trovata"));
+        String cartella = SlugAuto.auto(autoId, auto.getMarca(), auto.getModello(), auto.getAnnoImmatricolazione());
+        return storageService.uploadFile(autoId, cartella, file, index);
     }
 
     /** Nome della cartella delle foto: id, marca, modello e anno (es. "20-jeep-compass-2018"). */
