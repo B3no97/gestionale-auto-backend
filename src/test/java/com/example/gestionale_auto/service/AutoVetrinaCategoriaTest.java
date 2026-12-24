@@ -61,7 +61,7 @@ class AutoVetrinaCategoriaTest {
         String url = "https://x/storage/v1/object/public/auto-images/auto-vetrina/" + autoId + "/a.jpg";
         when(storageService.isManagedPublicUrlForAuto(url, autoId)).thenReturn(true);
 
-        service.saveVetrinaData(autoId, "descrizione", new BigDecimal("1000"), url, categoria,
+        service.saveVetrinaCompleta(autoId, "descrizione", new BigDecimal("1000"), url, categoria,
             List.of(new ImmagineGalleriaRequest(autoId, url, 0)));
 
         ArgumentCaptor<AutoVetrina> captor = ArgumentCaptor.forClass(AutoVetrina.class);
