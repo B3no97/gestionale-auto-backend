@@ -257,6 +257,18 @@ public class AutoVetrinaService {
      */
     @Transactional
     public void saveGalleriaImmaginiFromUrls(Long autoId, List<ImmagineGalleriaRequest> immagini) {
+        if (immagini == null || immagini.isEmpty() || immagini.size() > 20) {
+            throw new IllegalArgumentException("La galleria deve contenere da 1 a 20 immagini");
+        }
+        Set<String> nuoviUrl = new LinkedHashSet<>();
+        for (ImmagineGalleriaRequest immagine : immagini) {
+            if (immagine == null || !autoId.equals(immagine.getAutoId())
+                    || !storageService.isManagedPublicUrlForAuto(immagine.getUrlImmagine(), autoId)
+                    || !nuoviUrl.add(immagine.getUrlImmagine())) {
+                throw new IllegalArgumentException("La galleria contiene un'immagine non valida o duplicata");
+            }
+        }
+
         AutoVetrina vetrina = vetrinaRepository.findById(autoId)
             .orElseThrow(() -> new NotFoundException("Vetrina non trovata"));
 
@@ -286,19 +298,19 @@ public class AutoVetrinaService {
 
         vetrinaRepository.save(vetrina);
         log.info("Gallery saved for auto {} with {} images", autoId, immagini.size());
-        // Cancella dallo storage solo dopo il salvataggio; un errore qui non deve annullare la modifica.
-        // La principale non si tocca: è aggiornata dalla chiamata che salva i dati della vetrina.
-        for (String url : urlRimossi) {
-            if (url != null && !url.isBlank() && !url.equals(principale)) {
-                try {
-                    storageService.deleteFile(url);
-                } catch (IOException e) {
-                    log.warn("Foto rimossa dalla galleria ma non eliminata dallo storage", e);
+        // Storage e rebuild solo dopo il commit del database.
+        dopoCommit(() -> {
+            for (String url : urlRimossi) {
+                if (url != null && !url.isBlank() && !url.equals(principale)) {
+                    try {
+                        storageService.deleteFile(url);
+                    } catch (Exception e) {
+                        log.warn("Foto rimossa dalla galleria ma non eliminata dallo storage");
+                    }
                 }
             }
-        }
-        // Le immagini cambiano cosa mostra il sito: prima la galleria restava vecchia fino alla modifica successiva
-        ripubblicazioneSito.richiediRipubblicazione();
+            ripubblicazioneSito.richiediRipubblicazione();
+        });
     }
 
     /**
