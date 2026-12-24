@@ -85,8 +85,8 @@ public class AutoVetrinaController {
     /**
      * ✅ POST /api/vetrina - Salva SOLO dati vetrina (JSON)
      */
-    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> saveVetrinaData(@RequestBody SaveVetrinaRequest request) {
+    @PostMapping(path = "/pubblicazione", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> saveVetrinaCompleta(@RequestBody SaveVetrinaRequest request) {
         try {
             if (request == null || request.getAutoId() == null) {
                 return ResponseEntity.badRequest().body(new ErrorResponse("autoId è obbligatorio"));
