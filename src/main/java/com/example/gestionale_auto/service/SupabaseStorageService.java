@@ -32,6 +32,8 @@ public class SupabaseStorageService {
         "image/avif", ".avif"
     );
 
+    private static final long DIMENSIONE_MASSIMA_BYTES = 20L * 1024 * 1024;
+
     private final SupabaseConfig supabaseConfig;
     private final OkHttpClient httpClient = new OkHttpClient();
 
@@ -47,6 +49,15 @@ public class SupabaseStorageService {
      * La cartella è già uno slug sicuro: lettere minuscole, cifre e trattini.
      */
     public String uploadFile(Long autoId, String cartella, MultipartFile file, int index) throws IOException {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Il file immagine è vuoto");
+        }
+        if (file.getSize() > DIMENSIONE_MASSIMA_BYTES) {
+            throw new IllegalArgumentException("L'immagine non può superare 20 MB");
+        }
+        if (index < 0 || index >= 20) {
+            throw new IllegalArgumentException("Indice immagine non valido");
+        }
         if (cartella == null || !cartella.matches("[a-z0-9-]+")) {
             cartella = String.valueOf(autoId);
         }
@@ -114,10 +125,9 @@ public class SupabaseStorageService {
      * Elimina file singolo
      */
     public boolean deleteFile(String filePath) throws IOException {
-        // Un URL che non appartiene al nostro bucket (es. link esterno) non va mai cancellato
-        if (filePath.startsWith("http")
-                && !filePath.contains("/object/public/" + supabaseConfig.getStorageBucket() + "/")) {
-            log.warn("URL non appartenente al bucket, non eliminato");
+        // Non cancellare URL esterni o path fuori dalla cartella gestita dall'applicazione.
+        if (!isManagedPublicUrl(filePath)) {
+            log.warn("URL non appartenente alla cartella vetrina gestita, non eliminato");
             return false;
         }
         // Estrai il path relativo dall'URL pubblico se necessario
@@ -140,6 +150,15 @@ public class SupabaseStorageService {
             }
             return true;
         }
+    }
+
+    /** Verifica che l'URL appartenga esattamente al bucket e alla cartella gestita. */
+    public boolean isManagedPublicUrl(String url) {
+        if (url == null || url.contains("?") || url.contains("#") || url.contains("..")
+                || url.indexOf('\\') >= 0) {
+            return false;
+        }
+        return url.startsWith(supabaseConfig.getPublicUrl("auto-vetrina/"));
     }
 
     /**
