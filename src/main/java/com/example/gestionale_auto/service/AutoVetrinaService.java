@@ -359,12 +359,19 @@ public class AutoVetrinaService {
         immagineRepository.findByAutoVetrinaAutoIdOrderByOrdineAsc(autoId)
             .forEach(immagine -> urlImmagini.add(immagine.getUrlImmagine()));
         vetrinaRepository.findById(autoId)
-            .ifPresent(vetrina -> urlImmagini.add(vetrina.getImmaginePrincipale()));
-        for (String url : urlImmagini) {
-            if (url != null && !url.isBlank()) {
-                storageService.deleteFile(url);
+            .map(AutoVetrina::getImmaginePrincipale)
+            .ifPresent(urlImmagini::add);
+
+        // Chiamato anche da AutoService.deleteAuto: non eliminare file prima del commit DB.
+        dopoCommit(() -> {
+            for (String url : urlImmagini) {
+                try {
+                    storageService.deleteFile(url);
+                } catch (IOException e) {
+                    log.warn("Immagine dell'auto {} non eliminata dallo storage", autoId);
+                }
             }
-        }
+        });
     }
 
     /**
