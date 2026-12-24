@@ -70,6 +70,73 @@ public class TransazionePermutaService {
         return permutaRepository.existsByAutoVendutaIdOrAutoRicevutaId(autoId, autoId);
     }
 
+    /**
+     * Registra l'intero ciclo di permuta con un solo commit DB.
+     * Se una qualsiasi scrittura fallisce, Spring esegue il rollback di tutte.
+     */
+    @Transactional
+    public TransazionePermutaResponse createPermutaCompleta(PermutaCompletaRequest request) {
+        Auto autoVenduta = autoRepository.findById(request.getAutoVendutaId())
+            .orElseThrow(() -> new NotFoundException("Auto ceduta non trovata"));
+
+        if (autoVenduta.getStato() != Auto.StatoAuto.Disponibile) {
+            throw new IllegalStateException("L'auto ceduta non è disponibile");
+        }
+        if (permutaRepository.existsByAutoVendutaIdOrAutoRicevutaId(
+                autoVenduta.getId(), autoVenduta.getId())) {
+            throw new IllegalStateException("L'auto ceduta è già coinvolta in una permuta");
+        }
+        boolean venditaEsistente = movimentoRepository.findByVeicoloId(autoVenduta.getId()).stream()
+            .anyMatch(m -> com.example.gestionale_auto.economia.CalcoloEconomico.isVendita(
+                m.getTipo() == Movimento.TipoMovimento.Costo, m.getCategoria()));
+        if (venditaEsistente) {
+            throw new IllegalStateException("L'auto ceduta ha già un movimento di vendita");
+        }
+
+        Auto autoRicevuta = request.getAutoRicevuta();
+        autoRicevuta.setId(null);
+        autoRicevuta.setStato(Auto.StatoAuto.Disponibile);
+        autoRicevuta.setTarga(autoRicevuta.getTarga().trim().toUpperCase());
+        Auto ricevutaSalvata = autoRepository.save(autoRicevuta);
+
+        Movimento costoAcquisto = new Movimento(
+            ricevutaSalvata.getId(),
+            ricevutaSalvata.getTarga(),
+            Movimento.TipoMovimento.Costo,
+            "Acquisto",
+            "Auto ricevuta in permuta per " + autoVenduta.getTarga(),
+            request.getDataTransazione(),
+            request.getValoreAutoRicevuta()
+        );
+        movimentoRepository.save(costoAcquisto);
+
+        String descrizione = request.getDescrizione() == null ? "" : request.getDescrizione().trim();
+        Movimento movimentoVendita = new Movimento(
+            autoVenduta.getId(),
+            autoVenduta.getTarga(),
+            Movimento.TipoMovimento.Ricavo,
+            "Vendita con Permuta",
+            descrizione,
+            request.getDataTransazione(),
+            request.getPrezzoVendita()
+        );
+        Movimento venditaSalvata = movimentoRepository.save(movimentoVendita);
+
+        autoVenduta.setStato(Auto.StatoAuto.Venduta);
+        autoRepository.save(autoVenduta);
+
+        TransazionePermuta transazione = new TransazionePermuta();
+        transazione.setAutoVendutaId(autoVenduta.getId());
+        transazione.setAutoRicevutaId(ricevutaSalvata.getId());
+        transazione.setMovimentoVenditaId(venditaSalvata.getId());
+        transazione.setDataTransazione(request.getDataTransazione());
+        transazione.setPrezzoVendita(request.getPrezzoVendita());
+        TransazionePermuta salvata = permutaRepository.save(transazione);
+
+        ripubblicazioneSito.richiediRipubblicazione();
+        return mapToResponse(salvata);
+    }
+
     // ========== CREATE ==========
     
     @Transactional
