@@ -140,9 +140,9 @@ public class AutoVetrinaService {
      * solo quando l'intero contenuto è persistito.
      */
     @Transactional
-    public void saveVetrinaData(Long autoId, String descrizione, java.math.BigDecimal prezzoVendita,
-                                String immaginePrincipale, Categoria categoria,
-                                List<ImmagineGalleriaRequest> immagini) {
+    public void saveVetrinaCompleta(Long autoId, String descrizione, java.math.BigDecimal prezzoVendita,
+                                    String immaginePrincipale, Categoria categoria,
+                                    List<ImmagineGalleriaRequest> immagini) {
         if (descrizione == null || descrizione.isBlank() || descrizione.length() > 2000) {
             throw new IllegalArgumentException("La descrizione è obbligatoria e non può superare 2000 caratteri");
         }
@@ -212,6 +212,29 @@ public class AutoVetrinaService {
             }
             ripubblicazioneSito.richiediRipubblicazione();
         });
+    }
+
+    /**
+     * Compatibilità temporanea con le versioni precedenti del frontend.
+     * Le nuove versioni devono usare saveVetrinaCompleta per salvare dati e galleria insieme.
+     */
+    @Deprecated
+    @Transactional
+    public void saveVetrinaData(Long autoId, String descrizione, java.math.BigDecimal prezzoVendita,
+                                String immaginePrincipale, Categoria categoria) {
+        Auto auto = autoRepository.findById(autoId)
+            .orElseThrow(() -> new NotFoundException("Auto non trovata"));
+        AutoVetrina vetrina = vetrinaRepository.findById(autoId).orElseGet(AutoVetrina::new);
+        vetrina.setAuto(auto);
+        vetrina.setDescrizione(descrizione);
+        vetrina.setPrezzoVendita(prezzoVendita);
+        vetrina.setImmaginePrincipale(immaginePrincipale);
+        vetrina.setPubblicata(true);
+        if (categoria != null) {
+            vetrina.setCategoria(categoria);
+        }
+        vetrinaRepository.save(vetrina);
+        dopoCommit(ripubblicazioneSito::richiediRipubblicazione);
     }
 
     /** Esegue operazioni esterne solo dopo il commit del database. */
