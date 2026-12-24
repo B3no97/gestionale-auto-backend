@@ -50,12 +50,10 @@ public class AutoVetrinaService {
             .collect(Collectors.toList());
     }
 
-    /** Elenco completo per il gestionale, caricato con una sola query. */
+    /** Riepilogo leggero per il gestionale, senza caricare la galleria. */
     @Transactional(readOnly = true)
-    public List<AutoVetrinaDTO> getAllForGestionale() {
-        return vetrinaRepository.findAllWithAutoAndImmagini().stream()
-            .map(AutoVetrinaDTO::fromEntity)
-            .collect(Collectors.toList());
+    public List<AutoVetrinaRiepilogoDTO> getAllForGestionale() {
+        return vetrinaRepository.findAllRiepiloghi();
     }
 
     /**
