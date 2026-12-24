@@ -65,7 +65,9 @@ public class AutoVetrinaController {
     @GetMapping("/{autoId}")
     public ResponseEntity<?> getById(@PathVariable Long autoId, Authentication authentication) {
         log.info("Getting vetrina for auto: {}", autoId);
-        Optional<AutoVetrinaDTO> vetrina = vetrinaService.getById(autoId);
+        Optional<AutoVetrinaDTO> vetrina = isStaff(authentication)
+            ? vetrinaService.getById(autoId)
+            : vetrinaService.getByIdPubblicabile(autoId);
         
         // I visitatori non devono poter aprire (indovinando l'ID) una vetrina non pubblicata
         if (vetrina.isEmpty()
@@ -118,6 +120,8 @@ public class AutoVetrinaController {
             return ResponseEntity.ok(new SuccessResponse("Vetrina salvata e pubblicata con successo"));
         } catch (NotFoundException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
         } catch (Exception e) {
@@ -156,6 +160,8 @@ public class AutoVetrinaController {
             return ResponseEntity.ok(new SuccessResponse("Dati vetrina salvati con successo"));
         } catch (NotFoundException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
         } catch (Exception e) {

@@ -13,6 +13,7 @@ import com.example.gestionale_auto.model.Categoria;
 import com.example.gestionale_auto.repository.AutoRepository;
 import com.example.gestionale_auto.repository.AutoVetrinaImmagineRepository;
 import com.example.gestionale_auto.repository.AutoVetrinaRepository;
+import com.example.gestionale_auto.repository.MovimentoRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -36,6 +38,7 @@ public class AutoVetrinaService {
     private final AutoVetrinaRepository vetrinaRepository;
     private final AutoVetrinaImmagineRepository immagineRepository;
     private final AutoRepository autoRepository;
+    private final MovimentoRepository movimentoRepository;
     private final SupabaseStorageService storageService;
     private final RipubblicazioneSitoService ripubblicazioneSito;
 
@@ -44,7 +47,7 @@ public class AutoVetrinaService {
      */
     @Transactional(readOnly = true)
     public List<AutoVetrinaDTO> getAllPubblicate() {
-        return vetrinaRepository.findAllPubblicateOrderByAnnoDesc()
+        return vetrinaRepository.findAllPubblicateAmmissibili(RegoleVetrina.dataLimiteVenditeRecenti())
             .stream()
             .map(AutoVetrinaDTO::fromEntity)
             .collect(Collectors.toList());
@@ -74,6 +77,14 @@ public class AutoVetrinaService {
         return Optional.of(AutoVetrinaDTO.fromEntity(vetrinaOpt.get()));
     }
 
+    /** Dettaglio destinato ai visitatori: solo annunci pubblicati e ancora ammissibili. */
+    @Transactional(readOnly = true)
+    public Optional<AutoVetrinaDTO> getByIdPubblicabile(Long autoId) {
+        return vetrinaRepository.findPubblicataAmmissibileByAutoId(
+                autoId, RegoleVetrina.dataLimiteVenditeRecenti())
+            .map(AutoVetrinaDTO::fromEntity);
+    }
+
     /**
      * Crea/Aggiorna vetrina + Upload immagini
      */
@@ -84,6 +95,7 @@ public class AutoVetrinaService {
             .orElseThrow(() -> new RuntimeException("Auto non trovata"));
 
         // 2. Crea o aggiorna vetrina
+        verificaAmmissibilitaPubblicazione(auto, Boolean.TRUE.equals(request.getPubblicata()));
         AutoVetrina vetrina = vetrinaRepository.findById(request.getAutoId())
             .orElse(new AutoVetrina());
 
@@ -155,6 +167,7 @@ public class AutoVetrinaService {
 
         Auto auto = autoRepository.findById(autoId)
             .orElseThrow(() -> new NotFoundException("Auto non trovata"));
+        verificaAmmissibilitaPubblicazione(auto, true);
         AutoVetrina vetrina = vetrinaRepository.findByIdWithImmagini(autoId)
             .orElseGet(AutoVetrina::new);
 
@@ -224,6 +237,7 @@ public class AutoVetrinaService {
                                 String immaginePrincipale, Categoria categoria) {
         Auto auto = autoRepository.findById(autoId)
             .orElseThrow(() -> new NotFoundException("Auto non trovata"));
+        verificaAmmissibilitaPubblicazione(auto, true);
         AutoVetrina vetrina = vetrinaRepository.findById(autoId).orElseGet(AutoVetrina::new);
         vetrina.setAuto(auto);
         vetrina.setDescrizione(descrizione);
@@ -235,6 +249,17 @@ public class AutoVetrinaService {
         }
         vetrinaRepository.save(vetrina);
         dopoCommit(ripubblicazioneSito::richiediRipubblicazione);
+    }
+
+    private void verificaAmmissibilitaPubblicazione(Auto auto, boolean pubblicata) {
+        if (!pubblicata || auto.getStato() != Auto.StatoAuto.Venduta) {
+            return;
+        }
+        LocalDate dataLimite = RegoleVetrina.dataLimiteVenditeRecenti();
+        if (!movimentoRepository.existsVenditaDal(auto.getId(), dataLimite)) {
+            throw new IllegalStateException(
+                "Un'auto venduta può essere pubblicata solo entro i tre mesi dalla data di vendita");
+        }
     }
 
     /** Esegue operazioni esterne solo dopo il commit del database. */
@@ -448,6 +473,7 @@ public class AutoVetrinaService {
         AutoVetrina vetrina = vetrinaRepository.findById(autoId)
             .orElseThrow(() -> new RuntimeException("Vetrina non trovata"));
         
+        verificaAmmissibilitaPubblicazione(vetrina.getAuto(), pubblicata);
         vetrina.setPubblicata(pubblicata);
         vetrinaRepository.save(vetrina);
         dopoCommit(ripubblicazioneSito::richiediRipubblicazione);
