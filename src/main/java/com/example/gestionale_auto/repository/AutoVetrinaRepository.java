@@ -34,13 +34,16 @@ public interface AutoVetrinaRepository extends JpaRepository<AutoVetrina, Long> 
         LEFT JOIN FETCH v.immagini
         WHERE v.pubblicata = true
           AND (
-            a.stato <> com.example.gestionale_auto.model.Auto.StatoAuto.Venduta
-            OR EXISTS (
+            a.stato = com.example.gestionale_auto.model.Auto.StatoAuto.Disponibile
+            OR (
+              a.stato = com.example.gestionale_auto.model.Auto.StatoAuto.Venduta
+              AND EXISTS (
                 SELECT m.id FROM Movimento m
                 WHERE m.veicoloId = a.id
                   AND m.tipo = com.example.gestionale_auto.model.Movimento.TipoMovimento.Ricavo
                   AND LOWER(TRIM(m.categoria)) IN ('vendita', 'vendita con permuta')
                   AND m.data >= :dataLimite
+              )
             )
           )
         ORDER BY a.annoImmatricolazione DESC
@@ -55,13 +58,16 @@ public interface AutoVetrinaRepository extends JpaRepository<AutoVetrina, Long> 
         WHERE v.autoId = :autoId
           AND v.pubblicata = true
           AND (
-            a.stato <> com.example.gestionale_auto.model.Auto.StatoAuto.Venduta
-            OR EXISTS (
+            a.stato = com.example.gestionale_auto.model.Auto.StatoAuto.Disponibile
+            OR (
+              a.stato = com.example.gestionale_auto.model.Auto.StatoAuto.Venduta
+              AND EXISTS (
                 SELECT m.id FROM Movimento m
                 WHERE m.veicoloId = a.id
                   AND m.tipo = com.example.gestionale_auto.model.Movimento.TipoMovimento.Ricavo
                   AND LOWER(TRIM(m.categoria)) IN ('vendita', 'vendita con permuta')
                   AND m.data >= :dataLimite
+              )
             )
           )
     """)
@@ -75,13 +81,16 @@ public interface AutoVetrinaRepository extends JpaRepository<AutoVetrina, Long> 
         JOIN FETCH v.auto a
         WHERE v.pubblicata = true
           AND (
-            a.stato <> com.example.gestionale_auto.model.Auto.StatoAuto.Venduta
-            OR EXISTS (
+            a.stato = com.example.gestionale_auto.model.Auto.StatoAuto.Disponibile
+            OR (
+              a.stato = com.example.gestionale_auto.model.Auto.StatoAuto.Venduta
+              AND EXISTS (
                 SELECT m.id FROM Movimento m
                 WHERE m.veicoloId = a.id
                   AND m.tipo = com.example.gestionale_auto.model.Movimento.TipoMovimento.Ricavo
                   AND LOWER(TRIM(m.categoria)) IN ('vendita', 'vendita con permuta')
                   AND m.data >= :dataLimite
+              )
             )
           )
         ORDER BY v.autoId
