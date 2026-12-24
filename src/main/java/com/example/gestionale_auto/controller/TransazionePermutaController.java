@@ -51,10 +51,14 @@ public class TransazionePermutaController {
     }
 
     @PostMapping("/completa")
-    public ResponseEntity<TransazionePermutaResponse> createPermutaCompleta(
+    public ResponseEntity<?> createPermutaCompleta(
             @Valid @RequestBody PermutaCompletaRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-            .body(permutaService.createPermutaCompleta(request));
+        try {
+            TransazionePermutaResponse created = permutaService.createPermutaCompleta(request);
+            return ResponseEntity.status(HttpStatus.CREATED).body(created);
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
+        }
     }
 
     @PostMapping
