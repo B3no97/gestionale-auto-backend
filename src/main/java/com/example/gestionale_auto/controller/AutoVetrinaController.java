@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -52,6 +53,13 @@ public class AutoVetrinaController {
         return authentication != null
             && authentication.isAuthenticated()
             && !(authentication instanceof AnonymousAuthenticationToken);
+    }
+
+    /** Endpoint riservato al gestionale: evita una richiesta per ogni veicolo. */
+    @GetMapping("/gestionale")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<List<AutoVetrinaDTO>> getAllForGestionale() {
+        return ResponseEntity.ok(vetrinaService.getAllForGestionale());
     }
 
     @GetMapping("/{autoId}")
