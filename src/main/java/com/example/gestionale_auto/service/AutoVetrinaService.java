@@ -206,7 +206,7 @@ public class AutoVetrinaService {
             for (String url : urlDaEliminare) {
                 try {
                     storageService.deleteFile(url);
-                } catch (IOException e) {
+                } catch (Exception e) {
                     log.warn("Immagine rimossa dalla galleria ma non eliminata dallo storage");
                 }
             }
@@ -341,7 +341,7 @@ public class AutoVetrinaService {
             for (String url : urlDaEliminare) {
                 try {
                     storageService.deleteFile(url);
-                } catch (IOException e) {
+                } catch (Exception e) {
                     log.warn("Vetrina rimossa ma un'immagine non è stata eliminata dallo storage");
                 }
             }
@@ -367,7 +367,7 @@ public class AutoVetrinaService {
             for (String url : urlImmagini) {
                 try {
                     storageService.deleteFile(url);
-                } catch (IOException e) {
+                } catch (Exception e) {
                     log.warn("Immagine dell'auto {} non eliminata dallo storage", autoId);
                 }
             }
