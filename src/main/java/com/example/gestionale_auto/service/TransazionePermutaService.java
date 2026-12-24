@@ -93,10 +93,21 @@ public class TransazionePermutaService {
             throw new IllegalStateException("L'auto ceduta ha già un movimento di vendita");
         }
 
-        Auto autoRicevuta = request.getAutoRicevuta();
-        autoRicevuta.setId(null);
+        AutoPermutaRequest datiRicevuta = request.getAutoRicevuta();
+        Auto autoRicevuta = new Auto();
+        autoRicevuta.setMarca(datiRicevuta.getMarca().trim());
+        autoRicevuta.setModello(datiRicevuta.getModello().trim());
+        autoRicevuta.setTarga(datiRicevuta.getTarga().trim().toUpperCase());
+        autoRicevuta.setAnnoImmatricolazione(datiRicevuta.getAnnoImmatricolazione());
+        autoRicevuta.setChilometraggio(datiRicevuta.getChilometraggio());
+        autoRicevuta.setPotenzaKw(datiRicevuta.getPotenzaKw());
+        autoRicevuta.setCilindrataCc(datiRicevuta.getCilindrataCc());
+        autoRicevuta.setCarburante(datiRicevuta.getCarburante());
+        autoRicevuta.setCambio(datiRicevuta.getCambio());
+        autoRicevuta.setColore(datiRicevuta.getColore());
+        autoRicevuta.setDataAcquisto(datiRicevuta.getDataAcquisto());
+        autoRicevuta.setDataScadenzaRevisione(datiRicevuta.getDataScadenzaRevisione());
         autoRicevuta.setStato(Auto.StatoAuto.Disponibile);
-        autoRicevuta.setTarga(autoRicevuta.getTarga().trim().toUpperCase());
         Auto ricevutaSalvata = autoRepository.save(autoRicevuta);
 
         Movimento costoAcquisto = new Movimento(
