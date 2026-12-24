@@ -67,7 +67,7 @@ public class AutoVetrinaService {
     public Optional<AutoVetrinaDTO> getById(Long autoId) {
         log.info("Getting vetrina for auto ID: {}", autoId);
         
-        Optional<AutoVetrina> vetrinaOpt = vetrinaRepository.findPubblicataAmmissibileByAutoId(autoId, RegoleVetrina.dataLimiteVenditeRecenti());
+        Optional<AutoVetrina> vetrinaOpt = vetrinaRepository.findByIdWithImmagini(autoId);
         
         if (vetrinaOpt.isEmpty()) {
             log.debug("Vetrina not found for auto ID: {}", autoId);
@@ -75,6 +75,14 @@ public class AutoVetrinaService {
         }
         
         return Optional.of(AutoVetrinaDTO.fromEntity(vetrinaOpt.get()));
+    }
+
+    /** Dettaglio destinato ai visitatori: solo annunci pubblicati e ancora ammissibili. */
+    @Transactional(readOnly = true)
+    public Optional<AutoVetrinaDTO> getByIdPubblicabile(Long autoId) {
+        return vetrinaRepository.findPubblicataAmmissibileByAutoId(
+                autoId, RegoleVetrina.dataLimiteVenditeRecenti())
+            .map(AutoVetrinaDTO::fromEntity);
     }
 
     /**
