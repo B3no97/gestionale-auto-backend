@@ -231,6 +231,27 @@ public class AutoVetrinaController {
         }
     }
 
+    /**
+     * Elimina immagini appena caricate ma non associate a una pubblicazione completata.
+     */
+    @DeleteMapping("/{autoId}/upload")
+    public ResponseEntity<?> deleteUploadedImages(
+            @PathVariable Long autoId,
+            @RequestBody List<String> urls) {
+        try {
+            vetrinaService.deleteUploadedImages(autoId, urls);
+            return ResponseEntity.noContent().build();
+        } catch (NotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
+        } catch (IOException e) {
+            log.warn("Pulizia upload temporanei non completata per auto {}", autoId);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new ErrorResponse("Impossibile eliminare tutte le immagini temporanee"));
+        }
+    }
+
     @DeleteMapping("/{autoId}")
     public ResponseEntity<?> delete(@PathVariable Long autoId) {
         try {
