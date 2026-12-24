@@ -65,7 +65,9 @@ public class AutoVetrinaController {
     @GetMapping("/{autoId}")
     public ResponseEntity<?> getById(@PathVariable Long autoId, Authentication authentication) {
         log.info("Getting vetrina for auto: {}", autoId);
-        Optional<AutoVetrinaDTO> vetrina = vetrinaService.getById(autoId);
+        Optional<AutoVetrinaDTO> vetrina = isStaff(authentication)
+            ? vetrinaService.getById(autoId)
+            : vetrinaService.getByIdPubblicabile(autoId);
         
         // I visitatori non devono poter aprire (indovinando l'ID) una vetrina non pubblicata
         if (vetrina.isEmpty()
