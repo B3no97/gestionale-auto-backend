@@ -337,6 +337,28 @@ public class AutoVetrinaService {
     }
 
     /**
+     * Compensa upload non associati ad alcuna vetrina dopo un errore del flusso frontend.
+     */
+    public void deleteUploadedImages(Long autoId, List<String> urls) throws IOException {
+        if (urls == null || urls.isEmpty() || urls.size() > 20) {
+            throw new IllegalArgumentException("Elenco immagini temporanee non valido");
+        }
+        if (!autoRepository.existsById(autoId)) {
+            throw new NotFoundException("Auto non trovata");
+        }
+
+        Set<String> unici = new LinkedHashSet<>(urls);
+        if (unici.size() != urls.size()
+                || unici.stream().anyMatch(url -> !storageService.isManagedPublicUrlForAuto(url, autoId))) {
+            throw new IllegalArgumentException("Uno o più URL non appartengono alle immagini temporanee dell'auto");
+        }
+
+        for (String url : unici) {
+            storageService.deleteFile(url);
+        }
+    }
+
+    /**
      * Upload singola immagine
      */
     public String uploadSingleImage(Long autoId, MultipartFile file, int index) throws IOException {
