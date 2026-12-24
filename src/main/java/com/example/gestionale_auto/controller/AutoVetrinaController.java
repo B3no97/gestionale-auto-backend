@@ -57,7 +57,7 @@ public class AutoVetrinaController {
 
     /** Endpoint riservato al gestionale: evita una richiesta per ogni veicolo. */
     @GetMapping("/gestionale")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("isFullyAuthenticated()")
     public ResponseEntity<List<AutoVetrinaDTO>> getAllForGestionale() {
         return ResponseEntity.ok(vetrinaService.getAllForGestionale());
     }
@@ -88,57 +88,45 @@ public class AutoVetrinaController {
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> saveVetrinaData(@RequestBody SaveVetrinaRequest request) {
         try {
-            log.info("📥 Saving vetrina data for auto: {}", request.getAutoId());
-            log.info("📦 Request body: autoId={}, descrizione={}, prezzoVendita={}, immaginePrincipale={}", 
-                request.getAutoId(), 
-                request.getDescrizione(), 
-                request.getPrezzoVendita(), 
-                request.getImmaginePrincipale());
-            
-            // Validazione
-            if (request.getAutoId() == null) {
-                log.error("❌ autoId is null");
-                return ResponseEntity.badRequest()
-                    .body(new ErrorResponse("autoId è obbligatorio"));
+            if (request == null || request.getAutoId() == null) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("autoId è obbligatorio"));
             }
-            
-            if (request.getDescrizione() == null || request.getDescrizione().trim().isEmpty()) {
-                log.error("❌ descrizione is null or empty");
-                return ResponseEntity.badRequest()
-                    .body(new ErrorResponse("descrizione è obbligatoria"));
+            if (request.getDescrizione() == null || request.getDescrizione().isBlank()
+                    || request.getDescrizione().length() > 2000) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("La descrizione è obbligatoria (massimo 2000 caratteri)"));
             }
-            
-            if (request.getPrezzoVendita() == null) {
-                log.error("❌ prezzoVendita is null");
-                return ResponseEntity.badRequest()
-                    .body(new ErrorResponse("prezzoVendita è obbligatorio"));
+            if (request.getPrezzoVendita() == null || request.getPrezzoVendita().signum() <= 0) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("Il prezzo di vendita deve essere maggiore di zero"));
             }
-            
-            // Salva nel database
+            if (request.getImmagini() == null || request.getImmagini().isEmpty()
+                    || request.getImmagini().size() > 20) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("La galleria deve contenere da 1 a 20 immagini"));
+            }
+            if (request.getImmaginePrincipale() == null || request.getImmaginePrincipale().isBlank()) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("L'immagine principale è obbligatoria"));
+            }
+
             vetrinaService.saveVetrinaData(
                 request.getAutoId(),
                 request.getDescrizione(),
                 request.getPrezzoVendita(),
                 request.getImmaginePrincipale(),
-                request.getCategoria()
+                request.getCategoria(),
+                request.getImmagini()
             );
 
-            log.info("✅ Vetrina data saved successfully for auto: {}", request.getAutoId());
-            return ResponseEntity.ok(new SuccessResponse("Dati vetrina salvati con successo"));
-            
+            return ResponseEntity.ok(new SuccessResponse("Vetrina salvata e pubblicata con successo"));
         } catch (NotFoundException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(new ErrorResponse(e.getMessage()));
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
         } catch (Exception e) {
-            log.error("❌ Error saving vetrina data", e);
+            log.error("Errore durante il salvataggio della vetrina per auto {}", request == null ? null : request.getAutoId(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse("Errore durante il salvataggio dei dati vetrina"));
+                .body(new ErrorResponse("Errore durante il salvataggio della vetrina"));
         }
     }
 
-    /**
-     * ✅ POST /api/vetrina/{autoId}/immagini - Salva galleria immagini
-     */
     @PostMapping("/{autoId}/immagini")
     public ResponseEntity<?> saveGalleriaImmagini(
             @PathVariable Long autoId,
@@ -196,13 +184,16 @@ public class AutoVetrinaController {
             @PathVariable Long autoId,
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "index", defaultValue = "0") int index) {
-        
+
         try {
-            log.info("Uploading single image for auto: {}", autoId);
             String url = vetrinaService.uploadSingleImage(autoId, file, index);
             return ResponseEntity.ok(new UploadImageResponse(url));
+        } catch (NotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
         } catch (IOException e) {
-            log.error("Error uploading image", e);
+            log.error("Errore upload immagine per auto {}", autoId, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("Errore durante il caricamento dell'immagine"));
         }
