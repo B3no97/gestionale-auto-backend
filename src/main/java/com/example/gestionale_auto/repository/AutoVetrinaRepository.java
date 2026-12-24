@@ -16,6 +16,10 @@ import java.util.Optional;
 @Repository
 public interface AutoVetrinaRepository extends JpaRepository<AutoVetrina, Long> {
 
+    /** Carica tutte le vetrine per il gestionale in un'unica query. */
+    @Query("SELECT DISTINCT v FROM AutoVetrina v LEFT JOIN FETCH v.auto LEFT JOIN FETCH v.immagini ORDER BY v.autoId")
+    List<AutoVetrina> findAllWithAutoAndImmagini();
+
     // Trova per ID con immagini
     @Query("SELECT v FROM AutoVetrina v LEFT JOIN FETCH v.immagini WHERE v.autoId = :autoId")
     Optional<AutoVetrina> findByIdWithImmagini(@Param("autoId") Long autoId);
