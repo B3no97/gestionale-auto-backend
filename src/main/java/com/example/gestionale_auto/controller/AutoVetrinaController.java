@@ -83,7 +83,7 @@ public class AutoVetrinaController {
     }
 
     /**
-     * ✅ POST /api/vetrina - Salva SOLO dati vetrina (JSON)
+     * POST /api/vetrina/pubblicazione - Salva dati e galleria in modo atomico
      */
     @PostMapping(path = "/pubblicazione", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> saveVetrinaCompleta(@RequestBody SaveVetrinaRequest request) {
@@ -176,9 +176,10 @@ public class AutoVetrinaController {
             if (immagini == null || immagini.isEmpty()) {
                 log.error("❌ No images provided");
                 return ResponseEntity.badRequest()
-                    .body(new ErrorResponse("Nessuna immagine fornita"));
+                    .body(new ErrorResponse("La galleria deve contenere da 1 a 20 immagini"));
             }
             
+            log.info("Salvataggio galleria di {} immagini per auto {}", immagini.size(), autoId);
             for (ImmagineGalleriaRequest img : immagini) {
                 if (!autoId.equals(img.getAutoId())) {
                     log.error("❌ Mismatch autoId: path={}, body={}", autoId, img.getAutoId());
