@@ -28,7 +28,7 @@ class SitemapServiceTest {
 
     @Test
     void contienePagineFisseESchedeDisponibili() {
-        when(vetrinaRepository.findPubblicateDisponibili()).thenReturn(List.of(
+        when(vetrinaRepository.findPubblicateAmmissibiliPerSitemap(org.mockito.ArgumentMatchers.any(java.time.LocalDate.class))).thenReturn(List.of(
             vetrina(7, LocalDateTime.of(2026, 12, 1, 10, 0)),
             vetrina(12, LocalDateTime.of(2026, 12, 15, 9, 30))));
 
@@ -45,7 +45,7 @@ class SitemapServiceTest {
 
     @Test
     void laHomeHaLaDataDellUltimaModifica() {
-        when(vetrinaRepository.findPubblicateDisponibili()).thenReturn(List.of(
+        when(vetrinaRepository.findPubblicateAmmissibiliPerSitemap(org.mockito.ArgumentMatchers.any(java.time.LocalDate.class))).thenReturn(List.of(
             vetrina(7, LocalDateTime.of(2026, 12, 1, 10, 0)),
             vetrina(12, LocalDateTime.of(2026, 12, 15, 9, 30))));
 
@@ -58,7 +58,7 @@ class SitemapServiceTest {
 
     @Test
     void senzaAutoDisponibiliRestanoLePagineFisseSenzaDataInventata() {
-        when(vetrinaRepository.findPubblicateDisponibili()).thenReturn(List.of());
+        when(vetrinaRepository.findPubblicateAmmissibiliPerSitemap(org.mockito.ArgumentMatchers.any(java.time.LocalDate.class))).thenReturn(List.of());
 
         String xml = new SitemapService(vetrinaRepository, "https://mc-auto.it").generaXml();
 
@@ -71,7 +71,7 @@ class SitemapServiceTest {
     void usaLaDataDiPubblicazioneSeMancaQuellaDiModifica() {
         AutoVetrina v = vetrina(3, null);
         v.setDataPubblicazione(LocalDateTime.of(2026, 11, 20, 8, 0));
-        when(vetrinaRepository.findPubblicateDisponibili()).thenReturn(List.of(v));
+        when(vetrinaRepository.findPubblicateAmmissibiliPerSitemap(org.mockito.ArgumentMatchers.any(java.time.LocalDate.class))).thenReturn(List.of(v));
 
         String xml = new SitemapService(vetrinaRepository, "https://mc-auto.it").generaXml();
 
@@ -80,7 +80,7 @@ class SitemapServiceTest {
 
     @Test
     void escapaICaratteriSpecialiDellaBase() {
-        when(vetrinaRepository.findPubblicateDisponibili()).thenReturn(List.of());
+        when(vetrinaRepository.findPubblicateAmmissibiliPerSitemap(org.mockito.ArgumentMatchers.any(java.time.LocalDate.class))).thenReturn(List.of());
 
         String xml = new SitemapService(vetrinaRepository, "https://esempio.it/?a=1&b=2").generaXml();
 
@@ -95,7 +95,7 @@ class SitemapServiceTest {
         auto.setAnnoImmatricolazione(2018);
         AutoVetrina v = vetrina(20, LocalDateTime.of(2026, 12, 1, 10, 0));
         v.setAuto(auto);
-        when(vetrinaRepository.findPubblicateDisponibili()).thenReturn(List.of(v));
+        when(vetrinaRepository.findPubblicateAmmissibiliPerSitemap(org.mockito.ArgumentMatchers.any(java.time.LocalDate.class))).thenReturn(List.of(v));
 
         String xml = new SitemapService(vetrinaRepository, "https://mc-auto.it").generaXml();
 

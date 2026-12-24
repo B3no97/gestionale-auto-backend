@@ -29,7 +29,7 @@ public class SitemapService {
 
     @Transactional(readOnly = true)
     public String generaXml() {
-        List<AutoVetrina> disponibili = vetrinaRepository.findPubblicateAmmissibili(RegoleVetrina.dataLimiteVenditeRecenti());
+        List<AutoVetrina> disponibili = vetrinaRepository.findPubblicateAmmissibiliPerSitemap(RegoleVetrina.dataLimiteVenditeRecenti());
 
         StringBuilder xml = new StringBuilder(512 + disponibili.size() * 160);
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
