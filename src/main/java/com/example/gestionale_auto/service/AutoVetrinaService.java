@@ -162,7 +162,7 @@ public class AutoVetrinaService {
         for (ImmagineGalleriaRequest immagine : immagini) {
             if (immagine == null || !autoId.equals(immagine.getAutoId())
                     || immagine.getUrlImmagine() == null
-                    || !storageService.isManagedPublicUrl(immagine.getUrlImmagine())
+                    || !storageService.isManagedPublicUrlForAuto(immagine.getUrlImmagine(), autoId)
                     || !nuoviUrl.add(immagine.getUrlImmagine())) {
                 throw new IllegalArgumentException("La galleria contiene un'immagine non valida o duplicata");
             }
@@ -174,6 +174,9 @@ public class AutoVetrinaService {
         Set<String> urlDaEliminare = new LinkedHashSet<>();
         immagineRepository.findByAutoVetrinaAutoIdOrderByOrdineAsc(autoId)
             .forEach(img -> urlDaEliminare.add(img.getUrlImmagine()));
+        if (vetrina.getImmaginePrincipale() != null) {
+            urlDaEliminare.add(vetrina.getImmaginePrincipale());
+        }
         urlDaEliminare.removeAll(nuoviUrl);
 
         vetrina.setAuto(auto);
@@ -324,13 +327,26 @@ public class AutoVetrinaService {
             throw new RuntimeException("Vetrina non trovata");
         }
 
-        eliminaFotoDallaStorage(autoId);
+        Set<String> urlDaEliminare = new LinkedHashSet<>();
+        immagineRepository.findByAutoVetrinaAutoIdOrderByOrdineAsc(autoId)
+            .forEach(img -> urlDaEliminare.add(img.getUrlImmagine()));
+        vetrinaRepository.findById(autoId)
+            .map(AutoVetrina::getImmaginePrincipale)
+            .ifPresent(urlDaEliminare::add);
 
-        // Elimina dal database (CASCADE eliminerà anche le immagini)
+        // Prima si conferma la rimozione dal database; lo storage viene aggiornato dopo il commit.
         vetrinaRepository.deleteByAutoId(autoId);
-        
-        log.info("Vetrina deleted for auto {}", autoId);
-        ripubblicazioneSito.richiediRipubblicazione();
+        log.info("Vetrina rimossa dal database per auto {}", autoId);
+        dopoCommit(() -> {
+            for (String url : urlDaEliminare) {
+                try {
+                    storageService.deleteFile(url);
+                } catch (IOException e) {
+                    log.warn("Vetrina rimossa ma un'immagine non è stata eliminata dallo storage");
+                }
+            }
+            ripubblicazioneSito.richiediRipubblicazione();
+        });
     }
 
     /**
@@ -370,6 +386,6 @@ public class AutoVetrinaService {
         
         vetrina.setPubblicata(pubblicata);
         vetrinaRepository.save(vetrina);
-        ripubblicazioneSito.richiediRipubblicazione();
+        dopoCommit(ripubblicazioneSito::richiediRipubblicazione);
     }
 }
