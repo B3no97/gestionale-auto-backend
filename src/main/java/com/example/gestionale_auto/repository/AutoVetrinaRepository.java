@@ -31,6 +31,16 @@ public interface AutoVetrinaRepository extends JpaRepository<AutoVetrina, Long> 
     """)
     List<AutoVetrina> findAllPubblicateOrderByAnnoDesc();
 
+    /** Tutti gli annunci, anche sospesi: solo per il gestionale. */
+    @Query("""
+        SELECT DISTINCT v
+        FROM AutoVetrina v
+        LEFT JOIN FETCH v.auto a
+        LEFT JOIN FETCH v.immagini
+        ORDER BY a.annoImmatricolazione DESC
+    """)
+    List<AutoVetrina> findAllConAutoOrderByAnnoDesc();
+
     // Annunci pubblici e ancora disponibili (per la sitemap): senza immagini, la query è leggera
     @Query("""
         SELECT v

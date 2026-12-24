@@ -5,11 +5,11 @@
 package com.example.gestionale_auto.controller;
 
 import com.example.gestionale_auto.dto.*;
-import com.example.gestionale_auto.exception.NotFoundException;
 import com.example.gestionale_auto.service.AutoVetrinaService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -33,17 +33,18 @@ public class AutoVetrinaController {
 
     @GetMapping
     public ResponseEntity<List<AutoVetrinaDTO>> getAllPubblicate(Authentication authentication) {
-        log.info("Getting all published auto");
-        List<AutoVetrinaDTO> vetrine = vetrinaService.getAllPubblicate();
+        // Il gestionale vede anche gli annunci sospesi; il sito pubblico solo quelli pubblicati
         if (isStaff(authentication)) {
-            return ResponseEntity.ok(vetrine);
+            return ResponseEntity.ok(vetrinaService.getTutte());
         }
+        List<AutoVetrinaDTO> vetrine = vetrinaService.getAllPubblicate();
 
         // Visitatori del sito: la targa non serve alla vetrina e non va esposta pubblicamente.
         // La risposta è uguale per tutti, quindi può essere messa in cache (browser/CDN) per 1 minuto.
         vetrine.forEach(v -> v.setTarga(null));
         return ResponseEntity.ok()
             .cacheControl(CacheControl.maxAge(60, TimeUnit.SECONDS).cachePublic())
+            .varyBy(HttpHeaders.AUTHORIZATION)
             .body(vetrine);
     }
 
@@ -79,53 +80,18 @@ public class AutoVetrinaController {
      */
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> saveVetrinaData(@RequestBody SaveVetrinaRequest request) {
-        try {
-            log.info("📥 Saving vetrina data for auto: {}", request.getAutoId());
-            log.info("📦 Request body: autoId={}, descrizione={}, prezzoVendita={}, immaginePrincipale={}", 
-                request.getAutoId(), 
-                request.getDescrizione(), 
-                request.getPrezzoVendita(), 
-                request.getImmaginePrincipale());
-            
-            // Validazione
-            if (request.getAutoId() == null) {
-                log.error("❌ autoId is null");
-                return ResponseEntity.badRequest()
-                    .body(new ErrorResponse("autoId è obbligatorio"));
-            }
-            
-            if (request.getDescrizione() == null || request.getDescrizione().trim().isEmpty()) {
-                log.error("❌ descrizione is null or empty");
-                return ResponseEntity.badRequest()
-                    .body(new ErrorResponse("descrizione è obbligatoria"));
-            }
-            
-            if (request.getPrezzoVendita() == null) {
-                log.error("❌ prezzoVendita is null");
-                return ResponseEntity.badRequest()
-                    .body(new ErrorResponse("prezzoVendita è obbligatorio"));
-            }
-            
-            // Salva nel database
-            vetrinaService.saveVetrinaData(
-                request.getAutoId(),
-                request.getDescrizione(),
-                request.getPrezzoVendita(),
-                request.getImmaginePrincipale(),
-                request.getCategoria()
-            );
-
-            log.info("✅ Vetrina data saved successfully for auto: {}", request.getAutoId());
-            return ResponseEntity.ok(new SuccessResponse("Dati vetrina salvati con successo"));
-            
-        } catch (NotFoundException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(new ErrorResponse(e.getMessage()));
-        } catch (Exception e) {
-            log.error("❌ Error saving vetrina data", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse("Errore durante il salvataggio dei dati vetrina"));
+        if (request.getAutoId() == null) {
+            return ResponseEntity.badRequest().body(new ErrorResponse("autoId è obbligatorio"));
         }
+        vetrinaService.saveVetrinaData(
+            request.getAutoId(),
+            request.getDescrizione(),
+            request.getPrezzoVendita(),
+            request.getImmaginePrincipale(),
+            request.getCategoria(),
+            request.getImmagini()
+        );
+        return ResponseEntity.ok(new SuccessResponse("Dati vetrina salvati con successo"));
     }
 
     /**
@@ -136,36 +102,14 @@ public class AutoVetrinaController {
             @PathVariable Long autoId,
             @RequestBody List<ImmagineGalleriaRequest> immagini) {
         
-        try {
-            log.info("📥 Saving {} images for auto: {}", immagini.size(), autoId);
-            
-            if (immagini == null || immagini.isEmpty()) {
-                log.error("❌ No images provided");
-                return ResponseEntity.badRequest()
-                    .body(new ErrorResponse("Nessuna immagine fornita"));
-            }
-            
-            for (ImmagineGalleriaRequest img : immagini) {
-                if (!autoId.equals(img.getAutoId())) {
-                    log.error("❌ Mismatch autoId: path={}, body={}", autoId, img.getAutoId());
-                    return ResponseEntity.badRequest()
-                        .body(new ErrorResponse("autoId non corrispondente"));
-                }
-            }
-            
-            vetrinaService.saveGalleriaImmaginiFromUrls(autoId, immagini);
-            
-            log.info("✅ Gallery saved successfully for auto: {}", autoId);
-            return ResponseEntity.ok(new SuccessResponse("Galleria salvata con successo"));
-            
-        } catch (NotFoundException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(new ErrorResponse(e.getMessage()));
-        } catch (Exception e) {
-            log.error("❌ Error saving gallery for auto: {}", autoId, e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse("Errore durante il salvataggio della galleria"));
+        if (immagini.isEmpty()) {
+            return ResponseEntity.badRequest().body(new ErrorResponse("Nessuna immagine fornita"));
         }
+        if (immagini.stream().anyMatch(img -> !autoId.equals(img.getAutoId()))) {
+            return ResponseEntity.badRequest().body(new ErrorResponse("autoId non corrispondente"));
+        }
+        vetrinaService.saveGalleriaImmaginiFromUrls(autoId, immagini);
+        return ResponseEntity.ok(new SuccessResponse("Galleria salvata con successo"));
     }
 
     /* ========================================
@@ -203,18 +147,12 @@ public class AutoVetrinaController {
     @DeleteMapping("/{autoId}")
     public ResponseEntity<?> delete(@PathVariable Long autoId) {
         try {
-            log.info("🗑️ Deleting vetrina for auto: {}", autoId);
             vetrinaService.delete(autoId);
-            log.info("✅ Vetrina deleted successfully");
             return ResponseEntity.noContent().build();
         } catch (IOException e) {
             log.error("❌ Error deleting vetrina images", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("Errore durante l'eliminazione delle immagini"));
-        } catch (RuntimeException e) {
-            log.error("❌ Vetrina not found", e);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(new ErrorResponse("Vetrina non trovata"));
         }
     }
 
@@ -230,15 +168,8 @@ public class AutoVetrinaController {
             @PathVariable Long autoId,
             @RequestParam boolean pubblicata) {
         
-        try {
-            log.info("Updating pubblicata status for auto {}: {}", autoId, pubblicata);
-            vetrinaService.updatePubblicata(autoId, pubblicata);
-            return ResponseEntity.ok(new SuccessResponse("Stato aggiornato"));
-        } catch (RuntimeException e) {
-            log.error("Vetrina not found", e);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(new ErrorResponse("Vetrina non trovata"));
-        }
+        vetrinaService.updatePubblicata(autoId, pubblicata);
+        return ResponseEntity.ok(new SuccessResponse("Stato aggiornato"));
     }
 
     // ========== CLASSI DI RISPOSTA ==========
