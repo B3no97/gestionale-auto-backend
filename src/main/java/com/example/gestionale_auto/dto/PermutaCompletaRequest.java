@@ -1,7 +1,5 @@
 package com.example.gestionale_auto.dto;
 
-import com.example.gestionale_auto.model.Auto;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import java.math.BigDecimal;
@@ -20,9 +18,8 @@ public class PermutaCompletaRequest {
     @NotNull
     private Long autoVendutaId;
 
-    @Valid
     @NotNull
-    private Auto autoRicevuta;
+    private AutoPermutaRequest autoRicevuta;
 
     @NotNull
     @Positive
