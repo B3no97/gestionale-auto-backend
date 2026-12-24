@@ -5,6 +5,7 @@
 package com.example.gestionale_auto.repository;
 
 import com.example.gestionale_auto.model.AutoVetrina;
+import com.example.gestionale_auto.dto.AutoVetrinaRiepilogoDTO;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,9 +17,9 @@ import java.util.Optional;
 @Repository
 public interface AutoVetrinaRepository extends JpaRepository<AutoVetrina, Long> {
 
-    /** Carica tutte le vetrine per il gestionale in un'unica query. */
-    @Query("SELECT DISTINCT v FROM AutoVetrina v LEFT JOIN FETCH v.auto LEFT JOIN FETCH v.immagini ORDER BY v.autoId")
-    List<AutoVetrina> findAllWithAutoAndImmagini();
+    /** Proiezione leggera per la tabella del gestionale: non carica immagini né relazioni non necessarie. */
+    @Query("SELECT new com.example.gestionale_auto.dto.AutoVetrinaRiepilogoDTO(v.autoId, v.prezzoVendita, v.pubblicata) FROM AutoVetrina v ORDER BY v.autoId")
+    List<AutoVetrinaRiepilogoDTO> findAllRiepiloghi();
 
     // Trova per ID con immagini
     @Query("SELECT v FROM AutoVetrina v LEFT JOIN FETCH v.immagini WHERE v.autoId = :autoId")
