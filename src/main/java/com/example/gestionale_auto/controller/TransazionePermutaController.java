@@ -50,6 +50,13 @@ public class TransazionePermutaController {
         return ResponseEntity.ok(Map.of("isInPermuta", permutaService.isAutoInPermuta(autoId)));
     }
 
+    @PostMapping("/completa")
+    public ResponseEntity<TransazionePermutaResponse> createPermutaCompleta(
+            @Valid @RequestBody PermutaCompletaRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(permutaService.createPermutaCompleta(request));
+    }
+
     @PostMapping
     public ResponseEntity<?> createTransazione(@Valid @RequestBody TransazionePermutaRequest request) {
         try {
