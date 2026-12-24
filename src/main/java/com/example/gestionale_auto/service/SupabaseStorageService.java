@@ -161,6 +161,16 @@ public class SupabaseStorageService {
         return url.startsWith(supabaseConfig.getPublicUrl("auto-vetrina/"));
     }
 
+    /** Verifica che l'URL appartenga alla cartella di una specifica auto. */
+    public boolean isManagedPublicUrlForAuto(String url, Long autoId) {
+        if (!isManagedPublicUrl(url) || autoId == null) {
+            return false;
+        }
+        String cartella = supabaseConfig.getPublicUrl("auto-vetrina/");
+        String path = url.substring(cartella.length());
+        return path.startsWith(autoId + "-") || path.startsWith(autoId + "/");
+    }
+
     /**
      * Ottieni URL pubblico per un file
      */
