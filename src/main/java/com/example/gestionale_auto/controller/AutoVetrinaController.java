@@ -106,7 +106,7 @@ public class AutoVetrinaController {
                 return ResponseEntity.badRequest().body(new ErrorResponse("L'immagine principale è obbligatoria"));
             }
 
-            vetrinaService.saveVetrinaData(
+            vetrinaService.saveVetrinaCompleta(
                 request.getAutoId(),
                 request.getDescrizione(),
                 request.getPrezzoVendita(),
@@ -124,6 +124,44 @@ public class AutoVetrinaController {
             log.error("Errore durante il salvataggio della vetrina per auto {}", request == null ? null : request.getAutoId(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("Errore durante il salvataggio della vetrina"));
+        }
+    }
+
+    /**
+     * Endpoint legacy mantenuto per compatibilità con le versioni precedenti del frontend.
+     * Le nuove versioni devono usare POST /pubblicazione per salvare dati e galleria insieme.
+     */
+    @Deprecated
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> saveVetrinaData(@RequestBody SaveVetrinaRequest request) {
+        try {
+            if (request == null || request.getAutoId() == null) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("autoId è obbligatorio"));
+            }
+            if (request.getDescrizione() == null || request.getDescrizione().isBlank()
+                    || request.getDescrizione().length() > 2000) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("La descrizione è obbligatoria (massimo 2000 caratteri)"));
+            }
+            if (request.getPrezzoVendita() == null || request.getPrezzoVendita().signum() <= 0) {
+                return ResponseEntity.badRequest().body(new ErrorResponse("Il prezzo di vendita deve essere maggiore di zero"));
+            }
+
+            vetrinaService.saveVetrinaData(
+                request.getAutoId(),
+                request.getDescrizione(),
+                request.getPrezzoVendita(),
+                request.getImmaginePrincipale(),
+                request.getCategoria()
+            );
+            return ResponseEntity.ok(new SuccessResponse("Dati vetrina salvati con successo"));
+        } catch (NotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
+        } catch (Exception e) {
+            log.error("Errore durante il salvataggio legacy della vetrina", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new ErrorResponse("Errore durante il salvataggio dei dati vetrina"));
         }
     }
 
