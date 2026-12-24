@@ -42,6 +42,10 @@ public class Auto {
     @Column(name = "anno_immatricolazione")
     private Integer annoImmatricolazione;
 
+    /** Data di scadenza della revisione; null se non ancora censita. */
+    @Column(name = "data_scadenza_revisione")
+    private LocalDate dataScadenzaRevisione;
+
     @Column
     private Integer chilometraggio;
     
