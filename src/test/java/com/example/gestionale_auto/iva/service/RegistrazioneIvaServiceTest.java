@@ -10,6 +10,7 @@ import com.example.gestionale_auto.iva.repository.EventoRegistrazioneIvaReposito
 import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
 import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
 import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
+import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
