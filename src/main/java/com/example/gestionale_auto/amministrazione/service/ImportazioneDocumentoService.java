@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
+import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.NodeList;
 
 import javax.xml.XMLConstants;
@@ -370,7 +371,7 @@ public class ImportazioneDocumentoService {
 
     private boolean namespaceCoerente(Element root) {
         String namespace = root.getNamespaceURI();
-        if (namespace == null || !namespace.contains("FatturaElettronica")) return false;
+        if (namespace == null || !(namespace.contains("FatturaElettronica") || namespace.contains("/fatture/"))) return false;
         NodeList nodes = root.getElementsByTagName("*");
         for (int i = 0; i < nodes.getLength(); i++) {
             Element element = (Element) nodes.item(i);
