@@ -74,9 +74,9 @@ class OperazioniMargineIvaServiceTest {
     void validaEConservaIlRiferimentoNormativoInBaseAllaData() {
         Auto auto = auto();
         DocumentoAmministrativo documento = documento(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        documento.setDataDocumento(LocalDate.of(2027, 1, 5));
         OperazioneMargineIva operazione = operazione(auto, documento, TipoOperazioneMargineIva.VENDITA);
         operazione.setId(31L);
-        operazione.setDataOperazione(LocalDate.of(2027, 1, 5));
         RegimeIvaVeicolo regime = new RegimeIvaVeicolo();
         regime.setAuto(auto);
         regime.setStatoVerifica(StatoVerificaIva.VALIDATO);
