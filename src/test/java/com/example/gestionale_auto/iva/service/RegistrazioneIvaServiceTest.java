@@ -3,6 +3,10 @@ package com.example.gestionale_auto.iva.service;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.iva.model.RegistrazioneIva;
+import com.example.gestionale_auto.iva.model.RigaRegistrazioneIva;
+import com.example.gestionale_auto.iva.dto.AggiornaRegistrazioneIvaRequest;
+import com.example.gestionale_auto.iva.dto.RigaRegistrazioneIvaRequest;
+import com.example.gestionale_auto.iva.repository.EventoRegistrazioneIvaRepository;
 import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
 import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -20,13 +24,15 @@ import static org.mockito.Mockito.*;
 class RegistrazioneIvaServiceTest {
     private DocumentoAmministrativoRepository documenti;
     private RegistrazioneIvaRepository registrazioni;
+    private EventoRegistrazioneIvaRepository eventi;
     private RegistrazioneIvaService service;
 
     @BeforeEach
     void setUp() {
         documenti = mock(DocumentoAmministrativoRepository.class);
         registrazioni = mock(RegistrazioneIvaRepository.class);
-        service = new RegistrazioneIvaService(documenti, registrazioni, new ObjectMapper());
+        eventi = mock(EventoRegistrazioneIvaRepository.class);
+        service = new RegistrazioneIvaService(documenti, registrazioni, new ObjectMapper(), eventi);
     }
 
     @Test
@@ -75,6 +81,47 @@ class RegistrazioneIvaServiceTest {
         assertEquals("N5", response.righe().get(1).natura());
         assertNotNull(response.righe().get(1).datiOriginali());
         verify(registrazioni).save(any(RegistrazioneIva.class));
+    }
+
+    @Test
+    void validaSoloDopoCheTuttiIDatiSonoCompleti() {
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setId(7L);
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 12, 10));
+        registrazione.setDirezione(RegistrazioneIva.Direzione.ACQUISTO);
+        registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
+        RigaRegistrazioneIva riga = new RigaRegistrazioneIva();
+        riga.setId(11L);
+        riga.setNumeroRiga(1);
+        riga.setAliquotaIva(new java.math.BigDecimal("22.00"));
+        riga.setImponibile(new java.math.BigDecimal("100.00"));
+        riga.setImposta(new java.math.BigDecimal("22.00"));
+        registrazione.aggiungiRiga(riga);
+        when(registrazioni.findById(7L)).thenReturn(Optional.of(registrazione));
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.valida(7L, "Controllo fattura originale");
+
+        assertEquals(StatoRegistrazioneIva.VALIDATA, response.stato());
+        verify(eventi).save(any());
+    }
+
+    @Test
+    void nonValidaUnaRegistrazioneConAliquotaONaturaMancante() {
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setId(8L);
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 12, 10));
+        registrazione.setDirezione(RegistrazioneIva.Direzione.VENDITA);
+        registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
+        RigaRegistrazioneIva riga = new RigaRegistrazioneIva();
+        riga.setNumeroRiga(1);
+        riga.setImponibile(new java.math.BigDecimal("100.00"));
+        riga.setImposta(java.math.BigDecimal.ZERO);
+        registrazione.aggiungiRiga(riga);
+        when(registrazioni.findById(8L)).thenReturn(Optional.of(registrazione));
+
+        assertThrows(ResponseStatusException.class, () -> service.valida(8L, null));
+        verify(registrazioni, never()).save(any());
     }
 
     @Test
