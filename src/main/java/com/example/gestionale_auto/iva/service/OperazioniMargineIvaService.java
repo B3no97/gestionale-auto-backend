@@ -7,6 +7,8 @@ import com.example.gestionale_auto.iva.dto.*;
 import com.example.gestionale_auto.iva.model.*;
 import com.example.gestionale_auto.iva.repository.*;
 import com.example.gestionale_auto.model.Auto;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.gestionale_auto.repository.AutoRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -29,6 +31,7 @@ public class OperazioniMargineIvaService {
     private final RegimeIvaVeicoloRepository regimiVeicoli;
     private final ConfigurazioneIvaRepository configurazioni;
     private final LiquidazioneMargineGlobaleRepository liquidazioni;
+    private final ObjectMapper objectMapper;
 
     @Transactional(readOnly = true)
     public List<OperazioneMargineIvaResponse> elenco() {
@@ -48,6 +51,7 @@ public class OperazioniMargineIvaService {
         DocumentoAmministrativo documento = documenti.findById(request.documentoId())
             .orElseThrow(() -> new NotFoundException("Documento amministrativo non trovato: " + request.documentoId()));
         validaTipoDocumento(request.tipo(), documento.getTipo());
+        verificaDocumentoVenditaMargine(documento, request.tipo());
         verificaPeriodoNonChiuso(documento.getDataDocumento());
         if (documento.getStato() == DocumentoAmministrativo.Stato.BOZZA) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -99,6 +103,7 @@ public class OperazioniMargineIvaService {
                 "Il veicolo deve avere una classificazione del margine validata e un metodo esplicito.");
         }
         validaTipoDocumento(operazione.getTipo(), operazione.getDocumento().getTipo());
+        verificaDocumentoVenditaMargine(operazione.getDocumento(), operazione.getTipo());
         validaAliquota(operazione.getTipo(), operazione.getAliquotaIva());
         if (operazione.getTipo() == TipoOperazioneMargineIva.ACQUISTO
                 && (regime.getDocumentoAcquisto() == null
@@ -162,6 +167,40 @@ public class OperazioniMargineIvaService {
                 StatoLiquidazioneMargineGlobale.CONFERMATA, data, data)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Il periodo IVA è già stato confermato: registrare una rettifica nel periodo aperto, senza modificare la chiusura storica.");
+        }
+    }
+
+
+    private void verificaDocumentoVenditaMargine(DocumentoAmministrativo documento, TipoOperazioneMargineIva tipo) {
+        boolean vendita = tipo == TipoOperazioneMargineIva.VENDITA
+            || tipo == TipoOperazioneMargineIva.RETTIFICA_VENDITA
+            || tipo == TipoOperazioneMargineIva.INTEGRAZIONE_VENDITA;
+        if (!vendita || documento.getDatiEstratti() == null || documento.getDatiEstratti().isBlank()) return;
+        try {
+            JsonNode root = objectMapper.readTree(documento.getDatiEstratti());
+            JsonNode riepiloghi = root.path("riepiloghiIva");
+            if (!riepiloghi.isArray() || riepiloghi.isEmpty()) return;
+            boolean trovatoN5 = false;
+            for (JsonNode riga : riepiloghi) {
+                String natura = riga.path("natura").asText("");
+                BigDecimal aliquota = riga.hasNonNull("aliquotaIva")
+                    ? new BigDecimal(riga.path("aliquotaIva").asText()) : BigDecimal.ZERO;
+                if ("N5".equalsIgnoreCase(natura)) {
+                    trovatoN5 = true;
+                } else if (!natura.isBlank() || aliquota.signum() > 0) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Il documento di vendita non risulta interamente in regime del margine (N5). Le operazioni non imponibili o con IVA ordinaria non sono ancora gestite dal motore globale.");
+                }
+            }
+            if (!trovatoN5) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "La fattura elettronica di vendita non riporta la natura N5 del regime del margine. Verificare il trattamento fiscale prima di registrarla.");
+            }
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Non è stato possibile verificare i riepiloghi IVA del documento di vendita.", e);
         }
     }
 
