@@ -67,6 +67,14 @@ public class DocumentoAmministrativo {
     @Column(name = "totale", precision = 15, scale = 2)
     private BigDecimal totale;
 
+    /**
+     * Impronta univoca per prevenire l'importazione ripetuta dello stesso documento.
+     * Per FatturaPA è derivata dai dati identificativi dell'emittente e della fattura;
+     * per gli atti PDF dall'hash SHA-256 del file originale.
+     */
+    @Column(name = "impronta_documento", length = 64, unique = true)
+    private String improntaDocumento;
+
     @Size(max = 3)
     @Column(nullable = false, length = 3)
     private String valuta = "EUR";
