@@ -185,6 +185,7 @@ class ContabilitaServiceTest {
         assertEquals(0, response.righe().get(1).dare().compareTo(new BigDecimal("1250.00")));
         assertEquals(0, response.righe().get(1).avere().compareTo(BigDecimal.ZERO));
         assertEquals(99L, originale.getStorno().getId());
+        assertEquals(StatoPrimaNota.STORNATA, originale.getStato());
         verify(primaNota).save(any(PrimaNota.class));
     }
 
@@ -204,6 +205,7 @@ class ContabilitaServiceTest {
         stornoEsistente.setUtenteCreazione("test");
         stornoEsistente.setStornoDi(originale);
         originale.setStorno(stornoEsistente);
+        originale.setStato(StatoPrimaNota.STORNATA);
         RigaPrimaNota rigaDare = new RigaPrimaNota();
         rigaDare.setNumeroRiga(1);
         rigaDare.setConto(banca);
