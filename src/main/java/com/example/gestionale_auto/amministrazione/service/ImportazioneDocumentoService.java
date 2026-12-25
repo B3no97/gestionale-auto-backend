@@ -35,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -391,6 +392,13 @@ public class ImportazioneDocumentoService {
         put(result, "idPaese", value(vat, "IdPaese"));
         put(result, "partitaIva", value(vat, "IdCodice"));
         put(result, "codiceFiscale", value(data, "CodiceFiscale"));
+        put(result, "regimeFiscale", value(data, "RegimeFiscale"));
+        Element rea = first(data, "IscrizioneREA");
+        if (rea != null) result.put("iscrizioneREA", mappaElemento(rea, 0));
+        Element stabile = first(subject, "StabileOrganizzazione");
+        if (stabile != null) result.put("stabileOrganizzazione", mappaElemento(stabile, 0));
+        Element rappresentante = first(subject, "RappresentanteFiscale");
+        if (rappresentante != null) result.put("rappresentanteFiscale", mappaElemento(rappresentante, 0));
         Element address = first(subject, "Sede");
         put(result, "indirizzo", value(address, "Indirizzo"));
         put(result, "numeroCivico", value(address, "NumeroCivico"));
@@ -401,6 +409,9 @@ public class ImportazioneDocumentoService {
         Element contatti = first(subject, "Contatti");
         put(result, "telefono", value(contatti, "Telefono"));
         put(result, "email", value(contatti, "Email"));
+        put(result, "fax", value(contatti, "Fax"));
+        if (contatti != null) result.put("contattiCompleti", mappaElemento(contatti, 0));
+        if (address != null) result.put("sedeCompleta", mappaElemento(address, 0));
         return result;
     }
 
@@ -487,6 +498,16 @@ public class ImportazioneDocumentoService {
         if (element == null) return Map.of();
         if (profondita > 12) return element.getTextContent().trim();
         Map<String, Object> values = new LinkedHashMap<>();
+        Map<String, String> attributes = new LinkedHashMap<>();
+        NamedNodeMap attrs = element.getAttributes();
+        for (int i = 0; i < attrs.getLength(); i++) {
+            Node attr = attrs.item(i);
+            String uri = attr.getNamespaceURI();
+            if (uri == null || !uri.equals("http://www.w3.org/2000/xmlns/")) {
+                attributes.put(attr.getNodeName(), attr.getNodeValue());
+            }
+        }
+        if (!attributes.isEmpty()) values.put("_attributi", attributes);
         NodeList children = element.getChildNodes();
         for (int i = 0; i < children.getLength(); i++) {
             Node node = children.item(i);
@@ -515,6 +536,12 @@ public class ImportazioneDocumentoService {
                 values.put(key, repeated);
             }
         }
+        StringBuilder directText = new StringBuilder();
+        for (int i = 0; i < children.getLength(); i++) {
+            Node node = children.item(i);
+            if (node.getNodeType() == Node.TEXT_NODE || node.getNodeType() == Node.CDATA_SECTION_NODE) directText.append(node.getNodeValue());
+        }
+        if (!directText.toString().isBlank()) values.put("_testo", directText.toString().trim());
         return values;
     }
 
