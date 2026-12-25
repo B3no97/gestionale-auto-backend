@@ -18,4 +18,9 @@ public final class NormativaIvaService {
             ? "D.L. 41/1995, art. 38"
             : "D.Lgs. 10/2026, art. 145";
     }
+
+    public static String riferimentiOperazioneMargine(LocalDate dataOperazione) {
+        return "Base imponibile: " + riferimentoRegimeMargine(dataOperazione)
+            + "; registro: " + riferimentoRegistroMargine(dataOperazione);
+    }
 }
