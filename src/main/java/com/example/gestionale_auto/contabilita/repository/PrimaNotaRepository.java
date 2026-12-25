@@ -16,4 +16,5 @@ public interface PrimaNotaRepository extends JpaRepository<PrimaNota, Long> {
     List<PrimaNota> findAllByOrderByDataRegistrazioneDescIdDesc();
 
     Optional<PrimaNota> findByChiaveIdempotenza(String chiaveIdempotenza);
+    boolean existsByRighe_Conto_Id(Long contoId);
 }
