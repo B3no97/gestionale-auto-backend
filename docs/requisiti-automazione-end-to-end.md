@@ -44,6 +44,16 @@ L'obiettivo non è aggiungere schermate per chiedere più dati all'utente, ma ri
 - Le prime occorrenze di una nuova casistica devono essere sottoposte a verifica. Le conferme ripetute possono elevare la regola al livello di automazione.
 - L'automazione si blocca in presenza di periodo chiuso, duplicato, dati mancanti, disallineamenti, controparte incerta, veicolo non identificato o trattamento fiscale non verificato.
 
+### 5.1 Autocontabilizzazione delle causali validate
+
+- Ogni causale resta in modalità proposta/bozza per impostazione predefinita.
+- L'autocontabilizzazione può essere abilitata esplicitamente soltanto su una causale associata a una controparte specifica già identificata; le causali generiche non possono contabilizzare definitivamente.
+- Quando la causale specifica è selezionata senza ambiguità, VECTO genera la bozza e la sottopone ai controlli già previsti per la contabilizzazione: quadratura, almeno due righe, periodo aperto e conti attivi e movimentabili.
+- La contabilizzazione definitiva avviene in una transazione distinta dalla generazione della bozza: se un controllo fallisce, la bozza rimane disponibile per la revisione e l'esito del documento viene marcato come eccezione.
+- Il lock pessimista sulla prima nota impedisce la contabilizzazione concorrente della stessa bozza.
+- L'abilitazione è memorizzata sulla causale e viene mantenuta quando un client precedente non invia il nuovo campo durante un aggiornamento.
+- Le causali generiche e le nuove casistiche rimangono sempre soggette a verifica; l'abilitazione deve essere una scelta consapevole dopo aver validato la regola.
+
 ### 6. Pagamenti e riconciliazioni
 - Estrazione automatica di modalità, importi e scadenze dai documenti.
 - Collegamento automatico degli incassi e pagamenti tramite importo, data, riferimento, controparte e conto bancario.
