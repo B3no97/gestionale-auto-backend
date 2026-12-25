@@ -220,6 +220,101 @@ class PropostaContabileServiceTest {
     }
 
     @Test
+    void selezionaLaCausaleGenericaQuandoEUnicaDisponibile() {
+        when(causali.findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(documento.getTipo()))
+            .thenReturn(List.of(causale));
+        when(primaNota.save(any(PrimaNota.class))).thenAnswer(invocation -> {
+            PrimaNota nota = invocation.getArgument(0);
+            nota.setId(60L);
+            return nota;
+        });
+        PrimaNotaResponse response = mock(PrimaNotaResponse.class);
+        when(contabilita.dettaglioPrimaNota(60L)).thenReturn(response);
+
+        var risultato = service.generaBozzaAutomatica(10L);
+
+        assertEquals(20L, risultato.causaleId());
+        assertEquals("ACQ-GEN", risultato.codiceCausale());
+        assertEquals(1, risultato.versioneCausale());
+        assertEquals(0, risultato.confidenzaAbbinamento().compareTo(new BigDecimal("85.00")));
+        assertTrue(risultato.motivazioneAbbinamento().contains("generica"));
+        assertSame(response, risultato.proposta());
+    }
+
+    @Test
+    void preferisceLaCausaleSpecificadellaControparteAllaRegolaGenerica() {
+        com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa fornitore =
+            new com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa();
+        fornitore.setId(75L);
+        fornitore.setDenominazione("Fornitore ricorrente");
+        fornitore.setRuolo(com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.FORNITORE);
+        documento.setAnagrafica(fornitore);
+
+        CausaleContabile specifica = new CausaleContabile();
+        specifica.setId(21L);
+        specifica.setCodice("ACQ-FORN-75");
+        specifica.setDescrizione("Acquisto fornitore ricorrente");
+        specifica.setTipoDocumento(documento.getTipo());
+        specifica.setAttiva(true);
+        specifica.setVersione(2);
+        specifica.setAnagrafica(fornitore);
+        specifica.setRighe(causale.getRighe());
+
+        when(causali.findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(documento.getTipo()))
+            .thenReturn(List.of(causale, specifica));
+        when(causali.findById(21L)).thenReturn(Optional.of(specifica));
+        when(primaNota.findByChiaveIdempotenza("DOCUMENTO:10:CAUSALE:21")).thenReturn(Optional.empty());
+        when(primaNota.save(any(PrimaNota.class))).thenAnswer(invocation -> {
+            PrimaNota nota = invocation.getArgument(0);
+            nota.setId(61L);
+            return nota;
+        });
+        when(contabilita.dettaglioPrimaNota(61L)).thenReturn(mock(PrimaNotaResponse.class));
+
+        var risultato = service.generaBozzaAutomatica(10L);
+
+        assertEquals(21L, risultato.causaleId());
+        assertEquals("ACQ-FORN-75", risultato.codiceCausale());
+        assertEquals(0, risultato.confidenzaAbbinamento().compareTo(new BigDecimal("100.00")));
+        assertTrue(risultato.motivazioneAbbinamento().contains("esatta"));
+    }
+
+    @Test
+    void nonSceglieArbitrariamenteTraPiuCausaliGeneriche() {
+        CausaleContabile altra = new CausaleContabile();
+        altra.setId(22L);
+        altra.setCodice("ACQ-GEN-2");
+        altra.setDescrizione("Seconda causale generica");
+        altra.setTipoDocumento(documento.getTipo());
+        altra.setAttiva(true);
+        altra.setVersione(1);
+
+        when(causali.findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(documento.getTipo()))
+            .thenReturn(List.of(causale, altra));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.generaBozzaAutomatica(10L));
+
+        assertEquals(409, exception.getStatusCode().value());
+        assertTrue(exception.getReason().contains("più causali generiche"));
+        verify(primaNota, never()).save(any(PrimaNota.class));
+        verify(contabilita, never()).dettaglioPrimaNota(any());
+    }
+
+    @Test
+    void segnalaQuandoMancaUnaRegolaPerIlTipoDocumento() {
+        when(causali.findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(documento.getTipo()))
+            .thenReturn(List.of());
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.generaBozzaAutomatica(10L));
+
+        assertEquals(422, exception.getStatusCode().value());
+        assertTrue(exception.getReason().contains("Non esiste ancora una causale"));
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
+    @Test
     void bloccaLaPropostaSeIlDocumentoEgiaCollegatoAdAltraScrittura() {
         PrimaNota collegata = new PrimaNota();
         collegata.setId(90L);
