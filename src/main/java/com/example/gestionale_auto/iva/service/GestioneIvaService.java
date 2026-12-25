@@ -8,6 +8,7 @@ import com.example.gestionale_auto.iva.model.*;
 import com.example.gestionale_auto.iva.model.ConfigurazioneIva.RegimeFiscale;
 import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaRepository;
 import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaVersioneRepository;
+import com.example.gestionale_auto.iva.repository.OperazioneMargineIvaRepository;
 import com.example.gestionale_auto.iva.repository.RegimeIvaVeicoloRepository;
 import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.repository.AutoRepository;
@@ -28,6 +29,7 @@ public class GestioneIvaService {
 
     private final ConfigurazioneIvaRepository configurazioni;
     private final ConfigurazioneIvaVersioneRepository versioni;
+    private final OperazioneMargineIvaRepository operazioniMargine;
     private final RegimeIvaVeicoloRepository regimiVeicoli;
     private final AutoRepository autoRepository;
     private final DocumentoAmministrativoRepository documenti;
@@ -117,7 +119,13 @@ public class GestioneIvaService {
 
         validaRegimeVeicolo(request);
 
-        RegimeIvaVeicolo entity = regimiVeicoli.findByAutoId(autoId).orElseGet(RegimeIvaVeicolo::new);
+        RegimeIvaVeicolo esistente = regimiVeicoli.findByAutoId(autoId).orElse(null);
+        if (esistente != null && operazioniMargine.existsByAutoIdAndStatoNot(
+                autoId, StatoOperazioneMargineIva.STORNATA) && classificazioneModificata(esistente, request)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "La classificazione IVA è già utilizzata da operazioni del margine. Stornare prima le operazioni collegate per poterla modificare.");
+        }
+        RegimeIvaVeicolo entity = esistente == null ? new RegimeIvaVeicolo() : esistente;
         entity.setAuto(auto);
         entity.setProvenienzaAcquisto(request.provenienzaAcquisto());
         entity.setTrattamento(request.trattamento());
@@ -174,6 +182,17 @@ public class GestioneIvaService {
                     "Per confermare il metodo analitico indicare data e riferimento della comunicazione dell'opzione.");
             }
         }
+    }
+
+    private boolean classificazioneModificata(RegimeIvaVeicolo esistente, RegimeIvaVeicoloRequest request) {
+        Long documentoId = esistente.getDocumentoAcquisto() == null ? null : esistente.getDocumentoAcquisto().getId();
+        return esistente.getProvenienzaAcquisto() != request.provenienzaAcquisto()
+            || esistente.getTrattamento() != request.trattamento()
+            || esistente.getMetodoMargine() != request.metodoMargine()
+            || esistente.getStatoVerifica() != request.statoVerifica()
+            || !java.util.Objects.equals(documentoId, request.documentoAcquistoId())
+            || !java.util.Objects.equals(esistente.getRiferimentoDocumentale(), request.riferimentoDocumentale())
+            || !java.util.Objects.equals(esistente.getNoteVerifica(), request.noteVerifica());
     }
 
     private void validaRegimeVeicolo(RegimeIvaVeicoloRequest request) {
