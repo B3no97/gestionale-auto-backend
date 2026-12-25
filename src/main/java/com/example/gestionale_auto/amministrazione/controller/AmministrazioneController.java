@@ -65,7 +65,7 @@ public class AmministrazioneController {
     public ResponseEntity<ByteArrayResource> pdfVerificaXml(@RequestPart("file") MultipartFile file) throws IOException {
         byte[] pdf = importazione.generaPdfVerificaXml(file);
         String nome = file.getOriginalFilename() == null ? "fattura.xml" : file.getOriginalFilename();
-        String nomePdf = nome.replaceAll("(?i)\\\\.xml$", "") + "-verifica.pdf";
+        String nomePdf = nome.replaceAll("(?i)\\.xml$", "") + "-verifica.pdf";
         return ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_PDF)
             .contentLength(pdf.length)
