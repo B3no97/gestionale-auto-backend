@@ -61,9 +61,8 @@ public class ImportazioneDocumentoService {
     }
 
     @Transactional
-    public DocumentoAmministrativo conferma(MultipartFile file, ImportazioneConfermaRequest request) throws IOException {
-        validaFile(file);
-        return amministrazione.creaDocumentoImportato(request.documento(), request.datiEstratti(), file);
+    public DocumentoAmministrativo conferma(ImportazioneConfermaRequest request) {
+        return amministrazione.creaDocumentoImportato(request.documento(), request.datiEstratti());
     }
 
     private ImportazionePreview analizzaXml(byte[] bytes) throws IOException {
@@ -94,6 +93,7 @@ public class ImportazioneDocumentoService {
             documento.put("datiPagamentoCompleti", mappaElemento(first(body, "DatiPagamento"), 0));
             documento.put("datiTrasmissione", mappaElemento(first(header, "DatiTrasmissione"), 0));
             documento.put("datiTerzoIntermediario", mappaElemento(first(header, "TerzoIntermediarioOSoggettoEmittente"), 0));
+            documento.put("xmlCompleto", mappaElemento(root, 0));
 
             Map<String, Object> cedente = soggetto(first(header, "CedentePrestatore"));
             Map<String, Object> cessionario = soggetto(first(header, "CessionarioCommittente"));
