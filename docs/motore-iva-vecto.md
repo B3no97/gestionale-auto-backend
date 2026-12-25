@@ -74,7 +74,7 @@ La validazione è un controllo operativo dei dati, non una certificazione fiscal
 
 ## Registro delle operazioni del margine
 
-Ogni operazione viene collegata a un'automobile e a un documento amministrativo. Sono distinte le tipologie acquisto, vendita, riparazione, spesa accessoria e rettifiche. Gli importi sono memorizzati al lordo e non vengono ricalcolati automaticamente a partire dal totale documento.
+Ogni operazione viene collegata a un'automobile e a un documento amministrativo. Sono distinte le tipologie acquisto, vendita, riparazione, spesa accessoria, rettifiche da nota di credito e integrazioni da nota di debito. Gli importi sono memorizzati al lordo e non vengono ricalcolati automaticamente a partire dal totale documento.
 
 La registrazione nasce in stato `DA_VERIFICARE`. Per validarla è necessario che il veicolo abbia una classificazione fiscale validata come `REGIME_MARGINE`, con metodo globale o analitico esplicito, e che il tipo del documento sia coerente con l'operazione. Le duplicazioni per documento, veicolo e tipo sono bloccate. Le operazioni validate possono essere stornate con evento tracciato, non cancellate.
 
@@ -113,7 +113,7 @@ Il calcolo automatico della detraibilità è limitato alle righe classificate `O
 Il servizio `MargineGlobaleService` produce un prospetto mensile o trimestrale read-only. Per il periodo richiesto:
 - somma i corrispettivi di vendita;
 - somma acquisti, riparazioni e spese accessorie;
-- tratta le rettifiche di acquisto come riduzione dei costi e le rettifiche di vendita come riduzione dei corrispettivi;
+- tratta le note di credito come riduzione di acquisti o corrispettivi e le note di debito come integrazione di acquisti o corrispettivi;
 - calcola il margine del periodo e sottrae l'eccedenza negativa riportata;
 - espone il margine positivo lordo o l'eccedenza negativa da riportare.
 
