@@ -48,12 +48,32 @@ class GestioneIvaServiceTest {
             PeriodicitaIva.MENSILE,
             StatoConfigurazioneIva.CONFERMATA,
             java.time.LocalDate.of(2027, 1, 1),
-            "Regime misto da applicare in base alla provenienza dei veicoli"
+            "Regime misto da applicare in base alla provenienza dei veicoli",
+            null,
+            null
         ));
 
         assertEquals(ConfigurazioneIva.RegimeFiscale.MISTO, response.regimeFiscale());
         assertEquals(MetodoMargine.GLOBALE, response.metodoMargine());
         assertEquals(StatoConfigurazioneIva.CONFERMATA, response.stato());
+    }
+
+    @Test
+    void nonConfermaMetodoAnaliticoSenzaRiferimentoAllOpzione() {
+        ConfigurazioneIvaRequest request = new ConfigurazioneIvaRequest(
+            "02774460204",
+            ConfigurazioneIva.RegimeFiscale.MARGINE,
+            MetodoMargine.ANALITICO,
+            PeriodicitaIva.MENSILE,
+            StatoConfigurazioneIva.CONFERMATA,
+            java.time.LocalDate.of(2027, 1, 1),
+            null,
+            null,
+            null
+        );
+
+        assertThrows(ResponseStatusException.class, () -> service.salvaConfigurazione(request));
+        verify(configurazioni, never()).save(any());
     }
 
     @Test
