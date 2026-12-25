@@ -1,7 +1,11 @@
 package com.example.gestionale_auto.amministrazione.repository;
 
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -9,4 +13,9 @@ import java.util.List;
 public interface DocumentoAmministrativoRepository extends JpaRepository<DocumentoAmministrativo, Long> {
     @EntityGraph(attributePaths = "anagrafica")
     List<DocumentoAmministrativo> findAllByOrderByDataDocumentoDescIdDesc();
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT d FROM DocumentoAmministrativo d LEFT JOIN FETCH d.anagrafica WHERE d.id = :id")
+    java.util.Optional<DocumentoAmministrativo> findByIdForUpdate(@Param("id") Long id);
+
 }
