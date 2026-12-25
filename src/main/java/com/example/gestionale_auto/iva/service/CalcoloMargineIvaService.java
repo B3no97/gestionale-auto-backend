@@ -79,6 +79,7 @@ public class CalcoloMargineIvaService {
             calcolaAnalitico(calcolo, selezionate, aliquota);
         }
         calcolo.setSnapshotOperazioni(snapshot(selezionate));
+        calcolo.setOperazioni(new HashSet<>(selezionate));
         return risposta(calcoli.save(calcolo));
     }
 
