@@ -140,7 +140,7 @@ public class ContabilitaService {
         entry.setDescrizione(request.descrizione().trim());
         entry.setOrigine(request.origine());
         entry.setRiferimentoOrigine(request.riferimentoOrigine());
-        entry.setChiaveIdempotenza(request.chiaveIdempotenza() == null ? null : request.chiaveIdempotenza().trim());
+        entry.setChiaveIdempotenza(request.chiaveIdempotenza() == null || request.chiaveIdempotenza().isBlank() ? null : request.chiaveIdempotenza().trim());
         if (request.documentoId() == null) {
             entry.setDocumento(null);
         } else {
