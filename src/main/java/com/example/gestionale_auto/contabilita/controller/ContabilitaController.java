@@ -4,6 +4,7 @@ import com.example.gestionale_auto.contabilita.dto.*;
 import com.example.gestionale_auto.contabilita.service.ContabilitaService;
 import com.example.gestionale_auto.contabilita.service.PeriodiContabiliService;
 import com.example.gestionale_auto.contabilita.service.PartitarioContabileService;
+import com.example.gestionale_auto.contabilita.model.TipoPartitarioConto;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -68,10 +69,13 @@ public class ContabilitaController {
         return periodiService.mastro(contoId, dal, al);
     }
 
-    @GetMapping("/partitari/{anagraficaId}")
+    @GetMapping("/partitari/{tipo}/{anagraficaId}")
     public List<PartitarioContabileRigaResponse> partitario(
-            @PathVariable Long anagraficaId, @RequestParam LocalDate dal, @RequestParam LocalDate al) {
-        return partitarioService.partitario(anagraficaId, dal, al);
+            @PathVariable TipoPartitarioConto tipo,
+            @PathVariable Long anagraficaId,
+            @RequestParam LocalDate dal,
+            @RequestParam LocalDate al) {
+        return partitarioService.partitario(tipo, anagraficaId, dal, al);
     }
 
     @GetMapping("/conti")
