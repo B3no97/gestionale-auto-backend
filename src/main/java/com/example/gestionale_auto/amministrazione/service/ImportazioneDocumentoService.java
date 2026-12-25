@@ -161,8 +161,13 @@ public class ImportazioneDocumentoService {
 
         Map<String, Object> doc = new LinkedHashMap<>();
         Map<String, Object> veicolo = new LinkedHashMap<>();
-        Matcher date = DATE.matcher(testo);
+        String dataAtto = valoreEtichetta(testo, "data(?:\\s+dell['’]atto)?|stipulato\\s+il|in\\s+data");
+        Matcher date = DATE.matcher(dataAtto == null ? testo : dataAtto);
         if (date.find()) doc.put("data", normalizzaData(date.group(1)));
+        String prezzo = importoEtichettato(testo, "prezzo(?:\\s+di\\s+vendita)?|corrispettivo|importo\\s+totale|somma\\s+pattuita");
+        if (prezzo != null) doc.put("prezzo", prezzo);
+        String pagamento = valoreEtichetta(testo, "modalit[aà]\\s+di\\s+pagamento|pagamento");
+        if (pagamento != null) doc.put("modalitaPagamento", pagamento);
         Matcher vin = VIN.matcher(testo);
         if (vin.find()) veicolo.put("telaio", vin.group().toUpperCase(Locale.ROOT));
         Matcher plate = PLATE.matcher(testo);
@@ -171,6 +176,10 @@ public class ImportazioneDocumentoService {
         if (cf.find()) veicolo.put("codiceFiscaleVenditore", cf.group().toUpperCase(Locale.ROOT));
         Matcher vat = VAT.matcher(testo);
         if (vat.find()) veicolo.put("partitaIva", vat.group());
+        put(veicolo, "marca", valoreEtichetta(testo, "marca"));
+        put(veicolo, "modello", valoreEtichetta(testo, "modello"));
+        put(veicolo, "chilometraggio", valoreEtichetta(testo, "(?:km|chilometraggio)"));
+        put(veicolo, "alimentazione", valoreEtichetta(testo, "alimentazione"));
         List<String> importi = new ArrayList<>();
         Matcher euro = EURO.matcher(testo);
         while (euro.find() && importi.size() < 30) importi.add(euro.group(1));
@@ -178,14 +187,11 @@ public class ImportazioneDocumentoService {
 
         Map<String, Object> venditore = new LinkedHashMap<>();
         Map<String, Object> acquirente = new LinkedHashMap<>();
-        String[] lines = testo.split("\\R");
-        for (int i = 0; i < Math.min(lines.length, 12); i++) {
-            String line = lines[i].trim();
-            if (line.length() >= 3 && line.length() <= 160 && line.matches(".*[A-Za-zÀ-ÿ].*")) {
-                venditore.putIfAbsent("possibileDenominazione", line);
-                break;
-            }
-        }
+        put(venditore, "denominazione", valoreEtichetta(testo, "venditore|alienante|cedente"));
+        put(venditore, "codiceFiscale", valoreEtichetta(testo, "codice fiscale venditore|c\\.f\\.\\s*venditore"));
+        put(venditore, "indirizzo", valoreEtichetta(testo, "residenza venditore|residente in"));
+        put(acquirente, "denominazione", valoreEtichetta(testo, "acquirente|compratore|cessionario"));
+        put(acquirente, "codiceFiscale", valoreEtichetta(testo, "codice fiscale acquirente|c\\.f\\.\\s*acquirente"));
         List<String> avvisi = new ArrayList<>();
         avvisi.add("Documento PDF: i dati sono suggerimenti OCR/testuali e devono essere verificati sul documento originale.");
         avvisi.add("Il venditore privato potrebbe essere identificato dal codice fiscale; non viene creata automaticamente un'anagrafica.");
@@ -305,6 +311,25 @@ public class ImportazioneDocumentoService {
 
     private void put(Map<String, Object> map, String key, String value) {
         if (value != null && !value.isBlank()) map.put(key, value);
+    }
+
+    private String valoreEtichetta(String testo, String etichette) {
+        Pattern pattern = Pattern.compile("(?i)^\\\\s*(?:" + etichette + ")\\\\s*[:\\\\-]\\\\s*(.{2,180})$");
+        for (String line : testo.split("\\\\R")) {
+            Matcher matcher = pattern.matcher(line.trim());
+            if (matcher.find()) return matcher.group(1).trim();
+        }
+        return null;
+    }
+
+    private String importoEtichettato(String testo, String etichette) {
+        for (String line : testo.split("\\\\R")) {
+            if (Pattern.compile("(?i)\\\\b(?:" + etichette + ")\\\\b").matcher(line).find()) {
+                Matcher matcher = EURO.matcher(line);
+                if (matcher.find()) return matcher.group(1);
+            }
+        }
+        return null;
     }
 
     private String normalizzaData(String value) {
