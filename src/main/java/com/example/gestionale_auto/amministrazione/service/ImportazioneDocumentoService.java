@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -357,8 +358,8 @@ public class ImportazioneDocumentoService {
     }
 
     private String valoreEtichetta(String testo, String etichette) {
-        Pattern pattern = Pattern.compile("(?i)^\\\\s*(?:" + etichette + ")\\\\s*[:\\\\-]\\\\s*(.{2,180})$");
-        for (String line : testo.split("\\\\R")) {
+        Pattern pattern = Pattern.compile("(?i)^\\s*(?:" + etichette + ")\\s*[:\\\\-]\\s*(.{2,180})$");
+        for (String line : testo.split("\\R")) {
             Matcher matcher = pattern.matcher(line.trim());
             if (matcher.find()) return matcher.group(1).trim();
         }
@@ -366,8 +367,8 @@ public class ImportazioneDocumentoService {
     }
 
     private String importoEtichettato(String testo, String etichette) {
-        for (String line : testo.split("\\\\R")) {
-            if (Pattern.compile("(?i)\\\\b(?:" + etichette + ")\\\\b").matcher(line).find()) {
+        for (String line : testo.split("\\R")) {
+            if (Pattern.compile("(?i)\\b(?:" + etichette + ")\\b").matcher(line).find()) {
                 Matcher matcher = EURO.matcher(line);
                 if (matcher.find()) return matcher.group(1);
             }
