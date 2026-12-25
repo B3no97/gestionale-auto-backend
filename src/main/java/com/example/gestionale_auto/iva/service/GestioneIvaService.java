@@ -106,7 +106,7 @@ public class GestioneIvaService {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Per confermare la configurazione indicare regime, metodo, periodicità e data di decorrenza");
             }
-            if (request.regimeFiscale() != RegimeFiscale.MARGINE
+            if (request.regimeFiscale() == RegimeFiscale.ORDINARIO
                     && request.metodoMargine() != MetodoMargine.NON_APPLICABILE) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Il metodo del margine deve essere NON_APPLICABILE se il regime aziendale non è il margine");
