@@ -27,6 +27,7 @@ public class AmministrazioneService {
     private final DocumentoAmministrativoRepository documenti;
     private final AllegatoAmministrativoRepository allegati;
     private final StorageDocumentiService storage;
+    private final RiconoscimentoAnagraficaService riconoscimentoAnagrafica;
 
     @Transactional(readOnly = true)
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -97,15 +98,24 @@ public class AmministrazioneService {
     @Transactional
     public DocumentoAmministrativo creaDocumentoImportato(DocumentoRequest request, String datiEstratti) {
         DocumentoAmministrativo documento = creaDocumento(request);
-        documento.setDatiEstratti(datiEstratti);
-        documento = documenti.save(documento);
-        return documento;
+        RiconoscimentoAnagraficaService.EsitoRiconoscimento esito =
+            riconoscimentoAnagrafica.riconosci(request, datiEstratti);
+        if (documento.getAnagrafica() == null && esito.anagrafica() != null) {
+            documento.setAnagrafica(esito.anagrafica());
+        }
+        documento.setDatiEstratti(riconoscimentoAnagrafica.aggiungiEsitoAlSnapshot(datiEstratti, esito));
+        return documenti.save(documento);
     }
 
     @Transactional
     public DocumentoAmministrativo creaDocumentoImportato(DocumentoRequest request, String datiEstratti, MultipartFile file) throws IOException {
         DocumentoAmministrativo documento = creaDocumento(request);
-        documento.setDatiEstratti(datiEstratti);
+        RiconoscimentoAnagraficaService.EsitoRiconoscimento esito =
+            riconoscimentoAnagrafica.riconosci(request, datiEstratti);
+        if (documento.getAnagrafica() == null && esito.anagrafica() != null) {
+            documento.setAnagrafica(esito.anagrafica());
+        }
+        documento.setDatiEstratti(riconoscimentoAnagrafica.aggiungiEsitoAlSnapshot(datiEstratti, esito));
         documento = documenti.save(documento);
         aggiungiAllegato(documento.getId(), file);
         return documento;
