@@ -27,7 +27,7 @@ public class CalcoloMargineIvaService {
     private static final BigDecimal ZERO = new BigDecimal("0.00");
     private static final BigDecimal CENTO = new BigDecimal("100.00");
 
-    private final ConfigurazioneIvaRepository configurazioni;
+    private final ConfigurazioneIvaVersioneRepository configurazioni;
     private final OperazioneMargineIvaRepository operazioni;
     private final RegimeIvaVeicoloRepository regimiVeicoli;
     private final CalcoloMargineIvaRepository calcoli;
@@ -46,8 +46,10 @@ public class CalcoloMargineIvaService {
 
     @Transactional
     public CalcoloMargineIvaResponse creaBozza(CalcoloMargineIvaRequest request) {
-        ConfigurazioneIva configurazione = configurazioni.findById(1L)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Configurare prima il profilo IVA aziendale."));
+        ConfigurazioneIvaVersione configurazione = configurazioni
+            .findFirstByValidaDalLessThanEqualOrderByValidaDalDesc(request.dal())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                "Non esiste una configurazione IVA confermata con decorrenza applicabile al periodo."));
         validaConfigurazione(configurazione, request.dal(), request.al());
         validaPeriodo(configurazione.getPeriodicita(), request.dal(), request.al());
 
@@ -87,8 +89,10 @@ public class CalcoloMargineIvaService {
         if (calcolo.getStato() != StatoCalcoloMargineIva.BOZZA) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo un calcolo in bozza può essere confermato.");
         }
-        ConfigurazioneIva configurazione = configurazioni.findById(1L)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Configurazione IVA aziendale non disponibile."));
+        ConfigurazioneIvaVersione configurazione = configurazioni
+            .findFirstByValidaDalLessThanEqualOrderByValidaDalDesc(calcolo.getDataInizio())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                "Configurazione IVA storica non disponibile per il periodo del calcolo."));
         validaConfigurazione(configurazione, calcolo.getDataInizio(), calcolo.getDataFine());
         validaPeriodo(configurazione.getPeriodicita(), calcolo.getDataInizio(), calcolo.getDataFine());
         if (configurazione.getMetodoMargine() != calcolo.getMetodoMargine()) {
@@ -160,10 +164,8 @@ public class CalcoloMargineIvaService {
         }
     }
 
-    private void validaConfigurazione(ConfigurazioneIva c, LocalDate dal, LocalDate al) {
-        if (c.getStato() != StatoConfigurazioneIva.CONFERMATA
-                || c.getRegimeFiscale() == ConfigurazioneIva.RegimeFiscale.DA_VERIFICARE
-                || (c.getRegimeFiscale() != ConfigurazioneIva.RegimeFiscale.MARGINE
+    private void validaConfigurazione(ConfigurazioneIvaVersione c, LocalDate dal, LocalDate al) {
+        if ((c.getRegimeFiscale() != ConfigurazioneIva.RegimeFiscale.MARGINE
                     && c.getRegimeFiscale() != ConfigurazioneIva.RegimeFiscale.MISTO)
                 || (c.getMetodoMargine() != MetodoMargine.GLOBALE
                     && c.getMetodoMargine() != MetodoMargine.ANALITICO)
