@@ -1,0 +1,265 @@
+package com.example.gestionale_auto.contabilita.service;
+
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
+import com.example.gestionale_auto.contabilita.dto.*;
+import com.example.gestionale_auto.contabilita.model.*;
+import com.example.gestionale_auto.contabilita.repository.ContoContabileRepository;
+import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
+import com.example.gestionale_auto.exception.NotFoundException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
+public class ContabilitaService {
+    private static final BigDecimal ZERO = new BigDecimal("0.00");
+
+    private final ContoContabileRepository conti;
+    private final PrimaNotaRepository primaNota;
+    private final DocumentoAmministrativoRepository documenti;
+
+    @Transactional(readOnly = true)
+    public List<ContoContabileResponse> conti() {
+        return conti.findAllByOrderByCodiceAsc().stream().map(this::risposta).toList();
+    }
+
+    @Transactional
+    public ContoContabileResponse creaConto(ContoContabileRequest request) {
+        String codice = request.codice().trim();
+        if (conti.findByCodiceIgnoreCase(codice).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Esiste già un conto con questo codice.");
+        }
+        ContoContabile padre = null;
+        if (request.contoPadreId() != null) {
+            padre = conti.findById(request.contoPadreId())
+                .orElseThrow(() -> new NotFoundException("Conto padre non trovato: " + request.contoPadreId()));
+            if (padre.isMovimentabile() || padre.getClasse() != request.classe()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Il conto padre deve essere un conto di gruppo della stessa classe.");
+            }
+        }
+        ContoContabile conto = new ContoContabile();
+        conto.setCodice(codice);
+        conto.setDescrizione(request.descrizione().trim());
+        conto.setClasse(request.classe());
+        conto.setContoPadre(padre);
+        conto.setMovimentabile(request.movimentabile() == null || request.movimentabile());
+        conto.setAttivo(request.attivo() == null || request.attivo());
+        if (padre != null && conto.isMovimentabile() && !padre.isAttivo()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Non è possibile creare un conto movimentabile sotto un conto padre disattivato.");
+        }
+        return risposta(conti.save(conto));
+    }
+
+    @Transactional
+    public ContoContabileResponse aggiornaConto(Long id, ContoContabileRequest request) {
+        ContoContabile conto = conti.findById(id)
+            .orElseThrow(() -> new NotFoundException("Conto contabile non trovato: " + id));
+        String codice = request.codice().trim();
+        conti.findByCodiceIgnoreCase(codice)
+            .filter(esistente -> !esistente.getId().equals(id))
+            .ifPresent(esistente -> { throw new ResponseStatusException(HttpStatus.CONFLICT, "Esiste già un conto con questo codice."); });
+        if (primaNota.existsByRighe_Conto_Id(id) && conto.getClasse() != request.classe()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Non è possibile cambiare la classe di un conto già utilizzato in prima nota.");
+        }
+        boolean movimentabile = request.movimentabile() == null ? conto.isMovimentabile() : request.movimentabile();
+        if (movimentabile && conti.existsByContoPadreId(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Un conto che contiene sottoconti non può essere movimentabile.");
+        }
+        ContoContabile padre = null;
+        if (request.contoPadreId() != null) {
+            if (request.contoPadreId().equals(id)) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Un conto non può essere padre di sé stesso.");
+            }
+            padre = conti.findById(request.contoPadreId())
+                .orElseThrow(() -> new NotFoundException("Conto padre non trovato: " + request.contoPadreId()));
+            if (padre.isMovimentabile() || !padre.isAttivo() || padre.getClasse() != request.classe()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Il conto padre deve essere un conto di gruppo attivo della stessa classe.");
+            }
+            ContoContabile antenato = padre;
+            while (antenato != null) {
+                if (antenato.getId().equals(id)) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "La gerarchia dei conti non può contenere cicli.");
+                }
+                antenato = antenato.getContoPadre();
+            }
+        }
+        conto.setCodice(codice);
+        conto.setDescrizione(request.descrizione().trim());
+        conto.setClasse(request.classe());
+        conto.setContoPadre(padre);
+        conto.setMovimentabile(movimentabile);
+        conto.setAttivo(request.attivo() == null ? conto.isAttivo() : request.attivo());
+        return risposta(conti.save(conto));
+    }
+
+    @Transactional(readOnly = true)
+    public List<PrimaNotaResponse> elencoPrimaNota() {
+        return primaNota.findAllByOrderByDataRegistrazioneDescIdDesc().stream().map(this::risposta).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PrimaNotaResponse dettaglioPrimaNota(Long id) {
+        return primaNota.findWithDetailsById(id).map(this::risposta)
+            .orElseThrow(() -> new NotFoundException("Registrazione di prima nota non trovata: " + id));
+    }
+
+    @Transactional
+    public PrimaNotaResponse creaBozza(PrimaNotaRequest request) {
+        if (request.chiaveIdempotenza() != null && !request.chiaveIdempotenza().isBlank()) {
+            var esistente = primaNota.findByChiaveIdempotenza(request.chiaveIdempotenza().trim());
+            if (esistente.isPresent()) {
+                return risposta(primaNota.findWithDetailsById(esistente.get().getId()).orElse(esistente.get()));
+            }
+        }
+        PrimaNota entry = new PrimaNota();
+        applica(entry, request);
+        entry.setStato(StatoPrimaNota.BOZZA);
+        entry.setUtenteCreazione(utenteCorrente());
+        return risposta(primaNota.save(entry));
+    }
+
+    @Transactional
+    public PrimaNotaResponse aggiornaBozza(Long id, PrimaNotaRequest request) {
+        PrimaNota entry = primaNota.findWithDetailsById(id)
+            .orElseThrow(() -> new NotFoundException("Registrazione di prima nota non trovata: " + id));
+        if (entry.getStato() != StatoPrimaNota.BOZZA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo una bozza può essere modificata.");
+        }
+        if (request.chiaveIdempotenza() != null && !request.chiaveIdempotenza().isBlank()) {
+            primaNota.findByChiaveIdempotenza(request.chiaveIdempotenza().trim())
+                .filter(e -> !e.getId().equals(id))
+                .ifPresent(e -> { throw new ResponseStatusException(HttpStatus.CONFLICT, "Chiave di idempotenza già utilizzata."); });
+        }
+        applica(entry, request);
+        return risposta(primaNota.save(entry));
+    }
+
+    @Transactional
+    public PrimaNotaResponse contabilizza(Long id) {
+        PrimaNota entry = primaNota.findWithDetailsById(id)
+            .orElseThrow(() -> new NotFoundException("Registrazione di prima nota non trovata: " + id));
+        if (entry.getStato() != StatoPrimaNota.BOZZA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo una bozza può essere contabilizzata.");
+        }
+        BigDecimal dare = totale(entry, true);
+        BigDecimal avere = totale(entry, false);
+        if (dare.compareTo(ZERO) <= 0 || dare.compareTo(avere) != 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "La prima nota non è quadrata: il totale Dare deve essere positivo e coincidere con il totale Avere.");
+        }
+        if (entry.getRighe().size() < 2) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Una scrittura contabile richiede almeno due righe.");
+        }
+        for (RigaPrimaNota riga : entry.getRighe()) {
+            if (!riga.getConto().isAttivo() || !riga.getConto().isMovimentabile()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Tutte le righe devono utilizzare conti attivi e movimentabili.");
+            }
+        }
+        entry.setStato(StatoPrimaNota.CONTABILIZZATA);
+        entry.setContabilizzataIl(Instant.now());
+        entry.setUtenteContabilizzazione(utenteCorrente());
+        return risposta(primaNota.save(entry));
+    }
+
+    private void applica(PrimaNota entry, PrimaNotaRequest request) {
+        entry.setDataRegistrazione(request.dataRegistrazione());
+        entry.setDescrizione(request.descrizione().trim());
+        entry.setOrigine(request.origine());
+        entry.setRiferimentoOrigine(request.riferimentoOrigine());
+        entry.setChiaveIdempotenza(request.chiaveIdempotenza() == null || request.chiaveIdempotenza().isBlank() ? null : request.chiaveIdempotenza().trim());
+        if (request.documentoId() == null) {
+            entry.setDocumento(null);
+        } else {
+            DocumentoAmministrativo documento = documenti.findById(request.documentoId())
+                .orElseThrow(() -> new NotFoundException("Documento amministrativo non trovato: " + request.documentoId()));
+            entry.setDocumento(documento);
+        }
+
+        Set<Integer> numeri = new HashSet<>();
+        List<RigaPrimaNota> righe = request.righe().stream().map(r -> {
+            if (r.numeroRiga() <= 0 || !numeri.add(r.numeroRiga())) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Numerazione delle righe non valida o duplicata.");
+            }
+            BigDecimal dare = r.dare() == null ? ZERO : r.dare();
+            BigDecimal avere = r.avere() == null ? ZERO : r.avere();
+            if (dare.signum() < 0 || avere.signum() < 0 || (dare.signum() > 0 && avere.signum() > 0)
+                    || (dare.signum() == 0 && avere.signum() == 0)) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Ogni riga deve avere un importo positivo solo in Dare oppure solo in Avere.");
+            }
+            if (dare.scale() > 2 || avere.scale() > 2) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Gli importi devono avere al massimo due decimali.");
+            }
+            ContoContabile conto = conti.findById(r.contoId())
+                .orElseThrow(() -> new NotFoundException("Conto contabile non trovato: " + r.contoId()));
+            if (!conto.isAttivo() || !conto.isMovimentabile()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Il conto selezionato non è attivo o non è movimentabile.");
+            }
+            RigaPrimaNota riga = new RigaPrimaNota();
+            riga.setNumeroRiga(r.numeroRiga());
+            riga.setConto(conto);
+            riga.setContoCodiceSnapshot(conto.getCodice());
+            riga.setContoDescrizioneSnapshot(conto.getDescrizione());
+            riga.setDescrizione(r.descrizione());
+            riga.setDare(dare);
+            riga.setAvere(avere);
+            riga.setPrimaNota(entry);
+            return riga;
+        }).toList();
+        entry.sostituisciRighe(righe);
+    }
+
+    private BigDecimal totale(PrimaNota entry, boolean dare) {
+        return entry.getRighe().stream()
+            .map(r -> dare ? r.getDare() : r.getAvere())
+            .filter(v -> v != null)
+            .reduce(ZERO, BigDecimal::add);
+    }
+
+    private String utenteCorrente() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String nome = authentication == null ? null : authentication.getName();
+        return nome == null || nome.isBlank() ? "utente-non-identificato" : nome.substring(0, Math.min(nome.length(), 150));
+    }
+
+    private ContoContabileResponse risposta(ContoContabile conto) {
+        return new ContoContabileResponse(conto.getId(), conto.getCodice(), conto.getDescrizione(),
+            conto.getClasse(), conto.getContoPadre() == null ? null : conto.getContoPadre().getId(),
+            conto.getContoPadre() == null ? null : conto.getContoPadre().getCodice(),
+            conto.isMovimentabile(), conto.isAttivo());
+    }
+
+    private PrimaNotaResponse risposta(PrimaNota entry) {
+        List<RigaPrimaNotaResponse> righe = entry.getRighe().stream()
+            .map(r -> new RigaPrimaNotaResponse(r.getId(), r.getNumeroRiga(), r.getConto().getId(),
+                r.getContoCodiceSnapshot(), r.getContoDescrizioneSnapshot(), r.getDescrizione(), r.getDare(), r.getAvere()))
+            .toList();
+        BigDecimal dare = totale(entry, true);
+        BigDecimal avere = totale(entry, false);
+        DocumentoAmministrativo documento = entry.getDocumento();
+        return new PrimaNotaResponse(entry.getId(), entry.getDataRegistrazione(), entry.getDescrizione(),
+            documento == null ? null : documento.getId(), documento == null ? null : documento.getNumeroDocumento(),
+            entry.getOrigine(), entry.getRiferimentoOrigine(), entry.getStato(), dare, avere, dare.subtract(avere),
+            entry.getUtenteCreazione(), entry.getUtenteContabilizzazione(), entry.getContabilizzataIl(), righe);
+    }
+}
