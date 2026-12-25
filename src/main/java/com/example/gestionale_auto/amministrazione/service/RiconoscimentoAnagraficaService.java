@@ -11,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -47,12 +46,12 @@ public class RiconoscimentoAnagraficaService {
             ? root.path("cedentePrestatore") : root.path("cessionarioCommittente");
         JsonNode veicolo = root.path("veicolo");
         String partitaIva = normalizzaPartitaIva(testo(soggetto, "partitaIva"), testo(soggetto, "idPaese"));
-        String codiceFiscale = normalizzaIdentificativo(testo(soggetto, "codiceFiscale"));
+        String codiceFiscale = normalizzaCodiceFiscale(testo(soggetto, "codiceFiscale"));
         if (partitaIva == null && direzione == Direzione.ACQUISTO) {
             partitaIva = normalizzaPartitaIva(testo(veicolo, "partitaIva"), "IT");
         }
         if (codiceFiscale == null && direzione == Direzione.ACQUISTO) {
-            codiceFiscale = normalizzaIdentificativo(testo(veicolo, "codiceFiscaleVenditore"));
+            codiceFiscale = normalizzaCodiceFiscale(testo(veicolo, "codiceFiscaleVenditore"));
         }
 
         String denominazione = denominazione(soggetto);
@@ -67,10 +66,12 @@ public class RiconoscimentoAnagraficaService {
 
         List<AnagraficaAmministrativa> archivio = anagrafiche.findAllByOrderByDenominazioneAsc();
         Set<Long> corrispondenze = new LinkedHashSet<>();
-        List<AnagraficaAmministrativa> perPartitaIva = partitaIva == null ? List.of()
-            : archivio.stream().filter(a -> partitaIva.equals(normalizzaIdentificativo(a.getPartitaIva()))).toList();
-        List<AnagraficaAmministrativa> perCodiceFiscale = codiceFiscale == null ? List.of()
-            : archivio.stream().filter(a -> codiceFiscale.equals(normalizzaIdentificativo(a.getCodiceFiscale()))).toList();
+        final String partitaIvaDaConfrontare = partitaIva;
+        final String codiceFiscaleDaConfrontare = codiceFiscale;
+        List<AnagraficaAmministrativa> perPartitaIva = partitaIvaDaConfrontare == null ? List.of()
+            : archivio.stream().filter(a -> partitaIvaDaConfrontare.equals(normalizzaPartitaIva(a.getPartitaIva(), "IT"))).toList();
+        List<AnagraficaAmministrativa> perCodiceFiscale = codiceFiscaleDaConfrontare == null ? List.of()
+            : archivio.stream().filter(a -> codiceFiscaleDaConfrontare.equals(normalizzaCodiceFiscale(a.getCodiceFiscale()))).toList();
         perPartitaIva.forEach(a -> corrispondenze.add(a.getId()));
         perCodiceFiscale.forEach(a -> corrispondenze.add(a.getId()));
 
@@ -84,7 +85,7 @@ public class RiconoscimentoAnagraficaService {
             : perPartitaIva.get(0);
         if (esistente != null) {
             String partitaIvaEsistente = normalizzaPartitaIva(esistente.getPartitaIva(), "IT");
-            String codiceFiscaleEsistente = normalizzaIdentificativo(esistente.getCodiceFiscale());
+            String codiceFiscaleEsistente = normalizzaCodiceFiscale(esistente.getCodiceFiscale());
             if ((partitaIva != null && partitaIvaEsistente != null && !partitaIva.equals(partitaIvaEsistente))
                     || (codiceFiscale != null && codiceFiscaleEsistente != null
                         && !codiceFiscale.equals(codiceFiscaleEsistente))) {
@@ -175,6 +176,12 @@ public class RiconoscimentoAnagraficaService {
         if (valore == null || valore.isBlank()) return null;
         String normalizzato = valore.replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
         return normalizzato.isBlank() ? null : normalizzato;
+    }
+
+    private String normalizzaCodiceFiscale(String valore) {
+        String normalizzato = normalizzaIdentificativo(valore);
+        return normalizzato != null && (normalizzato.matches("[A-Z0-9]{11}") || normalizzato.matches("[A-Z0-9]{16}"))
+            ? normalizzato : null;
     }
 
     private String testo(JsonNode node, String campo) {
