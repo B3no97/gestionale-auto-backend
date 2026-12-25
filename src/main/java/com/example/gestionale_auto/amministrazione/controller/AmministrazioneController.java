@@ -12,7 +12,9 @@ import com.example.gestionale_auto.amministrazione.service.AmministrazioneServic
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -58,6 +60,20 @@ public class AmministrazioneController {
     @PostMapping(value = "/importazioni/anteprima", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ImportazionePreview anteprimaImportazione(@RequestPart("file") MultipartFile file) throws IOException {
         return importazione.analizza(file);
+    }
+
+
+    @PostMapping(value = "/importazioni/verifica-pdf", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<ByteArrayResource> pdfVerificaXml(@RequestPart("file") MultipartFile file) throws IOException {
+        byte[] pdf = importazione.generaPdfVerificaXml(file);
+        String nome = file.getOriginalFilename() == null ? "fattura.xml" : file.getOriginalFilename();
+        String nomePdf = nome.replaceAll("(?i)\\\\.xml$", "") + "-verifica.pdf";
+        return ResponseEntity.ok()
+            .contentType(MediaType.APPLICATION_PDF)
+            .contentLength(pdf.length)
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .filename(nomePdf, StandardCharsets.UTF_8).build().toString())
+            .body(new ByteArrayResource(pdf));
     }
 
     @PostMapping(value = "/importazioni/conferma", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
