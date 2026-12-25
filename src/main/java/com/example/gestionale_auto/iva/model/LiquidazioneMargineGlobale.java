@@ -62,6 +62,15 @@ public class LiquidazioneMargineGlobale {
     @Column(name = "confermata_il")
     private Instant confermataIl;
 
+    @Column(name = "annullata_da", length = 150)
+    private String annullataDa;
+
+    @Column(name = "annullata_il")
+    private Instant annullataIl;
+
+    @Column(name = "motivo_annullamento", length = 1000)
+    private String motivoAnnullamento;
+
     @Column(name = "creata_il", nullable = false, updatable = false)
     private Instant creataIl;
 

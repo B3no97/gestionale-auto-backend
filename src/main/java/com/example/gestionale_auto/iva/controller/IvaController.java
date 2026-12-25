@@ -82,6 +82,12 @@ public class IvaController {
         return liquidazioneMargineGlobaleService.conferma(id);
     }
 
+    @PostMapping("/margine/liquidazioni/{id}/annulla")
+    public LiquidazioneMargineGlobaleSalvataResponse annullaLiquidazioneMargine(
+            @PathVariable Long id, @Valid @RequestBody MotivoIvaRequest request) {
+        return liquidazioneMargineGlobaleService.annulla(id, request.motivo());
+    }
+
     @GetMapping("/margine/liquidazione")
     public LiquidazioneMargineGlobaleResponse liquidazioneMargineGlobale(
             @RequestParam java.time.LocalDate dal,

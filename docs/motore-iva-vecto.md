@@ -126,9 +126,10 @@ La tabella `iva_liquidazioni_margine_globale` conserva la bozza e lo snapshot de
 - `GET /api/iva/margine/liquidazioni`: elenco delle chiusure;
 - `POST /api/iva/margine/liquidazioni/bozza`: crea una bozza per un mese o trimestre completo;
 - `POST /api/iva/margine/liquidazioni/{id}/conferma`: conferma la chiusura e congela il periodo.
+- `POST /api/iva/margine/liquidazioni/{id}/annulla`: annulla una bozza non confermata, con motivazione e autore tracciati.
 
 La prima chiusura richiede un riporto negativo iniziale esplicito, anche pari a zero, da riconciliare con la contabilità precedente. Dai periodi successivi il riporto viene preso esclusivamente dalla chiusura immediatamente precedente, che deve essere confermata; non sono ammessi salti di periodo né sovrapposizioni.
 
-La chiusura è impedita se nel periodo esistono operazioni ancora da verificare. Dopo la conferma non è possibile validare, stornare o inserire operazioni con data appartenente al periodo chiuso. Le correzioni successive devono essere registrate nel periodo aperto, conservando la storia.
+La chiusura è impedita se nel periodo esistono operazioni ancora da verificare. Una bozza errata può essere annullata con motivazione; il periodo torna disponibile per una nuova bozza. Dopo la conferma non è possibile validare, stornare o inserire operazioni con data appartenente al periodo chiuso. Le correzioni successive devono essere registrate nel periodo aperto, conservando la storia.
 
 La conferma salva uno snapshot dei dati utilizzati. Non esiste una riapertura distruttiva della chiusura: eventuali rettifiche sono nuove operazioni in periodi successivi. La chiusura congela il prospetto gestionale, ma **non costituisce ancora liquidazione IVA ufficiale**, non calcola l'imposta sul margine e non alimenta LIPE.

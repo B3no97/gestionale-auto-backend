@@ -11,5 +11,8 @@ public record LiquidazioneMargineGlobaleSalvataResponse(
     String creataDa,
     Instant creataIl,
     String confermataDa,
-    Instant confermataIl
+    Instant confermataIl,
+    String annullataDa,
+    Instant annullataIl,
+    String motivoAnnullamento
 ) {}

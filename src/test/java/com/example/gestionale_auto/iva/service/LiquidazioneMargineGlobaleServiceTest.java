@@ -42,8 +42,10 @@ class LiquidazioneMargineGlobaleServiceTest {
         LocalDate dal = LocalDate.of(2026, 1, 1);
         LocalDate al = LocalDate.of(2026, 1, 31);
         BigDecimal apertura = new BigDecimal("125.50");
-        when(liquidazioni.existsByDalLessThanEqualAndAlGreaterThanEqual(al, dal)).thenReturn(false);
-        when(liquidazioni.findTopByAlBeforeOrderByAlDesc(dal)).thenReturn(Optional.empty());
+        when(liquidazioni.existsByStatoNotAndDalLessThanEqualAndAlGreaterThanEqual(
+            StatoLiquidazioneMargineGlobale.ANNULLATA, al, dal)).thenReturn(false);
+        when(liquidazioni.findTopByStatoNotAndAlBeforeOrderByAlDesc(
+            StatoLiquidazioneMargineGlobale.ANNULLATA, dal)).thenReturn(Optional.empty());
         when(operazioni.findAllByDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(dal, al)).thenReturn(List.of());
         when(calcoli.calcolaPeriodo(dal, al, apertura)).thenReturn(prospetto(dal, al, apertura));
         when(liquidazioni.save(any(LiquidazioneMargineGlobale.class))).thenAnswer(invocation -> {
@@ -74,7 +76,8 @@ class LiquidazioneMargineGlobaleServiceTest {
         entity.setRiportoNegativoIniziale(apertura);
         entity.setCreataDa("operatore");
         when(liquidazioni.findById(8L)).thenReturn(Optional.of(entity));
-        when(liquidazioni.findTopByAlBeforeOrderByAlDesc(dal)).thenReturn(Optional.empty());
+        when(liquidazioni.findTopByStatoNotAndAlBeforeOrderByAlDesc(
+            StatoLiquidazioneMargineGlobale.ANNULLATA, dal)).thenReturn(Optional.empty());
         when(operazioni.findAllByDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(dal, al)).thenReturn(List.of());
         when(calcoli.calcolaPeriodo(dal, al, apertura)).thenReturn(prospetto(dal, al, apertura));
         when(liquidazioni.save(any(LiquidazioneMargineGlobale.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -84,6 +87,29 @@ class LiquidazioneMargineGlobaleServiceTest {
         assertEquals(StatoLiquidazioneMargineGlobale.CONFERMATA, response.stato());
         assertNotNull(response.confermataIl());
         assertNotNull(response.confermataDa());
+    }
+
+
+    @Test
+    void annullaSoloBozzeConMotivoTracciato() {
+        LocalDate dal = LocalDate.of(2026, 1, 1);
+        LocalDate al = LocalDate.of(2026, 1, 31);
+        LiquidazioneMargineGlobale entity = new LiquidazioneMargineGlobale();
+        entity.setId(9L);
+        entity.setDal(dal);
+        entity.setAl(al);
+        entity.setPeriodicita(PeriodicitaIva.MENSILE);
+        entity.setStato(StatoLiquidazioneMargineGlobale.BOZZA);
+        entity.setRiportoNegativoIniziale(BigDecimal.ZERO);
+        entity.setDatiSnapshot("{\"dal\":\"2026-01-01\",\"al\":\"2026-01-31\",\"periodicita\":\"MENSILE\",\"corrispettiviVendita\":0.00,\"acquisti\":0.00,\"riparazioni\":0.00,\"speseAccessorie\":0.00,\"rettificheAcquisti\":0.00,\"rettificheVendite\":0.00,\"margineDelPeriodo\":0.00,\"eccedenzaNegativaIniziale\":0.00,\"margineDopoRiporto\":0.00,\"marginePositivoLordo\":0.00,\"eccedenzaNegativaDaRiportare\":0.00,\"operazioniConsiderate\":0,\"dettagli\":[],\"avvertenza\":\"test\"}");
+        when(liquidazioni.findById(9L)).thenReturn(Optional.of(entity));
+        when(liquidazioni.save(any(LiquidazioneMargineGlobale.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.annulla(9L, "Periodo inserito per errore");
+
+        assertEquals(StatoLiquidazioneMargineGlobale.ANNULLATA, response.stato());
+        assertEquals("Periodo inserito per errore", response.motivoAnnullamento());
+        assertNotNull(response.annullataIl());
     }
 
     private LiquidazioneMargineGlobaleResponse prospetto(LocalDate dal, LocalDate al, BigDecimal apertura) {
