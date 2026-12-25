@@ -17,6 +17,7 @@ public record ConfigurazioneIvaResponse(
     StatoConfigurazioneIva stato,
     LocalDate validaDal,
     String note,
+    LocalDate dataOpzioneMetodo,
+    String riferimentoOpzioneMetodo,
     Instant modificatoIl
-) {
-}
+) {}
