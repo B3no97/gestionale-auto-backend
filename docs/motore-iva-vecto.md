@@ -118,3 +118,17 @@ Il servizio `MargineGlobaleService` produce un prospetto mensile o trimestrale r
 - espone il margine positivo lordo o l'eccedenza negativa da riportare.
 
 Il riporto è ricostruito ricalcolando in sequenza i periodi precedenti sulla base delle operazioni attualmente validate. Non esiste ancora una chiusura immutabile del periodo: lo storno di un'operazione storica può quindi modificare anche i prospetti successivi. La risposta contiene un'avvertenza esplicita e non calcola l'IVA dovuta. Il prospetto è un controllo gestionale, non una dichiarazione o liquidazione ufficiale.
+
+
+## Chiusura e conferma dei periodi del margine globale
+
+La tabella `iva_liquidazioni_margine_globale` conserva la bozza e lo snapshot del prospetto di ciascun periodo. Le API sono:
+- `GET /api/iva/margine/liquidazioni`: elenco delle chiusure;
+- `POST /api/iva/margine/liquidazioni/bozza`: crea una bozza per un mese o trimestre completo;
+- `POST /api/iva/margine/liquidazioni/{id}/conferma`: conferma la chiusura e congela il periodo.
+
+La prima chiusura richiede un riporto negativo iniziale esplicito, anche pari a zero, da riconciliare con la contabilità precedente. Dai periodi successivi il riporto viene preso esclusivamente dalla chiusura immediatamente precedente, che deve essere confermata; non sono ammessi salti di periodo né sovrapposizioni.
+
+La chiusura è impedita se nel periodo esistono operazioni ancora da verificare. Dopo la conferma non è possibile validare, stornare o inserire operazioni con data appartenente al periodo chiuso. Le correzioni successive devono essere registrate nel periodo aperto, conservando la storia.
+
+La conferma salva uno snapshot dei dati utilizzati. Non esiste una riapertura distruttiva della chiusura: eventuali rettifiche sono nuove operazioni in periodi successivi. La chiusura congela il prospetto gestionale, ma **non costituisce ancora liquidazione IVA ufficiale**, non calcola l'imposta sul margine e non alimenta LIPE.
