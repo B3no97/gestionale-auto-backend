@@ -1,0 +1,23 @@
+package com.example.gestionale_auto.iva.repository;
+
+import com.example.gestionale_auto.iva.model.CalcoloMargineIva;
+import com.example.gestionale_auto.iva.model.StatoCalcoloMargineIva;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+public interface CalcoloMargineIvaRepository extends JpaRepository<CalcoloMargineIva, Long> {
+    @EntityGraph(attributePaths = "righe")
+    List<CalcoloMargineIva> findAllByOrderByDataInizioDesc();
+
+    @EntityGraph(attributePaths = "righe")
+    Optional<CalcoloMargineIva> findWithRowsById(Long id);
+
+    Optional<CalcoloMargineIva> findByDataInizioAndDataFine(LocalDate dataInizio, LocalDate dataFine);
+
+    Optional<CalcoloMargineIva> findFirstByDataFineBeforeAndStatoOrderByDataFineDesc(
+        LocalDate dataFine, StatoCalcoloMargineIva stato);
+}
