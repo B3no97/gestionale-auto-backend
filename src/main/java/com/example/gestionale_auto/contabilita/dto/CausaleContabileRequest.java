@@ -14,11 +14,18 @@ public record CausaleContabileRequest(
     @NotNull DocumentoAmministrativo.Tipo tipoDocumento,
     boolean attiva,
     @NotNull @Size(min = 2, max = 100) List<@Valid RigaCausaleContabileRequest> righe,
-    Long anagraficaId
+    Long anagraficaId,
+    Boolean autocontabilizza
 ) {
     public CausaleContabileRequest(String codice, String descrizione,
             DocumentoAmministrativo.Tipo tipoDocumento, boolean attiva,
             List<RigaCausaleContabileRequest> righe) {
-        this(codice, descrizione, tipoDocumento, attiva, righe, null);
+        this(codice, descrizione, tipoDocumento, attiva, righe, null, false);
+    }
+
+    public CausaleContabileRequest(String codice, String descrizione,
+            DocumentoAmministrativo.Tipo tipoDocumento, boolean attiva,
+            List<RigaCausaleContabileRequest> righe, Long anagraficaId) {
+        this(codice, descrizione, tipoDocumento, attiva, righe, anagraficaId, false);
     }
 }

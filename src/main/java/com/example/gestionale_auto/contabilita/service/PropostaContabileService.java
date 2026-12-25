@@ -195,7 +195,7 @@ public class PropostaContabileService {
         PrimaNotaResponse proposta = generaBozza(documentoId, selezionata.getId());
         return new PropostaContabileAutomaticaResponse(
             selezionata.getId(), selezionata.getCodice(), selezionata.getVersione(),
-            confidenza, motivazione, proposta);
+            confidenza, motivazione, proposta, selezionata.isAutocontabilizza());
     }
 
     private AnagraficaAmministrativa anagraficaPerRiga(

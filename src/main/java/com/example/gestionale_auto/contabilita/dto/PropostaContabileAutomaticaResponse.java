@@ -8,5 +8,13 @@ public record PropostaContabileAutomaticaResponse(
     Integer versioneCausale,
     BigDecimal confidenzaAbbinamento,
     String motivazioneAbbinamento,
-    PrimaNotaResponse proposta
-) {}
+    PrimaNotaResponse proposta,
+    boolean autocontabilizza
+) {
+    public PropostaContabileAutomaticaResponse(Long causaleId, String codiceCausale,
+            Integer versioneCausale, BigDecimal confidenzaAbbinamento,
+            String motivazioneAbbinamento, PrimaNotaResponse proposta) {
+        this(causaleId, codiceCausale, versioneCausale, confidenzaAbbinamento,
+            motivazioneAbbinamento, proposta, false);
+    }
+}

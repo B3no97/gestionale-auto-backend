@@ -44,6 +44,10 @@ public class CausaleContabile {
     @Column(nullable = false)
     private boolean attiva = true;
 
+    /** Abilita la contabilizzazione automatica solo per questa controparte verificata. */
+    @Column(name = "autocontabilizza", nullable = false, columnDefinition = "BOOLEAN NOT NULL DEFAULT FALSE")
+    private boolean autocontabilizza = false;
+
     @Column(nullable = false)
     private int versione = 1;
 

@@ -46,6 +46,9 @@ public class CausaleContabileService {
         causale.setDescrizione(request.descrizione().trim());
         causale.setTipoDocumento(request.tipoDocumento());
         causale.setAnagrafica(risolviAnagrafica(request.anagraficaId()));
+        boolean autocontabilizza = Boolean.TRUE.equals(request.autocontabilizza());
+        verificaAutocontabilizzazione(autocontabilizza, causale.getAnagrafica());
+        causale.setAutocontabilizza(autocontabilizza);
         causale.setAttiva(request.attiva());
         causale.setVersione(1);
         causale.sostituisciRighe(mappaRighe(request.righe()));
@@ -68,10 +71,21 @@ public class CausaleContabileService {
         causale.setDescrizione(request.descrizione().trim());
         causale.setTipoDocumento(request.tipoDocumento());
         causale.setAnagrafica(risolviAnagrafica(request.anagraficaId()));
+        boolean autocontabilizza = request.autocontabilizza() == null
+            ? causale.isAutocontabilizza() : request.autocontabilizza();
+        verificaAutocontabilizzazione(autocontabilizza, causale.getAnagrafica());
+        causale.setAutocontabilizza(autocontabilizza);
         causale.setAttiva(request.attiva());
         causale.setVersione(causale.getVersione() + 1);
         causale.sostituisciRighe(mappaRighe(request.righe()));
         return risposta(causali.save(causale));
+    }
+
+    private void verificaAutocontabilizzazione(boolean abilitata, AnagraficaAmministrativa anagrafica) {
+        if (abilitata && anagrafica == null) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "L'autocontabilizzazione può essere abilitata soltanto su una causale associata a una controparte specifica. Le causali generiche producono sempre bozze da verificare.");
+        }
     }
 
     private AnagraficaAmministrativa risolviAnagrafica(Long anagraficaId) {
@@ -129,6 +143,6 @@ public class CausaleContabileService {
             anagrafica == null ? null : anagrafica.getId(),
             anagrafica == null ? null : anagrafica.getDenominazione(),
             causale.isAttiva(), causale.getVersione(), causale.getCreataIl(),
-            causale.getModificataIl(), righe);
+            causale.getModificataIl(), righe, causale.isAutocontabilizza());
     }
 }

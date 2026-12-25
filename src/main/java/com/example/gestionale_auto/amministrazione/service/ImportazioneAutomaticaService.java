@@ -5,6 +5,7 @@ import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.dto.PropostaContabileAutomaticaResponse;
 import com.example.gestionale_auto.contabilita.service.PropostaContabileService;
+import com.example.gestionale_auto.contabilita.service.ContabilitaService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -25,6 +26,7 @@ import java.io.IOException;
 public class ImportazioneAutomaticaService {
     private final ImportazioneDocumentoService importazione;
     private final PropostaContabileService proposte;
+    private final ContabilitaService contabilita;
     private final DocumentoAmministrativoRepository documenti;
     private final ObjectMapper objectMapper;
 
@@ -45,13 +47,23 @@ public class ImportazioneAutomaticaService {
         ObjectNode esito = objectMapper.createObjectNode();
         try {
             PropostaContabileAutomaticaResponse proposta = proposte.generaBozzaAutomatica(documento.getId());
-            esito.put("stato", "BOZZA_GENERATA");
             esito.put("causaleId", proposta.causaleId());
             esito.put("codiceCausale", proposta.codiceCausale());
             esito.put("versioneCausale", proposta.versioneCausale());
             esito.put("confidenzaAbbinamento", proposta.confidenzaAbbinamento());
-            esito.put("motivazione", proposta.motivazioneAbbinamento());
+            esito.put("motivazioneAbbinamento", proposta.motivazioneAbbinamento());
             esito.put("primaNotaId", proposta.proposta().id());
+            esito.put("autocontabilizzazioneRichiesta", proposta.autocontabilizza());
+            if (proposta.autocontabilizza()) {
+                // La proposta è già stata salvata nella propria transazione: se la contabilizzazione
+                // fallisce, la bozza resta disponibile per la revisione manuale.
+                contabilita.contabilizza(proposta.proposta().id());
+                esito.put("stato", "CONTABILIZZATA");
+                esito.put("autocontabilizzata", true);
+            } else {
+                esito.put("stato", "BOZZA_GENERATA");
+                esito.put("autocontabilizzata", false);
+            }
         } catch (ResponseStatusException e) {
             esito.put("stato", "DA_VERIFICARE");
             esito.put("motivazione", e.getReason() == null ? e.getMessage() : e.getReason());
