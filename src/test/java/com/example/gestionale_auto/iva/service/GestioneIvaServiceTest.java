@@ -21,6 +21,7 @@ import static org.mockito.Mockito.*;
 
 class GestioneIvaServiceTest {
     private ConfigurazioneIvaRepository configurazioni;
+    private ConfigurazioneIvaVersioneRepository versioni;
     private RegimeIvaVeicoloRepository regimiVeicoli;
     private AutoRepository autoRepository;
     private DocumentoAmministrativoRepository documenti;
@@ -29,15 +30,20 @@ class GestioneIvaServiceTest {
     @BeforeEach
     void setUp() {
         configurazioni = mock(ConfigurazioneIvaRepository.class);
+        versioni = mock(ConfigurazioneIvaVersioneRepository.class);
         regimiVeicoli = mock(RegimeIvaVeicoloRepository.class);
         autoRepository = mock(AutoRepository.class);
         documenti = mock(DocumentoAmministrativoRepository.class);
-        service = new GestioneIvaService(configurazioni, regimiVeicoli, autoRepository, documenti);
+        service = new GestioneIvaService(configurazioni, versioni, regimiVeicoli, autoRepository, documenti);
     }
 
     @Test
     void consenteMetodoMargineGlobaleConRegimeMistoConfermato() {
         when(configurazioni.findById(1L)).thenReturn(Optional.empty());
+        when(versioni.findFirstByOrderByValidaDalDesc()).thenReturn(Optional.empty());
+        when(versioni.findByValidaDal(java.time.LocalDate.of(2027, 1, 1))).thenReturn(Optional.empty());
+        when(versioni.save(any(ConfigurazioneIvaVersione.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
         when(configurazioni.save(any(ConfigurazioneIva.class)))
             .thenAnswer(invocation -> invocation.getArgument(0));
 
