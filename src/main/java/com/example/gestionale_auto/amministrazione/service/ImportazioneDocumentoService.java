@@ -184,13 +184,14 @@ public class ImportazioneDocumentoService {
             if (!namespaceCoerente(root)) avvisi.add("Alcuni elementi XML non dichiarano il namespace FatturaPA atteso. Il contenuto è stato letto per nome locale: verificare la conformità del file.");
             if (first(root, "Signature") != null) avvisi.add("Il file contiene una firma XML, ma VECTO non ne verifica la validità crittografica.");
             totali(documento, iva, general, avvisi);
-            verificaPagamenti(documento, pagamenti, avvisi);
             BigDecimal ritenute = null;
             for (Element ritenuta : elements(general, "DatiRitenuta")) ritenute = somma(ritenute, value(ritenuta, "ImportoRitenuta"));
             if (ritenute != null) {
                 documento.put("ritenute", ritenute.toPlainString());
-                avvisi.add("Fattura con ritenuta di " + ritenute.toPlainString() + ": l'importo da pagare è inferiore al totale documento.");
+                avvisi.add("Fattura con ritenuta di " + ritenute.toPlainString() + ": l'importo da pagare può essere inferiore al totale documento.");
             }
+            verificaPagamenti(documento, pagamenti, avvisi);
+            if (!pagamenti.isEmpty()) put(documento, "primaScadenzaPagamento", Objects.toString(pagamenti.get(0).get("dataScadenza"), null));
             if (cedente.isEmpty() || cessionario.isEmpty()) avvisi.add("Verificare i dati delle parti: uno dei soggetti risulta incompleto.");
             return new ImportazionePreview("XML_FATTURAPA", "PARSING_XML", tipo, documento, cedente,
                 cessionario, righe, iva, pagamenti, veicolo, null, avvisi);
@@ -399,6 +400,8 @@ public class ImportazioneDocumentoService {
             } catch (DateTimeParseException ignored) { }
         }
         BigDecimal totaleDocumento = somma(null, Objects.toString(documento.get("totale"), null));
+        BigDecimal ritenute = somma(null, Objects.toString(documento.get("ritenute"), null));
+        if (totaleDocumento != null && ritenute != null) totaleDocumento = totaleDocumento.subtract(ritenute);
         if (totalePagamenti != null && totaleDocumento != null
                 && totalePagamenti.subtract(totaleDocumento).abs().compareTo(new BigDecimal("0.02")) > 0) {
             avvisi.add("La somma dei pagamenti (" + totalePagamenti.toPlainString() + ") non coincide con il totale documento (" + totaleDocumento.toPlainString() + "): verificare acconti, ritenute o rate.");
