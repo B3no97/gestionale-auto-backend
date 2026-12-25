@@ -22,6 +22,11 @@ public interface CalcoloMargineIvaRepository extends JpaRepository<CalcoloMargin
 
     boolean existsByDataFineBeforeAndStato(LocalDate dataFine, StatoCalcoloMargineIva stato);
 
+    boolean existsByDataInizioLessThanEqualAndDataFineGreaterThanEqualAndStato(
+        LocalDate data, LocalDate dataFine, StatoCalcoloMargineIva stato);
+
+    boolean existsByOperazioniIdAndStato(Long operazioneId, StatoCalcoloMargineIva stato);
+
     Optional<CalcoloMargineIva> findFirstByDataFineBeforeAndStatoOrderByDataFineDesc(
         LocalDate dataFine, StatoCalcoloMargineIva stato);
 }
