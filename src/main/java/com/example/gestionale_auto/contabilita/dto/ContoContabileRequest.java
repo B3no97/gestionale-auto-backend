@@ -10,6 +10,6 @@ public record ContoContabileRequest(
     @NotBlank @Size(max = 160) String descrizione,
     @NotNull ClasseConto classe,
     Long contoPadreId,
-    boolean movimentabile,
-    boolean attivo
+    Boolean movimentabile,
+    Boolean attivo
 ) {}
