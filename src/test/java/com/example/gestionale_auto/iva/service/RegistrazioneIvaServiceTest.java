@@ -40,8 +40,9 @@ class RegistrazioneIvaServiceTest {
             {
               "campiDocumento": {
                 "tipoDocumento": "TD01",
-                "direzioneSuggerita": "ACQUISTO"
+                "direzioneSuggerita": "VENDITA"
               },
+              "direzioneConfermata": "ACQUISTO",
               "riepiloghiIva": [
                 {
                   "aliquotaIva": "22.00",
