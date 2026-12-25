@@ -137,7 +137,7 @@ La conferma salva uno snapshot dei dati utilizzati. Non esiste una riapertura di
 
 ## Ripartizione del margine per aliquota
 
-Ogni operazione di vendita e ogni relativa rettifica richiede l'aliquota IVA applicabile al margine. Per le fatture XML, il servizio verifica che i riepiloghi siano coerenti con la natura N5 del regime del margine; le operazioni con altre nature o IVA ordinaria vengono rifiutate perché non ancora gestite.
+Ogni operazione di vendita e ogni relativa rettifica richiede l'aliquota IVA applicabile al margine, memorizzata sull'operazione e inclusa nello snapshot della chiusura. Per le fatture XML, il servizio verifica che i riepiloghi siano coerenti con la natura N5 del regime del margine; le operazioni con altre nature o IVA ordinaria vengono rifiutate perché non ancora gestite.
 
 Quando il margine globale dopo il riporto è positivo, il motore:
 1. raggruppa i corrispettivi netti per aliquota, includendo note di credito e note di debito;
