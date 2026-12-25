@@ -102,12 +102,16 @@ class ContabilitaServiceTest {
         RigaPrimaNota r1 = new RigaPrimaNota();
         r1.setNumeroRiga(1);
         r1.setConto(dare);
+        r1.setContoCodiceSnapshot(dare.getCodice());
+        r1.setContoDescrizioneSnapshot(dare.getDescrizione());
         r1.setDare(new BigDecimal(importoDare));
         r1.setAvere(BigDecimal.ZERO);
         entry.aggiungiRiga(r1);
         RigaPrimaNota r2 = new RigaPrimaNota();
         r2.setNumeroRiga(2);
         r2.setConto(avere);
+        r2.setContoCodiceSnapshot(avere.getCodice());
+        r2.setContoDescrizioneSnapshot(avere.getDescrizione());
         r2.setDare(BigDecimal.ZERO);
         r2.setAvere(new BigDecimal(importoAvere));
         entry.aggiungiRiga(r2);
