@@ -202,6 +202,8 @@ public class ContabilitaService {
             RigaPrimaNota riga = new RigaPrimaNota();
             riga.setNumeroRiga(r.numeroRiga());
             riga.setConto(conto);
+            riga.setContoCodiceSnapshot(conto.getCodice());
+            riga.setContoDescrizioneSnapshot(conto.getDescrizione());
             riga.setDescrizione(r.descrizione());
             riga.setDare(dare);
             riga.setAvere(avere);
@@ -234,7 +236,7 @@ public class ContabilitaService {
     private PrimaNotaResponse risposta(PrimaNota entry) {
         List<RigaPrimaNotaResponse> righe = entry.getRighe().stream()
             .map(r -> new RigaPrimaNotaResponse(r.getId(), r.getNumeroRiga(), r.getConto().getId(),
-                r.getConto().getCodice(), r.getConto().getDescrizione(), r.getDescrizione(), r.getDare(), r.getAvere()))
+                r.getContoCodiceSnapshot(), r.getContoDescrizioneSnapshot(), r.getDescrizione(), r.getDare(), r.getAvere()))
             .toList();
         BigDecimal dare = totale(entry, true);
         BigDecimal avere = totale(entry, false);
