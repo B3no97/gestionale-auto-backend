@@ -158,8 +158,8 @@ public class OperazioniMargineIvaService {
                 || documento == DocumentoAmministrativo.Tipo.ATTO_VENDITA;
             case RIPARAZIONE, SPESA_ACCESSORIA -> documento == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
                 || documento == DocumentoAmministrativo.Tipo.SPESE;
-            case RETTIFICA_ACQUISTO, RETTIFICA_VENDITA -> documento == DocumentoAmministrativo.Tipo.NOTA_CREDITO
-                || documento == DocumentoAmministrativo.Tipo.NOTA_DEBITO;
+            case RETTIFICA_ACQUISTO, RETTIFICA_VENDITA -> documento == DocumentoAmministrativo.Tipo.NOTA_CREDITO;
+            case INTEGRAZIONE_ACQUISTO, INTEGRAZIONE_VENDITA -> documento == DocumentoAmministrativo.Tipo.NOTA_DEBITO;
         };
         if (!valido) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,

@@ -5,6 +5,7 @@ import com.example.gestionale_auto.iva.service.GestioneIvaService;
 import com.example.gestionale_auto.iva.service.RegistrazioneIvaService;
 import com.example.gestionale_auto.iva.service.OperazioniMargineIvaService;
 import com.example.gestionale_auto.iva.service.RegistroIvaService;
+import com.example.gestionale_auto.iva.service.MargineGlobaleService;
 import com.example.gestionale_auto.iva.dto.MotivoIvaRequest;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
@@ -22,7 +23,7 @@ public class IvaController {
     private final RegistrazioneIvaService registrazioneService;
     private final OperazioniMargineIvaService operazioniMargineService;
     private final RegistroIvaService registroIvaService;
-
+    private final MargineGlobaleService margineGlobaleService;
 
     @PutMapping("/registrazioni/{id}")
     public RegistrazioneIvaResponse aggiornaRegistrazione(
@@ -60,6 +61,13 @@ public class IvaController {
     @GetMapping("/margine/operazioni")
     public List<OperazioneMargineIvaResponse> operazioniMargine() {
         return operazioniMargineService.elenco();
+    }
+
+    @GetMapping("/margine/liquidazione")
+    public LiquidazioneMargineGlobaleResponse liquidazioneMargineGlobale(
+            @RequestParam java.time.LocalDate dal,
+            @RequestParam java.time.LocalDate al) {
+        return margineGlobaleService.calcola(dal, al);
     }
 
     @GetMapping("/veicoli/{autoId}/margine")
