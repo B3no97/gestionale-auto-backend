@@ -97,7 +97,7 @@ public class AmministrazioneService {
         try {
             AllegatoAmministrativo a = new AllegatoAmministrativo();
             a.setDocumento(documento);
-            a.setNomeOriginale(file.getOriginalFilename() == null ? "documento" : file.getOriginalFilename());
+            a.setNomeOriginale(nomeOriginaleSicuro(file.getOriginalFilename()));
             a.setPercorsoStorage(path);
             a.setTipoContenuto(file.getContentType());
             a.setDimensioneBytes(file.getSize());
@@ -124,7 +124,7 @@ public class AmministrazioneService {
         return storage.leggi(allegato.getPercorsoStorage());
     }
 
-    private String sha256(byte[] bytes) {
+    private String nomeOriginaleSicuro(String nome) {\n        if (nome == null || nome.isBlank()) return "documento";\n        String sicuro = nome.replaceAll("[\\\\/\\\\p{Cntrl}]", "_");\n        return sicuro.length() > 255 ? sicuro.substring(sicuro.length() - 255) : sicuro;\n    }\n\n    private String sha256(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException e) {
