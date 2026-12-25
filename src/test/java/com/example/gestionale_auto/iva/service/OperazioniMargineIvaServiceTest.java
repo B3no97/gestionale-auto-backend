@@ -84,7 +84,12 @@ class OperazioniMargineIvaServiceTest {
         regime.setMetodoMargine(MetodoMargine.GLOBALE);
         when(operazioni.findById(31L)).thenReturn(Optional.of(operazione));
         when(regimi.findByAutoId(5L)).thenReturn(Optional.of(regime));
-        when(configurazioni.findFirstByValidaDalLessThanEqualOrderByValidaDalDesc(any())).thenReturn(Optional.empty());
+        ConfigurazioneIvaVersione configurazione = new ConfigurazioneIvaVersione();
+        configurazione.setValidaDal(LocalDate.of(2026, 1, 1));
+        configurazione.setRegimeFiscale(ConfigurazioneIva.RegimeFiscale.MARGINE);
+        configurazione.setMetodoMargine(MetodoMargine.GLOBALE);
+        when(configurazioni.findFirstByValidaDalLessThanEqualOrderByValidaDalDesc(LocalDate.of(2027, 1, 5)))
+            .thenReturn(Optional.of(configurazione));
         when(operazioni.save(any(OperazioneMargineIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         var response = service.valida(31L, "Verificato con atto e classificazione");
