@@ -147,3 +147,18 @@ Quando il margine globale dopo il riporto è positivo, il motore:
 5. scorpora l'IVA da ciascuna quota lorda con la formula aliquota/(100 + aliquota), arrotondando imponibile e imposta ai centesimi.
 
 Il prospetto espone margine lordo, imponibile e imposta per aliquota. Non gestisce ancora operazioni non imponibili/esportazioni, regimi ordinari o rettifiche complesse riferite a periodi e aliquote differenti: in questi casi il calcolo deve essere bloccato o verificato separatamente prima di ogni adempimento.
+
+
+## Liquidazione IVA periodica gestionale
+
+Il servizio `LiquidazionePeriodicaIvaService` crea bozze e conferma liquidazioni mensili/trimestrali tramite:
+- `GET /api/iva/liquidazioni-periodiche`;
+- `POST /api/iva/liquidazioni-periodiche/bozza`;
+- `POST /api/iva/liquidazioni-periodiche/{id}/conferma`;
+- `POST /api/iva/liquidazioni-periodiche/{id}/annulla`.
+
+Il prospetto somma l'IVA sulle vendite ordinarie e l'IVA sul margine globale confermato, sottrae l'IVA detraibile degli acquisti e il credito precedente, quindi determina importo teorico da versare o credito da riportare. Il credito della prima liquidazione deve essere inserito e riconciliato con la contabilità precedente, verificando il periodo di origine e le eventuali compensazioni già utilizzate; nei periodi successivi è ereditato automaticamente dalla liquidazione immediatamente precedente confermata.
+
+La liquidazione è bloccata se ci sono registrazioni IVA o operazioni del margine da verificare, oppure se le operazioni a margine non hanno una chiusura confermata. La conferma salva uno snapshot e blocca modifiche, validazioni e riaperture delle registrazioni IVA con data nel periodo chiuso. Le bozze possono essere annullate con motivazione.
+
+Questo modulo è un prospetto gestionale in evoluzione: non tratta ancora tutti i casi di reverse charge, split payment, rettifiche/compensazioni particolari, versamenti F24, operazioni non imponibili/esportazioni e ogni quadro LIPE. Non va usato come liquidazione ufficiale finché tali componenti non sono implementate e verificate.

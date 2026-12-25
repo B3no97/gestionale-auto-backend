@@ -8,7 +8,9 @@ import com.example.gestionale_auto.iva.dto.AggiornaRegistrazioneIvaRequest;
 import com.example.gestionale_auto.iva.dto.RigaRegistrazioneIvaRequest;
 import com.example.gestionale_auto.iva.repository.EventoRegistrazioneIvaRepository;
 import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
+import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
 import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
+import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +27,7 @@ class RegistrazioneIvaServiceTest {
     private DocumentoAmministrativoRepository documenti;
     private RegistrazioneIvaRepository registrazioni;
     private EventoRegistrazioneIvaRepository eventi;
+    private LiquidazionePeriodicaIvaRepository liquidazioniPeriodiche;
     private RegistrazioneIvaService service;
 
     @BeforeEach
@@ -32,7 +35,8 @@ class RegistrazioneIvaServiceTest {
         documenti = mock(DocumentoAmministrativoRepository.class);
         registrazioni = mock(RegistrazioneIvaRepository.class);
         eventi = mock(EventoRegistrazioneIvaRepository.class);
-        service = new RegistrazioneIvaService(documenti, registrazioni, new ObjectMapper(), eventi);
+        liquidazioniPeriodiche = mock(LiquidazionePeriodicaIvaRepository.class);
+        service = new RegistrazioneIvaService(documenti, registrazioni, new ObjectMapper(), eventi, liquidazioniPeriodiche);
     }
 
     @Test
@@ -129,6 +133,22 @@ class RegistrazioneIvaServiceTest {
         when(registrazioni.findById(8L)).thenReturn(Optional.of(registrazione));
 
         assertThrows(ResponseStatusException.class, () -> service.valida(8L, null));
+        verify(registrazioni, never()).save(any());
+    }
+
+
+    @Test
+    void impedisceLaRiaperturaDiUnaRegistrazioneInPeriodoConfermato() {
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setId(99L);
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 12, 10));
+        registrazione.setStato(StatoRegistrazioneIva.VALIDATA);
+        when(registrazioni.findById(99L)).thenReturn(Optional.of(registrazione));
+        when(liquidazioniPeriodiche.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+            StatoLiquidazionePeriodicaIva.CONFERMATA, LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 10)))
+            .thenReturn(true);
+
+        assertThrows(ResponseStatusException.class, () -> service.riapri(99L, "Correzione"));
         verify(registrazioni, never()).save(any());
     }
 
