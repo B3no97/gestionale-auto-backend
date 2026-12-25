@@ -134,6 +134,7 @@ public class ImportazioneDocumentoService {
                 put(r, "imponibile", value(summary, "ImponibileImporto"));
                 put(r, "imposta", value(summary, "Imposta"));
                 put(r, "esigibilitaIva", value(summary, "EsigibilitaIVA"));
+                put(r, "riferimentoNormativo", value(summary, "RiferimentoNormativo"));
                 iva.add(r);
             }
             List<Map<String, Object>> pagamenti = new ArrayList<>();
