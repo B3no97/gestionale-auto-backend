@@ -50,17 +50,17 @@ public class RegistroIvaService {
 
                 if (riga.getTrattamento() == TrattamentoRigaIva.REGIME_MARGINE) {
                     if (registrazione.getDirezione() == RegistrazioneIva.Direzione.VENDITA) {
-                        imponibileMargine = imponibileMargine.add(nvl(riga.getImponibile()));
+                        totaleRiepiloghiMargine = totaleRiepiloghiMargine.add(nvl(riga.getImponibile()));
                     }
                     continue;
                 }
 
                 if (registrazione.getDirezione() == RegistrazioneIva.Direzione.ACQUISTO) {
-                    imponibileAcquisti = imponibileAcquisti.add(nvl(riga.getImponibile()));
+                    baseAcquistiNonMargine = baseAcquistiNonMargine.add(nvl(riga.getImponibile()));
                     impostaAcquisti = impostaAcquisti.add(nvl(riga.getImposta()));
                     impostaDetraibile = impostaDetraibile.add(detraibile);
                 } else if (registrazione.getDirezione() == RegistrazioneIva.Direzione.VENDITA) {
-                    imponibileVendite = imponibileVendite.add(nvl(riga.getImponibile()));
+                    baseVenditeNonMargine = baseVenditeNonMargine.add(nvl(riga.getImponibile()));
                     if (riga.getTrattamento() == TrattamentoRigaIva.ORDINARIO) {
                         impostaVendite = impostaVendite.add(nvl(riga.getImposta()));
                     }
@@ -68,8 +68,8 @@ public class RegistroIvaService {
             }
         }
 
-        return new RegistroIvaRiepilogoResponse(dal, al, imponibileAcquisti, impostaAcquisti,
-            impostaDetraibile, imponibileVendite, impostaVendite, imponibileMargine, righe);
+        return new RegistroIvaRiepilogoResponse(dal, al, baseAcquistiNonMargine, impostaAcquisti,
+            impostaDetraibile, baseVenditeNonMargine, impostaVendite, totaleRiepiloghiMargine, righe);
     }
 
     private BigDecimal calcolaImpostaDetraibile(RegistrazioneIva.Direzione direzione, RigaRegistrazioneIva riga) {
