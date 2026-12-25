@@ -25,7 +25,6 @@ import java.util.*;
 @RequiredArgsConstructor
 public class CalcoloMargineIvaService {
     private static final BigDecimal ZERO = new BigDecimal("0.00");
-    private static final BigDecimal ALIQUOTA_AUTO = new BigDecimal("22.00");
     private static final BigDecimal CENTO = new BigDecimal("100.00");
 
     private final ConfigurazioneIvaRepository configurazioni;
@@ -65,16 +64,17 @@ public class CalcoloMargineIvaService {
         calcolo.setDataInizio(request.dal());
         calcolo.setDataFine(request.al());
         calcolo.setMetodoMargine(metodo);
-        calcolo.setAliquotaIva(ALIQUOTA_AUTO);
+        BigDecimal aliquota = NormativaIvaService.aliquotaMargine(request.dal());
+        calcolo.setAliquotaIva(aliquota);
         calcolo.setMargineNegativoPregresso(margineNegativoPregresso);
         calcolo.setRiferimentoNormativo(NormativaIvaService.riferimentoRegimeMargine(request.dal()));
         calcolo.setNoteApertura(request.motivoSaldoIniziale());
         calcolo.setCreatoDa(utenteCorrente());
 
         if (metodo == MetodoMargine.GLOBALE) {
-            calcolaGlobale(calcolo, selezionate);
+            calcolaGlobale(calcolo, selezionate, aliquota);
         } else {
-            calcolaAnalitico(calcolo, selezionate);
+            calcolaAnalitico(calcolo, selezionate, aliquota);
         }
         calcolo.setSnapshotOperazioni(snapshot(selezionate));
         return risposta(calcoli.save(calcolo));
@@ -259,7 +259,7 @@ public class CalcoloMargineIvaService {
         }
     }
 
-    private void calcolaGlobale(CalcoloMargineIva calcolo, List<OperazioneMargineIva> selezionate) {
+    private void calcolaGlobale(CalcoloMargineIva calcolo, List<OperazioneMargineIva> selezionate, BigDecimal aliquota) {
         Totali totali = new Totali();
         Map<Long, Totali> perVeicolo = new TreeMap<>();
         Map<Long, AutoSnapshot> anagrafiche = new HashMap<>();
@@ -274,7 +274,7 @@ public class CalcoloMargineIvaService {
         BigDecimal marginePeriodo = totali.margine();
         BigDecimal margineNetto = marginePeriodo.subtract(calcolo.getMargineNegativoPregresso());
         BigDecimal margineImponibileLordo = positivo(margineNetto);
-        ImportiIva importi = calcolaImposta(margineImponibileLordo, ALIQUOTA_AUTO);
+        ImportiIva importi = calcolaImposta(margineImponibileLordo, aliquota);
 
         calcolo.setTotaleAcquisti(totali.acquisti);
         calcolo.setTotaleVendite(totali.vendite);
@@ -295,7 +295,7 @@ public class CalcoloMargineIvaService {
         });
     }
 
-    private void calcolaAnalitico(CalcoloMargineIva calcolo, List<OperazioneMargineIva> selezionate) {
+    private void calcolaAnalitico(CalcoloMargineIva calcolo, List<OperazioneMargineIva> selezionate, BigDecimal aliquota) {
         Map<Long, List<OperazioneMargineIva>> perVeicolo = new TreeMap<>();
         selezionate.forEach(o -> perVeicolo.computeIfAbsent(o.getAuto().getId(), id -> new ArrayList<>()).add(o));
 
@@ -321,7 +321,7 @@ public class CalcoloMargineIvaService {
             }
             BigDecimal margine = totali.margine();
             BigDecimal lordoImponibile = positivo(margine);
-            ImportiIva importi = calcolaImposta(lordoImponibile, ALIQUOTA_AUTO);
+            ImportiIva importi = calcolaImposta(lordoImponibile, aliquota);
             riepilogo.somma(totali);
             margineTotale = margineTotale.add(margine);
             margineImponibileLordo = margineImponibileLordo.add(lordoImponibile);
