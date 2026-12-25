@@ -115,6 +115,33 @@ class ImportazioneDocumentoServiceTest {
     }
 
     @Test
+    void estraeScontiTotaliRitenuteESegnalaIlLotto() throws Exception {
+        String corpo = """
+              <FatturaElettronicaBody>
+                <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2026-12-01</Data><Numero>%s</Numero>
+                  <DatiRitenuta><ImportoRitenuta>20.00</ImportoRitenuta></DatiRitenuta></DatiGeneraliDocumento></DatiGenerali>
+                <DatiBeniServizi>
+                  <DettaglioLinee><Descrizione>Voce</Descrizione>
+                    <ScontoMaggiorazione><Tipo>SC</Tipo><Percentuale>10.00</Percentuale></ScontoMaggiorazione></DettaglioLinee>
+                  <DatiRiepilogo><ImponibileImporto>0.10</ImponibileImporto><Imposta>0.02</Imposta></DatiRiepilogo>
+                  <DatiRiepilogo><ImponibileImporto>0.20</ImponibileImporto><Imposta>0.00</Imposta></DatiRiepilogo>
+                </DatiBeniServizi>
+              </FatturaElettronicaBody>
+            """;
+        String xml = "<FatturaElettronica><FatturaElettronicaHeader/>" + corpo.formatted("1") + corpo.formatted("2") + "</FatturaElettronica>";
+        MockMultipartFile file = new MockMultipartFile("file", "lotto.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+
+        ImportazionePreview preview = service.analizza(file);
+
+        assertEquals("Sconto 10.00%", preview.righe().get(0).get("scontoMaggiorazione"));
+        assertEquals(1, preview.righe().size());
+        assertEquals("0.30", preview.campiDocumento().get("imponibile"));
+        assertEquals("0.32", preview.campiDocumento().get("totale"));
+        assertEquals("20.00", preview.campiDocumento().get("ritenute"));
+        assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("lotto di 2 fatture") && a.contains("n. 2")));
+    }
+
+    @Test
     void rifiutaPdfVerificaPerFileNonXml() {
         MockMultipartFile file = new MockMultipartFile("file", "fattura.pdf", "application/pdf", new byte[]{1, 2, 3});
         assertThrows(ResponseStatusException.class, () -> service.generaPdfVerificaXml(file));

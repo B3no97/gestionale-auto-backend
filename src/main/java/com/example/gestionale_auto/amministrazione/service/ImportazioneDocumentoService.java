@@ -24,6 +24,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.LocalDate;
@@ -105,7 +106,9 @@ public class ImportazioneDocumentoService {
                 put(r, "quantita", value(line, "Quantita"));
                 put(r, "unitaMisura", value(line, "UnitaMisura"));
                 put(r, "prezzoUnitario", value(line, "PrezzoUnitario"));
-                put(r, "scontoMaggiorazione", value(line, "PercentualeSconto"));
+                put(r, "scontoMaggiorazione", sconti(line));
+                Element articolo = first(line, "CodiceArticolo");
+                put(r, "codiceArticolo", value(articolo, "CodiceValore"));
                 put(r, "prezzoTotale", value(line, "PrezzoTotale"));
                 put(r, "aliquotaIva", value(line, "AliquotaIVA"));
                 put(r, "natura", value(line, "Natura"));
@@ -129,13 +132,30 @@ public class ImportazioneDocumentoService {
                 put(p, "importo", value(payment, "ImportoPagamento"));
                 put(p, "iban", value(payment, "IBAN"));
                 put(p, "istitutoFinanziario", value(payment, "IstitutoFinanziario"));
+                put(p, "beneficiario", value(payment, "Beneficiario"));
                 pagamenti.add(p);
             }
             String tipo = "FATTURA_ACQUISTO";
             String tipoXml = value(general, "TipoDocumento");
             if ("TD04".equals(tipoXml)) tipo = "NOTA_CREDITO";
             else if ("TD05".equals(tipoXml)) tipo = "NOTA_DEBITO";
+            put(documento, "codiceDestinatario", value(first(header, "DatiTrasmissione"), "CodiceDestinatario"));
+            put(documento, "pecDestinatario", value(first(header, "DatiTrasmissione"), "PECDestinatario"));
             List<String> avvisi = new ArrayList<>();
+            List<Element> fatture = elements(root, "FatturaElettronicaBody");
+            if (fatture.size() > 1) {
+                List<String> altre = fatture.stream().skip(1)
+                    .map(f -> "n. " + value(f, "Numero") + " del " + value(f, "Data")).toList();
+                avvisi.add("Il file è un lotto di " + fatture.size() + " fatture: qui viene estratta e registrata solo la prima. Da registrare a parte: "
+                    + String.join(", ", altre) + ".");
+            }
+            totali(documento, iva, general, avvisi);
+            BigDecimal ritenute = null;
+            for (Element ritenuta : elements(general, "DatiRitenuta")) ritenute = somma(ritenute, value(ritenuta, "ImportoRitenuta"));
+            if (ritenute != null) {
+                documento.put("ritenute", ritenute.toPlainString());
+                avvisi.add("Fattura con ritenuta di " + ritenute.toPlainString() + ": l'importo da pagare è inferiore al totale documento.");
+            }
             if (cedente.isEmpty() || cessionario.isEmpty()) avvisi.add("Verificare i dati delle parti: uno dei soggetti risulta incompleto.");
             avvisi.add("Verificare se la fattura è di acquisto o di vendita prima della registrazione.");
             return new ImportazionePreview("XML_FATTURAPA", "PARSING_XML", tipo, documento, cedente,
@@ -315,7 +335,61 @@ public class ImportazioneDocumentoService {
         put(result, "comune", value(address, "Comune"));
         put(result, "provincia", value(address, "Provincia"));
         put(result, "nazione", value(address, "Nazione"));
+        Element contatti = first(subject, "Contatti");
+        put(result, "telefono", value(contatti, "Telefono"));
+        put(result, "email", value(contatti, "Email"));
         return result;
+    }
+
+    /** Sconti e maggiorazioni di riga, anche più di uno (es. "Sconto 10.00%; Sconto 5.00"). */
+    private String sconti(Element line) {
+        List<String> voci = new ArrayList<>();
+        for (Element s : elements(line, "ScontoMaggiorazione")) {
+            String percentuale = value(s, "Percentuale");
+            String importo = value(s, "Importo");
+            String voce = "MG".equals(value(s, "Tipo")) ? "Maggiorazione" : "Sconto";
+            if (percentuale != null) voce += " " + percentuale + "%";
+            if (importo != null) voce += " " + importo;
+            voci.add(voce);
+        }
+        return String.join("; ", voci);
+    }
+
+    /** Somma i riepiloghi IVA (calcolo esatto) e segnala le differenze con il totale dichiarato. */
+    private void totali(Map<String, Object> documento, List<Map<String, Object>> iva, Element general, List<String> avvisi) {
+        BigDecimal imponibile = null;
+        BigDecimal imposta = null;
+        for (Map<String, Object> riga : iva) {
+            imponibile = somma(imponibile, (String) riga.get("imponibile"));
+            imposta = somma(imposta, (String) riga.get("imposta"));
+        }
+        if (imponibile != null) documento.put("imponibile", imponibile.toPlainString());
+        if (imposta != null) documento.put("imposta", imposta.toPlainString());
+
+        BigDecimal calcolato = imponibile == null ? null : imponibile.add(imposta == null ? BigDecimal.ZERO : imposta);
+        BigDecimal dichiarato = somma(null, value(general, "ImportoTotaleDocumento"));
+        if (dichiarato == null) {
+            if (calcolato != null) {
+                documento.put("totale", calcolato.toPlainString());
+                avvisi.add("Il totale documento non è indicato nell'XML: proposto imponibile + imposta dei riepiloghi IVA.");
+            }
+            return;
+        }
+        documento.put("totale", dichiarato.toPlainString());
+        if (calcolato != null && calcolato.subtract(dichiarato).abs().compareTo(new BigDecimal("0.02")) > 0) {
+            avvisi.add("Il totale documento (" + dichiarato.toPlainString() + ") è diverso da imponibile + imposta ("
+                + calcolato.toPlainString() + "): controlla bollo, arrotondamenti o altri oneri.");
+        }
+    }
+
+    private BigDecimal somma(BigDecimal totale, String valore) {
+        if (valore == null || valore.isBlank()) return totale;
+        try {
+            BigDecimal numero = new BigDecimal(valore.trim());
+            return totale == null ? numero : totale.add(numero);
+        } catch (NumberFormatException e) {
+            return totale;
+        }
     }
 
     private void validaFile(MultipartFile file) {
