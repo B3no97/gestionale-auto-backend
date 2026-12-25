@@ -39,6 +39,7 @@ public class RegistrazioneIvaService {
     private final RegistrazioneIvaRepository registrazioni;
     private final ObjectMapper objectMapper;
     private final EventoRegistrazioneIvaRepository eventi;
+    private final LiquidazionePeriodicaIvaRepository liquidazioniPeriodiche;
 
     @Transactional(readOnly = true)
     public List<RegistrazioneIvaResponse> elenco() {
@@ -61,13 +62,18 @@ public class RegistrazioneIvaService {
 
         return registrazioni.findByDocumentoId(documentoId)
             .map(this::risposta)
-            .orElseGet(() -> creaDaSnapshot(documento));
+            .orElseGet(() -> {
+                verificaPeriodoNonChiuso(documento.getDataDocumento());
+                return creaDaSnapshot(documento);
+            });
     }
 
     @Transactional
     public RegistrazioneIvaResponse aggiorna(Long id, AggiornaRegistrazioneIvaRequest request) {
         RegistrazioneIva registrazione = registrazioni.findById(id)
             .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
+        verificaPeriodoNonChiuso(registrazione.getDataRegistrazione());
+        verificaPeriodoNonChiuso(request.dataRegistrazione());
         if (registrazione.getStato() != StatoRegistrazioneIva.DA_VERIFICARE) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Riaprire la registrazione prima di modificarla. Le registrazioni contabilizzate o stornate non sono modificabili.");
@@ -131,6 +137,7 @@ public class RegistrazioneIvaService {
         if (registrazione.getStato() != StatoRegistrazioneIva.DA_VERIFICARE) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo una bozza da verificare può essere validata.");
         }
+        verificaPeriodoNonChiuso(registrazione.getDataRegistrazione());
         if (registrazione.getDirezione() == RegistrazioneIva.Direzione.DA_VERIFICARE
                 || registrazione.getDataRegistrazione() == null || registrazione.getRighe().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -181,6 +188,7 @@ public class RegistrazioneIvaService {
     public RegistrazioneIvaResponse riapri(Long id, String motivo) {
         RegistrazioneIva registrazione = registrazioni.findById(id)
             .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
+        verificaPeriodoNonChiuso(registrazione.getDataRegistrazione());
         if (registrazione.getStato() != StatoRegistrazioneIva.VALIDATA) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "È possibile riaprire solo una registrazione validata e non ancora contabilizzata.");
@@ -199,6 +207,15 @@ public class RegistrazioneIvaService {
             .map(e -> new EventoRegistrazioneIvaResponse(e.getId(), e.getTipo(), e.getUtente(),
                 e.getMotivo(), e.getDatiPrecedenti(), e.getDatiSuccessivi(), e.getCreatoIl()))
             .toList();
+    }
+
+
+    private void verificaPeriodoNonChiuso(java.time.LocalDate data) {
+        if (data != null && liquidazioniPeriodiche.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+                StatoLiquidazionePeriodicaIva.CONFERMATA, data, data)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Il periodo IVA è già stato confermato. Le registrazioni storiche non possono essere modificate o riaperte.");
+        }
     }
 
     private void registraEvento(RegistrazioneIva registrazione, EventoRegistrazioneIva.Tipo tipo,
