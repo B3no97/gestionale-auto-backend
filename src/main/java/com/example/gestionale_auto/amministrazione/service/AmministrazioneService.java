@@ -124,7 +124,13 @@ public class AmministrazioneService {
         return storage.leggi(allegato.getPercorsoStorage());
     }
 
-    private String nomeOriginaleSicuro(String nome) {\n        if (nome == null || nome.isBlank()) return "documento";\n        String sicuro = nome.replaceAll("[\\\\/\\\\p{Cntrl}]", "_");\n        return sicuro.length() > 255 ? sicuro.substring(sicuro.length() - 255) : sicuro;\n    }\n\n    private String sha256(byte[] bytes) {
+    private String nomeOriginaleSicuro(String nome) {
+        if (nome == null || nome.isBlank()) return "documento";
+        String sicuro = nome.replaceAll("[\\\\/\\\\p{Cntrl}]", "_");
+        return sicuro.length() > 255 ? sicuro.substring(sicuro.length() - 255) : sicuro;
+    }
+
+    private String sha256(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException e) {
