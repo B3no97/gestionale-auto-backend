@@ -23,7 +23,7 @@ import java.util.zip.ZipInputStream;
 @Service
 @RequiredArgsConstructor
 public class ImportazioneZipService {
-    private static final long MAX_ARCHIVE_BYTES = 100L * 1024 * 1024;
+    private static final long MAX_ARCHIVE_BYTES = 20L * 1024 * 1024;
     private static final int MAX_ENTRIES = 500;
     private static final int MAX_XML_FILES = 100;
     private static final long MAX_XML_BYTES = 15L * 1024 * 1024;
@@ -36,7 +36,7 @@ public class ImportazioneZipService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seleziona un archivio ZIP");
         }
         if (archivio.getSize() > MAX_ARCHIVE_BYTES) {
-            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "L'archivio ZIP non può superare 100 MB");
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "L'archivio ZIP non può superare 20 MB");
         }
         String nome = archivio.getOriginalFilename() == null ? "" : archivio.getOriginalFilename().toLowerCase(Locale.ROOT);
         if (!nome.endsWith(".zip")) {
