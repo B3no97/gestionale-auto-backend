@@ -61,11 +61,14 @@ class PartitarioContabileServiceTest {
         Long anagraficaId = 55L;
         LocalDate dal = LocalDate.of(2026, 6, 1);
         LocalDate al = LocalDate.of(2026, 6, 30);
-        when(anagrafiche.existsById(anagraficaId)).thenReturn(true);
-        when(righe.saldoAperturaAnagrafica(anagraficaId, dal)).thenReturn(BigDecimal.ZERO);
-        when(righe.findMovimentiAnagrafica(anagraficaId, dal, al)).thenReturn(List.of());
+        when(anagrafiche.findById(anagraficaId))
+            .thenReturn(Optional.of(anagrafica(AnagraficaAmministrativa.Ruolo.CLIENTE)));
+        when(righe.saldoAperturaAnagrafica(anagraficaId, TipoPartitarioConto.CLIENTE, dal))
+            .thenReturn(BigDecimal.ZERO);
+        when(righe.findMovimentiAnagrafica(anagraficaId, TipoPartitarioConto.CLIENTE, dal, al))
+            .thenReturn(List.of());
 
-        assertTrue(service.partitario(anagraficaId, dal, al).isEmpty());
+        assertTrue(service.partitario(TipoPartitarioConto.CLIENTE, anagraficaId, dal, al).isEmpty());
     }
 
     @Test
@@ -85,7 +88,7 @@ class PartitarioContabileServiceTest {
         when(anagrafiche.findById(55L)).thenReturn(Optional.empty());
 
         assertThrows(com.example.gestionale_auto.exception.NotFoundException.class,
-            () -> service.partitario(55L, dal, al));
+            () -> service.partitario(TipoPartitarioConto.CLIENTE, 55L, dal, al));
         verify(righe, never()).saldoAperturaAnagrafica(any(), any());
         verify(righe, never()).findMovimentiAnagrafica(any(), any(), any());
     }
