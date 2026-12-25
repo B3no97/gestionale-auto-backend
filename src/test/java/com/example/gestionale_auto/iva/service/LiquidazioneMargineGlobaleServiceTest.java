@@ -116,7 +116,8 @@ class LiquidazioneMargineGlobaleServiceTest {
         return new LiquidazioneMargineGlobaleResponse(dal, al, "MENSILE",
             new BigDecimal("500.00"), new BigDecimal("300.00"), BigDecimal.ZERO, BigDecimal.ZERO,
             BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("200.00"), apertura,
-            new BigDecimal("150.00"), new BigDecimal("150.00"), BigDecimal.ZERO, 0, List.of(),
+            new BigDecimal("150.00"), new BigDecimal("150.00"), new BigDecimal("150.00"),
+            BigDecimal.ZERO, BigDecimal.ZERO, 0, List.of(), List.of(),
             "Simulazione test");
     }
 }

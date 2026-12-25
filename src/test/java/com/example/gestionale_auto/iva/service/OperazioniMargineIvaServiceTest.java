@@ -6,6 +6,7 @@ import com.example.gestionale_auto.iva.model.*;
 import com.example.gestionale_auto.iva.repository.*;
 import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.repository.AutoRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -37,7 +38,7 @@ class OperazioniMargineIvaServiceTest {
         regimi = mock(RegimeIvaVeicoloRepository.class);
         configurazioni = mock(ConfigurazioneIvaRepository.class);
         liquidazioni = mock(LiquidazioneMargineGlobaleRepository.class);
-        service = new OperazioniMargineIvaService(operazioni, eventi, autoRepository, documenti, regimi, configurazioni, liquidazioni);
+        service = new OperazioniMargineIvaService(operazioni, eventi, autoRepository, documenti, regimi, configurazioni, liquidazioni, new ObjectMapper());
     }
 
     @Test
@@ -51,13 +52,47 @@ class OperazioniMargineIvaServiceTest {
         when(operazioni.save(any(OperazioneMargineIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         var response = service.crea(new com.example.gestionale_auto.iva.dto.OperazioneMargineIvaRequest(
-            5L, 20L, TipoOperazioneMargineIva.ACQUISTO, new BigDecimal("12500.00"), "Veicolo AB123CD", null));
+            5L, 20L, TipoOperazioneMargineIva.ACQUISTO, new BigDecimal("12500.00"), null, "Veicolo AB123CD", null));
 
         assertEquals(5L, response.autoId());
         assertEquals(20L, response.documentoId());
         assertEquals(LocalDate.of(2026, 11, 10), response.dataOperazione());
         assertEquals(StatoOperazioneMargineIva.DA_VERIFICARE, response.stato());
         verify(eventi).save(any(EventoOperazioneMargineIva.class));
+    }
+
+
+    @Test
+    void creaVenditaConAliquotaEVerificaNaturaN5() {
+        Auto auto = auto();
+        DocumentoAmministrativo documento = documento(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        documento.setDatiEstratti("{\"riepiloghiIva\":[{\"natura\":\"N5\",\"aliquotaIva\":0}]}");
+        when(autoRepository.findById(5L)).thenReturn(Optional.of(auto));
+        when(documenti.findById(20L)).thenReturn(Optional.of(documento));
+        when(operazioni.findByDocumentoIdAndAutoIdAndTipo(20L, 5L, TipoOperazioneMargineIva.VENDITA))
+            .thenReturn(Optional.empty());
+        when(operazioni.save(any(OperazioneMargineIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.crea(new com.example.gestionale_auto.iva.dto.OperazioneMargineIvaRequest(
+            5L, 20L, TipoOperazioneMargineIva.VENDITA, new BigDecimal("18000.00"),
+            new BigDecimal("22.00"), "Vendita AB123CD", null));
+
+        assertEquals(new BigDecimal("22.00"), response.aliquotaIva());
+        assertEquals(StatoOperazioneMargineIva.DA_VERIFICARE, response.stato());
+    }
+
+    @Test
+    void rifiutaVenditaXmlConNaturaNonImponibileNonGestita() {
+        Auto auto = auto();
+        DocumentoAmministrativo documento = documento(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        documento.setDatiEstratti("{\"riepiloghiIva\":[{\"natura\":\"N3.1\",\"aliquotaIva\":0}]}");
+        when(autoRepository.findById(5L)).thenReturn(Optional.of(auto));
+        when(documenti.findById(20L)).thenReturn(Optional.of(documento));
+
+        assertThrows(ResponseStatusException.class, () -> service.crea(
+            new com.example.gestionale_auto.iva.dto.OperazioneMargineIvaRequest(
+                5L, 20L, TipoOperazioneMargineIva.VENDITA, new BigDecimal("18000.00"),
+                new BigDecimal("22.00"), "Vendita AB123CD", null)));
     }
 
     @Test
@@ -126,6 +161,7 @@ class OperazioniMargineIvaServiceTest {
         operazione.setTipo(tipo);
         operazione.setDataOperazione(documento.getDataDocumento());
         operazione.setImportoLordo(new BigDecimal("15000.00"));
+        if (tipo == TipoOperazioneMargineIva.VENDITA) operazione.setAliquotaIva(new BigDecimal("22.00"));
         operazione.setStato(StatoOperazioneMargineIva.DA_VERIFICARE);
         operazione.setCreataDa("test");
         return operazione;
