@@ -26,6 +26,13 @@ public class ContabilitaController {
         return service.creaConto(request);
     }
 
+    @PutMapping("/conti/{id}")
+    public ContoContabileResponse aggiornaConto(
+            @PathVariable Long id,
+            @Valid @RequestBody ContoContabileRequest request) {
+        return service.aggiornaConto(id, request);
+    }
+
     @GetMapping("/prima-nota")
     public List<PrimaNotaResponse> primaNota() {
         return service.elencoPrimaNota();
