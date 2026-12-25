@@ -6,6 +6,7 @@ package com.example.gestionale_auto.contabilita.model;
  */
 public enum FonteImportoContabile {
     TOTALE_DOCUMENTO,
+    TOTALE_DOCUMENTO_MENO_RITENUTE,
     IMPONIBILE_DOCUMENTO,
     IMPOSTA_DOCUMENTO,
     RITENUTA_DOCUMENTO,
