@@ -23,7 +23,8 @@ La configurazione singleton è intenzionale: il gestionale attualmente opera per
 
 ## Tabelle iniziali
 
-- `iva_configurazioni`: profilo fiscale aziendale e decorrenza.
+- `iva_configurazioni`: profilo fiscale corrente.
+- `iva_configurazioni_storico`: versioni fiscali confermate e immutabili, ciascuna con decorrenza, metodo, periodicità ed eventuali estremi dell'opzione analitica.
 - `iva_regimi_veicoli`: provenienza, trattamento e stato di verifica per veicolo.
 - `iva_registrazioni`: bozza di registrazione collegata univocamente al documento.
 - `iva_registrazioni_righe`: singoli riepiloghi IVA importati, con aliquota, natura, imponibile, imposta, esigibilità, trattamento fiscale, percentuale di detraibilità e snapshot originale.
@@ -87,7 +88,7 @@ Questa fase raccoglie e valida i dati del registro, ma **non calcola ancora il m
 
 ## Normativa versionata
 
-La data dell'operazione determina il riferimento normativo memorizzato:
+La data dell'operazione determina la configurazione fiscale efficace e il riferimento normativo memorizzato. Le versioni confermate non possono essere sovrascritte: un cambio di regime/metodo richiede una nuova decorrenza, e un periodo IVA non può attraversare due configurazioni differenti.
 
 - fino al 31/12/2026: D.L. 41/1995, art. 36 per la base imponibile e art. 38 per fatturazione/registro;
 - dal 01/01/2027: D.Lgs. 10/2026, art. 143 per la base imponibile e art. 145 per fatturazione/registro.
@@ -132,3 +133,6 @@ Il calcolo confermato del margine è un componente della futura liquidazione IVA
 Riferimenti interpretativi da tenere in considerazione:
 - Cassazione n. 19725/2025: spese relative alla vendita e spese generali non vanno sottratte dal margine; https://www.eutekne.info/Sezioni/Art_1063991_spese_accessorie_relative_alla_vendita_del_bene_da_non_includere.aspx
 - Circolare Ministeriale 177/E/1995, richiamata nella prassi sulle spese di acquisizione e riattamento.
+
+
+Le operazioni del margine sono collegate ai calcoli che le hanno utilizzate. Dopo la conferma di un calcolo, le operazioni sorgente non possono essere modificate o stornate finché il calcolo non viene stornato. Analogamente, non si possono aggiungere operazioni retroattive a un periodo con calcolo confermato. Questo mantiene riconciliabile la catena documento → operazione → calcolo.
