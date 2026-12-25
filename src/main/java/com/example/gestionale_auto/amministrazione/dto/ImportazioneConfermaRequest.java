@@ -6,5 +6,5 @@ import jakarta.validation.constraints.Size;
 
 public record ImportazioneConfermaRequest(
     @NotNull @Valid DocumentoRequest documento,
-    @Size(max = 200000) String datiEstratti
+    @Size(max = 1000000) String datiEstratti
 ) {}
