@@ -29,6 +29,10 @@ public class ContoContabile {
     @Column(nullable = false, length = 24)
     private ClasseConto classe;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tipo_partitario", length = 20)
+    private TipoPartitarioConto tipoPartitario = TipoPartitarioConto.NESSUNO;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "conto_padre_id")
     private ContoContabile contoPadre;
@@ -44,6 +48,10 @@ public class ContoContabile {
 
     @Column(nullable = false)
     private Instant modificatoIl;
+
+    public TipoPartitarioConto getTipoPartitario() {
+        return tipoPartitario == null ? TipoPartitarioConto.NESSUNO : tipoPartitario;
+    }
 
     @PrePersist
     void onCreate() {

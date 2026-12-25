@@ -1,6 +1,7 @@
 package com.example.gestionale_auto.contabilita.dto;
 
 import com.example.gestionale_auto.contabilita.model.ClasseConto;
+import com.example.gestionale_auto.contabilita.model.TipoPartitarioConto;
 
 public record ContoContabileResponse(
     Long id,
@@ -10,5 +11,6 @@ public record ContoContabileResponse(
     Long contoPadreId,
     String contoPadreCodice,
     boolean movimentabile,
-    boolean attivo
+    boolean attivo,
+    TipoPartitarioConto tipoPartitario
 ) {}

@@ -42,10 +42,12 @@ class ContabilitaServiceTest {
     @Test
     void collegaUnaRigaDiPrimaNotaAllAnagraficaIndicata() {
         ContoContabile crediti = conto(1L, "110", true);
+        crediti.setTipoPartitario(TipoPartitarioConto.CLIENTE);
         ContoContabile ricavi = conto(2L, "400", true);
         AnagraficaAmministrativa cliente = new AnagraficaAmministrativa();
         cliente.setId(55L);
         cliente.setDenominazione("Cliente di prova");
+        cliente.setRuolo(AnagraficaAmministrativa.Ruolo.CLIENTE);
         when(conti.findById(1L)).thenReturn(Optional.of(crediti));
         when(conti.findById(2L)).thenReturn(Optional.of(ricavi));
         when(anagrafiche.findById(55L)).thenReturn(Optional.of(cliente));
@@ -71,6 +73,86 @@ class ContabilitaServiceTest {
         assertEquals("Cliente di prova", response.righe().get(0).anagraficaDenominazione());
         assertNull(response.righe().get(1).anagraficaId());
         verify(anagrafiche).findById(55L);
+    }
+
+    @Test
+    void rifiutaCollegamentoAnagraficaSeIlContoNonEConfiguratoPerIlPartitario() {
+        ContoContabile contoGenerico = conto(1L, "110", true);
+        AnagraficaAmministrativa cliente = new AnagraficaAmministrativa();
+        cliente.setId(55L);
+        cliente.setDenominazione("Cliente di prova");
+        cliente.setRuolo(AnagraficaAmministrativa.Ruolo.CLIENTE);
+        when(conti.findById(1L)).thenReturn(Optional.of(contoGenerico));
+        when(anagrafiche.findById(55L)).thenReturn(Optional.of(cliente));
+
+        PrimaNotaRequest request = new PrimaNotaRequest(
+            LocalDate.of(2026, 12, 1), "Scrittura non valida", null,
+            OriginePrimaNota.MANUALE, null, null,
+            List.of(new RigaPrimaNotaRequest(1L, 1, "Credito", new BigDecimal("100.00"), null, 55L),
+                new RigaPrimaNotaRequest(1L, 2, "Contropartita", null, new BigDecimal("100.00")))
+        );
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.creaBozza(request));
+
+        assertEquals(422, exception.getStatusCode().value());
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
+    @Test
+    void rifiutaClienteSuContoConfiguratoComeFornitore() {
+        ContoContabile debitiFornitori = conto(1L, "210", true);
+        debitiFornitori.setTipoPartitario(TipoPartitarioConto.FORNITORE);
+        AnagraficaAmministrativa cliente = new AnagraficaAmministrativa();
+        cliente.setId(55L);
+        cliente.setDenominazione("Cliente di prova");
+        cliente.setRuolo(AnagraficaAmministrativa.Ruolo.CLIENTE);
+        when(conti.findById(1L)).thenReturn(Optional.of(debitiFornitori));
+        when(anagrafiche.findById(55L)).thenReturn(Optional.of(cliente));
+
+        PrimaNotaRequest request = new PrimaNotaRequest(
+            LocalDate.of(2026, 12, 1), "Controparte non coerente", null,
+            OriginePrimaNota.MANUALE, null, null,
+            List.of(new RigaPrimaNotaRequest(1L, 1, "Debito", new BigDecimal("100.00"), null, 55L),
+                new RigaPrimaNotaRequest(1L, 2, "Contropartita", null, new BigDecimal("100.00")))
+        );
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.creaBozza(request));
+
+        assertEquals(422, exception.getStatusCode().value());
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
+    @Test
+    void bloccaLaModificaDelTipoPartitarioDiUnContoGiaUtilizzato() {
+        ContoContabile conto = conto(1L, "110", true);
+        conto.setTipoPartitario(TipoPartitarioConto.CLIENTE);
+        when(conti.findById(1L)).thenReturn(Optional.of(conto));
+        when(conti.findByCodiceIgnoreCase("110")).thenReturn(Optional.of(conto));
+        when(primaNota.existsByRighe_Conto_Id(1L)).thenReturn(true);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () ->
+            service.aggiornaConto(1L, new ContoContabileRequest(
+                "110", "Conto 110", ClasseConto.ATTIVITA, null, true, true, TipoPartitarioConto.FORNITORE)));
+
+        assertEquals(409, exception.getStatusCode().value());
+        assertEquals(TipoPartitarioConto.CLIENTE, conto.getTipoPartitario());
+        verify(conti, never()).save(any(ContoContabile.class));
+    }
+
+    @Test
+    void nonConsenteDiConfigurareUnContoDiGruppoComeContoPartitario() {
+        when(conti.findByCodiceIgnoreCase("100")).thenReturn(Optional.empty());
+        ContoContabileRequest request = new ContoContabileRequest(
+            "100", "Crediti verso clienti", ClasseConto.ATTIVITA, null,
+            false, true, TipoPartitarioConto.CLIENTE);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.creaConto(request));
+
+        assertEquals(422, exception.getStatusCode().value());
+        verify(conti, never()).save(any(ContoContabile.class));
     }
 
     @Test
