@@ -21,6 +21,26 @@ public interface RigaPrimaNotaRepository extends JpaRepository<RigaPrimaNota, Lo
     java.math.BigDecimal saldoAperturaConto(@Param("contoId") Long contoId, @Param("dal") LocalDate dal);
 
     @Query("""
+        SELECT c.id AS contoId,
+               r.contoCodiceSnapshot AS codice,
+               r.contoDescrizioneSnapshot AS descrizione,
+               c.classe AS classe,
+               COALESCE(SUM(CASE WHEN p.dataRegistrazione < :dal THEN COALESCE(r.dare, 0) ELSE 0 END), 0) AS aperturaDare,
+               COALESCE(SUM(CASE WHEN p.dataRegistrazione < :dal THEN COALESCE(r.avere, 0) ELSE 0 END), 0) AS aperturaAvere,
+               COALESCE(SUM(CASE WHEN p.dataRegistrazione BETWEEN :dal AND :al THEN COALESCE(r.dare, 0) ELSE 0 END), 0) AS movimentiDare,
+               COALESCE(SUM(CASE WHEN p.dataRegistrazione BETWEEN :dal AND :al THEN COALESCE(r.avere, 0) ELSE 0 END), 0) AS movimentiAvere
+        FROM RigaPrimaNota r
+        JOIN r.primaNota p
+        JOIN r.conto c
+        WHERE p.stato = com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA
+          AND p.dataRegistrazione <= :al
+        GROUP BY c.id, r.contoCodiceSnapshot, r.contoDescrizioneSnapshot, c.classe
+        ORDER BY r.contoCodiceSnapshot
+    """)
+    List<BilancioVerificaAggregatoProjection> bilancioVerificaCompleto(
+        @Param("dal") LocalDate dal, @Param("al") LocalDate al);
+
+    @Query("""
         SELECT new com.example.gestionale_auto.contabilita.dto.BilancioVerificaRigaResponse(
             c.id, r.contoCodiceSnapshot, r.contoDescrizioneSnapshot, c.classe,
             COALESCE(SUM(r.dare), 0), COALESCE(SUM(r.avere), 0),
