@@ -33,8 +33,37 @@ public class RiconoscimentoVeicoloService {
         }
 
         JsonNode veicolo = root.path("veicolo");
+        JsonNode datiVeicoli = veicolo.path("datiVeicoli");
         String telaioEstratto = testo(veicolo, "telaio");
         String targaEstratta = testo(veicolo, "targa");
+
+        // Preferisce gli identificativi presenti nel blocco strutturato FatturaPA.
+        String telaioStrutturato = trovaCampo(datiVeicoli, "telaio", "numerotelaio", "vin");
+        String targaStrutturata = trovaCampo(datiVeicoli, "targa", "numerotarga");
+        if (telaioStrutturato != null) telaioEstratto = telaioStrutturato;
+        if (targaStrutturata != null) targaEstratta = targaStrutturata;
+
+        // Targa/VIN estratti da testo libero o PDF sono soltanto indizi, non chiavi sufficienti per un link automatico.
+        if (telaioStrutturato == null && targaStrutturata == null) {
+            String formato = testo(root, "formato");
+            if ("PDF_ATTO_PRIVATO".equalsIgnoreCase(formato)
+                    || "PDF_TEXT".equalsIgnoreCase(metodo)
+                    || "TESSERACT_OCR".equalsIgnoreCase(metodo)) {
+                return new EsitoRiconoscimento(null, "DA_VERIFICARE",
+                    "Targa e telaio provengono da testo PDF/OCR e non da un campo veicolo strutturato: il collegamento automatico è sospeso.");
+            }
+            JsonNode avvisi = root.path("avvisi");
+            if (avvisi.isArray()) {
+                for (JsonNode avviso : avvisi) {
+                    String testoAvviso = avviso.asText("").toLowerCase(Locale.ROOT);
+                    if (testoAvviso.contains("testo descrittivo") || testoAvviso.contains("individuato nella descrizione")) {
+                        return new EsitoRiconoscimento(null, "DA_VERIFICARE",
+                            "Targa o telaio sono stati individuati in una descrizione libera: verificare il riferimento prima di collegare il veicolo.");
+                    }
+                }
+            }
+        }
+
         String telaio = normalizzaTelaio(telaioEstratto);
         String targa = normalizzaTarga(targaEstratta);
         if (telaioEstratto != null && telaio == null) {
@@ -123,6 +152,31 @@ public class RiconoscimentoVeicoloService {
         if (valore == null || valore.isNull() || valore.isMissingNode()) return null;
         String testo = valore.asText();
         return testo == null || testo.isBlank() ? null : testo.trim();
+    }
+
+    private String trovaCampo(JsonNode nodo, String... nomi) {
+        if (nodo == null || nodo.isMissingNode() || nodo.isNull()) return null;
+        if (nodo.isObject()) {
+            var campi = nodo.fields();
+            while (campi.hasNext()) {
+                var campo = campi.next();
+                String chiave = campo.getKey().replaceAll("[^A-Za-z0-9]", "").toLowerCase(Locale.ROOT);
+                for (String nome : nomi) {
+                    if (chiave.equals(nome) && campo.getValue().isValueNode()) {
+                        String valore = campo.getValue().asText();
+                        if (valore != null && !valore.isBlank()) return valore.trim();
+                    }
+                }
+                String interno = trovaCampo(campo.getValue(), nomi);
+                if (interno != null) return interno;
+            }
+        } else if (nodo.isArray()) {
+            for (JsonNode elemento : nodo) {
+                String interno = trovaCampo(elemento, nomi);
+                if (interno != null) return interno;
+            }
+        }
+        return null;
     }
 
     private String normalizzaTelaio(String valore) {
