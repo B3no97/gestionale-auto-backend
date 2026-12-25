@@ -77,7 +77,7 @@ class ImportazioneDocumentoServiceTest {
         String xml = """
             <FatturaElettronica>
               <FatturaElettronicaHeader>
-                <CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>02774460204</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>M&C Auto SNC</Denominazione></Anagrafica></DatiAnagrafici></CedentePrestatore>
+                <CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>02774460204</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>M&amp;C Auto SNC</Denominazione></Anagrafica></DatiAnagrafici></CedentePrestatore>
                 <CessionarioCommittente><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>Cliente</Denominazione></Anagrafica></DatiAnagrafici></CessionarioCommittente>
               </FatturaElettronicaHeader>
               <FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2026-12-24</Data><Numero>V-1</Numero></DatiGeneraliDocumento></DatiGenerali>
