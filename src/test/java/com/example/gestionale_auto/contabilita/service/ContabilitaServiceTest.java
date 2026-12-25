@@ -160,7 +160,7 @@ class ContabilitaServiceTest {
         ContoContabile cassa = conto(1L, "100", true);
         ContoContabile ricavi = conto(2L, "400", true);
         PrimaNota entry = entry(cassa, ricavi, "100.00", "90.00");
-        when(primaNota.findWithDetailsById(10L)).thenReturn(Optional.of(entry));
+        when(primaNota.findWithDetailsByIdForUpdate(10L)).thenReturn(Optional.of(entry));
 
         assertThrows(ResponseStatusException.class, () -> service.contabilizza(10L));
         assertEquals(StatoPrimaNota.BOZZA, entry.getStato());
@@ -172,7 +172,7 @@ class ContabilitaServiceTest {
         ContoContabile cassa = conto(1L, "100", true);
         ContoContabile ricavi = conto(2L, "400", true);
         PrimaNota entry = entry(cassa, ricavi, "100.00", "100.00");
-        when(primaNota.findWithDetailsById(11L)).thenReturn(Optional.of(entry));
+        when(primaNota.findWithDetailsByIdForUpdate(11L)).thenReturn(Optional.of(entry));
         PeriodoContabile periodo = new PeriodoContabile();
         periodo.setId(2026L);
         periodo.setAnno(2026);
