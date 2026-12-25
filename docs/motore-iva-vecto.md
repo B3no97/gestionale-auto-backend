@@ -25,11 +25,16 @@ La configurazione singleton è intenzionale: il gestionale attualmente opera per
 
 - `iva_configurazioni`: profilo fiscale aziendale e decorrenza.
 - `iva_regimi_veicoli`: provenienza, trattamento e stato di verifica per veicolo.
+- `iva_registrazioni`: bozza di registrazione collegata univocamente al documento.
+- `iva_registrazioni_righe`: singoli riepiloghi IVA importati, con aliquota, natura, imponibile, imposta, esigibilità e snapshot originale.
 
 Le tabelle sono create da Hibernate tramite le entità JPA. Le tabelle `admin_*` esistenti non vengono rinominate né modificate da questa fase.
 
 ## API
 
+- `GET /api/iva/registrazioni`
+- `GET /api/iva/documenti/{documentoId}/registrazione`
+- `POST /api/iva/documenti/{documentoId}/registrazione/bozza`
 - `GET /api/iva/configurazione`
 - `PUT /api/iva/configurazione`
 - `GET /api/iva/veicoli`
@@ -47,4 +52,6 @@ Le API ereditano l'autenticazione JWT già applicata a tutte le rotte non pubbli
 5. Generare i dati LIPE e l'esportazione secondo le specifiche ufficiali vigenti.
 6. Verificare ogni periodo in parallelo con la contabilità del professionista prima dell'utilizzo fiscale.
 
-Questa prima fase non genera registrazioni contabili, liquidazioni o comunicazioni LIPE e non costituisce una conferma del regime fiscale effettivamente adottato.
+Le bozze IVA vengono create solo su richiesta per documenti con riepiloghi IVA strutturati. I valori importati sono conservati come proposti dal documento e lo stato resta `DA_VERIFICARE`: non sono ancora scritture contabilizzate e non alimentano liquidazioni o LIPE. Gli atti PDF senza riepiloghi XML richiedono una futura maschera di registrazione manuale.
+
+La creazione della bozza è idempotente per documento: una seconda richiesta restituisce la registrazione già presente, evitando duplicazioni.
