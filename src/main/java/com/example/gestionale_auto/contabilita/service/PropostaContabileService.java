@@ -195,6 +195,21 @@ public class PropostaContabileService {
         return switch (fonte) {
             case TOTALE_DOCUMENTO -> singolo(primoNonNullo(documento.getTotale(),
                 decimale(campi.path("importoTotaleDocumento"))), "totale documento");
+            case TOTALE_DOCUMENTO_MENO_RITENUTE -> {
+                BigDecimal totale = primoNonNullo(documento.getTotale(),
+                    decimale(campi.path("importoTotaleDocumento")));
+                if (totale == null) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Il documento non contiene il totale necessario per calcolare il netto ritenute.");
+                }
+                BigDecimal ritenute = decimale(campi.path("ritenute"));
+                BigDecimal netto = totale.subtract(ritenute == null ? ZERO : ritenute);
+                if (netto.signum() < 0) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Le ritenute superano il totale documento: verificare gli importi estratti.");
+                }
+                yield singolo(netto, "totale documento al netto delle ritenute");
+            }
             case IMPONIBILE_DOCUMENTO -> singolo(primoNonNullo(documento.getImponibile(),
                 sommaRiepiloghi(riepiloghi, "imponibile")), "imponibile documento");
             case IMPOSTA_DOCUMENTO -> singolo(primoNonNullo(documento.getImposta(),
