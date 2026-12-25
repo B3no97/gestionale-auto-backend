@@ -78,8 +78,33 @@ class MargineGlobaleServiceTest {
         assertEquals(new BigDecimal("400.00"), risultato.eccedenzaNegativaDaRiportare());
     }
 
+    @Test
+    void ripartisceIlMarginePositivoInBaseAiCorrispettiviPerAliquota() {
+        when(operazioni.findAllByStatoAndDataOperazioneLessThanEqualOrderByDataOperazioneAscIdAsc(
+            StatoOperazioneMargineIva.VALIDATA, LocalDate.of(2026, 1, 31))).thenReturn(List.of(
+            operazione(1L, TipoOperazioneMargineIva.VENDITA, "600.00", "2026-01-10", "22.00"),
+            operazione(2L, TipoOperazioneMargineIva.VENDITA, "400.00", "2026-01-12", "10.00"),
+            operazione(3L, TipoOperazioneMargineIva.ACQUISTO, "800.00", "2026-01-05", null)
+        ));
+
+        LiquidazioneMargineGlobaleResponse risultato = service.calcolaPeriodo(
+            LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31), BigDecimal.ZERO);
+
+        assertEquals(new BigDecimal("200.00"), risultato.marginePositivoLordo());
+        assertEquals(2, risultato.ripartizioneAliquote().size());
+        assertEquals(new BigDecimal("120.00"), risultato.ripartizioneAliquote().get(1).margineLordo());
+        assertEquals(new BigDecimal("80.00"), risultato.ripartizioneAliquote().get(0).margineLordo());
+        assertEquals(new BigDecimal("28.91"), risultato.ivaMargineTotale());
+    }
+
     private OperazioneMargineIva operazione(Long id, TipoOperazioneMargineIva tipo,
                                              String importo, String data) {
+        return operazione(id, tipo, importo, data,
+            tipo == TipoOperazioneMargineIva.VENDITA ? "22.00" : null);
+    }
+
+    private OperazioneMargineIva operazione(Long id, TipoOperazioneMargineIva tipo,
+                                             String importo, String data, String aliquota) {
         Auto auto = new Auto();
         auto.setId(10L);
         auto.setTarga("AA000AA");
@@ -93,6 +118,7 @@ class MargineGlobaleServiceTest {
         operazione.setTipo(tipo);
         operazione.setDataOperazione(LocalDate.parse(data));
         operazione.setImportoLordo(new BigDecimal(importo));
+        operazione.setAliquotaIva(aliquota == null ? null : new BigDecimal(aliquota));
         operazione.setStato(StatoOperazioneMargineIva.VALIDATA);
         operazione.setMetodoMargineSnapshot(MetodoMargine.GLOBALE);
         return operazione;
