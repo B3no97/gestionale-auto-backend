@@ -16,4 +16,9 @@ public interface CausaleContabileRepository extends JpaRepository<CausaleContabi
     Optional<CausaleContabile> findById(Long id);
 
     Optional<CausaleContabile> findByCodiceIgnoreCase(String codice);
+
+    @EntityGraph(attributePaths = {"righe", "righe.conto", "anagrafica"})
+    List<CausaleContabile> findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(
+        com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo.Tipo tipoDocumento);
+
 }
