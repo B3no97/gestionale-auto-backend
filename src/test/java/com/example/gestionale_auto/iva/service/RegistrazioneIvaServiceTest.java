@@ -94,6 +94,8 @@ class RegistrazioneIvaServiceTest {
         riga.setId(11L);
         riga.setNumeroRiga(1);
         riga.setAliquotaIva(new java.math.BigDecimal("22.00"));
+        riga.setTrattamento(com.example.gestionale_auto.iva.model.TrattamentoRigaIva.ORDINARIO);
+        riga.setPercentualeDetraibilita(new java.math.BigDecimal("100.00"));
         riga.setImponibile(new java.math.BigDecimal("100.00"));
         riga.setImposta(new java.math.BigDecimal("22.00"));
         registrazione.aggiungiRiga(riga);
