@@ -222,26 +222,27 @@ public class ImportazioneDocumentoService {
             for (int i = 0; i < pdf.getNumberOfPages(); i++) {
                 java.nio.file.Path image = dir.resolve("pagina-" + i + ".png");
                 javax.imageio.ImageIO.write(renderer.renderImageWithDPI(i, 220, ImageType.GRAY), "png", image.toFile());
+                java.nio.file.Path testoOcr = dir.resolve("pagina-" + i + ".txt");
                 Process process;
                 try {
                     process = new ProcessBuilder("tesseract", image.toString(), "stdout", "-l", "ita+eng", "--psm", "6")
-                        .redirectErrorStream(true).start();
+                        .redirectOutput(testoOcr.toFile())
+                        .redirectError(ProcessBuilder.Redirect.DISCARD)
+                        .start();
                 } catch (IOException e) {
                     throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Motore OCR Tesseract non installato o non disponibile");
                 }
-                byte[] output;
                 try {
                     if (!process.waitFor(40, TimeUnit.SECONDS)) {
                         process.destroyForcibly();
                         throw new ResponseStatusException(HttpStatus.REQUEST_TIMEOUT, "OCR troppo lento: riprova con un PDF più leggero");
                     }
-                    output = process.getInputStream().readAllBytes();
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     throw new IOException("OCR interrotto", e);
                 }
                 if (process.exitValue() != 0) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Motore OCR non disponibile nell'ambiente di esecuzione");
-                result.append(new String(output, StandardCharsets.UTF_8)).append('\n');
+                result.append(Files.readString(testoOcr, StandardCharsets.UTF_8)).append('\n');
             }
             return result.toString();
         } finally {
