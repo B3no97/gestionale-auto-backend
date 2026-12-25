@@ -25,6 +25,7 @@ class OperazioniMargineIvaServiceTest {
     private DocumentoAmministrativoRepository documenti;
     private RegimeIvaVeicoloRepository regimi;
     private ConfigurazioneIvaVersioneRepository configurazioni;
+    private CalcoloMargineIvaRepository calcoli;
     private OperazioniMargineIvaService service;
 
     @BeforeEach
@@ -35,7 +36,8 @@ class OperazioniMargineIvaServiceTest {
         documenti = mock(DocumentoAmministrativoRepository.class);
         regimi = mock(RegimeIvaVeicoloRepository.class);
         configurazioni = mock(ConfigurazioneIvaVersioneRepository.class);
-        service = new OperazioniMargineIvaService(operazioni, eventi, autoRepository, documenti, regimi, configurazioni);
+        calcoli = mock(CalcoloMargineIvaRepository.class);
+        service = new OperazioniMargineIvaService(operazioni, eventi, autoRepository, documenti, regimi, configurazioni, calcoli);
     }
 
     @Test
