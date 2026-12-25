@@ -7,12 +7,15 @@ import com.example.gestionale_auto.iva.dto.*;
 import com.example.gestionale_auto.iva.model.*;
 import com.example.gestionale_auto.iva.model.ConfigurazioneIva.RegimeFiscale;
 import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaRepository;
+import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaVersioneRepository;
 import com.example.gestionale_auto.iva.repository.RegimeIvaVeicoloRepository;
 import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.repository.AutoRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -24,6 +27,7 @@ public class GestioneIvaService {
     private static final long CONFIGURAZIONE_ID = 1L;
 
     private final ConfigurazioneIvaRepository configurazioni;
+    private final ConfigurazioneIvaVersioneRepository versioni;
     private final RegimeIvaVeicoloRepository regimiVeicoli;
     private final AutoRepository autoRepository;
     private final DocumentoAmministrativoRepository documenti;
@@ -36,6 +40,7 @@ public class GestioneIvaService {
     @Transactional
     public ConfigurazioneIvaResponse salvaConfigurazione(ConfigurazioneIvaRequest request) {
         validaConfigurazione(request);
+        if (request.stato() == StatoConfigurazioneIva.CONFERMATA) registraVersione(request);
         ConfigurazioneIva entity = configurazioni.findById(CONFIGURAZIONE_ID)
             .orElseGet(ConfigurazioneIva::new);
         entity.setId(CONFIGURAZIONE_ID);
@@ -49,6 +54,46 @@ public class GestioneIvaService {
         entity.setDataOpzioneMetodo(request.dataOpzioneMetodo());
         entity.setRiferimentoOpzioneMetodo(request.riferimentoOpzioneMetodo());
         return risposta(configurazioni.save(entity));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ConfigurazioneIvaResponse> storicoConfigurazioni() {
+        return versioni.findAllByOrderByValidaDalDesc().stream().map(this::risposta).toList();
+    }
+
+    private void registraVersione(ConfigurazioneIvaRequest request) {
+        var ultima = versioni.findFirstByOrderByValidaDalDesc();
+        if (ultima.isPresent() && request.validaDal().isBefore(ultima.get().getValidaDal())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Le configurazioni fiscali storiche sono immutabili: una nuova decorrenza non può precedere l'ultima versione.");
+        }
+        var esistente = versioni.findByValidaDal(request.validaDal());
+        if (esistente.isPresent()) {
+            ConfigurazioneIvaVersione v = esistente.get();
+            boolean uguale = v.getPartitaIva().equals(request.partitaIva().trim())
+                && v.getRegimeFiscale() == request.regimeFiscale()
+                && v.getMetodoMargine() == request.metodoMargine()
+                && v.getPeriodicita() == request.periodicita()
+                && java.util.Objects.equals(v.getDataOpzioneMetodo(), request.dataOpzioneMetodo())
+                && java.util.Objects.equals(v.getRiferimentoOpzioneMetodo(), request.riferimentoOpzioneMetodo())
+                && java.util.Objects.equals(v.getNote(), request.note());
+            if (!uguale) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Esiste già una versione fiscale con la stessa decorrenza. Per modificare il trattamento indicare una nuova data di efficacia.");
+            }
+            return;
+        }
+        ConfigurazioneIvaVersione versione = new ConfigurazioneIvaVersione();
+        versione.setPartitaIva(request.partitaIva().trim());
+        versione.setRegimeFiscale(request.regimeFiscale());
+        versione.setMetodoMargine(request.metodoMargine());
+        versione.setPeriodicita(request.periodicita());
+        versione.setValidaDal(request.validaDal());
+        versione.setDataOpzioneMetodo(request.dataOpzioneMetodo());
+        versione.setRiferimentoOpzioneMetodo(request.riferimentoOpzioneMetodo());
+        versione.setNote(request.note());
+        versione.setRegistrataDa(utenteCorrente());
+        versioni.save(versione);
     }
 
     @Transactional(readOnly = true)
@@ -154,6 +199,19 @@ public class GestioneIvaService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Per validare il trattamento è necessario collegare il documento di acquisto o indicarne il riferimento");
         }
+    }
+
+    private ConfigurazioneIvaResponse risposta(ConfigurazioneIvaVersione e) {
+        return new ConfigurazioneIvaResponse(e.getId(), e.getPartitaIva(), e.getRegimeFiscale(),
+            e.getMetodoMargine(), e.getPeriodicita(), StatoConfigurazioneIva.CONFERMATA,
+            e.getValidaDal(), e.getNote(), e.getDataOpzioneMetodo(), e.getRiferimentoOpzioneMetodo(),
+            e.getRegistrataIl());
+    }
+
+    private String utenteCorrente() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String nome = authentication == null ? null : authentication.getName();
+        return nome == null || nome.isBlank() ? "utente-non-identificato" : nome.substring(0, Math.min(nome.length(), 150));
     }
 
     private ConfigurazioneIvaResponse risposta(ConfigurazioneIva e) {
