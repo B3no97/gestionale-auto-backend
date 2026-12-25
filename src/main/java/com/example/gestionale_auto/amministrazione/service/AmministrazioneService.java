@@ -10,9 +10,12 @@ import com.example.gestionale_auto.amministrazione.repository.AnagraficaAmminist
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.exception.NotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.security.MessageDigest;
@@ -96,19 +99,50 @@ public class AmministrazioneService {
 
     @Transactional
     public DocumentoAmministrativo creaDocumentoImportato(DocumentoRequest request, String datiEstratti) {
-        DocumentoAmministrativo documento = creaDocumento(request);
-        documento.setDatiEstratti(datiEstratti);
-        documento = documenti.save(documento);
-        return documento;
+        return creaDocumentoImportato(request, datiEstratti, null, null);
     }
 
     @Transactional
-    public DocumentoAmministrativo creaDocumentoImportato(DocumentoRequest request, String datiEstratti, MultipartFile file) throws IOException {
+    public DocumentoAmministrativo creaDocumentoImportato(
+            DocumentoRequest request, String datiEstratti, String improntaDocumento) {
+        return creaDocumentoImportato(request, datiEstratti, null, improntaDocumento);
+    }
+
+    @Transactional
+    public DocumentoAmministrativo creaDocumentoImportato(
+            DocumentoRequest request, String datiEstratti, MultipartFile file) throws IOException {
+        return creaDocumentoImportato(request, datiEstratti, file, null);
+    }
+
+    @Transactional
+    public DocumentoAmministrativo creaDocumentoImportato(
+            DocumentoRequest request, String datiEstratti, MultipartFile file,
+            String improntaDocumento) throws IOException {
+        verificaDocumentoNonDuplicato(improntaDocumento);
         DocumentoAmministrativo documento = creaDocumento(request);
         documento.setDatiEstratti(datiEstratti);
-        documento = documenti.save(documento);
-        aggiungiAllegato(documento.getId(), file);
+        documento.setImprontaDocumento(improntaDocumento);
+        try {
+            documento = documenti.saveAndFlush(documento);
+        } catch (DataIntegrityViolationException e) {
+            if (improntaDocumento != null && !improntaDocumento.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Documento già importato: esiste una registrazione con la stessa impronta digitale.", e);
+            }
+            throw e;
+        }
+        if (file != null) {
+            aggiungiAllegato(documento.getId(), file);
+        }
         return documento;
+    }
+
+    private void verificaDocumentoNonDuplicato(String improntaDocumento) {
+        if (improntaDocumento == null || improntaDocumento.isBlank()) return;
+        documenti.findByImprontaDocumento(improntaDocumento).ifPresent(esistente -> {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Documento già importato e registrato con ID " + esistente.getId() + ".");
+        });
     }
 
     @Transactional
