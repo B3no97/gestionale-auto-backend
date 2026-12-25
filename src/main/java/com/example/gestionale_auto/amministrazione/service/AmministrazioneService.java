@@ -95,11 +95,10 @@ public class AmministrazioneService {
     }
 
     @Transactional
-    public DocumentoAmministrativo creaDocumentoImportato(DocumentoRequest request, String datiEstratti, MultipartFile file) throws IOException {
+    public DocumentoAmministrativo creaDocumentoImportato(DocumentoRequest request, String datiEstratti) {
         DocumentoAmministrativo documento = creaDocumento(request);
         documento.setDatiEstratti(datiEstratti);
         documento = documenti.save(documento);
-        aggiungiAllegato(documento.getId(), file);
         return documento;
     }
 
