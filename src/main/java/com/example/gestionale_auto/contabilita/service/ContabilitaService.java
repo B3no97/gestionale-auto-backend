@@ -203,6 +203,25 @@ public class ContabilitaService {
     }
 
     @Transactional
+    public PrimaNotaResponse annullaBozza(Long id, String motivo) {
+        PrimaNota entry = primaNota.findWithDetailsByIdForUpdate(id)
+            .orElseThrow(() -> new NotFoundException("Registrazione di prima nota non trovata: " + id));
+        if (entry.getStato() != StatoPrimaNota.BOZZA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "È possibile annullare esclusivamente una bozza non contabilizzata.");
+        }
+        if (motivo == null || motivo.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Indicare il motivo dell'annullamento della bozza.");
+        }
+        entry.setStato(StatoPrimaNota.ANNULLATA);
+        entry.setMotivoAnnullamento(motivo.trim());
+        entry.setUtenteAnnullamento(utenteCorrente());
+        entry.setAnnullataIl(Instant.now());
+        return risposta(primaNota.save(entry));
+    }
+
+    @Transactional
     public PrimaNotaResponse storna(Long id, StornoPrimaNotaRequest request) {
         PrimaNota originale = primaNota.findWithDetailsByIdForUpdate(id)
             .orElseThrow(() -> new NotFoundException("Registrazione di prima nota non trovata: " + id));
@@ -368,6 +387,7 @@ public class ContabilitaService {
             entry.getOrigine(), entry.getRiferimentoOrigine(), entry.getStato(), dare, avere, dare.subtract(avere),
             entry.getUtenteCreazione(), entry.getUtenteContabilizzazione(), entry.getContabilizzataIl(),
             stornoDi == null ? null : stornoDi.getId(), storno == null ? null : storno.getId(),
-            entry.getMotivoStorno(), righe);
+            entry.getMotivoStorno(), entry.getMotivoAnnullamento(), entry.getUtenteAnnullamento(),
+            entry.getAnnullataIl(), righe);
     }
 }
