@@ -1,0 +1,112 @@
+package com.example.gestionale_auto.amministrazione.service;
+
+import com.example.gestionale_auto.config.SupabaseConfig;
+import lombok.RequiredArgsConstructor;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.Locale;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class StorageDocumentiService {
+    private static final long MAX_BYTES = 15L * 1024 * 1024;
+    private static final OkHttpClient HTTP = new OkHttpClient();
+
+    private final SupabaseConfig config;
+
+    @Value("${supabase.storage.admin-bucket:admin-documents}")
+    private String bucket;
+
+    public String salva(MultipartFile file) throws IOException {
+        valida(file);
+        String nome = nomeSicuro(file.getOriginalFilename());
+        String path = "amministrazione/" + UUID.randomUUID() + "/" + nome;
+        String contentType = file.getContentType().toLowerCase(Locale.ROOT);
+        String url = config.getStorageUrl() + "/object/" + bucket + "/" + path;
+
+        Request request = new Request.Builder()
+            .url(url)
+            .addHeader("Authorization", "Bearer " + config.getSupabaseKey())
+            .addHeader("apikey", config.getSupabaseKey())
+            .addHeader("Content-Type", contentType)
+            .addHeader("x-upsert", "false")
+            .post(RequestBody.create(file.getBytes(), MediaType.parse(contentType)))
+            .build();
+
+        try (Response response = HTTP.newCall(request).execute()) {
+            if (!response.isSuccessful()) {
+                throw new IOException("Storage documenti non disponibile (HTTP " + response.code() + ")");
+            }
+        }
+        return path;
+    }
+
+    public byte[] leggi(String path) throws IOException {
+        if (path == null || !path.matches("amministrazione/[0-9a-fA-F-]{36}/[A-Za-z0-9._ -]{1,180}")) {
+            throw new IllegalArgumentException("Percorso allegato non valido");
+        }
+        String url = config.getStorageUrl() + "/object/" + bucket + "/" + path;
+        Request request = new Request.Builder()
+            .url(url)
+            .addHeader("Authorization", "Bearer " + config.getSupabaseKey())
+            .addHeader("apikey", config.getSupabaseKey())
+            .get()
+            .build();
+        try (Response response = HTTP.newCall(request).execute()) {
+            if (!response.isSuccessful() || response.body() == null) {
+                throw new IOException("Allegato non disponibile (HTTP " + response.code() + ")");
+            }
+            return response.body().bytes();
+        }
+    }
+
+    public void elimina(String path) {
+        try {
+            String url = config.getStorageUrl() + "/object/" + bucket + "/" + path;
+            Request request = new Request.Builder()
+                .url(url)
+                .addHeader("Authorization", "Bearer " + config.getSupabaseKey())
+                .addHeader("apikey", config.getSupabaseKey())
+                .delete()
+                .build();
+            try (Response response = HTTP.newCall(request).execute()) {
+                if (!response.isSuccessful()) {
+                    throw new IOException("Storage delete HTTP " + response.code());
+                }
+            }
+        } catch (Exception ignored) {
+            // L'eventuale oggetto orfano viene segnalato nei log dal chiamante.
+        }
+    }
+
+    private void valida(MultipartFile file) throws IOException {
+        if (file == null || file.isEmpty()) throw new IllegalArgumentException("Seleziona un file non vuoto");
+        if (file.getSize() > MAX_BYTES) throw new IllegalArgumentException("Il file non può superare 15 MB");
+        String nome = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
+        String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
+        byte[] bytes = file.getBytes();
+        boolean pdf = nome.endsWith(".pdf") && type.equals("application/pdf")
+            && bytes.length >= 5 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F' && bytes[4] == '-';
+        String inizio = new String(bytes, 0, Math.min(bytes.length, 256), java.nio.charset.StandardCharsets.UTF_8)
+            .replace("\uFEFF", "").stripLeading();
+        boolean xml = nome.endsWith(".xml")
+            && (type.equals("application/xml") || type.equals("text/xml") || type.equals("application/octet-stream"))
+            && inizio.startsWith("<");
+        if (!pdf && !xml) throw new IllegalArgumentException("Sono ammessi esclusivamente file PDF e XML validi");
+    }
+
+    private String nomeSicuro(String originale) {
+        String nome = originale == null ? "documento" : originale.replaceAll("[^A-Za-z0-9._ -]", "_");
+        nome = nome.replaceAll("\\s+", "_");
+        return nome.length() > 180 ? nome.substring(nome.length() - 180) : nome;
+    }
+}
