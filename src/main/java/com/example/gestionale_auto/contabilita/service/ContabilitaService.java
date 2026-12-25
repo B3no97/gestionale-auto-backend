@@ -72,6 +72,14 @@ public class ContabilitaService {
         conti.findByCodiceIgnoreCase(codice)
             .filter(esistente -> !esistente.getId().equals(id))
             .ifPresent(esistente -> { throw new ResponseStatusException(HttpStatus.CONFLICT, "Esiste già un conto con questo codice."); });
+        if (primaNota.existsByRighe_Conto_Id(id) && conto.getClasse() != request.classe()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Non è possibile cambiare la classe di un conto già utilizzato in prima nota.");
+        }
+        if (request.movimentabile() != null && request.movimentabile() && conti.existsByContoPadreId(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Un conto che contiene sottoconti non può essere movimentabile.");
+        }
         ContoContabile padre = null;
         if (request.contoPadreId() != null) {
             if (request.contoPadreId().equals(id)) {
