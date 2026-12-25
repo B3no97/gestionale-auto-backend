@@ -81,6 +81,12 @@ public class IvaController {
         return calcoloMargineIvaService.conferma(id);
     }
 
+    @PostMapping("/margine/calcoli/{id}/storna")
+    public CalcoloMargineIvaResponse stornaCalcoloMargine(
+            @PathVariable Long id, @Valid @RequestBody MotivoIvaRequest request) {
+        return calcoloMargineIvaService.storna(id, request.motivo());
+    }
+
     @GetMapping("/margine/operazioni")
     public List<OperazioneMargineIvaResponse> operazioniMargine() {
         return operazioniMargineService.elenco();
