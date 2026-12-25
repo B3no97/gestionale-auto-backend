@@ -124,6 +124,49 @@ class CausaleContabileServiceTest {
     }
 
     @Test
+    void abilitaAutocontabilizzazioneSoloPerControparteSpecificata() {
+        AnagraficaAmministrativa fornitore = new AnagraficaAmministrativa();
+        fornitore.setId(99L);
+        fornitore.setDenominazione("Fornitore ricorrente");
+        fornitore.setRuolo(AnagraficaAmministrativa.Ruolo.FORNITORE);
+        when(causali.findByCodiceIgnoreCase("ACQ-GEN")).thenReturn(Optional.empty());
+        when(anagrafiche.findById(99L)).thenReturn(Optional.of(fornitore));
+        when(conti.findById(1L)).thenReturn(Optional.of(conto(1L, TipoPartitarioConto.NESSUNO)));
+        when(conti.findById(2L)).thenReturn(Optional.of(conto(2L, TipoPartitarioConto.NESSUNO)));
+        when(causali.save(any(CausaleContabile.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CausaleContabileRequest request = new CausaleContabileRequest(
+            "ACQ-GEN", "Acquisto ricorrente", DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
+            true, List.of(
+                riga(1, 1L, FonteImportoContabile.TOTALE_DOCUMENTO, VersoContabile.DARE, false),
+                riga(2, 2L, FonteImportoContabile.TOTALE_DOCUMENTO, VersoContabile.AVERE, false)
+            ), 99L, true);
+
+        CausaleContabileResponse response = service.crea(request);
+
+        assertTrue(response.autocontabilizza());
+    }
+
+    @Test
+    void nonConsenteAutocontabilizzazioneSuCausaleGenerica() {
+        when(causali.findByCodiceIgnoreCase("ACQ-GEN")).thenReturn(Optional.empty());
+        when(conti.findById(1L)).thenReturn(Optional.of(conto(1L, TipoPartitarioConto.NESSUNO)));
+        when(conti.findById(2L)).thenReturn(Optional.of(conto(2L, TipoPartitarioConto.NESSUNO)));
+
+        CausaleContabileRequest request = new CausaleContabileRequest(
+            "ACQ-GEN", "Acquisto generico", DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
+            true, List.of(
+                riga(1, 1L, FonteImportoContabile.TOTALE_DOCUMENTO, VersoContabile.DARE, false),
+                riga(2, 2L, FonteImportoContabile.TOTALE_DOCUMENTO, VersoContabile.AVERE, false)
+            ), null, true);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> service.crea(request));
+
+        assertEquals(422, exception.getStatusCode().value());
+        verify(causali, never()).save(any(CausaleContabile.class));
+    }
+
+    @Test
     void incrementaLaVersioneQuandoLaCausaleVieneModificata() {
         CausaleContabile esistente = new CausaleContabile();
         esistente.setId(10L);
