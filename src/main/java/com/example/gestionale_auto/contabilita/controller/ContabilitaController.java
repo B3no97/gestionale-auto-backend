@@ -110,6 +110,13 @@ public class ContabilitaController {
         return service.contabilizza(id);
     }
 
+    @PostMapping("/prima-nota/{id}/annulla")
+    public PrimaNotaResponse annullaBozza(
+            @PathVariable Long id,
+            @Valid @RequestBody AnnullaBozzaPrimaNotaRequest request) {
+        return service.annullaBozza(id, request.motivo());
+    }
+
     @PostMapping("/prima-nota/{id}/storna")
     public PrimaNotaResponse storna(
             @PathVariable Long id,
