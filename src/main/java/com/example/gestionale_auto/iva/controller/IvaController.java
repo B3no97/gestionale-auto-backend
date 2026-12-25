@@ -6,6 +6,7 @@ import com.example.gestionale_auto.iva.service.RegistrazioneIvaService;
 import com.example.gestionale_auto.iva.service.OperazioniMargineIvaService;
 import com.example.gestionale_auto.iva.service.RegistroIvaService;
 import com.example.gestionale_auto.iva.service.MargineGlobaleService;
+import com.example.gestionale_auto.iva.service.LiquidazioneMargineGlobaleService;
 import com.example.gestionale_auto.iva.dto.MotivoIvaRequest;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
@@ -24,6 +25,7 @@ public class IvaController {
     private final OperazioniMargineIvaService operazioniMargineService;
     private final RegistroIvaService registroIvaService;
     private final MargineGlobaleService margineGlobaleService;
+    private final LiquidazioneMargineGlobaleService liquidazioneMargineGlobaleService;
 
     @PutMapping("/registrazioni/{id}")
     public RegistrazioneIvaResponse aggiornaRegistrazione(
@@ -61,6 +63,23 @@ public class IvaController {
     @GetMapping("/margine/operazioni")
     public List<OperazioneMargineIvaResponse> operazioniMargine() {
         return operazioniMargineService.elenco();
+    }
+
+    @GetMapping("/margine/liquidazioni")
+    public List<LiquidazioneMargineGlobaleSalvataResponse> liquidazioniMargineGlobale() {
+        return liquidazioneMargineGlobaleService.elenco();
+    }
+
+    @PostMapping("/margine/liquidazioni/bozza")
+    @ResponseStatus(HttpStatus.CREATED)
+    public LiquidazioneMargineGlobaleSalvataResponse creaBozzaLiquidazioneMargine(
+            @Valid @RequestBody CreaLiquidazioneMargineGlobaleRequest request) {
+        return liquidazioneMargineGlobaleService.creaBozza(request);
+    }
+
+    @PostMapping("/margine/liquidazioni/{id}/conferma")
+    public LiquidazioneMargineGlobaleSalvataResponse confermaLiquidazioneMargine(@PathVariable Long id) {
+        return liquidazioneMargineGlobaleService.conferma(id);
     }
 
     @GetMapping("/margine/liquidazione")
