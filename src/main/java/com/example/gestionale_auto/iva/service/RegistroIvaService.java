@@ -30,12 +30,12 @@ public class RegistroIvaService {
         List<RegistrazioneIva> documenti = registrazioni.findAllByStatoAndDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(
             StatoRegistrazioneIva.VALIDATA, dal, al);
         List<RegistroIvaRigaResponse> righe = new ArrayList<>();
-        BigDecimal imponibileAcquisti = ZERO;
+        BigDecimal baseAcquistiNonMargine = ZERO;
         BigDecimal impostaAcquisti = ZERO;
         BigDecimal impostaDetraibile = ZERO;
-        BigDecimal imponibileVendite = ZERO;
+        BigDecimal baseVenditeNonMargine = ZERO;
         BigDecimal impostaVendite = ZERO;
-        BigDecimal imponibileMargine = ZERO;
+        BigDecimal totaleRiepiloghiMargine = ZERO;
 
         for (RegistrazioneIva registrazione : documenti) {
             var documento = registrazione.getDocumento();
