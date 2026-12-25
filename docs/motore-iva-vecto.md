@@ -6,7 +6,7 @@ La configurazione iniziale di M&C Auto registra il regime del margine come ipote
 
 - Partita IVA: 02774460204.
 - Regime fiscale ipotizzato: MARGINE.
-- Metodo del margine: DA_VERIFICARE.
+- Metodo del margine: GLOBALE (indicato dall'azienda; da confermare documentalmente).
 - Periodicità IVA: DA_VERIFICARE.
 - Stato configurazione: DA_CONFERMARE.
 
