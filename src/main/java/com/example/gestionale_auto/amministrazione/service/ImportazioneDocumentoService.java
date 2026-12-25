@@ -522,6 +522,8 @@ public class ImportazioneDocumentoService {
         if (element == null) return Map.of();
         if (profondita > 12) return element.getTextContent().trim();
         Map<String, Object> values = new LinkedHashMap<>();
+        if (element.getNamespaceURI() != null) values.put("_namespace", element.getNamespaceURI());
+        if (element.getNodeName() != null && !element.getNodeName().equals(local(element))) values.put("_nomeQualificato", element.getNodeName());
         Map<String, String> attributes = new LinkedHashMap<>();
         NamedNodeMap attrs = element.getAttributes();
         for (int i = 0; i < attrs.getLength(); i++) {
