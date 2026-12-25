@@ -46,6 +46,8 @@ public class GestioneIvaService {
         entity.setStato(request.stato());
         entity.setValidaDal(request.validaDal());
         entity.setNote(request.note());
+        entity.setDataOpzioneMetodo(request.dataOpzioneMetodo());
+        entity.setRiferimentoOpzioneMetodo(request.riferimentoOpzioneMetodo());
         return risposta(configurazioni.save(entity));
     }
 
@@ -106,16 +108,24 @@ public class GestioneIvaService {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Per confermare la configurazione indicare regime, metodo, periodicità e data di decorrenza");
             }
-            if (request.regimeFiscale() != RegimeFiscale.MARGINE
+            if (request.regimeFiscale() == RegimeFiscale.ORDINARIO
                     && request.metodoMargine() != MetodoMargine.NON_APPLICABILE) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Il metodo del margine deve essere NON_APPLICABILE se il regime aziendale non è il margine");
+                    "Per il regime ordinario il metodo del margine deve essere NON_APPLICABILE");
             }
-            if (request.regimeFiscale() == RegimeFiscale.MARGINE
+            if ((request.regimeFiscale() == RegimeFiscale.MARGINE
+                    || request.regimeFiscale() == RegimeFiscale.MISTO)
                     && request.metodoMargine() != MetodoMargine.GLOBALE
                     && request.metodoMargine() != MetodoMargine.ANALITICO) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Per il regime del margine selezionare il metodo globale o analitico");
+                    "Per il regime del margine o misto selezionare il metodo globale o analitico");
+            }
+            if (request.metodoMargine() == MetodoMargine.ANALITICO
+                    && (request.dataOpzioneMetodo() == null
+                        || request.riferimentoOpzioneMetodo() == null
+                        || request.riferimentoOpzioneMetodo().isBlank())) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Per confermare il metodo analitico indicare data e riferimento della comunicazione dell'opzione.");
             }
         }
     }
@@ -147,7 +157,8 @@ public class GestioneIvaService {
 
     private ConfigurazioneIvaResponse risposta(ConfigurazioneIva e) {
         return new ConfigurazioneIvaResponse(e.getId(), e.getPartitaIva(), e.getRegimeFiscale(),
-            e.getMetodoMargine(), e.getPeriodicita(), e.getStato(), e.getValidaDal(), e.getNote(), e.getModificatoIl());
+            e.getMetodoMargine(), e.getPeriodicita(), e.getStato(), e.getValidaDal(), e.getNote(),
+            e.getDataOpzioneMetodo(), e.getRiferimentoOpzioneMetodo(), e.getModificatoIl());
     }
 
     private RegimeIvaVeicoloResponse risposta(RegimeIvaVeicolo e) {
