@@ -14,7 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -44,12 +43,9 @@ public class MargineGlobaleService {
 
         verificaPeriodo(dal, al, configurazione.getPeriodicita());
 
-        List<OperazioneMargineIva> validate = operazioni.findAllByOrderByDataOperazioneDescIdDesc().stream()
-            .filter(o -> o.getStato() == StatoOperazioneMargineIva.VALIDATA)
-            .filter(o -> o.getDataOperazione() != null && !o.getDataOperazione().isAfter(al))
-            .sorted(Comparator.comparing(OperazioneMargineIva::getDataOperazione)
-                .thenComparing(OperazioneMargineIva::getId))
-            .toList();
+        List<OperazioneMargineIva> validate = operazioni
+            .findAllByStatoAndDataOperazioneLessThanEqualOrderByDataOperazioneAscIdAsc(
+                StatoOperazioneMargineIva.VALIDATA, al);
 
         for (OperazioneMargineIva operazione : validate) {
             if (operazione.getMetodoMargineSnapshot() != MetodoMargine.GLOBALE) {
