@@ -126,7 +126,7 @@ public class AmministrazioneService {
 
     private String nomeOriginaleSicuro(String nome) {
         if (nome == null || nome.isBlank()) return "documento";
-        String sicuro = nome.replaceAll("[\\\\/\p{Cntrl}]", "_");
+        String sicuro = nome.replaceAll("[\\\\/\\p{Cntrl}]", "_");
         return sicuro.length() > 255 ? sicuro.substring(sicuro.length() - 255) : sicuro;
     }
 
