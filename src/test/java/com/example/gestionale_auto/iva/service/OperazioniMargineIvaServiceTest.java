@@ -110,6 +110,7 @@ class OperazioniMargineIvaServiceTest {
         DocumentoAmministrativo documento = new DocumentoAmministrativo();
         documento.setId(20L);
         documento.setTipo(tipo);
+        documento.setStato(DocumentoAmministrativo.Stato.REGISTRATO);
         documento.setNumeroDocumento("DOC-20");
         documento.setDataDocumento(LocalDate.of(2026, 11, 10));
         return documento;
