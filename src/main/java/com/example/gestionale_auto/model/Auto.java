@@ -35,6 +35,11 @@ public class Auto {
     @Column(length = 15, nullable = false, unique = true)
     private String targa;
 
+    /** Numero di identificazione del veicolo (VIN), quando rilevato o verificato. */
+    @Size(max = 17, message = "Il telaio può avere al massimo 17 caratteri")
+    @Column(length = 17, unique = true)
+    private String telaio;
+
     @NotNull(message = "La data di acquisto è obbligatoria")
     @Column(name = "data_acquisto", nullable = false)
     private LocalDate dataAcquisto;
