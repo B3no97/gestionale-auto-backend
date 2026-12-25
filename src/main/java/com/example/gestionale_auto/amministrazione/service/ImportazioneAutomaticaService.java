@@ -5,6 +5,7 @@ import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.dto.PropostaContabileAutomaticaResponse;
 import com.example.gestionale_auto.contabilita.service.PropostaContabileService;
+import com.example.gestionale_auto.contabilita.service.ContabilitaService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -25,6 +26,7 @@ import java.io.IOException;
 public class ImportazioneAutomaticaService {
     private final ImportazioneDocumentoService importazione;
     private final PropostaContabileService proposte;
+    private final ContabilitaService contabilita;
     private final DocumentoAmministrativoRepository documenti;
     private final ObjectMapper objectMapper;
 
@@ -45,7 +47,14 @@ public class ImportazioneAutomaticaService {
         ObjectNode esito = objectMapper.createObjectNode();
         try {
             PropostaContabileAutomaticaResponse proposta = proposte.generaBozzaAutomatica(documento.getId());
-            esito.put("stato", "BOZZA_GENERATA");
+            boolean autocontabilizzata = proposta.autocontabilizza();
+            if (autocontabilizzata) {
+                // La proposta è già stata salvata nella propria transazione: se la contabilizzazione
+                // fallisce, la bozza resta disponibile per la revisione manuale.
+                contabilita.contabilizza(proposta.proposta().id());
+            }
+            esito.put("stato", autocontabilizzata ? "CONTABILIZZATA" : "BOZZA_GENERATA");
+            esito.put("autocontabilizzata", autocontabilizzata);
             esito.put("causaleId", proposta.causaleId());
             esito.put("codiceCausale", proposta.codiceCausale());
             esito.put("versioneCausale", proposta.versioneCausale());
