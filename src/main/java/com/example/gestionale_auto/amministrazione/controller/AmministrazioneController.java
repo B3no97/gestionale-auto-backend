@@ -71,7 +71,7 @@ public class AmministrazioneController {
     public ResponseEntity<String> datiEstratti(@PathVariable Long id) {
         String dati = service.datiEstratti(id);
         return dati == null || dati.isBlank()
-            ? ResponseEntity.noContent().build()
+            ? ResponseEntity.status(org.springframework.http.HttpStatus.NO_CONTENT).<String>build()
             : ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(dati);
     }
 
