@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.amministrazione.model;
 
+import com.example.gestionale_auto.model.Auto;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
@@ -57,6 +58,10 @@ public class DocumentoAmministrativo {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "anagrafica_id")
     private AnagraficaAmministrativa anagrafica;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "auto_id")
+    private Auto veicolo;
 
     @Column(name = "imponibile", precision = 15, scale = 2)
     private BigDecimal imponibile;
