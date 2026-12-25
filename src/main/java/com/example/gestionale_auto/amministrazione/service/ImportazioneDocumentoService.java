@@ -522,6 +522,12 @@ public class ImportazioneDocumentoService {
         if (element == null) return Map.of();
         if (profondita > 12) return element.getTextContent().trim();
         Map<String, Object> values = new LinkedHashMap<>();
+        String nomeElemento = local(element);
+        if (Set.of("Attachment", "SignatureValue", "X509Certificate", "EncapsulatedTimeStamp").contains(nomeElemento)) {
+            values.put("_contenutoBinarioNonArchiviato", true);
+            values.put("_lunghezzaCaratteri", element.getTextContent().trim().length());
+            return values;
+        }
         if (element.getNamespaceURI() != null) values.put("_namespace", element.getNamespaceURI());
         if (element.getNodeName() != null && !element.getNodeName().equals(local(element))) values.put("_nomeQualificato", element.getNodeName());
         Map<String, String> attributes = new LinkedHashMap<>();
@@ -548,7 +554,9 @@ public class ImportazioneDocumentoService {
                     break;
                 }
             }
-            Object value = hasElement ? mappaElemento(child, profondita + 1) : child.getTextContent().trim();
+            Object value = hasElement || child.hasAttributes()
+                ? mappaElemento(child, profondita + 1)
+                : child.getTextContent().trim();
             if (!values.containsKey(key)) {
                 values.put(key, value);
             } else if (values.get(key) instanceof List<?> existing) {
