@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.contabilita.model;
 
+import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -31,6 +32,14 @@ public class CausaleContabile {
     @Enumerated(EnumType.STRING)
     @Column(name = "tipo_documento", nullable = false, length = 30)
     private DocumentoAmministrativo.Tipo tipoDocumento;
+
+    /**
+     * Se valorizzata, la causale si applica automaticamente solo a questa controparte.
+     * Se null, costituisce una regola generica di fallback per il tipo documento.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "anagrafica_id")
+    private AnagraficaAmministrativa anagrafica;
 
     @Column(nullable = false)
     private boolean attiva = true;
