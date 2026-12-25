@@ -47,6 +47,12 @@ public class ConfigurazioneIva {
     @Column(name = "valida_dal")
     private LocalDate validaDal;
 
+    @Column(name = "data_opzione_metodo")
+    private LocalDate dataOpzioneMetodo;
+
+    @Column(name = "riferimento_opzione_metodo", length = 255)
+    private String riferimentoOpzioneMetodo;
+
     @Column(columnDefinition = "TEXT")
     private String note;
 
