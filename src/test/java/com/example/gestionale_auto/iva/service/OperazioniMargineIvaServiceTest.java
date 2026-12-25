@@ -6,6 +6,7 @@ import com.example.gestionale_auto.iva.model.*;
 import com.example.gestionale_auto.iva.repository.*;
 import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.repository.AutoRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -37,7 +38,7 @@ class OperazioniMargineIvaServiceTest {
         regimi = mock(RegimeIvaVeicoloRepository.class);
         configurazioni = mock(ConfigurazioneIvaRepository.class);
         liquidazioni = mock(LiquidazioneMargineGlobaleRepository.class);
-        service = new OperazioniMargineIvaService(operazioni, eventi, autoRepository, documenti, regimi, configurazioni, liquidazioni);
+        service = new OperazioniMargineIvaService(operazioni, eventi, autoRepository, documenti, regimi, configurazioni, liquidazioni, new ObjectMapper());
     }
 
     @Test
