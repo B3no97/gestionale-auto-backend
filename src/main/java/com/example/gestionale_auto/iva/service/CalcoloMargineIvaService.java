@@ -133,16 +133,16 @@ public class CalcoloMargineIvaService {
     }
 
     private void verificaRiportoPrimaConferma(CalcoloMargineIva calcolo) {
-        if (calcoli.existsByDataFineBeforeAndStato(calcolo.getDataInizio(), StatoCalcoloMargineIva.BOZZA)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Esiste un calcolo globale precedente ancora in bozza.");
-        }
         if (calcolo.getMetodoMargine() == MetodoMargine.ANALITICO) {
             if (calcolo.getMargineNegativoPregresso().signum() != 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Un calcolo analitico non può avere un margine negativo pregresso.");
             }
             return;
+        }
+        if (calcoli.existsByDataFineBeforeAndStato(calcolo.getDataInizio(), StatoCalcoloMargineIva.BOZZA)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Esiste un calcolo globale precedente ancora in bozza.");
         }
         var precedente = calcoli.findFirstByDataFineBeforeAndStatoOrderByDataFineDesc(
             calcolo.getDataInizio(), StatoCalcoloMargineIva.CONFERMATO);
