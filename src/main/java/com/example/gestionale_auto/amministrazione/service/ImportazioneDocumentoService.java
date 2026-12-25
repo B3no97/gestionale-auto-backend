@@ -3,8 +3,6 @@ package com.example.gestionale_auto.amministrazione.service;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
-import com.example.gestionale_auto.exception.NotFoundException;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.apache.pdfbox.Loader;
@@ -17,7 +15,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
-import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -26,7 +23,6 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.LocalDate;
@@ -74,6 +70,8 @@ public class ImportazioneDocumentoService {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setNamespaceAware(true);
             factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
             factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
             factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
@@ -220,8 +218,13 @@ public class ImportazioneDocumentoService {
             for (int i = 0; i < pdf.getNumberOfPages(); i++) {
                 java.nio.file.Path image = dir.resolve("pagina-" + i + ".png");
                 javax.imageio.ImageIO.write(renderer.renderImageWithDPI(i, 220, ImageType.GRAY), "png", image.toFile());
-                Process process = new ProcessBuilder("tesseract", image.toString(), "stdout", "-l", "ita+eng", "--psm", "6")
-                    .redirectErrorStream(true).start();
+                Process process;
+                try {
+                    process = new ProcessBuilder("tesseract", image.toString(), "stdout", "-l", "ita+eng", "--psm", "6")
+                        .redirectErrorStream(true).start();
+                } catch (IOException e) {
+                    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Motore OCR Tesseract non installato o non disponibile");
+                }
                 byte[] output;
                 try {
                     if (!process.waitFor(40, TimeUnit.SECONDS)) {
