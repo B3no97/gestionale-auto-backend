@@ -152,7 +152,8 @@ public class RegistrazioneIvaService {
                     "Indicare la percentuale di detraibilità per ogni riga di acquisto, anche quando è pari a zero.");
             }
             if (r.getPercentualeDetraibilita() != null
-                    && (r.getPercentualeDetraibilita().signum() < 0
+                    && (r.getPercentualeDetraibilita().scale() > 2
+                        || r.getPercentualeDetraibilita().signum() < 0
                         || r.getPercentualeDetraibilita().compareTo(new BigDecimal("100.00")) > 0)) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "La percentuale di detraibilità deve essere compresa tra 0 e 100.");
