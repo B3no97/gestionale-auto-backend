@@ -154,6 +154,39 @@ class PropostaContabileServiceTest {
     }
 
     @Test
+    void gestisceLaRitenutaSeparandoDebitoVersoFornitoreEDErario() {
+        documento.setDatiEstratti("""
+            {"campiDocumento":{"ritenute":"10.00"}}
+            """);
+        causale.setRighe(List.of(
+            rigaCausale(1, conto(1L, "300", ClasseConto.COSTO, TipoPartitarioConto.NESSUNO),
+                FonteImportoContabile.TOTALE_DOCUMENTO, VersoContabile.DARE, false),
+            rigaCausale(2, conto(2L, "210", ClasseConto.PASSIVITA, TipoPartitarioConto.NESSUNO),
+                FonteImportoContabile.TOTALE_DOCUMENTO_MENO_RITENUTE, VersoContabile.AVERE, false),
+            rigaCausale(3, conto(3L, "220", ClasseConto.PASSIVITA, TipoPartitarioConto.NESSUNO),
+                FonteImportoContabile.RITENUTA_DOCUMENTO, VersoContabile.AVERE, false)
+        ));
+        when(primaNota.save(any(PrimaNota.class))).thenAnswer(invocation -> {
+            PrimaNota nota = invocation.getArgument(0);
+            nota.setId(52L);
+            return nota;
+        });
+        when(contabilita.dettaglioPrimaNota(52L)).thenReturn(mock(PrimaNotaResponse.class));
+
+        service.generaBozza(10L, 20L);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(PrimaNota.class);
+        verify(primaNota).save(captor.capture());
+        PrimaNota proposta = captor.getValue();
+        assertEquals(3, proposta.getRighe().size());
+        assertEquals(0, proposta.getRighe().get(0).getDare().compareTo(new BigDecimal("122.00")));
+        assertEquals(0, proposta.getRighe().get(1).getAvere().compareTo(new BigDecimal("112.00")));
+        assertEquals(0, proposta.getRighe().get(2).getAvere().compareTo(new BigDecimal("10.00")));
+        assertEquals(0, totale(proposta, true).compareTo(new BigDecimal("122.00")));
+        assertEquals(0, totale(proposta, false).compareTo(new BigDecimal("122.00")));
+    }
+
+    @Test
     void richiedeLaControparteQuandoLaCausaleUsaUnContoDiPartitario() {
         causale.setRighe(List.of(
             rigaCausale(1, conto(1L, "110", ClasseConto.ATTIVITA, TipoPartitarioConto.CLIENTE),
