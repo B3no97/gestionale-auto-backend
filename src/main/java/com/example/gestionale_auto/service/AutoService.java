@@ -32,7 +32,14 @@ public class AutoService {
     public Auto createAuto(Auto auto) {
         // Un id inviato dal client trasformerebbe l'inserimento in una sovrascrittura di un'auto esistente
         auto.setId(null);
-        auto.setTarga(auto.getTarga().toUpperCase());
+        auto.setTarga(normalizzaTarga(auto.getTarga()));
+        auto.setTelaio(normalizzaTelaio(auto.getTelaio()));
+        if (autoRepository.existsByTarga(auto.getTarga())) {
+            throw new IllegalArgumentException("Esiste già un veicolo con questa targa.");
+        }
+        if (auto.getTelaio() != null && autoRepository.existsByTelaioIgnoreCase(auto.getTelaio())) {
+            throw new IllegalArgumentException("Esiste già un veicolo con questo numero di telaio.");
+        }
         return autoRepository.save(auto);
     }
 
@@ -80,7 +87,18 @@ public class AutoService {
         
         existingAuto.setMarca(auto.getMarca());
         existingAuto.setModello(auto.getModello());
-        existingAuto.setTarga(auto.getTarga().toUpperCase());
+        String nuovaTarga = normalizzaTarga(auto.getTarga());
+        String nuovoTelaio = normalizzaTelaio(auto.getTelaio());
+        autoRepository.findByTargaIgnoreCase(nuovaTarga)
+            .filter(trovata -> !trovata.getId().equals(id))
+            .ifPresent(trovata -> { throw new IllegalArgumentException("Esiste già un veicolo con questa targa."); });
+        if (nuovoTelaio != null) {
+            autoRepository.findByTelaioIgnoreCase(nuovoTelaio)
+                .filter(trovata -> !trovata.getId().equals(id))
+                .ifPresent(trovata -> { throw new IllegalArgumentException("Esiste già un veicolo con questo numero di telaio."); });
+        }
+        existingAuto.setTarga(nuovaTarga);
+        existingAuto.setTelaio(nuovoTelaio);
         existingAuto.setAnnoImmatricolazione(auto.getAnnoImmatricolazione());
         // Prima chilometraggio e colore venivano ignorati: la modifica non veniva salvata
         existingAuto.setChilometraggio(auto.getChilometraggio());
@@ -98,6 +116,22 @@ public class AutoService {
         // Lo stato (es. Venduta) cambia cosa mostra il sito: chiede di ripubblicarlo
         ripubblicazioneSito.richiediRipubblicazione();
         return salvata;
+    }
+
+    private String normalizzaTarga(String valore) {
+        if (valore == null || valore.isBlank()) {
+            throw new IllegalArgumentException("La targa è obbligatoria.");
+        }
+        return valore.replaceAll("[^A-Za-z0-9]", "").toUpperCase(java.util.Locale.ROOT);
+    }
+
+    private String normalizzaTelaio(String valore) {
+        if (valore == null || valore.isBlank()) return null;
+        String normalizzato = valore.replaceAll("[^A-Za-z0-9]", "").toUpperCase(java.util.Locale.ROOT);
+        if (!normalizzato.matches("[A-HJ-NPR-Z0-9]{17}")) {
+            throw new IllegalArgumentException("Il numero di telaio deve contenere 17 caratteri alfanumerici validi (senza I, O e Q).");
+        }
+        return normalizzato;
     }
 
     // DELETE
