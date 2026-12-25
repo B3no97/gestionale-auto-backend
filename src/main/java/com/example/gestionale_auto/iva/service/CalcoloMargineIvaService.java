@@ -120,8 +120,8 @@ public class CalcoloMargineIvaService {
                 "Per calcolare il margine occorre una configurazione aziendale confermata, con regime e metodo espliciti.");
         }
         if (c.getMetodoMargine() == MetodoMargine.ANALITICO
-                && (c.getDataOpzioneMetodo() == null || c.getRiferimentoOpzioneMetodo() == null
-                    || c.getRiferimentoOpzioneMetodo().isBlank())) {
+                && (c.getDataOpzioneMetodo() == null || c.getDataOpzioneMetodo().isAfter(dal)
+                    || c.getRiferimentoOpzioneMetodo() == null || c.getRiferimentoOpzioneMetodo().isBlank())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Il metodo analitico richiede gli estremi documentali dell'opzione.");
         }
