@@ -206,12 +206,17 @@ public class ContabilitaService {
     public PrimaNotaResponse storna(Long id, StornoPrimaNotaRequest request) {
         PrimaNota originale = primaNota.findWithDetailsByIdForUpdate(id)
             .orElseThrow(() -> new NotFoundException("Registrazione di prima nota non trovata: " + id));
-        if (originale.getStato() != StatoPrimaNota.CONTABILIZZATA) {
+        if (originale.getStato() != StatoPrimaNota.CONTABILIZZATA
+                && originale.getStato() != StatoPrimaNota.STORNATA) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "È possibile stornare esclusivamente una registrazione contabilizzata.");
         }
         if (originale.getStorno() != null) {
             return risposta(originale.getStorno());
+        }
+        if (originale.getStato() == StatoPrimaNota.STORNATA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "La registrazione risulta stornata ma non è collegata alla relativa scrittura inversa. Richiede una verifica manuale.");
         }
         if (request.dataRegistrazione() == null || request.motivo() == null || request.motivo().isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -271,6 +276,7 @@ public class ContabilitaService {
 
         PrimaNota salvata = primaNota.save(storno);
         originale.setStorno(salvata);
+        originale.setStato(StatoPrimaNota.STORNATA);
         return risposta(salvata);
     }
 
