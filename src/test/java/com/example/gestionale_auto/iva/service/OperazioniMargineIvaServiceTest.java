@@ -102,6 +102,7 @@ class OperazioniMargineIvaServiceTest {
         auto.setTarga("AB123CD");
         auto.setMarca("Fiat");
         auto.setModello("Panda");
+        auto.setStato(Auto.StatoAuto.Venduta);
         return auto;
     }
 
