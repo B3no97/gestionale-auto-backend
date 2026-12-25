@@ -237,6 +237,7 @@ public class RegistrazioneIvaService {
                 m.put("datiOriginali", r.getDatiOriginali());
                 return m;
             }).toList());
+            objectMapper.findAndRegisterModules();
             return objectMapper.writeValueAsString(snapshot);
         } catch (Exception e) {
             throw new IllegalStateException("Impossibile creare lo snapshot di audit della registrazione IVA", e);
