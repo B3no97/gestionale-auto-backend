@@ -80,6 +80,13 @@ public class AmministrazioneController {
         return ResponseEntity.status(201).body(importazione.conferma(request));
     }
 
+    @PostMapping(value = "/importazioni/conferma", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<DocumentoAmministrativo> confermaImportazionePdf(
+            @RequestPart("file") MultipartFile file,
+            @Valid @RequestPart("dati") ImportazioneConfermaRequest request) throws IOException {
+        return ResponseEntity.status(201).body(importazione.conferma(file, request));
+    }
+
     @GetMapping(value = "/documenti/{id}/dati-estratti", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<String> datiEstratti(@PathVariable Long id) {
         String dati = service.datiEstratti(id);
