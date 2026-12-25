@@ -7,6 +7,7 @@ import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo
 import com.example.gestionale_auto.amministrazione.repository.AllegatoAmministrativoRepository;
 import com.example.gestionale_auto.amministrazione.repository.AnagraficaAmministrativaRepository;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
+import com.example.gestionale_auto.model.Auto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -22,6 +23,7 @@ class AmministrazioneServiceTest {
     private AllegatoAmministrativoRepository allegati;
     private StorageDocumentiService storage;
     private RiconoscimentoAnagraficaService riconoscimento;
+    private RiconoscimentoVeicoloService riconoscimentoVeicolo;
     private AmministrazioneService service;
 
     @BeforeEach
@@ -31,7 +33,8 @@ class AmministrazioneServiceTest {
         allegati = mock(AllegatoAmministrativoRepository.class);
         storage = mock(StorageDocumentiService.class);
         riconoscimento = mock(RiconoscimentoAnagraficaService.class);
-        service = new AmministrazioneService(anagrafiche, documenti, allegati, storage, riconoscimento);
+        riconoscimentoVeicolo = mock(RiconoscimentoVeicoloService.class);
+        service = new AmministrazioneService(anagrafiche, documenti, allegati, storage, riconoscimento, riconoscimentoVeicolo);
         when(documenti.save(any(DocumentoAmministrativo.class)))
             .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -46,8 +49,13 @@ class AmministrazioneServiceTest {
             fornitore, "CREATA_AUTOMATICAMENTE", "Identificativo fiscale esatto.");
         when(riconoscimento.riconosci(any(DocumentoRequest.class), any()))
             .thenReturn(esito);
-        when(riconoscimento.aggiungiEsitoAlSnapshot("{}", esito)).thenReturn(
-            "{\"riconoscimentoAnagrafica\":{\"stato\":\"CREATA_AUTOMATICAMENTE\"}}");
+        String snapshotAnagrafica = "{\"riconoscimentoAnagrafica\":{\"stato\":\"CREATA_AUTOMATICAMENTE\"}}";
+        when(riconoscimento.aggiungiEsitoAlSnapshot("{}", esito)).thenReturn(snapshotAnagrafica);
+        var esitoVeicolo = new RiconoscimentoVeicoloService.EsitoRiconoscimento(
+            null, "DA_VERIFICARE", "Nessun dato identificativo del veicolo.");
+        when(riconoscimentoVeicolo.riconosci(snapshotAnagrafica)).thenReturn(esitoVeicolo);
+        when(riconoscimentoVeicolo.aggiungiEsitoAlSnapshot(snapshotAnagrafica, esitoVeicolo))
+            .thenReturn(snapshotAnagrafica);
 
         DocumentoRequest request = new DocumentoRequest(
             DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
@@ -72,6 +80,51 @@ class AmministrazioneServiceTest {
     }
 
     @Test
+    void collegaIlVeicoloRiconosciutoDaTelaioDuranteLImportazione() {
+        AnagraficaAmministrativa fornitore = new AnagraficaAmministrativa();
+        fornitore.setId(88L);
+        fornitore.setDenominazione("Fornitore automatico");
+        fornitore.setRuolo(AnagraficaAmministrativa.Ruolo.FORNITORE);
+        Auto veicolo = new Auto();
+        veicolo.setId(55L);
+        veicolo.setMarca("Fiat");
+        veicolo.setModello("Panda");
+        veicolo.setTarga("AB123CD");
+        veicolo.setTelaio("ZFA3120000J123456");
+        veicolo.setDataAcquisto(LocalDate.of(2026, 12, 24));
+        veicolo.setStato(Auto.StatoAuto.Disponibile);
+        var esitoAnagrafica = new RiconoscimentoAnagraficaService.EsitoRiconoscimento(
+            fornitore, "ASSOCIATA_ESISTENTE", "P.IVA esatta.");
+        String snapshotAnagrafica = "{\"riconoscimentoAnagrafica\":{\"stato\":\"ASSOCIATA_ESISTENTE\"}}";
+        when(riconoscimento.riconosci(any(DocumentoRequest.class), any())).thenReturn(esitoAnagrafica);
+        when(riconoscimento.aggiungiEsitoAlSnapshot("{}", esitoAnagrafica)).thenReturn(snapshotAnagrafica);
+        var esitoVeicolo = new RiconoscimentoVeicoloService.EsitoRiconoscimento(
+            veicolo, "ASSOCIATO_TELAIO", "Telaio esatto.");
+        when(riconoscimentoVeicolo.riconosci(snapshotAnagrafica)).thenReturn(esitoVeicolo);
+        when(riconoscimentoVeicolo.aggiungiEsitoAlSnapshot(snapshotAnagrafica, esitoVeicolo))
+            .thenReturn(snapshotAnagrafica + " ");
+
+        DocumentoRequest request = new DocumentoRequest(
+            DocumentoAmministrativo.Tipo.ATTO_ACQUISTO,
+            DocumentoAmministrativo.Stato.BOZZA,
+            "ATTO-1",
+            LocalDate.of(2026, 12, 24),
+            null,
+            null,
+            null,
+            null,
+            null,
+            "EUR",
+            "Atto di acquisto"
+        );
+
+        DocumentoAmministrativo risultato = service.creaDocumentoImportato(request, "{}");
+
+        assertSame(veicolo, risultato.getVeicolo());
+        verify(riconoscimentoVeicolo).riconosci(snapshotAnagrafica);
+    }
+
+    @Test
     void nonSostituisceUnaControparteSceltaManualmente() {
         AnagraficaAmministrativa scelta = new AnagraficaAmministrativa();
         scelta.setId(90L);
@@ -81,9 +134,15 @@ class AmministrazioneServiceTest {
         when(riconoscimento.riconosci(any(DocumentoRequest.class), any()))
             .thenReturn(new RiconoscimentoAnagraficaService.EsitoRiconoscimento(
                 scelta, "SELEZIONATA_MANUALMENTE", "Scelta operatore."));
-        when(riconoscimento.aggiungiEsitoAlSnapshot("{}", new RiconoscimentoAnagraficaService.EsitoRiconoscimento(
-            scelta, "SELEZIONATA_MANUALMENTE", "Scelta operatore.")))
-            .thenReturn("{\"riconoscimentoAnagrafica\":{\"stato\":\"SELEZIONATA_MANUALMENTE\"}}");
+        var esitoAnagrafica = new RiconoscimentoAnagraficaService.EsitoRiconoscimento(
+            scelta, "SELEZIONATA_MANUALMENTE", "Scelta operatore.");
+        String snapshotAnagrafica = "{\"riconoscimentoAnagrafica\":{\"stato\":\"SELEZIONATA_MANUALMENTE\"}}";
+        when(riconoscimento.aggiungiEsitoAlSnapshot("{}", esitoAnagrafica)).thenReturn(snapshotAnagrafica);
+        var esitoVeicolo = new RiconoscimentoVeicoloService.EsitoRiconoscimento(
+            null, "DA_VERIFICARE", "Nessun dato identificativo del veicolo.");
+        when(riconoscimentoVeicolo.riconosci(snapshotAnagrafica)).thenReturn(esitoVeicolo);
+        when(riconoscimentoVeicolo.aggiungiEsitoAlSnapshot(snapshotAnagrafica, esitoVeicolo))
+            .thenReturn(snapshotAnagrafica);
 
         DocumentoRequest request = new DocumentoRequest(
             DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
