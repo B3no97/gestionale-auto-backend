@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.time.LocalDate;
 
 public interface PrimaNotaRepository extends JpaRepository<PrimaNota, Long> {
-    @EntityGraph(attributePaths = {"documento", "righe", "righe.conto"})
+    @EntityGraph(attributePaths = {"documento", "righe", "righe.conto", "stornoDi", "storno"})
     Optional<PrimaNota> findWithDetailsById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -25,7 +25,7 @@ public interface PrimaNotaRepository extends JpaRepository<PrimaNota, Long> {
     @EntityGraph(attributePaths = {"documento", "righe", "righe.conto", "stornoDi"})
     Optional<PrimaNota> findByStornoDiId(Long stornoDiId);
 
-    @EntityGraph(attributePaths = {"documento", "righe", "righe.conto"})
+    @EntityGraph(attributePaths = {"documento", "righe", "righe.conto", "stornoDi", "storno"})
     List<PrimaNota> findAllByOrderByDataRegistrazioneDescIdDesc();
 
     Optional<PrimaNota> findByChiaveIdempotenza(String chiaveIdempotenza);
