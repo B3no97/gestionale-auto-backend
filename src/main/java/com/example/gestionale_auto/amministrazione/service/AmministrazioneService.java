@@ -28,6 +28,7 @@ public class AmministrazioneService {
     private final AllegatoAmministrativoRepository allegati;
     private final StorageDocumentiService storage;
     private final RiconoscimentoAnagraficaService riconoscimentoAnagrafica;
+    private final RiconoscimentoVeicoloService riconoscimentoVeicolo;
 
     @Transactional(readOnly = true)
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -103,7 +104,12 @@ public class AmministrazioneService {
         if (documento.getAnagrafica() == null && esito.anagrafica() != null) {
             documento.setAnagrafica(esito.anagrafica());
         }
-        documento.setDatiEstratti(riconoscimentoAnagrafica.aggiungiEsitoAlSnapshot(datiEstratti, esito));
+        String snapshot = riconoscimentoAnagrafica.aggiungiEsitoAlSnapshot(datiEstratti, esito);
+        RiconoscimentoVeicoloService.EsitoRiconoscimento esitoVeicolo = riconoscimentoVeicolo.riconosci(snapshot);
+        if (documento.getVeicolo() == null && esitoVeicolo.veicolo() != null) {
+            documento.setVeicolo(esitoVeicolo.veicolo());
+        }
+        documento.setDatiEstratti(riconoscimentoVeicolo.aggiungiEsitoAlSnapshot(snapshot, esitoVeicolo));
         return documenti.save(documento);
     }
 
@@ -115,7 +121,12 @@ public class AmministrazioneService {
         if (documento.getAnagrafica() == null && esito.anagrafica() != null) {
             documento.setAnagrafica(esito.anagrafica());
         }
-        documento.setDatiEstratti(riconoscimentoAnagrafica.aggiungiEsitoAlSnapshot(datiEstratti, esito));
+        String snapshot = riconoscimentoAnagrafica.aggiungiEsitoAlSnapshot(datiEstratti, esito);
+        RiconoscimentoVeicoloService.EsitoRiconoscimento esitoVeicolo = riconoscimentoVeicolo.riconosci(snapshot);
+        if (documento.getVeicolo() == null && esitoVeicolo.veicolo() != null) {
+            documento.setVeicolo(esitoVeicolo.veicolo());
+        }
+        documento.setDatiEstratti(riconoscimentoVeicolo.aggiungiEsitoAlSnapshot(snapshot, esitoVeicolo));
         documento = documenti.save(documento);
         aggiungiAllegato(documento.getId(), file);
         return documento;
