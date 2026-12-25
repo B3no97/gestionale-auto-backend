@@ -10,6 +10,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
 
 @Entity
 @Table(name = "iva_calcoli_margine", schema = "gestionale_auto",
@@ -112,6 +114,13 @@ public class CalcoloMargineIva {
     @OneToMany(mappedBy = "calcolo", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("targaSnapshot ASC")
     private List<CalcoloMargineIvaRiga> righe = new ArrayList<>();
+
+    @ManyToMany
+    @JoinTable(name = "iva_calcoli_margine_operazioni", schema = "gestionale_auto",
+        joinColumns = @JoinColumn(name = "calcolo_id"),
+        inverseJoinColumns = @JoinColumn(name = "operazione_id"),
+        uniqueConstraints = @UniqueConstraint(name = "uk_iva_calcolo_operazione", columnNames = {"calcolo_id", "operazione_id"}))
+    private Set<OperazioneMargineIva> operazioni = new HashSet<>();
 
     public void aggiungiRiga(CalcoloMargineIvaRiga riga) {
         righe.add(riga);
