@@ -15,7 +15,7 @@ public interface DocumentoAmministrativoRepository extends JpaRepository<Documen
     List<DocumentoAmministrativo> findAllByOrderByDataDocumentoDescIdDesc();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT d FROM DocumentoAmministrativo d LEFT JOIN FETCH d.anagrafica WHERE d.id = :id")
+    @Query("SELECT d FROM DocumentoAmministrativo d WHERE d.id = :id")
     java.util.Optional<DocumentoAmministrativo> findByIdForUpdate(@Param("id") Long id);
 
 }
