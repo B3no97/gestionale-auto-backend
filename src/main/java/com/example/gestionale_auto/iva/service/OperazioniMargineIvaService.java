@@ -28,6 +28,7 @@ public class OperazioniMargineIvaService {
     private final DocumentoAmministrativoRepository documenti;
     private final RegimeIvaVeicoloRepository regimiVeicoli;
     private final ConfigurazioneIvaVersioneRepository configurazioni;
+    private final CalcoloMargineIvaRepository calcoli;
 
     @Transactional(readOnly = true)
     public List<OperazioneMargineIvaResponse> elenco() {
@@ -47,6 +48,11 @@ public class OperazioniMargineIvaService {
         DocumentoAmministrativo documento = documenti.findById(request.documentoId())
             .orElseThrow(() -> new NotFoundException("Documento amministrativo non trovato: " + request.documentoId()));
         validaTipoDocumento(request.tipo(), documento.getTipo());
+        if (calcoli.existsByDataInizioLessThanEqualAndDataFineGreaterThanEqualAndStato(
+                documento.getDataDocumento(), documento.getDataDocumento(), StatoCalcoloMargineIva.CONFERMATO)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Il periodo del documento ha già un calcolo del margine confermato. Stornare prima il calcolo per aggiungere nuove operazioni.");
+        }
         if (documento.getStato() == DocumentoAmministrativo.Stato.BOZZA) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Non è possibile collegare un documento ancora in bozza al registro del margine.");
@@ -142,6 +148,10 @@ public class OperazioniMargineIvaService {
             .orElseThrow(() -> new NotFoundException("Operazione del margine non trovata: " + id));
         if (operazione.getStato() == StatoOperazioneMargineIva.STORNATA) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "L'operazione risulta già stornata.");
+        }
+        if (calcoli.existsByOperazioniIdAndStato(id, StatoCalcoloMargineIva.CONFERMATO)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "L'operazione è inclusa in un calcolo del margine confermato. Stornare prima il calcolo.");
         }
         operazione.setStato(StatoOperazioneMargineIva.STORNATA);
         OperazioneMargineIva salvata = operazioni.save(operazione);
