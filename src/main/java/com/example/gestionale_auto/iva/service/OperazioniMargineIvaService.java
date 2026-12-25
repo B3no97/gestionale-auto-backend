@@ -28,6 +28,7 @@ public class OperazioniMargineIvaService {
     private final DocumentoAmministrativoRepository documenti;
     private final RegimeIvaVeicoloRepository regimiVeicoli;
     private final ConfigurazioneIvaRepository configurazioni;
+    private final LiquidazioneMargineGlobaleRepository liquidazioni;
 
     @Transactional(readOnly = true)
     public List<OperazioneMargineIvaResponse> elenco() {
@@ -47,6 +48,7 @@ public class OperazioniMargineIvaService {
         DocumentoAmministrativo documento = documenti.findById(request.documentoId())
             .orElseThrow(() -> new NotFoundException("Documento amministrativo non trovato: " + request.documentoId()));
         validaTipoDocumento(request.tipo(), documento.getTipo());
+        verificaPeriodoNonChiuso(documento.getDataDocumento());
         if (documento.getStato() == DocumentoAmministrativo.Stato.BOZZA) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Non è possibile collegare un documento ancora in bozza al registro del margine.");
@@ -83,6 +85,7 @@ public class OperazioniMargineIvaService {
         if (operazione.getStato() != StatoOperazioneMargineIva.DA_VERIFICARE) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo un'operazione da verificare può essere validata.");
         }
+        verificaPeriodoNonChiuso(operazione.getDataOperazione());
         RegimeIvaVeicolo regime = regimiVeicoli.findByAutoId(operazione.getAuto().getId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Classificare prima il trattamento IVA del veicolo."));
@@ -133,6 +136,7 @@ public class OperazioniMargineIvaService {
     public OperazioneMargineIvaResponse storna(Long id, String motivo) {
         OperazioneMargineIva operazione = operazioni.findById(id)
             .orElseThrow(() -> new NotFoundException("Operazione del margine non trovata: " + id));
+        verificaPeriodoNonChiuso(operazione.getDataOperazione());
         if (operazione.getStato() == StatoOperazioneMargineIva.STORNATA) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "L'operazione risulta già stornata.");
         }
@@ -148,6 +152,14 @@ public class OperazioniMargineIvaService {
         return eventi.findAllByOperazioneIdOrderByCreatoIlDesc(id).stream()
             .map(e -> new EventoOperazioneMargineIvaResponse(e.getId(), e.getTipo(), e.getUtente(), e.getMotivo(), e.getCreatoIl()))
             .toList();
+    }
+
+    private void verificaPeriodoNonChiuso(java.time.LocalDate data) {
+        if (liquidazioni.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+                StatoLiquidazioneMargineGlobale.CONFERMATA, data, data)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Il periodo IVA è già stato confermato: registrare una rettifica nel periodo aperto, senza modificare la chiusura storica.");
+        }
     }
 
     private void validaTipoDocumento(TipoOperazioneMargineIva tipo, DocumentoAmministrativo.Tipo documento) {
