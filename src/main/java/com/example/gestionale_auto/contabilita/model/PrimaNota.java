@@ -59,6 +59,15 @@ public class PrimaNota {
     @Column(name = "motivo_storno", length = 500)
     private String motivoStorno;
 
+    @Column(name = "motivo_annullamento", length = 500)
+    private String motivoAnnullamento;
+
+    @Column(name = "utente_annullamento", length = 150)
+    private String utenteAnnullamento;
+
+    @Column(name = "annullata_il")
+    private Instant annullataIl;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private StatoPrimaNota stato = StatoPrimaNota.BOZZA;
