@@ -5,6 +5,7 @@ import com.example.gestionale_auto.iva.service.GestioneIvaService;
 import com.example.gestionale_auto.iva.service.RegistrazioneIvaService;
 import com.example.gestionale_auto.iva.service.OperazioniMargineIvaService;
 import com.example.gestionale_auto.iva.service.RegistroIvaService;
+import com.example.gestionale_auto.iva.service.CalcoloMargineIvaService;
 import com.example.gestionale_auto.iva.dto.MotivoIvaRequest;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
@@ -22,6 +23,7 @@ public class IvaController {
     private final RegistrazioneIvaService registrazioneService;
     private final OperazioniMargineIvaService operazioniMargineService;
     private final RegistroIvaService registroIvaService;
+    private final CalcoloMargineIvaService calcoloMargineIvaService;
 
 
     @PutMapping("/registrazioni/{id}")
@@ -55,6 +57,28 @@ public class IvaController {
             @RequestParam java.time.LocalDate dal,
             @RequestParam java.time.LocalDate al) {
         return registroIvaService.registro(dal, al);
+    }
+
+    @GetMapping("/margine/calcoli")
+    public List<CalcoloMargineIvaResponse> calcoliMargine() {
+        return calcoloMargineIvaService.elenco();
+    }
+
+    @GetMapping("/margine/calcoli/{id}")
+    public CalcoloMargineIvaResponse dettaglioCalcoloMargine(@PathVariable Long id) {
+        return calcoloMargineIvaService.dettaglio(id);
+    }
+
+    @PostMapping("/margine/calcoli/bozza")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CalcoloMargineIvaResponse creaBozzaCalcoloMargine(
+            @Valid @RequestBody CalcoloMargineIvaRequest request) {
+        return calcoloMargineIvaService.creaBozza(request);
+    }
+
+    @PostMapping("/margine/calcoli/{id}/conferma")
+    public CalcoloMargineIvaResponse confermaCalcoloMargine(@PathVariable Long id) {
+        return calcoloMargineIvaService.conferma(id);
     }
 
     @GetMapping("/margine/operazioni")
