@@ -89,7 +89,7 @@ public class MargineGlobaleService {
             selezionato.margine(), selezionato.riportoIniziale(), selezionato.dopoRiporto(),
             selezionato.dopoRiporto().max(ZERO), selezionato.riportoFinale(),
             selezionato.dettagli().size(), selezionato.dettagli(),
-            "Prospetto di simulazione non contabilizzato. Non determina da solo l'IVA dovuta: verificare aliquote, operazioni non imponibili/esportazioni, requisiti di accesso al regime e registrazioni fiscali. Le operazioni di riparazione e accessorie sono esposte separatamente e incluse nel costo secondo la disciplina del metodo globale.");
+            "Prospetto di simulazione non contabilizzato. Non determina da solo l'IVA dovuta: verificare aliquote, operazioni non imponibili/esportazioni, requisiti di accesso al regime e registrazioni fiscali. Il riporto storico è ricostruito esclusivamente dalle operazioni validate presenti in VECTO: eventuali eccedenze negative anteriori al primo documento caricato non sono incluse e dovranno essere inserite con una futura funzione di saldo iniziale. Le operazioni di riparazione e accessorie sono esposte separatamente e incluse nel costo secondo la disciplina del metodo globale.");
     }
 
     private RiepilogoPeriodo riepiloga(List<OperazioneMargineIva> operazioni, LocalDate dal, LocalDate al) {
