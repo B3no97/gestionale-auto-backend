@@ -57,6 +57,7 @@ public class OperazioniMargineIvaService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "L'importo lordo deve essere positivo e avere al massimo due decimali.");
         }
+        validaAliquota(request.tipo(), request.aliquotaIva());
         if (operazioni.findByDocumentoIdAndAutoIdAndTipo(documento.getId(), auto.getId(), request.tipo()).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Esiste già un'operazione dello stesso tipo per questo veicolo e documento.");
@@ -68,6 +69,7 @@ public class OperazioniMargineIvaService {
         operazione.setTipo(request.tipo());
         operazione.setDataOperazione(documento.getDataDocumento());
         operazione.setImportoLordo(request.importoLordo());
+        operazione.setAliquotaIva(request.aliquotaIva());
         operazione.setRiferimentoRiga(request.riferimentoRiga());
         operazione.setNote(request.note());
         operazione.setStato(StatoOperazioneMargineIva.DA_VERIFICARE);
@@ -97,6 +99,7 @@ public class OperazioniMargineIvaService {
                 "Il veicolo deve avere una classificazione del margine validata e un metodo esplicito.");
         }
         validaTipoDocumento(operazione.getTipo(), operazione.getDocumento().getTipo());
+        validaAliquota(operazione.getTipo(), operazione.getAliquotaIva());
         if (operazione.getTipo() == TipoOperazioneMargineIva.ACQUISTO
                 && (regime.getDocumentoAcquisto() == null
                     || !regime.getDocumentoAcquisto().getId().equals(operazione.getDocumento().getId()))) {
@@ -162,6 +165,21 @@ public class OperazioniMargineIvaService {
         }
     }
 
+    private void validaAliquota(TipoOperazioneMargineIva tipo, BigDecimal aliquota) {
+        boolean vendita = tipo == TipoOperazioneMargineIva.VENDITA
+            || tipo == TipoOperazioneMargineIva.RETTIFICA_VENDITA
+            || tipo == TipoOperazioneMargineIva.INTEGRAZIONE_VENDITA;
+        if (vendita && (aliquota == null || aliquota.signum() <= 0
+                || aliquota.compareTo(new BigDecimal("100.00")) > 0 || aliquota.scale() > 2)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Per una vendita o rettifica di vendita indicare l'aliquota IVA positiva applicabile al margine.");
+        }
+        if (!vendita && aliquota != null) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "L'aliquota va indicata solo sulle operazioni di vendita e sulle relative rettifiche.");
+        }
+    }
+
     private void validaTipoDocumento(TipoOperazioneMargineIva tipo, DocumentoAmministrativo.Tipo documento) {
         boolean valido = switch (tipo) {
             case ACQUISTO -> documento == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
@@ -200,7 +218,7 @@ public class OperazioniMargineIvaService {
         return new OperazioneMargineIvaResponse(e.getId(), auto.getId(), auto.getTarga(),
             auto.getMarca() + " " + auto.getModello(), documento.getId(), documento.getNumeroDocumento(),
             documento.getDataDocumento(), e.getTipo(), e.getDataOperazione(), e.getImportoLordo(),
-            e.getRiferimentoRiga(), e.getNote(), e.getStato(), e.getMetodoMargineSnapshot(),
+            e.getAliquotaIva(), e.getRiferimentoRiga(), e.getNote(), e.getStato(), e.getMetodoMargineSnapshot(),
             e.getRiferimentoNormativo(), e.getCreataDa(), e.getValidataDa(), e.getValidataIl());
     }
 }
