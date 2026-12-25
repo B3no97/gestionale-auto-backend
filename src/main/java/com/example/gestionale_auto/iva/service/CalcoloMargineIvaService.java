@@ -152,6 +152,14 @@ public class CalcoloMargineIvaService {
 
     private BigDecimal determinaMargineNegativoPregresso(CalcoloMargineIvaRequest request, MetodoMargine metodo) {
         if (metodo == MetodoMargine.ANALITICO) {
+            var ultimoCalcolo = calcoli.findFirstByDataFineBeforeAndStatoOrderByDataFineDesc(
+                request.dal(), StatoCalcoloMargineIva.CONFERMATO);
+            if (ultimoCalcolo.isPresent()
+                    && ultimoCalcolo.get().getMetodoMargine() == MetodoMargine.GLOBALE
+                    && ultimoCalcolo.get().getMargineNegativoRiportabile().signum() > 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Esiste un margine negativo riportabile da un precedente calcolo globale. Verificare il passaggio al metodo analitico prima di procedere.");
+            }
             if (request.margineNegativoIniziale() != null && request.margineNegativoIniziale().signum() != 0) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Il metodo analitico non consente il riporto del margine negativo tra veicoli o periodi.");
