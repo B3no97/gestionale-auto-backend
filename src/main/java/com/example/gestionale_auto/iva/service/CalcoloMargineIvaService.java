@@ -372,7 +372,9 @@ public class CalcoloMargineIvaService {
             case ACQUISTO -> t.acquisti = t.acquisti.add(importo);
             case VENDITA -> t.vendite = t.vendite.add(importo);
             case RIPARAZIONE -> t.riparazioni = t.riparazioni.add(importo);
-            case SPESA_ACCESSORIA -> t.speseAccessorie = t.speseAccessorie.add(importo);
+            case SPESA_ACCESSORIA_ACQUISTO -> t.speseAccessorie = t.speseAccessorie.add(importo);
+            case SPESA_ACCESSORIA -> throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Riclassificare la vecchia spesa accessoria: solo i costi inerenti all'acquisto o al riattamento entrano nel margine.");
             case RETTIFICA_ACQUISTO -> t.rettificheAcquisti = t.rettificheAcquisti.add(
                 o.getDocumento().getTipo() == DocumentoAmministrativo.Tipo.NOTA_CREDITO ? importo.negate() : importo);
             case RETTIFICA_VENDITA -> t.rettificheVendite = t.rettificheVendite.add(
