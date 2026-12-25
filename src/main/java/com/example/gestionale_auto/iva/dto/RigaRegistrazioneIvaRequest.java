@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.iva.dto;
 
+import com.example.gestionale_auto.iva.model.TrattamentoRigaIva;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
@@ -15,5 +16,7 @@ public record RigaRegistrazioneIvaRequest(
     @NotNull BigDecimal imponibile,
     @NotNull BigDecimal imposta,
     @Size(max = 1) String esigibilitaIva,
-    @Size(max = 1000) String riferimentoNormativo
+    @Size(max = 1000) String riferimentoNormativo,
+    @NotNull TrattamentoRigaIva trattamento,
+    @DecimalMin("0.00") @DecimalMax("100.00") BigDecimal percentualeDetraibilita
 ) {}
