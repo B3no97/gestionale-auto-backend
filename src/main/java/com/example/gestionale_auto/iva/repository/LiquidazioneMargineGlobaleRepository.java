@@ -11,9 +11,11 @@ import java.util.Optional;
 public interface LiquidazioneMargineGlobaleRepository extends JpaRepository<LiquidazioneMargineGlobale, Long> {
     Optional<LiquidazioneMargineGlobale> findByDalAndAl(LocalDate dal, LocalDate al);
 
-    Optional<LiquidazioneMargineGlobale> findTopByAlBeforeOrderByAlDesc(LocalDate data);
+    Optional<LiquidazioneMargineGlobale> findTopByStatoNotAndAlBeforeOrderByAlDesc(
+        StatoLiquidazioneMargineGlobale stato, LocalDate data);
 
-    boolean existsByDalLessThanEqualAndAlGreaterThanEqual(LocalDate dal, LocalDate al);
+    boolean existsByStatoNotAndDalLessThanEqualAndAlGreaterThanEqual(
+        StatoLiquidazioneMargineGlobale stato, LocalDate dal, LocalDate al);
 
     boolean existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
         StatoLiquidazioneMargineGlobale stato, LocalDate dal, LocalDate al);
