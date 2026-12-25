@@ -88,6 +88,49 @@ public class MargineGlobaleService {
             "Prospetto di simulazione non contabilizzato. Non determina da solo l'IVA dovuta: verificare aliquote, operazioni non imponibili/esportazioni, requisiti di accesso al regime e registrazioni fiscali. Il riporto storico è ricostruito esclusivamente dalle operazioni validate presenti in VECTO: eventuali eccedenze negative anteriori al primo documento caricato non sono incluse e dovranno essere inserite con una futura funzione di saldo iniziale. Le operazioni di riparazione e accessorie sono esposte separatamente e incluse nel costo secondo la disciplina del metodo globale.");
     }
 
+
+    @Transactional(readOnly = true)
+    public LiquidazioneMargineGlobaleResponse calcolaPeriodo(
+            LocalDate dal, LocalDate al, BigDecimal riportoNegativoIniziale) {
+        if (dal == null || al == null || dal.isAfter(al)
+                || riportoNegativoIniziale == null || riportoNegativoIniziale.signum() < 0
+                || riportoNegativoIniziale.scale() > 2) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Periodo o riporto negativo iniziale non valido.");
+        }
+        ConfigurazioneIva configurazione = configurazioni.findById(1L)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                "Configurare prima il regime IVA aziendale."));
+        if (configurazione.getRegimeFiscale() != ConfigurazioneIva.RegimeFiscale.MARGINE
+                || configurazione.getMetodoMargine() != MetodoMargine.GLOBALE
+                || configurazione.getPeriodicita() == PeriodicitaIva.DA_VERIFICARE
+                || configurazione.getStato() != StatoConfigurazioneIva.CONFERMATA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Per calcolare il margine globale occorre confermare regime, metodo globale e periodicità IVA.");
+        }
+        verificaPeriodo(dal, al, configurazione.getPeriodicita());
+
+        List<OperazioneMargineIva> validate = operazioni
+            .findAllByStatoAndDataOperazioneLessThanEqualOrderByDataOperazioneAscIdAsc(
+                StatoOperazioneMargineIva.VALIDATA, al).stream()
+            .filter(o -> !o.getDataOperazione().isBefore(dal))
+            .toList();
+        for (OperazioneMargineIva operazione : validate) {
+            if (operazione.getMetodoMargineSnapshot() != MetodoMargine.GLOBALE) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Nel periodo esistono operazioni validate con metodo diverso dal globale.");
+            }
+        }
+        RiepilogoPeriodo riepilogo = riepiloga(validate, dal, al);
+        BigDecimal dopoRiporto = riepilogo.margine().subtract(riportoNegativoIniziale);
+        BigDecimal riportoFinale = dopoRiporto.signum() < 0 ? dopoRiporto.abs() : ZERO;
+        return new LiquidazioneMargineGlobaleResponse(dal, al, configurazione.getPeriodicita().name(),
+            riepilogo.corrispettivi(), riepilogo.acquisti(), riepilogo.riparazioni(),
+            riepilogo.speseAccessorie(), riepilogo.rettificheAcquisti(), riepilogo.rettificheVendite(),
+            riepilogo.margine(), riportoNegativoIniziale, dopoRiporto, dopoRiporto.max(ZERO),
+            riportoFinale, riepilogo.dettagli().size(), riepilogo.dettagli(),
+            "Prospetto di periodo destinato alla bozza di chiusura. Non calcola l'IVA dovuta e non sostituisce la verifica delle aliquote, delle operazioni non imponibili/esportazioni e dei requisiti fiscali.");
+    }
+
     private RiepilogoPeriodo riepiloga(List<OperazioneMargineIva> operazioni, LocalDate dal, LocalDate al) {
         BigDecimal vendite = ZERO;
         BigDecimal acquisti = ZERO;
