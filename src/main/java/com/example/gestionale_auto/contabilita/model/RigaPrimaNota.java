@@ -26,6 +26,12 @@ public class RigaPrimaNota {
     @JoinColumn(name = "conto_id", nullable = false)
     private ContoContabile conto;
 
+    @Column(name = "conto_codice_snapshot", nullable = false, length = 20)
+    private String contoCodiceSnapshot;
+
+    @Column(name = "conto_descrizione_snapshot", nullable = false, length = 160)
+    private String contoDescrizioneSnapshot;
+
     @Column(name = "numero_riga", nullable = false)
     private Integer numeroRiga;
 
