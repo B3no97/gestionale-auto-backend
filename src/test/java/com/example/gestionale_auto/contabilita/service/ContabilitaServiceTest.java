@@ -146,6 +146,116 @@ class ContabilitaServiceTest {
         verify(conti).save(conto);
     }
 
+    @Test
+    void stornaUnaScritturaCreandoUnaContropartitaEsattamenteInversa() {
+        ContoContabile banca = conto(1L, "100", true);
+        ContoContabile debiti = conto(2L, "200", true);
+        PrimaNota originale = entry(banca, debiti, "1250.00", "1250.00");
+        originale.setStato(StatoPrimaNota.CONTABILIZZATA);
+        when(primaNota.findWithDetailsByIdForUpdate(10L)).thenReturn(Optional.of(originale));
+
+        PeriodoContabile periodo = new PeriodoContabile();
+        periodo.setId(2026L);
+        periodo.setAnno(2026);
+        periodo.setDataInizio(LocalDate.of(2026, 1, 1));
+        periodo.setDataFine(LocalDate.of(2026, 12, 31));
+        periodo.setStato(StatoPeriodoContabile.APERTO);
+        LocalDate dataStorno = LocalDate.of(2026, 12, 10);
+        when(periodi.findFirstByDataInizioLessThanEqualAndDataFineGreaterThanEqual(dataStorno, dataStorno))
+            .thenReturn(Optional.of(periodo));
+        when(primaNota.save(any(PrimaNota.class))).thenAnswer(invocation -> {
+            PrimaNota storno = invocation.getArgument(0);
+            storno.setId(99L);
+            return storno;
+        });
+
+        var response = service.storna(10L,
+            new StornoPrimaNotaRequest(dataStorno, "Documento registrato due volte"));
+
+        assertEquals(99L, response.id());
+        assertEquals(10L, response.stornoDiId());
+        assertNull(response.stornoId());
+        assertEquals("Documento registrato due volte", response.motivoStorno());
+        assertEquals(StatoPrimaNota.CONTABILIZZATA, response.stato());
+        assertEquals(0, response.totaleDare().compareTo(new BigDecimal("1250.00")));
+        assertEquals(0, response.totaleAvere().compareTo(new BigDecimal("1250.00")));
+        assertEquals(0, response.differenza().compareTo(BigDecimal.ZERO));
+        assertEquals(0, response.righe().get(0).dare().compareTo(BigDecimal.ZERO));
+        assertEquals(0, response.righe().get(0).avere().compareTo(new BigDecimal("1250.00")));
+        assertEquals(0, response.righe().get(1).dare().compareTo(new BigDecimal("1250.00")));
+        assertEquals(0, response.righe().get(1).avere().compareTo(BigDecimal.ZERO));
+        assertEquals(99L, originale.getStorno().getId());
+        verify(primaNota).save(any(PrimaNota.class));
+    }
+
+    @Test
+    void nonGeneraUnSecondoStornoSeLaScritturaEgiaStataStornata() {
+        ContoContabile banca = conto(1L, "100", true);
+        ContoContabile debiti = conto(2L, "200", true);
+        PrimaNota originale = entry(banca, debiti, "100.00", "100.00");
+        originale.setStato(StatoPrimaNota.CONTABILIZZATA);
+
+        PrimaNota stornoEsistente = new PrimaNota();
+        stornoEsistente.setId(90L);
+        stornoEsistente.setDataRegistrazione(LocalDate.of(2026, 12, 10));
+        stornoEsistente.setDescrizione("Storno già presente");
+        stornoEsistente.setOrigine(OriginePrimaNota.RETTIFICA);
+        stornoEsistente.setStato(StatoPrimaNota.CONTABILIZZATA);
+        stornoEsistente.setUtenteCreazione("test");
+        stornoEsistente.setStornoDi(originale);
+        originale.setStorno(stornoEsistente);
+        RigaPrimaNota rigaDare = new RigaPrimaNota();
+        rigaDare.setNumeroRiga(1);
+        rigaDare.setConto(banca);
+        rigaDare.setContoCodiceSnapshot(banca.getCodice());
+        rigaDare.setContoDescrizioneSnapshot(banca.getDescrizione());
+        rigaDare.setDare(BigDecimal.ZERO);
+        rigaDare.setAvere(new BigDecimal("100.00"));
+        stornoEsistente.aggiungiRiga(rigaDare);
+        RigaPrimaNota rigaAvere = new RigaPrimaNota();
+        rigaAvere.setNumeroRiga(2);
+        rigaAvere.setConto(debiti);
+        rigaAvere.setContoCodiceSnapshot(debiti.getCodice());
+        rigaAvere.setContoDescrizioneSnapshot(debiti.getDescrizione());
+        rigaAvere.setDare(new BigDecimal("100.00"));
+        rigaAvere.setAvere(BigDecimal.ZERO);
+        stornoEsistente.aggiungiRiga(rigaAvere);
+
+        when(primaNota.findWithDetailsByIdForUpdate(10L)).thenReturn(Optional.of(originale));
+
+        var response = service.storna(10L,
+            new StornoPrimaNotaRequest(LocalDate.of(2026, 12, 11), "Richiesta ripetuta"));
+
+        assertEquals(90L, response.id());
+        assertEquals(10L, response.stornoDiId());
+        verify(primaNota, never()).save(any(PrimaNota.class));
+        verifyNoInteractions(periodi);
+    }
+
+    @Test
+    void nonStornaSeLaDataRicadeInUnPeriodoChiuso() {
+        ContoContabile banca = conto(1L, "100", true);
+        ContoContabile debiti = conto(2L, "200", true);
+        PrimaNota originale = entry(banca, debiti, "100.00", "100.00");
+        originale.setStato(StatoPrimaNota.CONTABILIZZATA);
+        when(primaNota.findWithDetailsByIdForUpdate(10L)).thenReturn(Optional.of(originale));
+
+        PeriodoContabile periodo = new PeriodoContabile();
+        periodo.setId(2026L);
+        periodo.setAnno(2026);
+        periodo.setDataInizio(LocalDate.of(2026, 1, 1));
+        periodo.setDataFine(LocalDate.of(2026, 12, 31));
+        periodo.setStato(StatoPeriodoContabile.CHIUSO);
+        LocalDate dataStorno = LocalDate.of(2026, 12, 10);
+        when(periodi.findFirstByDataInizioLessThanEqualAndDataFineGreaterThanEqual(dataStorno, dataStorno))
+            .thenReturn(Optional.of(periodo));
+
+        assertThrows(ResponseStatusException.class, () -> service.storna(10L,
+            new StornoPrimaNotaRequest(dataStorno, "Correzione")));
+
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
     private ContoContabile conto(Long id, String codice, boolean attivo) {
         ContoContabile conto = new ContoContabile();
         conto.setId(id);
