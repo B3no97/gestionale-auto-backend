@@ -157,7 +157,7 @@ Il servizio `LiquidazionePeriodicaIvaService` crea bozze e conferma liquidazioni
 - `POST /api/iva/liquidazioni-periodiche/{id}/conferma`;
 - `POST /api/iva/liquidazioni-periodiche/{id}/annulla`.
 
-Il prospetto somma l'IVA sulle vendite ordinarie e l'IVA sul margine globale confermato, sottrae l'IVA detraibile degli acquisti e il credito precedente, quindi determina importo teorico da versare o credito da riportare. Il credito della prima liquidazione deve essere inserito e riconciliato con la contabilità precedente; nei periodi successivi è ereditato automaticamente dalla liquidazione immediatamente precedente confermata.
+Il prospetto somma l'IVA sulle vendite ordinarie e l'IVA sul margine globale confermato, sottrae l'IVA detraibile degli acquisti e il credito precedente, quindi determina importo teorico da versare o credito da riportare. Il credito della prima liquidazione deve essere inserito e riconciliato con la contabilità precedente, verificando il periodo di origine e le eventuali compensazioni già utilizzate; nei periodi successivi è ereditato automaticamente dalla liquidazione immediatamente precedente confermata.
 
 La liquidazione è bloccata se ci sono registrazioni IVA o operazioni del margine da verificare, oppure se le operazioni a margine non hanno una chiusura confermata. La conferma salva uno snapshot e blocca modifiche, validazioni e riaperture delle registrazioni IVA con data nel periodo chiuso. Le bozze possono essere annullate con motivazione.
 
