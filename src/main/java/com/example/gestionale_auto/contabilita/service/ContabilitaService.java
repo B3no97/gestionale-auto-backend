@@ -62,6 +62,10 @@ public class ContabilitaService {
         conto.setClasse(request.classe());
         conto.setContoPadre(padre);
         conto.setMovimentabile(request.movimentabile() == null || request.movimentabile());
+        TipoPartitarioConto tipoPartitario = request.tipoPartitario() == null
+            ? TipoPartitarioConto.NESSUNO : request.tipoPartitario();
+        verificaConfigurazionePartitario(tipoPartitario, conto.isMovimentabile(), padre);
+        conto.setTipoPartitario(tipoPartitario);
         conto.setAttivo(request.attivo() == null || request.attivo());
         if (padre != null && conto.isMovimentabile() && !padre.isAttivo()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -81,6 +85,8 @@ public class ContabilitaService {
             .ifPresent(esistente -> { throw new ResponseStatusException(HttpStatus.CONFLICT, "Esiste già un conto con questo codice."); });
 
         boolean movimentabile = request.movimentabile() == null ? conto.isMovimentabile() : request.movimentabile();
+        TipoPartitarioConto tipoPartitario = request.tipoPartitario() == null
+            ? conto.getTipoPartitario() : request.tipoPartitario();
         boolean utilizzato = primaNota.existsByRighe_Conto_Id(id);
         if (utilizzato) {
             Long contoPadreCorrenteId = conto.getContoPadre() == null ? null : conto.getContoPadre().getId();
@@ -88,10 +94,11 @@ public class ContabilitaService {
                 || !conto.getDescrizione().equals(descrizione)
                 || conto.getClasse() != request.classe()
                 || !Objects.equals(contoPadreCorrenteId, request.contoPadreId())
-                || conto.isMovimentabile() != movimentabile;
+                || conto.isMovimentabile() != movimentabile
+                || conto.getTipoPartitario() != tipoPartitario;
             if (modificaIdentitaContabile) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Il conto è già utilizzato in prima nota: codice, descrizione, classe, gerarchia e movimentabilità non possono essere modificati. È possibile modificarne lo stato attivo.");
+                    "Il conto è già utilizzato in prima nota: codice, descrizione, classe, gerarchia, movimentabilità e tipo di partitario non possono essere modificati. È possibile modificarne lo stato attivo.");
             }
         }
 
@@ -123,6 +130,8 @@ public class ContabilitaService {
         conto.setClasse(request.classe());
         conto.setContoPadre(padre);
         conto.setMovimentabile(movimentabile);
+        verificaConfigurazionePartitario(tipoPartitario, movimentabile, padre);
+        conto.setTipoPartitario(tipoPartitario);
         conto.setAttivo(request.attivo() == null ? conto.isAttivo() : request.attivo());
         return risposta(conti.save(conto));
     }
@@ -341,6 +350,9 @@ public class ContabilitaService {
             AnagraficaAmministrativa anagrafica = r.anagraficaId() == null ? null
                 : anagrafiche.findById(r.anagraficaId())
                     .orElseThrow(() -> new NotFoundException("Anagrafica amministrativa non trovata: " + r.anagraficaId()));
+            if (anagrafica != null) {
+                verificaAnagraficaPerConto(conto, anagrafica);
+            }
             RigaPrimaNota riga = new RigaPrimaNota();
             riga.setNumeroRiga(r.numeroRiga());
             riga.setConto(conto);
@@ -354,6 +366,33 @@ public class ContabilitaService {
             return riga;
         }).toList();
         entry.sostituisciRighe(righe);
+    }
+
+    private void verificaConfigurazionePartitario(TipoPartitarioConto tipo, boolean movimentabile,
+                                                   ContoContabile contoPadre) {
+        if (tipo != null && tipo != TipoPartitarioConto.NESSUNO
+                && (!movimentabile || contoPadre != null)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Solo un conto movimentabile di dettaglio può essere configurato come conto clienti o fornitori.");
+        }
+    }
+
+    private void verificaAnagraficaPerConto(ContoContabile conto, AnagraficaAmministrativa anagrafica) {
+        TipoPartitarioConto tipo = conto.getTipoPartitario();
+        if (tipo == TipoPartitarioConto.NESSUNO) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Il conto selezionato non è configurato per il partitario clienti o fornitori.");
+        }
+        AnagraficaAmministrativa.Ruolo ruolo = anagrafica.getRuolo();
+        boolean compatibile = tipo == TipoPartitarioConto.CLIENTE
+            ? ruolo == AnagraficaAmministrativa.Ruolo.CLIENTE || ruolo == AnagraficaAmministrativa.Ruolo.ENTRAMBI
+            : ruolo == AnagraficaAmministrativa.Ruolo.FORNITORE || ruolo == AnagraficaAmministrativa.Ruolo.ENTRAMBI;
+        if (!compatibile) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                tipo == TipoPartitarioConto.CLIENTE
+                    ? "Il conto è configurato per il partitario clienti: selezionare un cliente."
+                    : "Il conto è configurato per il partitario fornitori: selezionare un fornitore.");
+        }
     }
 
     private BigDecimal totale(PrimaNota entry, boolean dare) {
@@ -377,7 +416,7 @@ public class ContabilitaService {
         return new ContoContabileResponse(conto.getId(), conto.getCodice(), conto.getDescrizione(),
             conto.getClasse(), conto.getContoPadre() == null ? null : conto.getContoPadre().getId(),
             conto.getContoPadre() == null ? null : conto.getContoPadre().getCodice(),
-            conto.isMovimentabile(), conto.isAttivo());
+            conto.isMovimentabile(), conto.isAttivo(), conto.getTipoPartitario());
     }
 
     private PrimaNotaResponse risposta(PrimaNota entry) {
