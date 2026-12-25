@@ -94,6 +94,12 @@ public class OperazioniMargineIvaService {
                 "Il veicolo deve avere una classificazione del margine validata e un metodo esplicito.");
         }
         validaTipoDocumento(operazione.getTipo(), operazione.getDocumento().getTipo());
+        if (operazione.getTipo() == TipoOperazioneMargineIva.SPESA_ACCESSORIA_ACQUISTO
+                && ((operazione.getRiferimentoRiga() == null || operazione.getRiferimentoRiga().isBlank())
+                    && (operazione.getNote() == null || operazione.getNote().isBlank()))) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Descrivere l'inerenza della spesa alla fase di acquisto o di riattamento del veicolo.");
+        }
         if (operazione.getTipo() == TipoOperazioneMargineIva.ACQUISTO
                 && (regime.getDocumentoAcquisto() == null
                     || !regime.getDocumentoAcquisto().getId().equals(operazione.getDocumento().getId()))) {
@@ -156,8 +162,9 @@ public class OperazioniMargineIvaService {
                 || documento == DocumentoAmministrativo.Tipo.ATTO_ACQUISTO;
             case VENDITA -> documento == DocumentoAmministrativo.Tipo.FATTURA_VENDITA
                 || documento == DocumentoAmministrativo.Tipo.ATTO_VENDITA;
-            case RIPARAZIONE, SPESA_ACCESSORIA -> documento == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+            case RIPARAZIONE, SPESA_ACCESSORIA_ACQUISTO -> documento == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
                 || documento == DocumentoAmministrativo.Tipo.SPESE;
+            case SPESA_ACCESSORIA -> false;
             case RETTIFICA_ACQUISTO, RETTIFICA_VENDITA -> documento == DocumentoAmministrativo.Tipo.NOTA_CREDITO
                 || documento == DocumentoAmministrativo.Tipo.NOTA_DEBITO;
         };
