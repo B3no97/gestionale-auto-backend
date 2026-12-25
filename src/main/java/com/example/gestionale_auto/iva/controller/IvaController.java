@@ -8,6 +8,7 @@ import com.example.gestionale_auto.iva.service.RegistroIvaService;
 import com.example.gestionale_auto.iva.service.MargineGlobaleService;
 import com.example.gestionale_auto.iva.service.LiquidazioneMargineGlobaleService;
 import com.example.gestionale_auto.iva.service.LiquidazionePeriodicaIvaService;
+import com.example.gestionale_auto.iva.service.MovimentoF24Service;
 import com.example.gestionale_auto.iva.dto.MotivoIvaRequest;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
