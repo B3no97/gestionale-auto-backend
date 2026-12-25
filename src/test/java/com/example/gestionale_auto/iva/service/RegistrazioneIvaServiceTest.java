@@ -134,6 +134,22 @@ class RegistrazioneIvaServiceTest {
         verify(registrazioni, never()).save(any());
     }
 
+
+    @Test
+    void impedisceLaRiaperturaDiUnaRegistrazioneInPeriodoConfermato() {
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setId(99L);
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 12, 10));
+        registrazione.setStato(StatoRegistrazioneIva.VALIDATA);
+        when(registrazioni.findById(99L)).thenReturn(Optional.of(registrazione));
+        when(liquidazioniPeriodiche.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+            StatoLiquidazionePeriodicaIva.CONFERMATA, LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 10)))
+            .thenReturn(true);
+
+        assertThrows(ResponseStatusException.class, () -> service.riapri(99L, "Correzione"));
+        verify(registrazioni, never()).save(any());
+    }
+
     @Test
     void rifiutaDocumentoSenzaRiepiloghiIva() {
         DocumentoAmministrativo documento = new DocumentoAmministrativo();
