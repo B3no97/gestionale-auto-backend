@@ -10,10 +10,10 @@ import java.util.List;
 import java.util.Optional;
 
 public interface CalcoloMargineIvaRepository extends JpaRepository<CalcoloMargineIva, Long> {
-    @EntityGraph(attributePaths = "righe")
+    @EntityGraph(attributePaths = {"righe", "operazioni"})
     List<CalcoloMargineIva> findAllByOrderByDataInizioDesc();
 
-    @EntityGraph(attributePaths = "righe")
+    @EntityGraph(attributePaths = {"righe", "operazioni"})
     Optional<CalcoloMargineIva> findWithRowsById(Long id);
 
     Optional<CalcoloMargineIva> findByDataInizioAndDataFine(LocalDate dataInizio, LocalDate dataFine);
