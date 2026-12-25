@@ -23,6 +23,7 @@ import static org.mockito.Mockito.*;
 class GestioneIvaServiceTest {
     private ConfigurazioneIvaRepository configurazioni;
     private ConfigurazioneIvaVersioneRepository versioni;
+    private OperazioneMargineIvaRepository operazioniMargine;
     private RegimeIvaVeicoloRepository regimiVeicoli;
     private AutoRepository autoRepository;
     private DocumentoAmministrativoRepository documenti;
@@ -32,10 +33,11 @@ class GestioneIvaServiceTest {
     void setUp() {
         configurazioni = mock(ConfigurazioneIvaRepository.class);
         versioni = mock(ConfigurazioneIvaVersioneRepository.class);
+        operazioniMargine = mock(OperazioneMargineIvaRepository.class);
         regimiVeicoli = mock(RegimeIvaVeicoloRepository.class);
         autoRepository = mock(AutoRepository.class);
         documenti = mock(DocumentoAmministrativoRepository.class);
-        service = new GestioneIvaService(configurazioni, versioni, regimiVeicoli, autoRepository, documenti);
+        service = new GestioneIvaService(configurazioni, versioni, operazioniMargine, regimiVeicoli, autoRepository, documenti);
     }
 
     @Test
