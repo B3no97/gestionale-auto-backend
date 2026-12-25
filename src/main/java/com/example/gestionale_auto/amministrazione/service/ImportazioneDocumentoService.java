@@ -135,10 +135,14 @@ public class ImportazioneDocumentoService {
                 put(p, "beneficiario", value(payment, "Beneficiario"));
                 pagamenti.add(p);
             }
-            String tipo = "FATTURA_ACQUISTO";
             String tipoXml = value(general, "TipoDocumento");
+            String tipo = "ALTRO";
             if ("TD04".equals(tipoXml)) tipo = "NOTA_CREDITO";
             else if ("TD05".equals(tipoXml)) tipo = "NOTA_DEBITO";
+            String direzione = riconosciDirezione(cedente, cessionario);
+            documento.put("direzioneSuggerita", direzione);
+            if ("VENDITA".equals(direzione) && "ALTRO".equals(tipo)) tipo = "FATTURA_VENDITA";
+            else if ("ACQUISTO".equals(direzione) && "ALTRO".equals(tipo)) tipo = "FATTURA_ACQUISTO";
             put(documento, "codiceDestinatario", value(first(header, "DatiTrasmissione"), "CodiceDestinatario"));
             put(documento, "pecDestinatario", value(first(header, "DatiTrasmissione"), "PECDestinatario"));
             List<String> avvisi = new ArrayList<>();
@@ -149,7 +153,12 @@ public class ImportazioneDocumentoService {
                 avvisi.add("Il file è un lotto di " + fatture.size() + " fatture: qui viene estratta e registrata solo la prima. Da registrare a parte: "
                     + String.join(", ", altre) + ".");
             }
+            if ("DA_VERIFICARE".equals(direzione)) avvisi.add("Direzione non riconosciuta: nessuna delle parti corrisponde alla P.IVA/CF di M&C Auto (02774460204). Selezionare manualmente acquisto o vendita.");
+            if ("ANOMALIA".equals(direzione)) avvisi.add("Anomalia: la P.IVA/CF di M&C Auto compare sia nel cedente sia nel cessionario. Verificare il documento.");
+            if (!namespaceCoerente(root)) avvisi.add("Alcuni elementi XML non dichiarano il namespace FatturaPA atteso. Il contenuto è stato letto per nome locale: verificare la conformità del file.");
+            if (first(root, "Signature") != null) avvisi.add("Il file contiene una firma XML, ma VECTO non ne verifica la validità crittografica.");
             totali(documento, iva, general, avvisi);
+            verificaPagamenti(documento, pagamenti, avvisi);
             BigDecimal ritenute = null;
             for (Element ritenuta : elements(general, "DatiRitenuta")) ritenute = somma(ritenute, value(ritenuta, "ImportoRitenuta"));
             if (ritenute != null) {
@@ -157,7 +166,6 @@ public class ImportazioneDocumentoService {
                 avvisi.add("Fattura con ritenuta di " + ritenute.toPlainString() + ": l'importo da pagare è inferiore al totale documento.");
             }
             if (cedente.isEmpty() || cessionario.isEmpty()) avvisi.add("Verificare i dati delle parti: uno dei soggetti risulta incompleto.");
-            avvisi.add("Verificare se la fattura è di acquisto o di vendita prima della registrazione.");
             return new ImportazionePreview("XML_FATTURAPA", "PARSING_XML", tipo, documento, cedente,
                 cessionario, righe, iva, pagamenti, Map.of(), null, avvisi);
         } catch (ResponseStatusException e) {
@@ -313,6 +321,61 @@ public class ImportazioneDocumentoService {
         } finally {
             try (var files = Files.list(dir)) { files.forEach(p -> { try { Files.deleteIfExists(p); } catch (IOException ignored) {} }); }
             Files.deleteIfExists(dir);
+        }
+    }
+
+    private static final String IDENTITA_AZIENDA = "02774460204";
+
+    private String riconosciDirezione(Map<String, Object> cedente, Map<String, Object> cessionario) {
+        boolean cedenteAzienda = corrispondeAzienda(cedente);
+        boolean cessionarioAzienda = corrispondeAzienda(cessionario);
+        if (cedenteAzienda && cessionarioAzienda) return "ANOMALIA";
+        if (cedenteAzienda) return "VENDITA";
+        if (cessionarioAzienda) return "ACQUISTO";
+        return "DA_VERIFICARE";
+    }
+
+    private boolean corrispondeAzienda(Map<String, Object> soggetto) {
+        return IDENTITA_AZIENDA.equals(normalizzaIdentificativo(soggetto.get("partitaIva")))
+            || IDENTITA_AZIENDA.equals(normalizzaIdentificativo(soggetto.get("codiceFiscale")));
+    }
+
+    private String normalizzaIdentificativo(Object valore) {
+        return valore == null ? "" : valore.toString().replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
+    }
+
+    private boolean namespaceCoerente(Element root) {
+        String namespace = root.getNamespaceURI();
+        if (namespace == null || !namespace.contains("FatturaElettronica")) return false;
+        NodeList nodes = root.getElementsByTagName("*");
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Element element = (Element) nodes.item(i);
+            if (!"Signature".equals(local(element)) && !namespace.equals(element.getNamespaceURI())) return false;
+        }
+        return true;
+    }
+
+    private void verificaPagamenti(Map<String, Object> documento, List<Map<String, Object>> pagamenti, List<String> avvisi) {
+        BigDecimal totalePagamenti = null;
+        LocalDate dataDocumento = null;
+        try {
+            Object data = documento.get("data");
+            if (data != null) dataDocumento = LocalDate.parse(data.toString());
+        } catch (DateTimeParseException ignored) { }
+        for (Map<String, Object> pagamento : pagamenti) {
+            totalePagamenti = somma(totalePagamenti, Objects.toString(pagamento.get("importo"), null));
+            try {
+                String scadenza = Objects.toString(pagamento.get("dataScadenza"), "");
+                LocalDate dataScadenza = scadenza.isBlank() ? null : LocalDate.parse(scadenza);
+                if (dataDocumento != null && dataScadenza != null && dataScadenza.isBefore(dataDocumento)) {
+                    avvisi.add("Scadenza pagamento (" + scadenza + ") antecedente alla data documento (" + dataDocumento + "): verificare.");
+                }
+            } catch (DateTimeParseException ignored) { }
+        }
+        BigDecimal totaleDocumento = somma(null, Objects.toString(documento.get("totale"), null));
+        if (totalePagamenti != null && totaleDocumento != null
+                && totalePagamenti.subtract(totaleDocumento).abs().compareTo(new BigDecimal("0.02")) > 0) {
+            avvisi.add("La somma dei pagamenti (" + totalePagamenti.toPlainString() + ") non coincide con il totale documento (" + totaleDocumento.toPlainString() + "): verificare acconti, ritenute o rate.");
         }
     }
 
