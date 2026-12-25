@@ -502,7 +502,8 @@ public class CalcoloMargineIvaService {
             c.getMargineNegativoPregresso(), c.getMargineImponibileLordo(), c.getImponibile(),
             c.getImposta(), c.getMargineNegativoRiportabile(), c.getRiferimentoNormativo(),
             c.getNoteApertura(), c.getCreatoDa(), c.getConfermatoDa(), c.getConfermatoIl(),
-            c.getStornatoDa(), c.getStornatoIl(), c.getMotivoStorno(), righe);
+            c.getStornatoDa(), c.getStornatoIl(), c.getMotivoStorno(),
+            c.getOperazioni().stream().map(OperazioneMargineIva::getId).sorted().toList(), righe);
     }
 
     private String utenteCorrente() {
