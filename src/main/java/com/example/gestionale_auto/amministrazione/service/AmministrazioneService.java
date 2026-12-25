@@ -87,6 +87,13 @@ public class AmministrazioneService {
         return documenti.save(e);
     }
 
+    @Transactional(readOnly = true)
+    public String datiEstratti(Long documentoId) {
+        DocumentoAmministrativo documento = documenti.findById(documentoId)
+            .orElseThrow(() -> new NotFoundException("Documento non trovato: " + documentoId));
+        return documento.getDatiEstratti();
+    }
+
     @Transactional
     public DocumentoAmministrativo creaDocumentoImportato(DocumentoRequest request, String datiEstratti, MultipartFile file) throws IOException {
         DocumentoAmministrativo documento = creaDocumento(request);
