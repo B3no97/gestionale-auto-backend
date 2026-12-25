@@ -95,6 +95,14 @@ public class AmministrazioneService {
     }
 
     @Transactional
+    public DocumentoAmministrativo creaDocumentoImportato(DocumentoRequest request, String datiEstratti) {
+        DocumentoAmministrativo documento = creaDocumento(request);
+        documento.setDatiEstratti(datiEstratti);
+        documento = documenti.save(documento);
+        return documento;
+    }
+
+    @Transactional
     public DocumentoAmministrativo creaDocumentoImportato(DocumentoRequest request, String datiEstratti, MultipartFile file) throws IOException {
         DocumentoAmministrativo documento = creaDocumento(request);
         documento.setDatiEstratti(datiEstratti);

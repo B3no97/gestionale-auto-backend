@@ -74,8 +74,14 @@ public class AmministrazioneController {
             .body(new ByteArrayResource(pdf));
     }
 
-    @PostMapping(value = "/importazioni/conferma", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = "/importazioni/conferma", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<DocumentoAmministrativo> confermaImportazione(
+            @Valid @RequestBody ImportazioneConfermaRequest request) {
+        return ResponseEntity.status(201).body(importazione.conferma(request));
+    }
+
+    @PostMapping(value = "/importazioni/conferma", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<DocumentoAmministrativo> confermaImportazionePdf(
             @RequestPart("file") MultipartFile file,
             @Valid @RequestPart("dati") ImportazioneConfermaRequest request) throws IOException {
         return ResponseEntity.status(201).body(importazione.conferma(file, request));
