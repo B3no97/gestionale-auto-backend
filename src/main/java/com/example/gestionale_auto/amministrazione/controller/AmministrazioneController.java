@@ -6,6 +6,7 @@ import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaReque
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipElemento;
 import com.example.gestionale_auto.amministrazione.service.ImportazioneDocumentoService;
+import com.example.gestionale_auto.amministrazione.service.ImportazioneAutomaticaService;
 import com.example.gestionale_auto.amministrazione.service.ImportazioneZipService;
 import com.example.gestionale_auto.amministrazione.model.AllegatoAmministrativo;
 import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
@@ -31,6 +32,7 @@ import java.util.List;
 public class AmministrazioneController {
     private final AmministrazioneService service;
     private final ImportazioneDocumentoService importazione;
+    private final ImportazioneAutomaticaService importazioneAutomatica;
     private final ImportazioneZipService importazioneZip;
 
     @GetMapping("/anagrafiche")
@@ -63,7 +65,6 @@ public class AmministrazioneController {
         return importazione.analizza(file);
     }
 
-
     @PostMapping(value = "/importazioni/anteprima-zip", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public List<ImportazioneZipElemento> anteprimaImportazioneZip(@RequestPart("file") MultipartFile file) throws IOException {
         return importazioneZip.analizza(file);
@@ -85,14 +86,14 @@ public class AmministrazioneController {
     @PostMapping(value = "/importazioni/conferma", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<DocumentoAmministrativo> confermaImportazione(
             @Valid @RequestBody ImportazioneConfermaRequest request) {
-        return ResponseEntity.status(201).body(importazione.conferma(request));
+        return ResponseEntity.status(201).body(importazioneAutomatica.conferma(request));
     }
 
     @PostMapping(value = "/importazioni/conferma", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<DocumentoAmministrativo> confermaImportazionePdf(
             @RequestPart("file") MultipartFile file,
             @Valid @RequestPart("dati") ImportazioneConfermaRequest request) throws IOException {
-        return ResponseEntity.status(201).body(importazione.conferma(file, request));
+        return ResponseEntity.status(201).body(importazioneAutomatica.conferma(file, request));
     }
 
     @GetMapping(value = "/documenti/{id}/dati-estratti", produces = MediaType.APPLICATION_JSON_VALUE)
