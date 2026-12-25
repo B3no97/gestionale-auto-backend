@@ -3,6 +3,7 @@ package com.example.gestionale_auto.iva.controller;
 import com.example.gestionale_auto.iva.dto.*;
 import com.example.gestionale_auto.iva.service.GestioneIvaService;
 import com.example.gestionale_auto.iva.service.RegistrazioneIvaService;
+import com.example.gestionale_auto.iva.dto.MotivoIvaRequest;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,33 @@ import java.util.List;
 public class IvaController {
     private final GestioneIvaService service;
     private final RegistrazioneIvaService registrazioneService;
+
+
+    @PutMapping("/registrazioni/{id}")
+    public RegistrazioneIvaResponse aggiornaRegistrazione(
+            @PathVariable Long id,
+            @Valid @RequestBody AggiornaRegistrazioneIvaRequest request) {
+        return registrazioneService.aggiorna(id, request);
+    }
+
+    @PostMapping("/registrazioni/{id}/valida")
+    public RegistrazioneIvaResponse validaRegistrazione(
+            @PathVariable Long id,
+            @Valid @RequestBody MotivoIvaRequest request) {
+        return registrazioneService.valida(id, request.motivo());
+    }
+
+    @PostMapping("/registrazioni/{id}/riapri")
+    public RegistrazioneIvaResponse riapriRegistrazione(
+            @PathVariable Long id,
+            @Valid @RequestBody MotivoIvaRequest request) {
+        return registrazioneService.riapri(id, request.motivo());
+    }
+
+    @GetMapping("/registrazioni/{id}/eventi")
+    public List<EventoRegistrazioneIvaResponse> eventiRegistrazione(@PathVariable Long id) {
+        return registrazioneService.eventi(id);
+    }
 
     @GetMapping("/registrazioni")
     public List<RegistrazioneIvaResponse> registrazioni() {
