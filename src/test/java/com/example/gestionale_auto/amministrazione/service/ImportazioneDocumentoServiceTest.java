@@ -1,6 +1,8 @@
 package com.example.gestionale_auto.amministrazione.service;
 
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
@@ -63,6 +65,34 @@ class ImportazioneDocumentoServiceTest {
         assertEquals("Ricambio auto", preview.righe().get(0).get("descrizione"));
         assertEquals("100.00", preview.riepiloghiIva().get(0).get("imponibile"));
         assertEquals("122.00", preview.pagamenti().get(0).get("importo"));
+    }
+
+
+    @Test
+    void generaPdfDiVerificaConPaginePerXmlOriginale() throws Exception {
+        String xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <FatturaElettronica versione="FPR12">
+              <FatturaElettronicaHeader>
+                <CedentePrestatore><Denominazione>Società di prova €</Denominazione></CedentePrestatore>
+              </FatturaElettronicaHeader>
+            </FatturaElettronica>
+            """;
+        MockMultipartFile file = new MockMultipartFile("file", "fattura.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+
+        byte[] pdfBytes = service.generaPdfVerificaXml(file);
+
+        assertTrue(pdfBytes.length > 100);
+        try (PDDocument pdf = Loader.loadPDF(pdfBytes)) {
+            assertEquals(1, pdf.getNumberOfPages());
+            assertEquals("Copia di consultazione XML FatturaPA", pdf.getDocumentInformation().getTitle());
+        }
+    }
+
+    @Test
+    void rifiutaPdfVerificaPerFileNonXml() {
+        MockMultipartFile file = new MockMultipartFile("file", "fattura.pdf", "application/pdf", new byte[]{1, 2, 3});
+        assertThrows(ResponseStatusException.class, () -> service.generaPdfVerificaXml(file));
     }
 
     @Test
