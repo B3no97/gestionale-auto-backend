@@ -8,6 +8,7 @@ import com.example.gestionale_auto.iva.service.RegistroIvaService;
 import com.example.gestionale_auto.iva.service.MargineGlobaleService;
 import com.example.gestionale_auto.iva.service.LiquidazioneMargineGlobaleService;
 import com.example.gestionale_auto.iva.service.LiquidazionePeriodicaIvaService;
+import com.example.gestionale_auto.iva.service.MovimentoF24Service;
 import com.example.gestionale_auto.iva.dto.MotivoIvaRequest;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
@@ -28,6 +29,7 @@ public class IvaController {
     private final MargineGlobaleService margineGlobaleService;
     private final LiquidazioneMargineGlobaleService liquidazioneMargineGlobaleService;
     private final LiquidazionePeriodicaIvaService liquidazionePeriodicaIvaService;
+    private final MovimentoF24Service movimentoF24Service;
 
     @PutMapping("/registrazioni/{id}")
     public RegistrazioneIvaResponse aggiornaRegistrazione(
@@ -53,6 +55,33 @@ public class IvaController {
     @GetMapping("/registrazioni/{id}/eventi")
     public List<EventoRegistrazioneIvaResponse> eventiRegistrazione(@PathVariable Long id) {
         return registrazioneService.eventi(id);
+    }
+
+    @GetMapping("/f24")
+    public List<MovimentoF24Response> movimentiF24() {
+        return movimentoF24Service.elenco();
+    }
+
+    @GetMapping("/f24/liquidazione/{liquidazioneId}")
+    public List<MovimentoF24Response> movimentiF24Liquidazione(@PathVariable Long liquidazioneId) {
+        return movimentoF24Service.perLiquidazione(liquidazioneId);
+    }
+
+    @PostMapping("/f24")
+    @ResponseStatus(HttpStatus.CREATED)
+    public MovimentoF24Response creaMovimentoF24(@Valid @RequestBody CreaMovimentoF24Request request) {
+        return movimentoF24Service.crea(request);
+    }
+
+    @PostMapping("/f24/{id}/valida")
+    public MovimentoF24Response validaMovimentoF24(@PathVariable Long id) {
+        return movimentoF24Service.valida(id);
+    }
+
+    @PostMapping("/f24/{id}/annulla")
+    public MovimentoF24Response annullaMovimentoF24(
+            @PathVariable Long id, @Valid @RequestBody MotivoIvaRequest request) {
+        return movimentoF24Service.annulla(id, request.motivo());
     }
 
     @GetMapping("/liquidazioni-periodiche")
