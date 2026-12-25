@@ -74,7 +74,7 @@ public class RegistroIvaService {
 
     private BigDecimal calcolaImpostaDetraibile(RegistrazioneIva.Direzione direzione, RigaRegistrazioneIva riga) {
         if (direzione != RegistrazioneIva.Direzione.ACQUISTO
-                || riga.getTrattamento() == TrattamentoRigaIva.REGIME_MARGINE
+                || riga.getTrattamento() != TrattamentoRigaIva.ORDINARIO
                 || riga.getPercentualeDetraibilita() == null) {
             return ZERO;
         }
