@@ -98,6 +98,7 @@ public class CalcoloMargineIvaService {
         List<OperazioneMargineIva> selezionate = selezionaOperazioni(
             calcolo.getDataInizio(), calcolo.getDataFine(), calcolo.getMetodoMargine());
         verificaClassificazioni(selezionate, calcolo.getMetodoMargine());
+        verificaRiportoPrimaConferma(calcolo);
         if (!Objects.equals(calcolo.getSnapshotOperazioni(), snapshot(selezionate))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Le operazioni del margine sono cambiate dopo l'anteprima. Rigenerare il calcolo prima di confermare.");
@@ -106,6 +107,53 @@ public class CalcoloMargineIvaService {
         calcolo.setConfermatoDa(utenteCorrente());
         calcolo.setConfermatoIl(java.time.Instant.now());
         return risposta(calcoli.save(calcolo));
+    }
+
+    @Transactional
+    public CalcoloMargineIvaResponse storna(Long id, String motivo) {
+        CalcoloMargineIva calcolo = calcoli.findWithRowsById(id)
+            .orElseThrow(() -> new NotFoundException("Calcolo del margine non trovato: " + id));
+        if (calcolo.getStato() == StatoCalcoloMargineIva.STORNATO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Il calcolo risulta già stornato.");
+        }
+        if (motivo == null || motivo.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Indicare il motivo dello storno.");
+        }
+        if (calcolo.getMetodoMargine() == MetodoMargine.GLOBALE
+                && (calcoli.existsByDataInizioAfterAndStato(calcolo.getDataInizio(), StatoCalcoloMargineIva.BOZZA)
+                    || calcoli.existsByDataInizioAfterAndStato(calcolo.getDataInizio(), StatoCalcoloMargineIva.CONFERMATO))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Stornare prima i calcoli globali successivi, in ordine cronologico inverso.");
+        }
+        calcolo.setStato(StatoCalcoloMargineIva.STORNATO);
+        calcolo.setStornatoDa(utenteCorrente());
+        calcolo.setStornatoIl(java.time.Instant.now());
+        calcolo.setMotivoStorno(motivo);
+        return risposta(calcoli.save(calcolo));
+    }
+
+    private void verificaRiportoPrimaConferma(CalcoloMargineIva calcolo) {
+        if (calcolo.getMetodoMargine() == MetodoMargine.ANALITICO) {
+            if (calcolo.getMargineNegativoPregresso().signum() != 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Un calcolo analitico non può avere un margine negativo pregresso.");
+            }
+            return;
+        }
+        var precedente = calcoli.findFirstByDataFineBeforeAndStatoOrderByDataFineDesc(
+            calcolo.getDataInizio(), StatoCalcoloMargineIva.CONFERMATO);
+        if (precedente.isPresent()) {
+            CalcoloMargineIva ultimo = precedente.get();
+            if (!ultimo.getDataFine().plusDays(1).equals(calcolo.getDataInizio())
+                    || ultimo.getMetodoMargine() != MetodoMargine.GLOBALE
+                    || ultimo.getMargineNegativoRiportabile().compareTo(calcolo.getMargineNegativoPregresso()) != 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Il riporto negativo non coincide più con il periodo globale precedente. Rigenerare la bozza.");
+            }
+        } else if (calcolo.getNoteApertura() == null || calcolo.getNoteApertura().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Manca la motivazione del saldo iniziale del primo calcolo globale.");
+        }
     }
 
     private void validaConfigurazione(ConfigurazioneIva c, LocalDate dal, LocalDate al) {
@@ -441,7 +489,8 @@ public class CalcoloMargineIvaService {
             c.getRettificheAcquisti(), c.getRettificheVendite(), c.getMarginePeriodo(),
             c.getMargineNegativoPregresso(), c.getMargineImponibileLordo(), c.getImponibile(),
             c.getImposta(), c.getMargineNegativoRiportabile(), c.getRiferimentoNormativo(),
-            c.getNoteApertura(), c.getCreatoDa(), c.getConfermatoDa(), c.getConfermatoIl(), righe);
+            c.getNoteApertura(), c.getCreatoDa(), c.getConfermatoDa(), c.getConfermatoIl(),
+            c.getStornatoDa(), c.getStornatoIl(), c.getMotivoStorno(), righe);
     }
 
     private String utenteCorrente() {
