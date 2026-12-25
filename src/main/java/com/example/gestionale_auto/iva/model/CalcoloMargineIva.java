@@ -94,6 +94,15 @@ public class CalcoloMargineIva {
     @Column(name = "confermato_il")
     private Instant confermatoIl;
 
+    @Column(name = "stornato_da", length = 150)
+    private String stornatoDa;
+
+    @Column(name = "stornato_il")
+    private Instant stornatoIl;
+
+    @Column(name = "motivo_storno", length = 1000)
+    private String motivoStorno;
+
     @Column(name = "creato_il", nullable = false, updatable = false)
     private Instant creatoIl;
 
