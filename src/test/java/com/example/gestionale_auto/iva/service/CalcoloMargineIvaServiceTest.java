@@ -19,7 +19,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class CalcoloMargineIvaServiceTest {
-    private ConfigurazioneIvaRepository configurazioni;
+    private ConfigurazioneIvaVersioneRepository configurazioni;
     private OperazioneMargineIvaRepository operazioni;
     private RegimeIvaVeicoloRepository regimi;
     private CalcoloMargineIvaRepository calcoli;
@@ -39,7 +39,7 @@ class CalcoloMargineIvaServiceTest {
         LocalDate dal = LocalDate.of(2026, 12, 1);
         LocalDate al = LocalDate.of(2026, 12, 31);
         Auto auto = auto();
-        when(configurazioni.findById(1L)).thenReturn(Optional.of(configurazione(MetodoMargine.GLOBALE)));
+        when(configurazioni.findFirstByValidaDalLessThanEqualOrderByValidaDalDesc(dal)).thenReturn(Optional.of(configurazione(MetodoMargine.GLOBALE)));
         when(calcoli.findByDataInizioAndDataFine(dal, al)).thenReturn(Optional.empty());
         when(calcoli.existsByDataInizioAfterAndStato(dal, StatoCalcoloMargineIva.CONFERMATO)).thenReturn(false);
         when(calcoli.findFirstByDataFineBeforeAndStatoOrderByDataFineDesc(dal, StatoCalcoloMargineIva.CONFERMATO))
@@ -79,7 +79,7 @@ class CalcoloMargineIvaServiceTest {
         LocalDate dal = LocalDate.of(2027, 1, 1);
         LocalDate al = LocalDate.of(2027, 1, 31);
         Auto auto = auto();
-        when(configurazioni.findById(1L)).thenReturn(Optional.of(configurazione(MetodoMargine.ANALITICO)));
+        when(configurazioni.findFirstByValidaDalLessThanEqualOrderByValidaDalDesc(dal)).thenReturn(Optional.of(configurazione(MetodoMargine.ANALITICO)));
         when(calcoli.findByDataInizioAndDataFine(dal, al)).thenReturn(Optional.empty());
         when(operazioni.findAllByDataOperazioneLessThanEqualOrderByDataOperazioneAscIdAsc(al))
             .thenReturn(List.of(
@@ -106,14 +106,12 @@ class CalcoloMargineIvaServiceTest {
         assertEquals(1, response.righe().size());
     }
 
-    private ConfigurazioneIva configurazione(MetodoMargine metodo) {
-        ConfigurazioneIva c = new ConfigurazioneIva();
-        c.setId(1L);
+    private ConfigurazioneIvaVersione configurazione(MetodoMargine metodo) {
+        ConfigurazioneIvaVersione c = new ConfigurazioneIvaVersione();
         c.setPartitaIva("02774460204");
         c.setRegimeFiscale(ConfigurazioneIva.RegimeFiscale.MARGINE);
         c.setMetodoMargine(metodo);
         c.setPeriodicita(PeriodicitaIva.MENSILE);
-        c.setStato(StatoConfigurazioneIva.CONFERMATA);
         c.setValidaDal(LocalDate.of(2026, 1, 1));
         if (metodo == MetodoMargine.ANALITICO) {
             c.setDataOpzioneMetodo(LocalDate.of(2026, 1, 1));
