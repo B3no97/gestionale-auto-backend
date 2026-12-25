@@ -61,6 +61,40 @@ class OperazioniMargineIvaServiceTest {
         verify(eventi).save(any(EventoOperazioneMargineIva.class));
     }
 
+
+    @Test
+    void creaVenditaConAliquotaEVerificaNaturaN5() {
+        Auto auto = auto();
+        DocumentoAmministrativo documento = documento(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        documento.setDatiEstratti("{\"riepiloghiIva\":[{\"natura\":\"N5\",\"aliquotaIva\":0}]}");
+        when(autoRepository.findById(5L)).thenReturn(Optional.of(auto));
+        when(documenti.findById(20L)).thenReturn(Optional.of(documento));
+        when(operazioni.findByDocumentoIdAndAutoIdAndTipo(20L, 5L, TipoOperazioneMargineIva.VENDITA))
+            .thenReturn(Optional.empty());
+        when(operazioni.save(any(OperazioneMargineIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.crea(new com.example.gestionale_auto.iva.dto.OperazioneMargineIvaRequest(
+            5L, 20L, TipoOperazioneMargineIva.VENDITA, new BigDecimal("18000.00"),
+            new BigDecimal("22.00"), "Vendita AB123CD", null));
+
+        assertEquals(new BigDecimal("22.00"), response.aliquotaIva());
+        assertEquals(StatoOperazioneMargineIva.DA_VERIFICARE, response.stato());
+    }
+
+    @Test
+    void rifiutaVenditaXmlConNaturaNonImponibileNonGestita() {
+        Auto auto = auto();
+        DocumentoAmministrativo documento = documento(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        documento.setDatiEstratti("{\"riepiloghiIva\":[{\"natura\":\"N3.1\",\"aliquotaIva\":0}]}");
+        when(autoRepository.findById(5L)).thenReturn(Optional.of(auto));
+        when(documenti.findById(20L)).thenReturn(Optional.of(documento));
+
+        assertThrows(ResponseStatusException.class, () -> service.crea(
+            new com.example.gestionale_auto.iva.dto.OperazioneMargineIvaRequest(
+                5L, 20L, TipoOperazioneMargineIva.VENDITA, new BigDecimal("18000.00"),
+                new BigDecimal("22.00"), "Vendita AB123CD", null)));
+    }
+
     @Test
     void impedisceDiValidareOperazioneSeIlVeicoloNonEClassificato() {
         Auto auto = auto();
