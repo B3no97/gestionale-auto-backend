@@ -6,6 +6,21 @@ Le causali contabili sono regole configurabili che traducono le informazioni di 
 
 La causale è associata a un solo tipo di documento (FATTURA_ACQUISTO, FATTURA_VENDITA, NOTA_CREDITO, NOTA_DEBITO, ATTO_ACQUISTO, ecc.). Le righe definiscono conto, verso Dare/Avere, fonte dell'importo e l'eventuale collegamento con l'anagrafica del documento.
 
+## Selezione automatica della causale
+
+Una causale può essere associata a una controparte specifica oppure essere generica per il tipo di documento. Quando viene richiesta la proposta automatica, VECTO applica questa precedenza:
+
+1. Causale specifica per la controparte già collegata al documento.
+2. In assenza di una regola specifica, unica causale generica attiva per quel tipo documento.
+3. Se non esiste una regola o ne esistono più di una allo stesso livello, il documento viene segnalato come eccezione. VECTO non sceglie arbitrariamente.
+
+API aggiuntiva:
+- POST /api/contabilita/documenti/{documentoId}/proposte-contabili/automatica
+
+La risposta indica causale scelta, versione, confidenza di corrispondenza e motivazione. I valori 100 e 85 rappresentano rispettivamente una corrispondenza specifica esatta e una regola generica di fallback: non sono probabilità statistiche e non certificano la correttezza fiscale del documento.
+
+La configurazione della causale specifica per controparte è un'attività una tantum. La regola viene riutilizzata per i documenti futuri della stessa controparte e tipologia. Il prossimo livello di automazione dovrà completare il riconoscimento automatico della controparte durante l'importazione, così da eliminare anche la selezione manuale dell'anagrafica.
+
 ## API
 
 - GET /api/contabilita/causali: elenco delle causali.
