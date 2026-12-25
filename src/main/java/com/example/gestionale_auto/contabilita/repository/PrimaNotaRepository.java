@@ -18,7 +18,6 @@ public interface PrimaNotaRepository extends JpaRepository<PrimaNota, Long> {
     Optional<PrimaNota> findWithDetailsById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @EntityGraph(attributePaths = {"documento", "righe", "righe.conto", "stornoDi", "storno"})
     @Query("SELECT p FROM PrimaNota p WHERE p.id = :id")
     Optional<PrimaNota> findWithDetailsByIdForUpdate(@Param("id") Long id);
 
