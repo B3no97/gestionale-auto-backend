@@ -73,6 +73,10 @@ public class DocumentoAmministrativo {
     @Column(columnDefinition = "TEXT")
     private String descrizione;
 
+    /** Snapshot JSON dei dati strutturati estratti dal file originale (righe, IVA, pagamenti, veicolo, testo OCR). */
+    @Column(name = "dati_estratti", columnDefinition = "LONGTEXT")
+    private String datiEstratti;
+
     @Column(nullable = false, updatable = false)
     private Instant creatoIl;
 
