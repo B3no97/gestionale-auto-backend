@@ -25,6 +25,7 @@ class RegistrazioneIvaServiceTest {
     private DocumentoAmministrativoRepository documenti;
     private RegistrazioneIvaRepository registrazioni;
     private EventoRegistrazioneIvaRepository eventi;
+    private LiquidazionePeriodicaIvaRepository liquidazioniPeriodiche;
     private RegistrazioneIvaService service;
 
     @BeforeEach
@@ -32,7 +33,8 @@ class RegistrazioneIvaServiceTest {
         documenti = mock(DocumentoAmministrativoRepository.class);
         registrazioni = mock(RegistrazioneIvaRepository.class);
         eventi = mock(EventoRegistrazioneIvaRepository.class);
-        service = new RegistrazioneIvaService(documenti, registrazioni, new ObjectMapper(), eventi);
+        liquidazioniPeriodiche = mock(LiquidazionePeriodicaIvaRepository.class);
+        service = new RegistrazioneIvaService(documenti, registrazioni, new ObjectMapper(), eventi, liquidazioniPeriodiche);
     }
 
     @Test
