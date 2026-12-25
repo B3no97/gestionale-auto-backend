@@ -202,6 +202,78 @@ public class ContabilitaService {
         return risposta(primaNota.save(entry));
     }
 
+    @Transactional
+    public PrimaNotaResponse storna(Long id, StornoPrimaNotaRequest request) {
+        PrimaNota originale = primaNota.findWithDetailsByIdForUpdate(id)
+            .orElseThrow(() -> new NotFoundException("Registrazione di prima nota non trovata: " + id));
+        if (originale.getStato() != StatoPrimaNota.CONTABILIZZATA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "È possibile stornare esclusivamente una registrazione contabilizzata.");
+        }
+        if (originale.getStorno() != null) {
+            return risposta(originale.getStorno());
+        }
+        if (request.dataRegistrazione() == null || request.motivo() == null || request.motivo().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Indicare la data della scrittura di storno e il relativo motivo.");
+        }
+        if (request.dataRegistrazione().isBefore(originale.getDataRegistrazione())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "La data dello storno non può precedere la data della registrazione originaria.");
+        }
+
+        PeriodoContabile periodo = periodi.findFirstByDataInizioLessThanEqualAndDataFineGreaterThanEqual(
+                request.dataRegistrazione(), request.dataRegistrazione())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Non esiste un periodo contabile che includa la data dello storno."));
+        if (periodo.getStato() != StatoPeriodoContabile.APERTO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "La data dello storno ricade in un periodo contabile chiuso.");
+        }
+
+        BigDecimal totaleDare = totale(originale, true);
+        BigDecimal totaleAvere = totale(originale, false);
+        if (originale.getRighe().size() < 2 || totaleDare.compareTo(ZERO) <= 0
+                || totaleDare.compareTo(totaleAvere) != 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "La registrazione originaria non risulta quadrata: lo storno automatico non può essere generato.");
+        }
+
+        Instant adesso = Instant.now();
+        String motivo = request.motivo().trim();
+        PrimaNota storno = new PrimaNota();
+        storno.setDataRegistrazione(request.dataRegistrazione());
+        storno.setDescrizione(("Storno della scrittura #" + id + " - " + motivo).substring(
+            0, Math.min(500, ("Storno della scrittura #" + id + " - " + motivo).length())));
+        storno.setDocumento(originale.getDocumento());
+        storno.setOrigine(OriginePrimaNota.RETTIFICA);
+        storno.setRiferimentoOrigine("Storno di prima nota #" + id);
+        storno.setChiaveIdempotenza("STORNO:" + id);
+        storno.setStornoDi(originale);
+        storno.setMotivoStorno(motivo);
+        storno.setStato(StatoPrimaNota.CONTABILIZZATA);
+        storno.setUtenteCreazione(utenteCorrente());
+        storno.setUtenteContabilizzazione(utenteCorrente());
+        storno.setContabilizzataIl(adesso);
+
+        for (RigaPrimaNota rigaOriginale : originale.getRighe()) {
+            RigaPrimaNota rigaStorno = new RigaPrimaNota();
+            rigaStorno.setNumeroRiga(rigaOriginale.getNumeroRiga());
+            rigaStorno.setConto(rigaOriginale.getConto());
+            rigaStorno.setContoCodiceSnapshot(rigaOriginale.getContoCodiceSnapshot());
+            rigaStorno.setContoDescrizioneSnapshot(rigaOriginale.getContoDescrizioneSnapshot());
+            rigaStorno.setDescrizione("Storno: " + (rigaOriginale.getDescrizione() == null
+                ? originale.getDescrizione() : rigaOriginale.getDescrizione()));
+            rigaStorno.setDare(nvl(rigaOriginale.getAvere()));
+            rigaStorno.setAvere(nvl(rigaOriginale.getDare()));
+            storno.aggiungiRiga(rigaStorno);
+        }
+
+        PrimaNota salvata = primaNota.save(storno);
+        originale.setStorno(salvata);
+        return risposta(salvata);
+    }
+
     private void applica(PrimaNota entry, PrimaNotaRequest request) {
         entry.setDataRegistrazione(request.dataRegistrazione());
         entry.setDescrizione(request.descrizione().trim());
@@ -279,9 +351,13 @@ public class ContabilitaService {
         BigDecimal dare = totale(entry, true);
         BigDecimal avere = totale(entry, false);
         DocumentoAmministrativo documento = entry.getDocumento();
+        PrimaNota stornoDi = entry.getStornoDi();
+        PrimaNota storno = entry.getStorno();
         return new PrimaNotaResponse(entry.getId(), entry.getDataRegistrazione(), entry.getDescrizione(),
             documento == null ? null : documento.getId(), documento == null ? null : documento.getNumeroDocumento(),
             entry.getOrigine(), entry.getRiferimentoOrigine(), entry.getStato(), dare, avere, dare.subtract(avere),
-            entry.getUtenteCreazione(), entry.getUtenteContabilizzazione(), entry.getContabilizzataIl(), righe);
+            entry.getUtenteCreazione(), entry.getUtenteContabilizzazione(), entry.getContabilizzataIl(),
+            stornoDi == null ? null : stornoDi.getId(), storno == null ? null : storno.getId(),
+            entry.getMotivoStorno(), righe);
     }
 }
