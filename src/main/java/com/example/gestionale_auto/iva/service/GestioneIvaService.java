@@ -123,7 +123,8 @@ public class GestioneIvaService {
             if (request.metodoMargine() == MetodoMargine.ANALITICO
                     && (request.dataOpzioneMetodo() == null
                         || request.riferimentoOpzioneMetodo() == null
-                        || request.riferimentoOpzioneMetodo().isBlank())) {
+                        || request.riferimentoOpzioneMetodo().isBlank()
+                        || request.dataOpzioneMetodo().isAfter(request.validaDal()))) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Per confermare il metodo analitico indicare data e riferimento della comunicazione dell'opzione.");
             }
