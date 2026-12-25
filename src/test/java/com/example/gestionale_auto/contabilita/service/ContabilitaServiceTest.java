@@ -5,6 +5,7 @@ import com.example.gestionale_auto.contabilita.dto.*;
 import com.example.gestionale_auto.contabilita.model.*;
 import com.example.gestionale_auto.contabilita.repository.ContoContabileRepository;
 import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
+import com.example.gestionale_auto.contabilita.repository.PeriodoContabileRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -22,6 +23,7 @@ class ContabilitaServiceTest {
     private ContoContabileRepository conti;
     private PrimaNotaRepository primaNota;
     private DocumentoAmministrativoRepository documenti;
+    private PeriodoContabileRepository periodi;
     private ContabilitaService service;
 
     @BeforeEach
@@ -29,7 +31,8 @@ class ContabilitaServiceTest {
         conti = mock(ContoContabileRepository.class);
         primaNota = mock(PrimaNotaRepository.class);
         documenti = mock(DocumentoAmministrativoRepository.class);
-        service = new ContabilitaService(conti, primaNota, documenti);
+        periodi = mock(PeriodoContabileRepository.class);
+        service = new ContabilitaService(conti, primaNota, documenti, periodi);
     }
 
     @Test
@@ -50,6 +53,14 @@ class ContabilitaServiceTest {
         ContoContabile ricavi = conto(2L, "400", true);
         PrimaNota entry = entry(cassa, ricavi, "100.00", "100.00");
         when(primaNota.findWithDetailsById(11L)).thenReturn(Optional.of(entry));
+        PeriodoContabile periodo = new PeriodoContabile();
+        periodo.setId(2026L);
+        periodo.setAnno(2026);
+        periodo.setDataInizio(LocalDate.of(2026, 1, 1));
+        periodo.setDataFine(LocalDate.of(2026, 12, 31));
+        periodo.setStato(StatoPeriodoContabile.APERTO);
+        when(periodi.findFirstByDataInizioLessThanEqualAndDataFineGreaterThanEqual(
+            entry.getDataRegistrazione(), entry.getDataRegistrazione())).thenReturn(Optional.of(periodo));
         when(primaNota.save(any(PrimaNota.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         var response = service.contabilizza(11L);
