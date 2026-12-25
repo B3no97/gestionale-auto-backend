@@ -2,18 +2,63 @@ package com.example.gestionale_auto.contabilita.controller;
 
 import com.example.gestionale_auto.contabilita.dto.*;
 import com.example.gestionale_auto.contabilita.service.ContabilitaService;
+import com.example.gestionale_auto.contabilita.service.PeriodiContabiliService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/contabilita")
 @RequiredArgsConstructor
 public class ContabilitaController {
     private final ContabilitaService service;
+    private final PeriodiContabiliService periodiService;
+
+    @GetMapping("/periodi")
+    public List<PeriodoContabileResponse> periodi() {
+        return periodiService.periodi();
+    }
+
+    @PostMapping("/periodi")
+    @ResponseStatus(HttpStatus.CREATED)
+    public PeriodoContabileResponse creaPeriodo(@Valid @RequestBody PeriodoContabileRequest request) {
+        return periodiService.crea(request);
+    }
+
+    @PostMapping("/periodi/{id}/chiudi")
+    public PeriodoContabileResponse chiudiPeriodo(
+            @PathVariable Long id,
+            @Valid @RequestBody MotivoContabilitaRequest request) {
+        return periodiService.chiudi(id, request.motivo());
+    }
+
+    @PostMapping("/periodi/{id}/riapri")
+    public PeriodoContabileResponse riapriPeriodo(
+            @PathVariable Long id,
+            @Valid @RequestBody MotivoContabilitaRequest request) {
+        return periodiService.riapri(id, request.motivo());
+    }
+
+    @GetMapping("/periodi/{id}/eventi")
+    public List<EventoPeriodoContabileResponse> eventiPeriodo(@PathVariable Long id) {
+        return periodiService.eventi(id);
+    }
+
+    @GetMapping("/bilancio-verifica")
+    public List<BilancioVerificaRigaResponse> bilancioVerifica(
+            @RequestParam LocalDate dal, @RequestParam LocalDate al) {
+        return periodiService.bilancioVerifica(dal, al);
+    }
+
+    @GetMapping("/mastri/{contoId}")
+    public List<MastroContabileRigaResponse> mastro(
+            @PathVariable Long contoId, @RequestParam LocalDate dal, @RequestParam LocalDate al) {
+        return periodiService.mastro(contoId, dal, al);
+    }
 
     @GetMapping("/conti")
     public List<ContoContabileResponse> conti() {
