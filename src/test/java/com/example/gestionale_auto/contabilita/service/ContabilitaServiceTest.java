@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.contabilita.service;
 
+import com.example.gestionale_auto.amministrazione.repository.AnagraficaAmministrativaRepository;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.dto.*;
 import com.example.gestionale_auto.contabilita.model.*;
@@ -23,6 +24,7 @@ class ContabilitaServiceTest {
     private ContoContabileRepository conti;
     private PrimaNotaRepository primaNota;
     private DocumentoAmministrativoRepository documenti;
+    private AnagraficaAmministrativaRepository anagrafiche;
     private PeriodoContabileRepository periodi;
     private ContabilitaService service;
 
@@ -31,8 +33,9 @@ class ContabilitaServiceTest {
         conti = mock(ContoContabileRepository.class);
         primaNota = mock(PrimaNotaRepository.class);
         documenti = mock(DocumentoAmministrativoRepository.class);
+        anagrafiche = mock(AnagraficaAmministrativaRepository.class);
         periodi = mock(PeriodoContabileRepository.class);
-        service = new ContabilitaService(conti, primaNota, documenti, periodi);
+        service = new ContabilitaService(conti, primaNota, documenti, anagrafiche, periodi);
     }
 
     @Test
