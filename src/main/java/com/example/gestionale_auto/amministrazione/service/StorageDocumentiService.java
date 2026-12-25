@@ -9,6 +9,8 @@ import okhttp3.RequestBody;
 import okhttp3.Response;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -52,7 +54,7 @@ public class StorageDocumentiService {
 
     public byte[] leggi(String path) throws IOException {
         if (path == null || !path.matches("amministrazione/[0-9a-fA-F-]{36}/[A-Za-z0-9._ -]{1,180}")) {
-            throw new IllegalArgumentException("Percorso allegato non valido");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Percorso allegato non valido");
         }
         String url = config.getStorageUrl() + "/object/" + bucket + "/" + path;
         Request request = new Request.Builder()
@@ -89,8 +91,8 @@ public class StorageDocumentiService {
     }
 
     private void valida(MultipartFile file) throws IOException {
-        if (file == null || file.isEmpty()) throw new IllegalArgumentException("Seleziona un file non vuoto");
-        if (file.getSize() > MAX_BYTES) throw new IllegalArgumentException("Il file non può superare 15 MB");
+        if (file == null || file.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seleziona un file non vuoto");
+        if (file.getSize() > MAX_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Il file non può superare 15 MB");
         String nome = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
         String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
         byte[] bytes = file.getBytes();
@@ -101,7 +103,7 @@ public class StorageDocumentiService {
         boolean xml = nome.endsWith(".xml")
             && (type.equals("application/xml") || type.equals("text/xml") || type.equals("application/octet-stream"))
             && inizio.startsWith("<");
-        if (!pdf && !xml) throw new IllegalArgumentException("Sono ammessi esclusivamente file PDF e XML validi");
+        if (!pdf && !xml) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sono ammessi esclusivamente file PDF e XML validi");
     }
 
     private String nomeSicuro(String originale) {
