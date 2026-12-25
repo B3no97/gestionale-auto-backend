@@ -42,8 +42,10 @@ class LiquidazioneMargineGlobaleServiceTest {
         LocalDate dal = LocalDate.of(2026, 1, 1);
         LocalDate al = LocalDate.of(2026, 1, 31);
         BigDecimal apertura = new BigDecimal("125.50");
-        when(liquidazioni.existsByDalLessThanEqualAndAlGreaterThanEqual(al, dal)).thenReturn(false);
-        when(liquidazioni.findTopByAlBeforeOrderByAlDesc(dal)).thenReturn(Optional.empty());
+        when(liquidazioni.existsByStatoNotAndDalLessThanEqualAndAlGreaterThanEqual(
+            StatoLiquidazioneMargineGlobale.ANNULLATA, al, dal)).thenReturn(false);
+        when(liquidazioni.findTopByStatoNotAndAlBeforeOrderByAlDesc(
+            StatoLiquidazioneMargineGlobale.ANNULLATA, dal)).thenReturn(Optional.empty());
         when(operazioni.findAllByDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(dal, al)).thenReturn(List.of());
         when(calcoli.calcolaPeriodo(dal, al, apertura)).thenReturn(prospetto(dal, al, apertura));
         when(liquidazioni.save(any(LiquidazioneMargineGlobale.class))).thenAnswer(invocation -> {
