@@ -4,6 +4,7 @@ import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativ
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.dto.PrimaNotaResponse;
+import com.example.gestionale_auto.contabilita.dto.PropostaContabileAutomaticaResponse;
 import com.example.gestionale_auto.contabilita.model.*;
 import com.example.gestionale_auto.contabilita.repository.CausaleContabileRepository;
 import com.example.gestionale_auto.contabilita.repository.PeriodoContabileRepository;
@@ -137,6 +138,64 @@ public class PropostaContabileService {
 
         PrimaNota salvata = primaNota.save(proposta);
         return contabilita.dettaglioPrimaNota(salvata.getId());
+    }
+
+    /**
+     * Seleziona autonomamente la causale in base a tipo documento e controparte.
+     * Una causale specifica per controparte ha precedenza su una causale generica.
+     * Le ambiguità non vengono risolte arbitrariamente.
+     */
+    @Transactional
+    public PropostaContabileAutomaticaResponse generaBozzaAutomatica(Long documentoId) {
+        DocumentoAmministrativo documento = documenti.findByIdForUpdate(documentoId)
+            .orElseThrow(() -> new NotFoundException("Documento amministrativo non trovato: " + documentoId));
+        List<CausaleContabile> candidati = causali
+            .findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(documento.getTipo());
+
+        if (candidati.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Non esiste ancora una causale attiva per il tipo di documento. Configurare una regola una sola volta: VECTO la riutilizzerà per i documenti successivi.");
+        }
+
+        Long anagraficaDocumentoId = documento.getAnagrafica() == null
+            ? null : documento.getAnagrafica().getId();
+        List<CausaleContabile> specifiche = anagraficaDocumentoId == null ? List.of()
+            : candidati.stream()
+                .filter(c -> c.getAnagrafica() != null
+                    && anagraficaDocumentoId.equals(c.getAnagrafica().getId()))
+                .toList();
+
+        CausaleContabile selezionata;
+        BigDecimal confidenza;
+        String motivazione;
+        if (specifiche.size() == 1) {
+            selezionata = specifiche.get(0);
+            confidenza = new BigDecimal("100.00");
+            motivazione = "Corrispondenza esatta per tipo documento e controparte già associata a una causale specifica.";
+        } else if (specifiche.size() > 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Sono presenti più causali attive per la stessa controparte e tipologia documento. Disattivare o unificare le regole duplicate.");
+        } else {
+            List<CausaleContabile> generiche = candidati.stream()
+                .filter(c -> c.getAnagrafica() == null)
+                .toList();
+            if (generiche.size() == 1) {
+                selezionata = generiche.get(0);
+                confidenza = new BigDecimal("85.00");
+                motivazione = "Corrispondenza per tipologia documento tramite causale generica; la controparte non ha una regola specifica.";
+            } else if (generiche.size() > 1) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Sono presenti più causali generiche attive per questo tipo di documento. VECTO non sceglie arbitrariamente tra regole concorrenti.");
+            } else {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Nessuna causale automatica corrisponde al documento. Serve configurare una regola per questa controparte o una causale generica.");
+            }
+        }
+
+        PrimaNotaResponse proposta = generaBozza(documentoId, selezionata.getId());
+        return new PropostaContabileAutomaticaResponse(
+            selezionata.getId(), selezionata.getCodice(), selezionata.getVersione(),
+            confidenza, motivazione, proposta);
     }
 
     private AnagraficaAmministrativa anagraficaPerRiga(
