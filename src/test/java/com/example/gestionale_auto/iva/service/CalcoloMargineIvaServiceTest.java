@@ -27,7 +27,7 @@ class CalcoloMargineIvaServiceTest {
 
     @BeforeEach
     void setUp() {
-        configurazioni = mock(ConfigurazioneIvaRepository.class);
+        configurazioni = mock(ConfigurazioneIvaVersioneRepository.class);
         operazioni = mock(OperazioneMargineIvaRepository.class);
         regimi = mock(RegimeIvaVeicoloRepository.class);
         calcoli = mock(CalcoloMargineIvaRepository.class);
