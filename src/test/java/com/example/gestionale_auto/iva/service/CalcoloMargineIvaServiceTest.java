@@ -115,6 +115,10 @@ class CalcoloMargineIvaServiceTest {
         c.setPeriodicita(PeriodicitaIva.MENSILE);
         c.setStato(StatoConfigurazioneIva.CONFERMATA);
         c.setValidaDal(LocalDate.of(2026, 1, 1));
+        if (metodo == MetodoMargine.ANALITICO) {
+            c.setDataOpzioneMetodo(LocalDate.of(2026, 1, 1));
+            c.setRiferimentoOpzioneMetodo("Opzione comunicata - protocollo di prova");
+        }
         return c;
     }
 
