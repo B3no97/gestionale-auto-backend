@@ -27,7 +27,7 @@ public class OperazioniMargineIvaService {
     private final AutoRepository autoRepository;
     private final DocumentoAmministrativoRepository documenti;
     private final RegimeIvaVeicoloRepository regimiVeicoli;
-    private final ConfigurazioneIvaRepository configurazioni;
+    private final ConfigurazioneIvaVersioneRepository configurazioni;
 
     @Transactional(readOnly = true)
     public List<OperazioneMargineIvaResponse> elenco() {
@@ -112,15 +112,16 @@ public class OperazioniMargineIvaService {
                 "Un'operazione di vendita può essere validata solo dopo che il veicolo risulta venduto nel Parco Auto.");
         }
 
-        ConfigurazioneIva configurazione = configurazioni.findById(1L).orElse(null);
-        if (configurazione != null
-                && configurazione.getRegimeFiscale() != ConfigurazioneIva.RegimeFiscale.MARGINE
+        ConfigurazioneIvaVersione configurazione = configurazioni
+            .findFirstByValidaDalLessThanEqualOrderByValidaDalDesc(operazione.getDataOperazione())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                "Manca una configurazione IVA aziendale confermata alla data dell'operazione."));
+        if (configurazione.getRegimeFiscale() != ConfigurazioneIva.RegimeFiscale.MARGINE
                 && configurazione.getRegimeFiscale() != ConfigurazioneIva.RegimeFiscale.MISTO) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "La configurazione aziendale non prevede il regime del margine.");
+                "La configurazione aziendale applicabile alla data non prevede il regime del margine.");
         }
-        if (configurazione != null && configurazione.getStato() == StatoConfigurazioneIva.CONFERMATA
-                && configurazione.getMetodoMargine() != regime.getMetodoMargine()) {
+        if (configurazione.getMetodoMargine() != regime.getMetodoMargine()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Il metodo del veicolo non coincide con il metodo fiscale aziendale confermato.");
         }
