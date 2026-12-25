@@ -2,6 +2,8 @@ package com.example.gestionale_auto.iva.controller;
 
 import com.example.gestionale_auto.iva.dto.*;
 import com.example.gestionale_auto.iva.service.GestioneIvaService;
+import com.example.gestionale_auto.iva.service.RegistrazioneIvaService;
+import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -14,6 +16,22 @@ import java.util.List;
 @RequiredArgsConstructor
 public class IvaController {
     private final GestioneIvaService service;
+    private final RegistrazioneIvaService registrazioneService;
+
+    @GetMapping("/registrazioni")
+    public List<RegistrazioneIvaResponse> registrazioni() {
+        return registrazioneService.elenco();
+    }
+
+    @GetMapping("/documenti/{documentoId}/registrazione")
+    public RegistrazioneIvaResponse registrazioneDocumento(@PathVariable Long documentoId) {
+        return registrazioneService.perDocumento(documentoId);
+    }
+
+    @PostMapping("/documenti/{documentoId}/registrazione/bozza")
+    public RegistrazioneIvaResponse creaBozzaRegistrazione(@PathVariable Long documentoId) {
+        return registrazioneService.creaBozzaDaDocumento(documentoId);
+    }
 
     @GetMapping("/configurazione")
     public ConfigurazioneIvaResponse configurazione() {
