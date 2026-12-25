@@ -27,7 +27,7 @@ public class ImportazioneZipService {
     private static final int MAX_ENTRIES = 500;
     private static final int MAX_XML_FILES = 100;
     private static final long MAX_XML_BYTES = 15L * 1024 * 1024;
-    private static final long MAX_TOTAL_XML_BYTES = 150L * 1024 * 1024;
+    private static final long MAX_TOTAL_XML_BYTES = 50L * 1024 * 1024;
 
     private final ImportazioneDocumentoService importazione;
 
@@ -69,7 +69,7 @@ public class ImportazioneZipService {
                 byte[] xml = leggiLimitato(zip, MAX_XML_BYTES);
                 totaleDecompresso += xml.length;
                 if (totaleDecompresso > MAX_TOTAL_XML_BYTES) {
-                    throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "I file XML estratti superano complessivamente 150 MB");
+                    throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "I file XML estratti superano complessivamente 50 MB");
                 }
 
                 try {
