@@ -83,6 +83,14 @@ public class RiconoscimentoAnagraficaService {
             ? (perCodiceFiscale.isEmpty() ? null : perCodiceFiscale.get(0))
             : perPartitaIva.get(0);
         if (esistente != null) {
+            String partitaIvaEsistente = normalizzaPartitaIva(esistente.getPartitaIva(), "IT");
+            String codiceFiscaleEsistente = normalizzaIdentificativo(esistente.getCodiceFiscale());
+            if ((partitaIva != null && partitaIvaEsistente != null && !partitaIva.equals(partitaIvaEsistente))
+                    || (codiceFiscale != null && codiceFiscaleEsistente != null
+                        && !codiceFiscale.equals(codiceFiscaleEsistente))) {
+                return new EsitoRiconoscimento(null, "CONFLITTO",
+                    "Un identificativo fiscale coincide con un'anagrafica, ma l'altro identificativo presente nel documento è diverso. Nessuna associazione automatica eseguita.");
+            }
             aggiornaDatiMancanti(esistente, soggetto, partitaIva, codiceFiscale, direzione);
             return new EsitoRiconoscimento(anagrafiche.save(esistente), "ASSOCIATA_ESISTENTE",
                 "Controparte riconosciuta tramite identificativo fiscale esatto.");
