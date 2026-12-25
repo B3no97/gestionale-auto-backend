@@ -53,7 +53,7 @@ class CalcoloMargineIvaServiceTest {
                 operazione(3L, auto, DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
                     TipoOperazioneMargineIva.RIPARAZIONE, "1000.00", dal.plusDays(5), MetodoMargine.GLOBALE),
                 operazione(4L, auto, DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
-                    TipoOperazioneMargineIva.SPESA_ACCESSORIA, "500.00", dal.plusDays(6), MetodoMargine.GLOBALE)
+                    TipoOperazioneMargineIva.SPESA_ACCESSORIA_ACQUISTO, "500.00", dal.plusDays(6), MetodoMargine.GLOBALE)
             ));
         when(regimi.findByAutoId(5L)).thenReturn(Optional.of(regime(auto, MetodoMargine.GLOBALE)));
         when(calcoli.save(any(CalcoloMargineIva.class))).thenAnswer(invocation -> {
