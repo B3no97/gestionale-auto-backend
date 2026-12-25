@@ -18,6 +18,7 @@ public record ConfigurazioneIvaRequest(
     @NotNull PeriodicitaIva periodicita,
     @NotNull StatoConfigurazioneIva stato,
     LocalDate validaDal,
-    @Size(max = 4000) String note
-) {
-}
+    @Size(max = 4000) String note,
+    LocalDate dataOpzioneMetodo,
+    @Size(max = 255) String riferimentoOpzioneMetodo
+) {}
