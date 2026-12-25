@@ -60,7 +60,7 @@ Le API ereditano l'autenticazione JWT già applicata a tutte le rotte non pubbli
 
 1. Importare in modo tipizzato le righe `DatiRiepilogo` e i dati documento dalla FatturaPA.
 2. Introdurre registrazioni IVA e righe contabili, senza usare il solo totale documento.
-3. Implementare motori distinti per margine globale e analitico, con regole fiscali versionate per data di efficacia.
+3. Completare il motore del margine globale e, in un modulo separato, il metodo analitico, con regole fiscali versionate per data di efficacia.
 4. Implementare registri, liquidazioni, riporti e riconciliazioni.
 5. Generare i dati LIPE e l'esportazione secondo le specifiche ufficiali vigenti.
 6. Verificare ogni periodo in parallelo con la contabilità del professionista prima dell'utilizzo fiscale.
@@ -78,7 +78,9 @@ Ogni operazione viene collegata a un'automobile e a un documento amministrativo.
 
 La registrazione nasce in stato `DA_VERIFICARE`. Per validarla è necessario che il veicolo abbia una classificazione fiscale validata come `REGIME_MARGINE`, con metodo globale o analitico esplicito, e che il tipo del documento sia coerente con l'operazione. Le duplicazioni per documento, veicolo e tipo sono bloccate. Le operazioni validate possono essere stornate con evento tracciato, non cancellate.
 
-Questa fase raccoglie e valida i dati del registro, ma **non calcola ancora il margine né l'IVA**. Il metodo aziendale e la sua decorrenza restano da confermare; nessuna operazione alimenta liquidazioni o LIPE.
+Questa fase raccoglie e valida i dati del registro. Il prospetto di simulazione del margine globale è disponibile tramite `GET /api/iva/margine/liquidazione?dal=YYYY-MM-DD&al=YYYY-MM-DD`: richiede configurazione aziendale confermata, metodo globale e periodicità mensile o trimestrale. Include acquisti, vendite, riparazioni, spese accessorie, rettifiche e riporto dell'eccedenza negativa calcolata sui periodi precedenti. Considera solo operazioni validate con snapshot del metodo globale e restituisce il dettaglio documentale.
+
+Il prospetto non è una liquidazione IVA: non calcola l'imposta sul margine, non gestisce ancora esportazioni e altre operazioni non imponibili che richiedono trattamento separato, non chiude né congela il periodo e si ricalcola sui dati validati presenti. Le operazioni di riparazione e accessorie sono esposte separatamente e incluse nel costo secondo le istruzioni del metodo globale. Prima dell'uso fiscale occorre completare la gestione delle aliquote/margini per aliquota, delle operazioni particolari, dei registri obbligatori, delle chiusure e delle riconciliazioni.
 
 ## Normativa versionata
 
@@ -104,3 +106,15 @@ Ogni riga importata nasce con trattamento `DA_VERIFICARE`. Prima di validare la 
 Il registro operativo `GET /api/iva/registro` considera esclusivamente registrazioni validate. Espone le righe originali e riepiloga imponibili documentali non-margine, imposta acquisti, IVA detraibile per le righe ordinarie, imposta vendite ordinarie e totale dei riepiloghi delle vendite in regime del margine. Quest'ultimo totale **non è il margine imponibile** e non viene utilizzato per calcolare l'IVA del margine.
 
 Il calcolo automatico della detraibilità è limitato alle righe classificate `ORDINARIO`; reverse charge, regimi speciali, rettifiche e operazioni marginali richiedono motori dedicati. Il registro non è ancora una liquidazione IVA e non produce LIPE.
+
+
+## Simulazione del margine globale
+
+Il servizio `MargineGlobaleService` produce un prospetto mensile o trimestrale read-only. Per il periodo richiesto:
+- somma i corrispettivi di vendita;
+- somma acquisti, riparazioni e spese accessorie;
+- tratta le rettifiche di acquisto come riduzione dei costi e le rettifiche di vendita come riduzione dei corrispettivi;
+- calcola il margine del periodo e sottrae l'eccedenza negativa riportata;
+- espone il margine positivo lordo o l'eccedenza negativa da riportare.
+
+Il riporto è ricostruito ricalcolando in sequenza i periodi precedenti sulla base delle operazioni attualmente validate. Non esiste ancora una chiusura immutabile del periodo: lo storno di un'operazione storica può quindi modificare anche i prospetti successivi. La risposta contiene un'avvertenza esplicita e non calcola l'IVA dovuta. Il prospetto è un controllo gestionale, non una dichiarazione o liquidazione ufficiale.
