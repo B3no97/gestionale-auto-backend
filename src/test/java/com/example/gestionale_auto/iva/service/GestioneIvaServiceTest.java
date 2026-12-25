@@ -2,6 +2,7 @@ package com.example.gestionale_auto.iva.service;
 
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.iva.dto.RegimeIvaVeicoloRequest;
+import com.example.gestionale_auto.iva.dto.ConfigurazioneIvaRequest;
 import com.example.gestionale_auto.iva.model.*;
 import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaRepository;
 import com.example.gestionale_auto.iva.repository.RegimeIvaVeicoloRepository;
@@ -32,6 +33,27 @@ class GestioneIvaServiceTest {
         autoRepository = mock(AutoRepository.class);
         documenti = mock(DocumentoAmministrativoRepository.class);
         service = new GestioneIvaService(configurazioni, regimiVeicoli, autoRepository, documenti);
+    }
+
+    @Test
+    void consenteMetodoMargineGlobaleConRegimeMistoConfermato() {
+        when(configurazioni.findById(1L)).thenReturn(Optional.empty());
+        when(configurazioni.save(any(ConfigurazioneIva.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.salvaConfigurazione(new ConfigurazioneIvaRequest(
+            "02774460204",
+            ConfigurazioneIva.RegimeFiscale.MISTO,
+            MetodoMargine.GLOBALE,
+            PeriodicitaIva.MENSILE,
+            StatoConfigurazioneIva.CONFERMATA,
+            java.time.LocalDate.of(2027, 1, 1),
+            "Regime misto da applicare in base alla provenienza dei veicoli"
+        ));
+
+        assertEquals(ConfigurazioneIva.RegimeFiscale.MISTO, response.regimeFiscale());
+        assertEquals(MetodoMargine.GLOBALE, response.metodoMargine());
+        assertEquals(StatoConfigurazioneIva.CONFERMATA, response.stato());
     }
 
     @Test
