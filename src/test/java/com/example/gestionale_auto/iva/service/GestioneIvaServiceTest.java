@@ -5,6 +5,7 @@ import com.example.gestionale_auto.iva.dto.RegimeIvaVeicoloRequest;
 import com.example.gestionale_auto.iva.dto.ConfigurazioneIvaRequest;
 import com.example.gestionale_auto.iva.model.*;
 import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaRepository;
+import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaVersioneRepository;
 import com.example.gestionale_auto.iva.repository.RegimeIvaVeicoloRepository;
 import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.repository.AutoRepository;
