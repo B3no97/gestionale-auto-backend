@@ -64,6 +64,38 @@ public class ContabilitaService {
         return risposta(conti.save(conto));
     }
 
+    @Transactional
+    public ContoContabileResponse aggiornaConto(Long id, ContoContabileRequest request) {
+        ContoContabile conto = conti.findById(id)
+            .orElseThrow(() -> new NotFoundException("Conto contabile non trovato: " + id));
+        String codice = request.codice().trim();
+        conti.findByCodiceIgnoreCase(codice)
+            .filter(esistente -> !esistente.getId().equals(id))
+            .ifPresent(esistente -> { throw new ResponseStatusException(HttpStatus.CONFLICT, "Esiste già un conto con questo codice."); });
+        ContoContabile padre = null;
+        if (request.contoPadreId() != null) {
+            if (request.contoPadreId().equals(id)) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Un conto non può essere padre di sé stesso.");
+            }
+            padre = conti.findById(request.contoPadreId())
+                .orElseThrow(() -> new NotFoundException("Conto padre non trovato: " + request.contoPadreId()));
+            if (padre.isMovimentabile() || padre.getClasse() != request.classe()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Il conto padre deve essere un conto di gruppo della stessa classe.");
+            }
+        }
+        if (!request.attivo() && primaNota.existsByRigheContoId(id)) {
+            // Un conto già usato resta nello storico, ma può essere disattivato.
+        }
+        conto.setCodice(codice);
+        conto.setDescrizione(request.descrizione().trim());
+        conto.setClasse(request.classe());
+        conto.setContoPadre(padre);
+        conto.setMovimentabile(request.movimentabile() == null || request.movimentabile());
+        conto.setAttivo(request.attivo() == null || request.attivo());
+        return risposta(conti.save(conto));
+    }
+
     @Transactional(readOnly = true)
     public List<PrimaNotaResponse> elencoPrimaNota() {
         return primaNota.findAllByOrderByDataRegistrazioneDescIdDesc().stream().map(this::risposta).toList();
