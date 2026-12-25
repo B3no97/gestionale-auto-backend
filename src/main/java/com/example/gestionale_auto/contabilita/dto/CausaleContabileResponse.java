@@ -10,6 +10,8 @@ public record CausaleContabileResponse(
     String codice,
     String descrizione,
     DocumentoAmministrativo.Tipo tipoDocumento,
+    Long anagraficaId,
+    String anagraficaDenominazione,
     boolean attiva,
     int versione,
     Instant creataIl,
