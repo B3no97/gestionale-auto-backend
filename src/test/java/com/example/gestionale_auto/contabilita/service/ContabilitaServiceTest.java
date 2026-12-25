@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.contabilita.service;
 
+import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
 import com.example.gestionale_auto.amministrazione.repository.AnagraficaAmministrativaRepository;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.dto.*;
@@ -36,6 +37,40 @@ class ContabilitaServiceTest {
         anagrafiche = mock(AnagraficaAmministrativaRepository.class);
         periodi = mock(PeriodoContabileRepository.class);
         service = new ContabilitaService(conti, primaNota, documenti, anagrafiche, periodi);
+    }
+
+    @Test
+    void collegaUnaRigaDiPrimaNotaAllAnagraficaIndicata() {
+        ContoContabile crediti = conto(1L, "110", true);
+        ContoContabile ricavi = conto(2L, "400", true);
+        AnagraficaAmministrativa cliente = new AnagraficaAmministrativa();
+        cliente.setId(55L);
+        cliente.setDenominazione("Cliente di prova");
+        when(conti.findById(1L)).thenReturn(Optional.of(crediti));
+        when(conti.findById(2L)).thenReturn(Optional.of(ricavi));
+        when(anagrafiche.findById(55L)).thenReturn(Optional.of(cliente));
+        when(primaNota.save(any(PrimaNota.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        PrimaNotaRequest request = new PrimaNotaRequest(
+            LocalDate.of(2026, 12, 1),
+            "Fattura cliente",
+            null,
+            OriginePrimaNota.MANUALE,
+            null,
+            null,
+            List.of(
+                new RigaPrimaNotaRequest(1L, 1, "Credito verso cliente",
+                    new BigDecimal("100.00"), null, 55L),
+                new RigaPrimaNotaRequest(2L, 2, "Ricavo", null, new BigDecimal("100.00"))
+            )
+        );
+
+        var response = service.creaBozza(request);
+
+        assertEquals(55L, response.righe().get(0).anagraficaId());
+        assertEquals("Cliente di prova", response.righe().get(0).anagraficaDenominazione());
+        assertNull(response.righe().get(1).anagraficaId());
+        verify(anagrafiche).findById(55L);
     }
 
     @Test
