@@ -240,7 +240,7 @@ public class ImportazioneDocumentoService {
         }
         try (PDDocument pdf = new PDDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             for (int start = 0; start < lines.size(); start += linesPerPage) {
-                BufferedImage pageImage = new BufferedImage(imageWidth, imageHeight, BufferedImage.TYPE_BYTE_BINARY);
+                BufferedImage pageImage = new BufferedImage(imageWidth, imageHeight, BufferedImage.TYPE_BYTE_GRAY);
                 Graphics2D graphics = pageImage.createGraphics();
                 graphics.setColor(Color.WHITE);
                 graphics.fillRect(0, 0, imageWidth, imageHeight);
