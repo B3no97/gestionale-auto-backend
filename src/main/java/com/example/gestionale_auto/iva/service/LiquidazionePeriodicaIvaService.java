@@ -139,8 +139,9 @@ public class LiquidazionePeriodicaIvaService {
             JsonNode snapshot = objectMapper.readTree(chiusura.get().getDatiSnapshot());
             JsonNode imposta = snapshot.get("ivaMargineTotale");
             if (imposta == null || imposta.isNull()) {
+                if (!presenti) return ZERO;
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "La chiusura del margine non contiene il calcolo IVA per aliquota. Riaprire la verifica del prospetto.");
+                    "La chiusura del margine non contiene il calcolo IVA per aliquota. Verificare la chiusura prima di procedere.");
             }
             return imposta.decimalValue();
         } catch (ResponseStatusException e) {
