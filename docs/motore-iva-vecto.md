@@ -26,7 +26,7 @@ La configurazione singleton è intenzionale: il gestionale attualmente opera per
 - `iva_configurazioni`: profilo fiscale aziendale e decorrenza.
 - `iva_regimi_veicoli`: provenienza, trattamento e stato di verifica per veicolo.
 - `iva_registrazioni`: bozza di registrazione collegata univocamente al documento.
-- `iva_registrazioni_righe`: singoli riepiloghi IVA importati, con aliquota, natura, imponibile, imposta, esigibilità e snapshot originale.
+- `iva_registrazioni_righe`: singoli riepiloghi IVA importati, con aliquota, natura, imponibile, imposta, esigibilità, trattamento fiscale, percentuale di detraibilità e snapshot originale.
 - `iva_operazioni_margine`: acquisti, vendite, riparazioni, spese accessorie e rettifiche collegati al veicolo e al documento.
 - `iva_operazioni_margine_eventi`: storico append-only di creazione, validazione e storno.
 
@@ -34,6 +34,7 @@ Le tabelle sono create da Hibernate tramite le entità JPA. Le tabelle `admin_*`
 
 ## API
 
+- `GET /api/iva/registro?dal=YYYY-MM-DD&al=YYYY-MM-DD` per consultare le righe validate e il riepilogo del periodo.
 - `GET /api/iva/registrazioni`
 - `GET /api/iva/documenti/{documentoId}/registrazione`
 - `POST /api/iva/documenti/{documentoId}/registrazione/bozza`
@@ -94,3 +95,12 @@ Riferimenti ufficiali:
 - Dipartimento Giustizia Tributaria, art. 145: https://def.giustiziatributaria.gov.it/DocTribFrontend/executePrintArticolo.do?articolo=Articolo+145
 
 Il passaggio di riferimenti normativi è gestito per data di operazione, non con una sostituzione retroattiva delle registrazioni 2026.
+
+
+## Classificazione delle righe IVA e registro operativo
+
+Ogni riga importata nasce con trattamento `DA_VERIFICARE`. Prima di validare la registrazione, l'operatore deve classificare ciascuna riga come ordinaria, esente, non imponibile, fuori campo, regime del margine, reverse charge o altro. Per ogni riga di acquisto deve inoltre indicare la percentuale di detraibilità, anche quando pari a zero.
+
+Il registro operativo `GET /api/iva/registro` considera esclusivamente registrazioni validate. Espone le righe originali e riepiloga imponibili documentali non-margine, imposta acquisti, IVA detraibile per le righe ordinarie, imposta vendite ordinarie e totale dei riepiloghi delle vendite in regime del margine. Quest'ultimo totale **non è il margine imponibile** e non viene utilizzato per calcolare l'IVA del margine.
+
+Il calcolo automatico della detraibilità è limitato alle righe classificate `ORDINARIO`; reverse charge, regimi speciali, rettifiche e operazioni marginali richiedono motori dedicati. Il registro non è ancora una liquidazione IVA e non produce LIPE.

@@ -10,6 +10,7 @@ import com.example.gestionale_auto.iva.dto.RigaRegistrazioneIvaRequest;
 import com.example.gestionale_auto.iva.dto.EventoRegistrazioneIvaResponse;
 import com.example.gestionale_auto.iva.model.EventoRegistrazioneIva;
 import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
+import com.example.gestionale_auto.iva.model.TrattamentoRigaIva;
 import com.example.gestionale_auto.iva.repository.EventoRegistrazioneIvaRepository;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -115,6 +116,8 @@ public class RegistrazioneIvaService {
             entity.setImposta(r.imposta());
             entity.setEsigibilitaIva(r.esigibilitaIva());
             entity.setRiferimentoNormativo(r.riferimentoNormativo());
+            entity.setTrattamento(r.trattamento());
+            entity.setPercentualeDetraibilita(r.percentualeDetraibilita());
         }
         RegistrazioneIva salvata = registrazioni.save(registrazione);
         registraEvento(salvata, EventoRegistrazioneIva.Tipo.MODIFICA_DATI, request.motivoModifica(), prima, serializza(salvata));
@@ -138,6 +141,33 @@ public class RegistrazioneIvaService {
                     || (r.getAliquotaIva() == null && (r.getNatura() == null || r.getNatura().isBlank()))) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Completare aliquota/natura, imponibile e imposta in tutte le righe prima della validazione.");
+            }
+            if (r.getTrattamento() == null || r.getTrattamento() == TrattamentoRigaIva.DA_VERIFICARE) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Classificare il trattamento fiscale di ogni riga prima della validazione.");
+            }
+            if (registrazione.getDirezione() == RegistrazioneIva.Direzione.ACQUISTO
+                    && r.getPercentualeDetraibilita() == null) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Indicare la percentuale di detraibilità per ogni riga di acquisto, anche quando è pari a zero.");
+            }
+            if (r.getPercentualeDetraibilita() != null
+                    && (r.getPercentualeDetraibilita().scale() > 2
+                        || r.getPercentualeDetraibilita().signum() < 0
+                        || r.getPercentualeDetraibilita().compareTo(new BigDecimal("100.00")) > 0)) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "La percentuale di detraibilità deve essere compresa tra 0 e 100.");
+            }
+            if (r.getTrattamento() == TrattamentoRigaIva.ORDINARIO
+                    && (r.getAliquotaIva() == null || r.getAliquotaIva().signum() <= 0)) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Una riga classificata come ordinaria deve indicare un'aliquota IVA positiva.");
+            }
+            if (r.getTrattamento() == TrattamentoRigaIva.REGIME_MARGINE
+                    && registrazione.getDirezione() == RegistrazioneIva.Direzione.ACQUISTO
+                    && r.getPercentualeDetraibilita().signum() != 0) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "L'IVA relativa a un acquisto classificato nel regime del margine non viene detratta in questa registrazione.");
             }
         }
         String prima = serializza(registrazione);
@@ -202,6 +232,8 @@ public class RegistrazioneIvaService {
                 m.put("imposta", r.getImposta());
                 m.put("esigibilitaIva", r.getEsigibilitaIva());
                 m.put("riferimentoNormativo", r.getRiferimentoNormativo());
+                m.put("trattamento", r.getTrattamento());
+                m.put("percentualeDetraibilita", r.getPercentualeDetraibilita());
                 m.put("datiOriginali", r.getDatiOriginali());
                 return m;
             }).toList());
@@ -258,6 +290,7 @@ public class RegistrazioneIvaService {
             riga.setImposta(decimal(riepilogo.path("imposta")));
             riga.setEsigibilitaIva(text(riepilogo.path("esigibilitaIva")));
             riga.setRiferimentoNormativo(text(riepilogo.path("riferimentoNormativo")));
+            riga.setTrattamento(TrattamentoRigaIva.DA_VERIFICARE);
             try {
                 riga.setDatiOriginali(objectMapper.writeValueAsString(riepilogo));
             } catch (JsonProcessingException e) {
@@ -310,7 +343,8 @@ public class RegistrazioneIvaService {
         List<RigaRegistrazioneIvaResponse> righe = e.getRighe().stream()
             .map(r -> new RigaRegistrazioneIvaResponse(r.getId(), r.getNumeroRiga(),
                 r.getAliquotaIva(), r.getNatura(), r.getImponibile(), r.getImposta(),
-                r.getEsigibilitaIva(), r.getRiferimentoNormativo(), r.getDatiOriginali()))
+                r.getEsigibilitaIva(), r.getRiferimentoNormativo(), r.getDatiOriginali(),
+                r.getTrattamento(), r.getPercentualeDetraibilita()))
             .toList();
         return new RegistrazioneIvaResponse(e.getId(), d.getId(), d.getNumeroDocumento(),
             d.getDataDocumento(), e.getDirezione(), e.getDataRegistrazione(), e.getTipoDocumentoXml(),
