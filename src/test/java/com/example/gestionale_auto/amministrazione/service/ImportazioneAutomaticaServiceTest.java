@@ -78,6 +78,25 @@ class ImportazioneAutomaticaServiceTest {
         assertTrue(leggi(risultato).path("automazioneContabile").path("autocontabilizzata").asBoolean());
     }
 
+    @Test
+    void conservaLaBozzaQuandoFallisceLaContabilizzazioneAutomatica() {
+        DocumentoAmministrativo documento = documento();
+        PrimaNotaResponse bozza = primaNota();
+        when(importazione.conferma(any(ImportazioneConfermaRequest.class))).thenReturn(documento);
+        when(proposte.generaBozzaAutomatica(42L)).thenReturn(new PropostaContabileAutomaticaResponse(
+            7L, "ACQ-SPECIFICA", 2, new BigDecimal("100.00"), "Controparte verificata", bozza, true));
+        when(contabilita.contabilizza(99L)).thenThrow(
+            new ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Periodo contabile chiuso"));
+        when(documenti.save(any(DocumentoAmministrativo.class))).thenAnswer(i -> i.getArgument(0));
+
+        DocumentoAmministrativo risultato = service.conferma(new ImportazioneConfermaRequest(null, null));
+
+        verify(contabilita).contabilizza(99L);
+        assertEquals("DA_VERIFICARE", leggi(risultato).path("automazioneContabile").path("stato").asText());
+        assertEquals(99L, leggi(risultato).path("automazioneContabile").path("primaNotaId").asLong());
+        assertTrue(leggi(risultato).path("automazioneContabile").path("autocontabilizzazioneRichiesta").asBoolean());
+    }
+
     private PrimaNotaResponse primaNota() {
         return new PrimaNotaResponse(99L, LocalDate.of(2026, 12, 1), "Fattura", 42L, "1/2026",
             null, null, null, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
