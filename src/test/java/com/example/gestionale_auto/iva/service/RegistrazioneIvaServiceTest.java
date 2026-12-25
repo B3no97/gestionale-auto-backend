@@ -8,6 +8,7 @@ import com.example.gestionale_auto.iva.dto.AggiornaRegistrazioneIvaRequest;
 import com.example.gestionale_auto.iva.dto.RigaRegistrazioneIvaRequest;
 import com.example.gestionale_auto.iva.repository.EventoRegistrazioneIvaRepository;
 import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
+import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
 import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
