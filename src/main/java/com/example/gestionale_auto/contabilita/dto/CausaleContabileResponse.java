@@ -16,5 +16,6 @@ public record CausaleContabileResponse(
     int versione,
     Instant creataIl,
     Instant modificataIl,
-    List<RigaCausaleContabileResponse> righe
+    List<RigaCausaleContabileResponse> righe,
+    boolean autocontabilizza
 ) {}
