@@ -1,0 +1,50 @@
+# Motore IVA VECTO – fondamenta
+
+## Stato iniziale
+
+La configurazione iniziale di M&C Auto registra il regime del margine come ipotesi da verificare, non come trattamento fiscale confermato.
+
+- Partita IVA: 02774460204.
+- Regime fiscale ipotizzato: MARGINE.
+- Metodo del margine: DA_VERIFICARE.
+- Periodicità IVA: DA_VERIFICARE.
+- Stato configurazione: DA_CONFERMARE.
+
+La configurazione singleton è intenzionale: il gestionale attualmente opera per una sola impresa. Se VECTO diventerà multi-azienda, questa configurazione dovrà essere collegata a un'entità azienda.
+
+## Principi
+
+1. Il regime fiscale dell'impresa non determina automaticamente il trattamento di ogni documento o veicolo.
+2. Ogni veicolo deve avere una classificazione fiscale individuale, collegata alla documentazione di acquisto.
+3. Una classificazione DA_VERIFICARE non può alimentare calcoli IVA definitivi.
+4. La validazione richiede provenienza, trattamento, metodo coerente e riferimento documentale.
+5. Il dato estratto dal documento resta distinto dalla classificazione fiscale confermata dall'operatore.
+6. Nessun calcolo del margine globale o analitico viene attivato finché metodo, decorrenza e regole applicabili non sono stati verificati con il professionista incaricato.
+
+## Tabelle iniziali
+
+- `iva_configurazioni`: profilo fiscale aziendale e decorrenza.
+- `iva_regimi_veicoli`: provenienza, trattamento e stato di verifica per veicolo.
+
+Le tabelle sono create da Hibernate tramite le entità JPA. Le tabelle `admin_*` esistenti non vengono rinominate né modificate da questa fase.
+
+## API
+
+- `GET /api/iva/configurazione`
+- `PUT /api/iva/configurazione`
+- `GET /api/iva/veicoli`
+- `GET /api/iva/veicoli/{autoId}/regime`
+- `PUT /api/iva/veicoli/{autoId}/regime`
+
+Le API ereditano l'autenticazione JWT già applicata a tutte le rotte non pubbliche.
+
+## Fasi successive
+
+1. Importare in modo tipizzato le righe `DatiRiepilogo` e i dati documento dalla FatturaPA.
+2. Introdurre registrazioni IVA e righe contabili, senza usare il solo totale documento.
+3. Implementare motori distinti per margine globale e analitico, con regole fiscali versionate per data di efficacia.
+4. Implementare registri, liquidazioni, riporti e riconciliazioni.
+5. Generare i dati LIPE e l'esportazione secondo le specifiche ufficiali vigenti.
+6. Verificare ogni periodo in parallelo con la contabilità del professionista prima dell'utilizzo fiscale.
+
+Questa prima fase non genera registrazioni contabili, liquidazioni o comunicazioni LIPE e non costituisce una conferma del regime fiscale effettivamente adottato.
