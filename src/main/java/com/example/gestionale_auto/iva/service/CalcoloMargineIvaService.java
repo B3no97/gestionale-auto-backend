@@ -133,6 +133,10 @@ public class CalcoloMargineIvaService {
     }
 
     private void verificaRiportoPrimaConferma(CalcoloMargineIva calcolo) {
+        if (calcoli.existsByDataFineBeforeAndStato(calcolo.getDataInizio(), StatoCalcoloMargineIva.BOZZA)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Esiste un calcolo globale precedente ancora in bozza.");
+        }
         if (calcolo.getMetodoMargine() == MetodoMargine.ANALITICO) {
             if (calcolo.getMargineNegativoPregresso().signum() != 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -222,7 +226,8 @@ public class CalcoloMargineIvaService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Esiste un calcolo globale precedente ancora in bozza. Confermarlo o verificarlo prima di proseguire.");
         }
-        if (calcoli.existsByDataInizioAfterAndStato(request.dal(), StatoCalcoloMargineIva.CONFERMATO)) {
+        if (calcoli.existsByDataInizioAfterAndStato(request.dal(), StatoCalcoloMargineIva.BOZZA)
+                || calcoli.existsByDataInizioAfterAndStato(request.dal(), StatoCalcoloMargineIva.CONFERMATO)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Non è possibile inserire un calcolo globale precedente a un periodo già confermato.");
         }
