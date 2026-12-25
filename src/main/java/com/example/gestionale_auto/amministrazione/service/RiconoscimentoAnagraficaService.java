@@ -36,7 +36,10 @@ public class RiconoscimentoAnagraficaService {
                 "I dati strutturati del documento non sono disponibili: controparte non riconosciuta.");
         }
 
-        Direzione direzione = direzione(documento.tipo(), root.path("campiDocumento").path("direzioneSuggerita").asText(null));
+        String direzioneConfermata = root.path("direzioneConfermata").asText(null);
+        String direzioneSuggerita = root.path("campiDocumento").path("direzioneSuggerita").asText(null);
+        Direzione direzione = direzione(documento.tipo(),
+            direzioneConfermata == null || direzioneConfermata.isBlank() ? direzioneSuggerita : direzioneConfermata);
         if (direzione == Direzione.NON_DETERMINATA) {
             return new EsitoRiconoscimento(null, "DA_VERIFICARE",
                 "La direzione acquisto/vendita non è determinabile con certezza: non viene associata una controparte.");
