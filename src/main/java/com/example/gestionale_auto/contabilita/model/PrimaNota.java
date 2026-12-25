@@ -17,7 +17,10 @@ import java.util.List;
            @Index(name = "idx_prima_nota_data_stato", columnList = "data_registrazione, stato"),
            @Index(name = "idx_prima_nota_documento", columnList = "documento_id")
        },
-       uniqueConstraints = @UniqueConstraint(name = "uk_prima_nota_idempotenza", columnNames = "chiave_idempotenza"))
+       uniqueConstraints = {
+           @UniqueConstraint(name = "uk_prima_nota_idempotenza", columnNames = "chiave_idempotenza"),
+           @UniqueConstraint(name = "uk_prima_nota_storno_di", columnNames = "storno_di_id")
+       })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -45,6 +48,16 @@ public class PrimaNota {
 
     @Column(name = "chiave_idempotenza", length = 180)
     private String chiaveIdempotenza;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "storno_di_id", unique = true)
+    private PrimaNota stornoDi;
+
+    @OneToOne(mappedBy = "stornoDi", fetch = FetchType.LAZY)
+    private PrimaNota storno;
+
+    @Column(name = "motivo_storno", length = 500)
+    private String motivoStorno;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
