@@ -2,6 +2,9 @@ package com.example.gestionale_auto.amministrazione.controller;
 
 import com.example.gestionale_auto.amministrazione.dto.AnagraficaRequest;
 import com.example.gestionale_auto.amministrazione.dto.DocumentoRequest;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
+import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
+import com.example.gestionale_auto.amministrazione.service.ImportazioneDocumentoService;
 import com.example.gestionale_auto.amministrazione.model.AllegatoAmministrativo;
 import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
@@ -25,6 +28,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AmministrazioneController {
     private final AmministrazioneService service;
+    private final ImportazioneDocumentoService importazione;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -49,6 +53,18 @@ public class AmministrazioneController {
     @PostMapping("/documenti")
     public ResponseEntity<DocumentoAmministrativo> creaDocumento(@Valid @RequestBody DocumentoRequest request) {
         return ResponseEntity.status(201).body(service.creaDocumento(request));
+    }
+
+    @PostMapping(value = "/importazioni/anteprima", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ImportazionePreview anteprimaImportazione(@RequestPart("file") MultipartFile file) throws IOException {
+        return importazione.analizza(file);
+    }
+
+    @PostMapping(value = "/importazioni/conferma", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<DocumentoAmministrativo> confermaImportazione(
+            @RequestPart("file") MultipartFile file,
+            @Valid @RequestPart("dati") ImportazioneConfermaRequest request) throws IOException {
+        return ResponseEntity.status(201).body(importazione.conferma(file, request));
     }
 
     @GetMapping("/documenti/{id}/allegati")
