@@ -51,7 +51,7 @@ class OperazioniMargineIvaServiceTest {
         when(operazioni.save(any(OperazioneMargineIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         var response = service.crea(new com.example.gestionale_auto.iva.dto.OperazioneMargineIvaRequest(
-            5L, 20L, TipoOperazioneMargineIva.ACQUISTO, new BigDecimal("12500.00"), "Veicolo AB123CD", null));
+            5L, 20L, TipoOperazioneMargineIva.ACQUISTO, new BigDecimal("12500.00"), null, "Veicolo AB123CD", null));
 
         assertEquals(5L, response.autoId());
         assertEquals(20L, response.documentoId());
@@ -126,6 +126,7 @@ class OperazioniMargineIvaServiceTest {
         operazione.setTipo(tipo);
         operazione.setDataOperazione(documento.getDataDocumento());
         operazione.setImportoLordo(new BigDecimal("15000.00"));
+        if (tipo == TipoOperazioneMargineIva.VENDITA) operazione.setAliquotaIva(new BigDecimal("22.00"));
         operazione.setStato(StatoOperazioneMargineIva.DA_VERIFICARE);
         operazione.setCreataDa("test");
         return operazione;
