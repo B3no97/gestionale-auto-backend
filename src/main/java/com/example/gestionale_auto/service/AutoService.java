@@ -88,7 +88,9 @@ public class AutoService {
         existingAuto.setMarca(auto.getMarca());
         existingAuto.setModello(auto.getModello());
         String nuovaTarga = normalizzaTarga(auto.getTarga());
-        String nuovoTelaio = normalizzaTelaio(auto.getTelaio());
+        // I client meno recenti non inviano il campo telaio: in tal caso si conserva quello già registrato.
+        String nuovoTelaio = auto.getTelaio() == null || auto.getTelaio().isBlank()
+            ? existingAuto.getTelaio() : normalizzaTelaio(auto.getTelaio());
         autoRepository.findByTargaIgnoreCase(nuovaTarga)
             .filter(trovata -> !trovata.getId().equals(id))
             .ifPresent(trovata -> { throw new IllegalArgumentException("Esiste già un veicolo con questa targa."); });
