@@ -41,7 +41,7 @@ public class RigaRegistrazioneIva {
     private String esigibilitaIva;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 24)
+    @Column(length = 24)
     private TrattamentoRigaIva trattamento = TrattamentoRigaIva.DA_VERIFICARE;
 
     @Column(name = "percentuale_detraibilita", precision = 5, scale = 2)
