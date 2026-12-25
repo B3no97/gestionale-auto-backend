@@ -5,6 +5,14 @@ import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministr
 import com.example.gestionale_auto.exception.NotFoundException;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import com.example.gestionale_auto.iva.dto.RigaRegistrazioneIvaResponse;
+import com.example.gestionale_auto.iva.dto.AggiornaRegistrazioneIvaRequest;
+import com.example.gestionale_auto.iva.dto.RigaRegistrazioneIvaRequest;
+import com.example.gestionale_auto.iva.dto.EventoRegistrazioneIvaResponse;
+import com.example.gestionale_auto.iva.model.EventoRegistrazioneIva;
+import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
+import com.example.gestionale_auto.iva.repository.EventoRegistrazioneIvaRepository;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.example.gestionale_auto.iva.model.RegistrazioneIva;
 import com.example.gestionale_auto.iva.model.RigaRegistrazioneIva;
 import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
@@ -20,6 +28,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +37,7 @@ public class RegistrazioneIvaService {
     private final DocumentoAmministrativoRepository documenti;
     private final RegistrazioneIvaRepository registrazioni;
     private final ObjectMapper objectMapper;
+    private final EventoRegistrazioneIvaRepository eventi;
 
     @Transactional(readOnly = true)
     public List<RegistrazioneIvaResponse> elenco() {
@@ -50,6 +61,148 @@ public class RegistrazioneIvaService {
         return registrazioni.findByDocumentoId(documentoId)
             .map(this::risposta)
             .orElseGet(() -> creaDaSnapshot(documento));
+    }
+
+    @Transactional
+    public RegistrazioneIvaResponse aggiorna(Long id, AggiornaRegistrazioneIvaRequest request) {
+        RegistrazioneIva registrazione = registrazioni.findById(id)
+            .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
+        if (registrazione.getStato() != StatoRegistrazioneIva.DA_VERIFICARE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Riaprire la registrazione prima di modificarla. Le registrazioni contabilizzate o stornate non sono modificabili.");
+        }
+        if (request.direzione() == RegistrazioneIva.Direzione.DA_VERIFICARE) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Selezionare la direzione acquisto o vendita.");
+        }
+        Set<Long> ids = new HashSet<>();
+        Set<Integer> numeri = new HashSet<>();
+        if (request.righe().size() != registrazione.getRighe().size()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Il numero delle righe deve coincidere con i riepiloghi importati. L'aggiunta o rimozione di righe sarà gestita con una funzione dedicata.");
+        }
+        for (RigaRegistrazioneIvaRequest r : request.righe()) {
+            if (r.id() != null && !ids.add(r.id())) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Riga IVA duplicata nella richiesta.");
+            }
+            if (!numeri.add(r.numeroRiga())) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Numerazione delle righe IVA duplicata.");
+            }
+            if (r.aliquotaIva() == null && (r.natura() == null || r.natura().isBlank())) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Ogni riga deve indicare un'aliquota IVA oppure una natura.");
+            }
+            if (r.aliquotaIva() != null && r.aliquotaIva().signum() > 0 && r.natura() != null && !r.natura().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Una riga non può avere contemporaneamente aliquota positiva e natura di non imponibilità/esenzione.");
+            }
+            if (r.imponibile().scale() > 2 || r.imposta().scale() > 2) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Imponibile e imposta devono avere al massimo due decimali.");
+            }
+        }
+        String prima = serializza(registrazione);
+        registrazione.setDataRegistrazione(request.dataRegistrazione());
+        registrazione.setDirezione(request.direzione());
+        for (int i = 0; i < registrazione.getRighe().size(); i++) {
+            RigaRegistrazioneIva entity = registrazione.getRighe().get(i);
+            RigaRegistrazioneIvaRequest r = request.righe().get(i);
+            if (r.id() != null && !r.id().equals(entity.getId())) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Le righe devono essere inviate nello stesso ordine della registrazione originale.");
+            }
+            entity.setNumeroRiga(r.numeroRiga());
+            entity.setAliquotaIva(r.aliquotaIva());
+            entity.setNatura(r.natura());
+            entity.setImponibile(r.imponibile());
+            entity.setImposta(r.imposta());
+            entity.setEsigibilitaIva(r.esigibilitaIva());
+            entity.setRiferimentoNormativo(r.riferimentoNormativo());
+        }
+        RegistrazioneIva salvata = registrazioni.save(registrazione);
+        registraEvento(salvata, EventoRegistrazioneIva.Tipo.MODIFICA_DATI, request.motivoModifica(), prima, serializza(salvata));
+        return risposta(salvata);
+    }
+
+    @Transactional
+    public RegistrazioneIvaResponse valida(Long id, String motivo) {
+        RegistrazioneIva registrazione = registrazioni.findById(id)
+            .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
+        if (registrazione.getStato() != StatoRegistrazioneIva.DA_VERIFICARE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo una bozza da verificare può essere validata.");
+        }
+        if (registrazione.getDirezione() == RegistrazioneIva.Direzione.DA_VERIFICARE
+                || registrazione.getDataRegistrazione() == null || registrazione.getRighe().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "La registrazione richiede direzione, data e almeno una riga IVA.");
+        }
+        for (RigaRegistrazioneIva r : registrazione.getRighe()) {
+            if (r.getImponibile() == null || r.getImposta() == null
+                    || (r.getAliquotaIva() == null && (r.getNatura() == null || r.getNatura().isBlank()))) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Completare aliquota/natura, imponibile e imposta in tutte le righe prima della validazione.");
+            }
+        }
+        String prima = serializza(registrazione);
+        registrazione.setStato(StatoRegistrazioneIva.VALIDATA);
+        RegistrazioneIva salvata = registrazioni.save(registrazione);
+        registraEvento(salvata, EventoRegistrazioneIva.Tipo.VALIDAZIONE, motivo, prima, serializza(salvata));
+        return risposta(salvata);
+    }
+
+    @Transactional
+    public RegistrazioneIvaResponse riapri(Long id, String motivo) {
+        RegistrazioneIva registrazione = registrazioni.findById(id)
+            .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
+        if (registrazione.getStato() != StatoRegistrazioneIva.VALIDATA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "È possibile riaprire solo una registrazione validata e non ancora contabilizzata.");
+        }
+        String prima = serializza(registrazione);
+        registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
+        RegistrazioneIva salvata = registrazioni.save(registrazione);
+        registraEvento(salvata, EventoRegistrazioneIva.Tipo.RIAPERTURA, motivo, prima, serializza(salvata));
+        return risposta(salvata);
+    }
+
+    @Transactional(readOnly = true)
+    public List<EventoRegistrazioneIvaResponse> eventi(Long id) {
+        if (!registrazioni.existsById(id)) throw new NotFoundException("Registrazione IVA non trovata: " + id);
+        return eventi.findAllByRegistrazioneIdOrderByCreatoIlDesc(id).stream()
+            .map(e -> new EventoRegistrazioneIvaResponse(e.getId(), e.getTipo(), e.getUtente(),
+                e.getMotivo(), e.getDatiPrecedenti(), e.getDatiSuccessivi(), e.getCreatoIl()))
+            .toList();
+    }
+
+    private void registraEvento(RegistrazioneIva registrazione, EventoRegistrazioneIva.Tipo tipo,
+                                String motivo, String prima, String dopo) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String utente = authentication == null || authentication.getName() == null
+            ? "utente-non-identificato" : authentication.getName();
+        EventoRegistrazioneIva evento = new EventoRegistrazioneIva();
+        evento.setRegistrazione(registrazione);
+        evento.setTipo(tipo);
+        evento.setUtente(utente.length() > 150 ? utente.substring(0, 150) : utente);
+        evento.setMotivo(motivo);
+        evento.setDatiPrecedenti(prima);
+        evento.setDatiSuccessivi(dopo);
+        eventi.save(evento);
+    }
+
+    private String serializza(RegistrazioneIva registrazione) {
+        try {
+            return objectMapper.writeValueAsString(registrazione.getRighe().stream().map(r -> {
+                var m = new java.util.LinkedHashMap<String, Object>();
+                m.put("id", r.getId());
+                m.put("numeroRiga", r.getNumeroRiga());
+                m.put("aliquotaIva", r.getAliquotaIva());
+                m.put("natura", r.getNatura());
+                m.put("imponibile", r.getImponibile());
+                m.put("imposta", r.getImposta());
+                m.put("esigibilitaIva", r.getEsigibilitaIva());
+                m.put("riferimentoNormativo", r.getRiferimentoNormativo());
+                return m;
+            }).toList());
+        } catch (Exception e) {
+            throw new IllegalStateException("Impossibile creare lo snapshot di audit della registrazione IVA", e);
+        }
     }
 
     private RegistrazioneIvaResponse creaDaSnapshot(DocumentoAmministrativo documento) {
