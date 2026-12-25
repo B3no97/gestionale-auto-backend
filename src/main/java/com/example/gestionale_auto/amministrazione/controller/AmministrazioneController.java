@@ -67,6 +67,14 @@ public class AmministrazioneController {
         return ResponseEntity.status(201).body(importazione.conferma(file, request));
     }
 
+    @GetMapping(value = "/documenti/{id}/dati-estratti", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<String> datiEstratti(@PathVariable Long id) {
+        String dati = service.datiEstratti(id);
+        return dati == null || dati.isBlank()
+            ? ResponseEntity.noContent().build()
+            : ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(dati);
+    }
+
     @GetMapping("/documenti/{id}/allegati")
     public List<AllegatoView> allegati(@PathVariable Long id) {
         return service.allegatiDocumento(id).stream().map(AllegatoView::from).toList();
