@@ -98,7 +98,25 @@ public class TransazionePermutaService {
         Auto autoRicevuta = new Auto();
         autoRicevuta.setMarca(datiRicevuta.getMarca().trim());
         autoRicevuta.setModello(datiRicevuta.getModello().trim());
-        autoRicevuta.setTarga(datiRicevuta.getTarga().trim().toUpperCase());
+        String targaRicevuta = datiRicevuta.getTarga().replaceAll("[^A-Za-z0-9]", "").toUpperCase(java.util.Locale.ROOT);
+        if (targaRicevuta.isBlank() || targaRicevuta.length() > 15) {
+            throw new IllegalArgumentException("La targa dell'auto ricevuta in permuta non è valida.");
+        }
+        if (autoRepository.findByTargaIgnoreCase(targaRicevuta).isPresent()) {
+            throw new IllegalArgumentException("Esiste già un veicolo con questa targa.");
+        }
+        autoRicevuta.setTarga(targaRicevuta);
+        String telaioRicevuto = datiRicevuta.getTelaio() == null || datiRicevuta.getTelaio().isBlank()
+            ? null : datiRicevuta.getTelaio().replaceAll("[^A-Za-z0-9]", "").toUpperCase(java.util.Locale.ROOT);
+        if (telaioRicevuto != null) {
+            if (!telaioRicevuto.matches("[A-HJ-NPR-Z0-9]{17}")) {
+                throw new IllegalArgumentException("Il numero di telaio dell'auto ricevuta deve contenere 17 caratteri validi.");
+            }
+            if (autoRepository.findByTelaioIgnoreCase(telaioRicevuto).isPresent()) {
+                throw new IllegalArgumentException("Esiste già un veicolo con questo numero di telaio.");
+            }
+        }
+        autoRicevuta.setTelaio(telaioRicevuto);
         autoRicevuta.setAnnoImmatricolazione(datiRicevuta.getAnnoImmatricolazione());
         autoRicevuta.setChilometraggio(datiRicevuta.getChilometraggio());
         autoRicevuta.setPotenzaKw(datiRicevuta.getPotenzaKw());
