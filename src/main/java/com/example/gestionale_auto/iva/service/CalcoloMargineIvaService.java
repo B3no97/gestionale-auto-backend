@@ -119,6 +119,12 @@ public class CalcoloMargineIvaService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Per calcolare il margine occorre una configurazione aziendale confermata, con regime e metodo espliciti.");
         }
+        if (c.getMetodoMargine() == MetodoMargine.ANALITICO
+                && (c.getDataOpzioneMetodo() == null || c.getRiferimentoOpzioneMetodo() == null
+                    || c.getRiferimentoOpzioneMetodo().isBlank())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Il metodo analitico richiede gli estremi documentali dell'opzione.");
+        }
         if (dal.isBefore(c.getValidaDal()) || al.isBefore(dal)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Il periodo richiesto precede la decorrenza della configurazione fiscale o ha date non valide.");
