@@ -32,5 +32,8 @@ public record CalcoloMargineIvaResponse(
     String creatoDa,
     String confermatoDa,
     Instant confermatoIl,
+    String stornatoDa,
+    Instant stornatoIl,
+    String motivoStorno,
     List<CalcoloMargineIvaRigaResponse> righe
 ) {}
