@@ -1,6 +1,8 @@
 package com.example.gestionale_auto.contabilita.service;
 
+import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.repository.AnagraficaAmministrativaRepository;
 import com.example.gestionale_auto.contabilita.dto.*;
 import com.example.gestionale_auto.contabilita.model.*;
 import com.example.gestionale_auto.contabilita.repository.CausaleContabileRepository;
@@ -19,13 +21,15 @@ import static org.mockito.Mockito.*;
 class CausaleContabileServiceTest {
     private CausaleContabileRepository causali;
     private ContoContabileRepository conti;
+    private AnagraficaAmministrativaRepository anagrafiche;
     private CausaleContabileService service;
 
     @BeforeEach
     void setUp() {
         causali = mock(CausaleContabileRepository.class);
         conti = mock(ContoContabileRepository.class);
-        service = new CausaleContabileService(causali, conti);
+        anagrafiche = mock(AnagraficaAmministrativaRepository.class);
+        service = new CausaleContabileService(causali, conti, anagrafiche);
     }
 
     @Test
@@ -88,6 +92,35 @@ class CausaleContabileServiceTest {
 
         assertEquals(422, exception.getStatusCode().value());
         verify(causali, never()).save(any(CausaleContabile.class));
+    }
+
+    @Test
+    void collegaUnaCausaleAllaControparteSpecificata() {
+        AnagraficaAmministrativa fornitore = new AnagraficaAmministrativa();
+        fornitore.setId(99L);
+        fornitore.setDenominazione("Fornitore ricorrente");
+        fornitore.setRuolo(AnagraficaAmministrativa.Ruolo.FORNITORE);
+        when(causali.findByCodiceIgnoreCase("ACQ-GEN")).thenReturn(Optional.empty());
+        when(anagrafiche.findById(99L)).thenReturn(Optional.of(fornitore));
+        when(conti.findById(1L)).thenReturn(Optional.of(conto(1L, TipoPartitarioConto.NESSUNO)));
+        when(conti.findById(2L)).thenReturn(Optional.of(conto(2L, TipoPartitarioConto.NESSUNO)));
+        when(causali.save(any(CausaleContabile.class))).thenAnswer(invocation -> {
+            CausaleContabile entity = invocation.getArgument(0);
+            entity.setId(10L);
+            return entity;
+        });
+
+        CausaleContabileRequest request = new CausaleContabileRequest(
+            "ACQ-GEN", "Acquisto generico", DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
+            true, List.of(
+                riga(1, 1L, FonteImportoContabile.TOTALE_DOCUMENTO, VersoContabile.DARE, false),
+                riga(2, 2L, FonteImportoContabile.TOTALE_DOCUMENTO, VersoContabile.AVERE, false)
+            ), 99L);
+
+        CausaleContabileResponse response = service.crea(request);
+
+        assertEquals(99L, response.anagraficaId());
+        assertEquals("Fornitore ricorrente", response.anagraficaDenominazione());
     }
 
     @Test
