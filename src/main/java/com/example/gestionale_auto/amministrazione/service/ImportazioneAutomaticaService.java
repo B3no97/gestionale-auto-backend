@@ -47,20 +47,23 @@ public class ImportazioneAutomaticaService {
         ObjectNode esito = objectMapper.createObjectNode();
         try {
             PropostaContabileAutomaticaResponse proposta = proposte.generaBozzaAutomatica(documento.getId());
-            boolean autocontabilizzata = proposta.autocontabilizza();
-            if (autocontabilizzata) {
-                // La proposta è già stata salvata nella propria transazione: se la contabilizzazione
-                // fallisce, la bozza resta disponibile per la revisione manuale.
-                contabilita.contabilizza(proposta.proposta().id());
-            }
-            esito.put("stato", autocontabilizzata ? "CONTABILIZZATA" : "BOZZA_GENERATA");
-            esito.put("autocontabilizzata", autocontabilizzata);
             esito.put("causaleId", proposta.causaleId());
             esito.put("codiceCausale", proposta.codiceCausale());
             esito.put("versioneCausale", proposta.versioneCausale());
             esito.put("confidenzaAbbinamento", proposta.confidenzaAbbinamento());
-            esito.put("motivazione", proposta.motivazioneAbbinamento());
+            esito.put("motivazioneAbbinamento", proposta.motivazioneAbbinamento());
             esito.put("primaNotaId", proposta.proposta().id());
+            esito.put("autocontabilizzazioneRichiesta", proposta.autocontabilizza());
+            if (proposta.autocontabilizza()) {
+                // La proposta è già stata salvata nella propria transazione: se la contabilizzazione
+                // fallisce, la bozza resta disponibile per la revisione manuale.
+                contabilita.contabilizza(proposta.proposta().id());
+                esito.put("stato", "CONTABILIZZATA");
+                esito.put("autocontabilizzata", true);
+            } else {
+                esito.put("stato", "BOZZA_GENERATA");
+                esito.put("autocontabilizzata", false);
+            }
         } catch (ResponseStatusException e) {
             esito.put("stato", "DA_VERIFICARE");
             esito.put("motivazione", e.getReason() == null ? e.getMessage() : e.getReason());
