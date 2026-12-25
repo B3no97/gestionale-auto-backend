@@ -77,7 +77,9 @@ public class RegistrazioneIvaService {
         registrazione.setDocumento(documento);
         registrazione.setDataRegistrazione(documento.getDataDocumento());
         registrazione.setValuta(documento.getValuta() == null ? "EUR" : documento.getValuta());
-        registrazione.setDirezione(direzione(documento, campiDocumento.path("direzioneSuggerita").asText(null)));
+        registrazione.setDirezione(direzione(documento,
+            snapshot.path("direzioneConfermata").asText(null),
+            campiDocumento.path("direzioneSuggerita").asText(null)));
         registrazione.setTipoDocumentoXml(campiDocumento.path("tipoDocumento").asText(null));
         List<String> avvisi = new ArrayList<>();
         if (registrazione.getDirezione() == RegistrazioneIva.Direzione.DA_VERIFICARE) {
@@ -112,9 +114,13 @@ public class RegistrazioneIvaService {
         return risposta(registrazioni.save(registrazione));
     }
 
-    private RegistrazioneIva.Direzione direzione(DocumentoAmministrativo documento, String direzioneSnapshot) {
-        if ("ACQUISTO".equalsIgnoreCase(direzioneSnapshot)) return RegistrazioneIva.Direzione.ACQUISTO;
-        if ("VENDITA".equalsIgnoreCase(direzioneSnapshot)) return RegistrazioneIva.Direzione.VENDITA;
+    private RegistrazioneIva.Direzione direzione(DocumentoAmministrativo documento,
+                                                   String direzioneConfermata,
+                                                   String direzioneSuggerita) {
+        if ("ACQUISTO".equalsIgnoreCase(direzioneConfermata)) return RegistrazioneIva.Direzione.ACQUISTO;
+        if ("VENDITA".equalsIgnoreCase(direzioneConfermata)) return RegistrazioneIva.Direzione.VENDITA;
+        if ("ACQUISTO".equalsIgnoreCase(direzioneSuggerita)) return RegistrazioneIva.Direzione.ACQUISTO;
+        if ("VENDITA".equalsIgnoreCase(direzioneSuggerita)) return RegistrazioneIva.Direzione.VENDITA;
         return switch (documento.getTipo()) {
             case FATTURA_ACQUISTO, ATTO_ACQUISTO -> RegistrazioneIva.Direzione.ACQUISTO;
             case FATTURA_VENDITA, ATTO_VENDITA -> RegistrazioneIva.Direzione.VENDITA;
