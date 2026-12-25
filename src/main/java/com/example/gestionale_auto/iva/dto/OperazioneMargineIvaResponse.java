@@ -19,6 +19,7 @@ public record OperazioneMargineIvaResponse(
     TipoOperazioneMargineIva tipo,
     LocalDate dataOperazione,
     BigDecimal importoLordo,
+    BigDecimal aliquotaIva,
     String riferimentoRiga,
     String note,
     StatoOperazioneMargineIva stato,
