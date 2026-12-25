@@ -416,9 +416,10 @@ public class CalcoloMargineIvaService {
             .sorted(Comparator.comparing(OperazioneMargineIva::getDataOperazione)
                 .thenComparing(OperazioneMargineIva::getId))
             .map(o -> new SnapshotOperazione(o.getId(), o.getAuto().getId(), o.getDocumento().getId(),
-                o.getDocumento().getTipo().name(), o.getTipo().name(), o.getDataOperazione(),
+                o.getDocumento().getTipo().name(), o.getTipo().name(), o.getDataOperazione().toString(),
                 o.getImportoLordo(), o.getStato().name(), o.getMetodoMargineSnapshot() == null
-                    ? null : o.getMetodoMargineSnapshot().name(), o.getModificataIl()))
+                    ? null : o.getMetodoMargineSnapshot().name(),
+                o.getModificataIl() == null ? null : o.getModificataIl().toString()))
             .toList();
         try {
             return objectMapper.writeValueAsString(dati);
@@ -452,8 +453,8 @@ public class CalcoloMargineIvaService {
     private record ImportiIva(BigDecimal imponibile, BigDecimal imposta) {}
     private record AutoSnapshot(Long id, String targa, String veicolo) {}
     private record SnapshotOperazione(Long id, Long autoId, Long documentoId, String tipoDocumento,
-                                      String tipoOperazione, LocalDate data, BigDecimal importo,
-                                      String stato, String metodo, java.time.Instant modificataIl) {}
+                                      String tipoOperazione, String data, BigDecimal importo,
+                                      String stato, String metodo, String modificataIl) {}
 
     private static class Totali {
         private BigDecimal acquisti = ZERO;
