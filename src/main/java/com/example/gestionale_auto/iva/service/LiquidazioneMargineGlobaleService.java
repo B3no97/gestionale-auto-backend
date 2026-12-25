@@ -36,7 +36,8 @@ public class LiquidazioneMargineGlobaleService {
     @Transactional
     public LiquidazioneMargineGlobaleSalvataResponse creaBozza(CreaLiquidazioneMargineGlobaleRequest request) {
         validaIntervallo(request.dal(), request.al());
-        if (liquidazioni.existsByDalLessThanEqualAndAlGreaterThanEqual(request.al(), request.dal())) {
+        if (liquidazioni.existsByStatoNotAndDalLessThanEqualAndAlGreaterThanEqual(
+                StatoLiquidazioneMargineGlobale.ANNULLATA, request.al(), request.dal())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Esiste già una liquidazione, anche in bozza, che si sovrappone al periodo richiesto.");
         }
@@ -78,8 +79,29 @@ public class LiquidazioneMargineGlobaleService {
         return risposta(liquidazioni.save(entity));
     }
 
+
+    @Transactional
+    public LiquidazioneMargineGlobaleSalvataResponse annulla(Long id, String motivo) {
+        LiquidazioneMargineGlobale entity = liquidazioni.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Bozza di liquidazione del margine non trovata."));
+        if (entity.getStato() != StatoLiquidazioneMargineGlobale.BOZZA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "È possibile annullare solo una bozza non confermata.");
+        }
+        if (motivo == null || motivo.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Indicare il motivo dell'annullamento della bozza.");
+        }
+        entity.setStato(StatoLiquidazioneMargineGlobale.ANNULLATA);
+        entity.setAnnullataDa(utenteCorrente());
+        entity.setAnnullataIl(Instant.now());
+        entity.setMotivoAnnullamento(motivo.length() > 1000 ? motivo.substring(0, 1000) : motivo);
+        return risposta(liquidazioni.save(entity));
+    }
+
     private BigDecimal determinaRiportoIniziale(LocalDate dal, BigDecimal richiesto) {
-        var precedente = liquidazioni.findTopByAlBeforeOrderByAlDesc(dal);
+        var precedente = liquidazioni.findTopByStatoNotAndAlBeforeOrderByAlDesc(StatoLiquidazioneMargineGlobale.ANNULLATA, dal);
         if (precedente.isPresent()) {
             LiquidazioneMargineGlobale p = precedente.get();
             if (p.getStato() != StatoLiquidazioneMargineGlobale.CONFERMATA) {
@@ -104,7 +126,7 @@ public class LiquidazioneMargineGlobaleService {
     }
 
     private void verificaSequenzaPrecedente(LocalDate dal, BigDecimal riportoAtteso) {
-        var precedente = liquidazioni.findTopByAlBeforeOrderByAlDesc(dal);
+        var precedente = liquidazioni.findTopByStatoNotAndAlBeforeOrderByAlDesc(StatoLiquidazioneMargineGlobale.ANNULLATA, dal);
         if (precedente.isPresent()) {
             LiquidazioneMargineGlobale p = precedente.get();
             if (p.getStato() != StatoLiquidazioneMargineGlobale.CONFERMATA
@@ -150,7 +172,8 @@ public class LiquidazioneMargineGlobaleService {
             LiquidazioneMargineGlobaleResponse prospetto =
                 objectMapper.readValue(entity.getDatiSnapshot(), LiquidazioneMargineGlobaleResponse.class);
             return new LiquidazioneMargineGlobaleSalvataResponse(entity.getId(), entity.getStato(), prospetto,
-                entity.getCreataDa(), entity.getCreataIl(), entity.getConfermataDa(), entity.getConfermataIl());
+                entity.getCreataDa(), entity.getCreataIl(), entity.getConfermataDa(), entity.getConfermataIl(),
+                entity.getAnnullataDa(), entity.getAnnullataIl(), entity.getMotivoAnnullamento());
         } catch (Exception e) {
             throw new IllegalStateException("Impossibile leggere lo snapshot della liquidazione del margine.", e);
         }
