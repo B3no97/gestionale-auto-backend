@@ -17,6 +17,10 @@ public interface RegistrazioneIvaRepository extends JpaRepository<RegistrazioneI
     List<RegistrazioneIva> findAllByOrderByDataRegistrazioneDescIdDesc();
 
     @EntityGraph(attributePaths = {"documento", "righe"})
+    List<RegistrazioneIva> findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(
+        LocalDate dal, LocalDate al);
+
+    @EntityGraph(attributePaths = {"documento", "righe"})
     List<RegistrazioneIva> findAllByStatoAndDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(
         StatoRegistrazioneIva stato, LocalDate dal, LocalDate al);
 }
