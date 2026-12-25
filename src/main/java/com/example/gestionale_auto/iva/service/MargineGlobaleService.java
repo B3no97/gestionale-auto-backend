@@ -108,6 +108,8 @@ public class MargineGlobaleService {
                 case SPESA_ACCESSORIA -> { accessorie = accessorie.add(importo); effetto = "Aumenta le spese accessorie"; }
                 case RETTIFICA_ACQUISTO -> { rettificheAcquisti = rettificheAcquisti.add(importo); effetto = "Riduce gli acquisti"; }
                 case RETTIFICA_VENDITA -> { rettificheVendite = rettificheVendite.add(importo); effetto = "Riduce i corrispettivi"; }
+                case INTEGRAZIONE_ACQUISTO -> { rettificheAcquisti = rettificheAcquisti.subtract(importo); effetto = "Aumenta gli acquisti"; }
+                case INTEGRAZIONE_VENDITA -> { rettificheVendite = rettificheVendite.subtract(importo); effetto = "Aumenta i corrispettivi"; }
                 default -> throw new IllegalStateException("Tipo operazione margine non gestito: " + op.getTipo());
             }
             dettagli.add(new DettaglioOperazioneMargine(op.getId(), op.getAuto().getId(),
