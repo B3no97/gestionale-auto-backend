@@ -106,6 +106,51 @@ class CalcoloMargineIvaServiceTest {
         assertEquals(1, response.righe().size());
     }
 
+    @Test
+    void bloccaLaConfermaSeLeOperazioniCambianoDopoLaBozza() {
+        LocalDate dal = LocalDate.of(2026, 12, 1);
+        LocalDate al = LocalDate.of(2026, 12, 31);
+        Auto auto = auto();
+        var originali = List.of(
+            operazione(1L, auto, DocumentoAmministrativo.Tipo.ATTO_ACQUISTO,
+                TipoOperazioneMargineIva.ACQUISTO, "10000.00", dal, MetodoMargine.GLOBALE),
+            operazione(2L, auto, DocumentoAmministrativo.Tipo.ATTO_VENDITA,
+                TipoOperazioneMargineIva.VENDITA, "15000.00", dal.plusDays(10), MetodoMargine.GLOBALE)
+        );
+        when(configurazioni.findFirstByValidaDalLessThanEqualOrderByValidaDalDesc(dal))
+            .thenReturn(Optional.of(configurazione(MetodoMargine.GLOBALE)));
+        when(calcoli.findByDataInizioAndDataFine(dal, al)).thenReturn(Optional.empty());
+        when(calcoli.existsByDataInizioAfterAndStato(dal, StatoCalcoloMargineIva.BOZZA)).thenReturn(false);
+        when(calcoli.existsByDataInizioAfterAndStato(dal, StatoCalcoloMargineIva.CONFERMATO)).thenReturn(false);
+        when(calcoli.existsByDataFineBeforeAndStato(dal, StatoCalcoloMargineIva.BOZZA)).thenReturn(false);
+        when(calcoli.findFirstByDataFineBeforeAndStatoOrderByDataFineDesc(dal, StatoCalcoloMargineIva.CONFERMATO))
+            .thenReturn(Optional.empty());
+        when(operazioni.findAllByDataOperazioneLessThanEqualOrderByDataOperazioneAscIdAsc(al))
+            .thenReturn(originali);
+        when(regimi.findByAutoId(5L)).thenReturn(Optional.of(regime(auto, MetodoMargine.GLOBALE)));
+        when(calcoli.save(any(CalcoloMargineIva.class))).thenAnswer(invocation -> {
+            CalcoloMargineIva calcolo = invocation.getArgument(0);
+            calcolo.setId(60L);
+            return calcolo;
+        });
+
+        var bozza = service.creaBozza(new CalcoloMargineIvaRequest(
+            dal, al, BigDecimal.ZERO.setScale(2), "Saldo iniziale verificato su registri storici"));
+        when(calcoli.findWithRowsById(60L)).thenReturn(Optional.of(bozza));
+        var modificati = List.of(
+            operazione(1L, auto, DocumentoAmministrativo.Tipo.ATTO_ACQUISTO,
+                TipoOperazioneMargineIva.ACQUISTO, "11000.00", dal, MetodoMargine.GLOBALE),
+            originali.get(1)
+        );
+        when(operazioni.findAllByDataOperazioneLessThanEqualOrderByDataOperazioneAscIdAsc(al))
+            .thenReturn(modificati);
+        org.mockito.Mockito.clearInvocations(calcoli);
+
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> service.conferma(60L));
+        verify(calcoli, never()).save(any(CalcoloMargineIva.class));
+    }
+
     private ConfigurazioneIvaVersione configurazione(MetodoMargine metodo) {
         ConfigurazioneIvaVersione c = new ConfigurazioneIvaVersione();
         c.setPartitaIva("02774460204");
