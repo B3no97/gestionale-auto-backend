@@ -147,6 +147,38 @@ class ContabilitaServiceTest {
     }
 
     @Test
+    void annullaUnaBozzaConservandoMotivoUtenteEData() {
+        ContoContabile banca = conto(1L, "100", true);
+        ContoContabile debiti = conto(2L, "200", true);
+        PrimaNota bozza = entry(banca, debiti, "100.00", "100.00");
+        bozza.setStato(StatoPrimaNota.BOZZA);
+        when(primaNota.findWithDetailsByIdForUpdate(10L)).thenReturn(Optional.of(bozza));
+        when(primaNota.save(any(PrimaNota.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.annullaBozza(10L, "Documento importato per errore");
+
+        assertEquals(StatoPrimaNota.ANNULLATA, response.stato());
+        assertEquals("Documento importato per errore", response.motivoAnnullamento());
+        assertEquals("utente-non-identificato", response.utenteAnnullamento());
+        assertNotNull(response.annullataIl());
+        verify(primaNota).save(bozza);
+    }
+
+    @Test
+    void nonAnnullaUnaRegistrazioneGiaContabilizzata() {
+        ContoContabile banca = conto(1L, "100", true);
+        ContoContabile debiti = conto(2L, "200", true);
+        PrimaNota contabilizzata = entry(banca, debiti, "100.00", "100.00");
+        contabilizzata.setStato(StatoPrimaNota.CONTABILIZZATA);
+        when(primaNota.findWithDetailsByIdForUpdate(10L)).thenReturn(Optional.of(contabilizzata));
+
+        assertThrows(ResponseStatusException.class,
+            () -> service.annullaBozza(10L, "Non deve essere possibile"));
+
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
+    @Test
     void stornaUnaScritturaCreandoUnaContropartitaEsattamenteInversa() {
         ContoContabile banca = conto(1L, "100", true);
         ContoContabile debiti = conto(2L, "200", true);
