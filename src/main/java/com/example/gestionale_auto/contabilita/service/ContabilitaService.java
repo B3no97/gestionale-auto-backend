@@ -180,7 +180,7 @@ public class ContabilitaService {
 
     @Transactional
     public PrimaNotaResponse contabilizza(Long id) {
-        PrimaNota entry = primaNota.findWithDetailsById(id)
+        PrimaNota entry = primaNota.findWithDetailsByIdForUpdate(id)
             .orElseThrow(() -> new NotFoundException("Registrazione di prima nota non trovata: " + id));
         if (entry.getStato() != StatoPrimaNota.BOZZA) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo una bozza può essere contabilizzata.");
