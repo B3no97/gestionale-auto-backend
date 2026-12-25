@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -128,15 +129,17 @@ class CalcoloMargineIvaServiceTest {
         when(operazioni.findAllByDataOperazioneLessThanEqualOrderByDataOperazioneAscIdAsc(al))
             .thenReturn(originali);
         when(regimi.findByAutoId(5L)).thenReturn(Optional.of(regime(auto, MetodoMargine.GLOBALE)));
+        AtomicReference<CalcoloMargineIva> calcoloSalvato = new AtomicReference<>();
         when(calcoli.save(any(CalcoloMargineIva.class))).thenAnswer(invocation -> {
             CalcoloMargineIva calcolo = invocation.getArgument(0);
             calcolo.setId(60L);
+            calcoloSalvato.set(calcolo);
             return calcolo;
         });
 
-        var bozza = service.creaBozza(new CalcoloMargineIvaRequest(
+        service.creaBozza(new CalcoloMargineIvaRequest(
             dal, al, BigDecimal.ZERO.setScale(2), "Saldo iniziale verificato su registri storici"));
-        when(calcoli.findWithRowsById(60L)).thenReturn(Optional.of(bozza));
+        when(calcoli.findWithRowsById(60L)).thenReturn(Optional.of(calcoloSalvato.get()));
         var modificati = List.of(
             operazione(1L, auto, DocumentoAmministrativo.Tipo.ATTO_ACQUISTO,
                 TipoOperazioneMargineIva.ACQUISTO, "11000.00", dal, MetodoMargine.GLOBALE),
