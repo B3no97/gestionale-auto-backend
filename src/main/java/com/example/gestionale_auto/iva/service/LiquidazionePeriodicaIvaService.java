@@ -129,7 +129,8 @@ public class LiquidazionePeriodicaIvaService {
         boolean presenti = operazioniPeriodo.stream()
             .anyMatch(o -> o.getStato() == StatoOperazioneMargineIva.VALIDATA);
         var chiusura = liquidazioniMargine.findByDalAndAl(dal, al);
-        if (!presenti && chiusura.isEmpty()) return ZERO;
+        if (!presenti && (chiusura.isEmpty()
+                || chiusura.get().getStato() == StatoLiquidazioneMargineGlobale.ANNULLATA)) return ZERO;
         if (chiusura.isEmpty() || chiusura.get().getStato() != StatoLiquidazioneMargineGlobale.CONFERMATA) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Le operazioni del margine devono essere chiuse e confermate prima della liquidazione IVA complessiva.");
