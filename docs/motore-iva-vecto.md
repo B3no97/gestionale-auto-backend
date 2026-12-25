@@ -115,8 +115,8 @@ Il calcolo automatico della detraibilità è limitato alle righe classificate `O
 
 Il calcolo è disponibile solo quando il profilo aziendale è confermato, il metodo è esplicito e la periodicità è nota. I periodi devono coincidere con il mese o trimestre solare configurato.
 
-- **Metodo globale:** aggrega acquisti, vendite, riparazioni, spese accessorie e rettifiche del periodo. Il margine netto è ridotto dell'eventuale margine negativo riportato dal periodo precedente. L'eccedenza negativa viene riportata al periodo successivo.
-- **Metodo analitico:** per ogni veicolo venduto nel periodo, confronta il corrispettivo con il prezzo di acquisto, riparazioni, spese accessorie e rettifiche riferibili a quel veicolo. Le perdite di un veicolo non compensano i margini positivi di altri veicoli e non vengono riportate.
+- **Metodo globale:** aggrega acquisti, vendite, riparazioni, sole spese accessorie inerenti alla fase di acquisto/riattamento e rettifiche del periodo. Il margine netto è ridotto dell'eventuale margine negativo riportato dal periodo precedente. L'eccedenza negativa viene riportata al periodo successivo.
+- **Metodo analitico:** per ogni veicolo venduto nel periodo, confronta il corrispettivo con il prezzo di acquisto, riparazioni, sole spese accessorie inerenti all'acquisto/riattamento e rettifiche riferibili a quel veicolo. Le perdite di un veicolo non compensano i margini positivi di altri veicoli e non vengono riportate.
 - Per un margine lordo positivo, il sistema scorpora l'IVA inclusa applicando l'aliquota standard attualmente prevista per gli autoveicoli (22%); imponibile e imposta sono arrotondati a due decimali e la somma coincide con il margine lordo.
 - Il calcolo non detrae l'IVA sugli acquisti, riparazioni e spese accessorie del regime del margine.
 - Il primo calcolo globale richiede un margine negativo iniziale esplicito (anche zero) e la motivazione della verifica storica. I periodi globali successivi devono essere continui e riportano automaticamente l'eccedenza negativa precedente.
@@ -125,3 +125,10 @@ Il calcolo è disponibile solo quando il profilo aziendale è confermato, il met
 Il metodo globale è la modalità prevista per il commercio di veicoli usati dall'art. 143, comma 6, del Testo unico IVA, salva l'opzione per il metodo analitico. Poiché l'azienda non ha ancora confermato se abbia esercitato tale opzione, VECTO non seleziona automaticamente il metodo.
 
 Il calcolo confermato del margine è un componente della futura liquidazione IVA; non è da solo una liquidazione, non genera F24 e non produce LIPE.
+
+
+**Perimetro delle spese:** non ogni costo sostenuto sul veicolo riduce il margine. VECTO distingue le spese accessorie inerenti all'acquisto/riattamento dai costi relativi alla fase di vendita e dalle spese generali, che restano nel circuito IVA ordinario. La vecchia tipologia generica `SPESA_ACCESSORIA` non è più validabile: deve essere riclassificata. Per validare una spesa accessoria di acquisto è obbligatorio indicarne l'inerenza nel riferimento o nelle note.
+
+Riferimenti interpretativi da tenere in considerazione:
+- Cassazione n. 19725/2025: spese relative alla vendita e spese generali non vanno sottratte dal margine; https://www.eutekne.info/Sezioni/Art_1063991_spese_accessorie_relative_alla_vendita_del_bene_da_non_includere.aspx
+- Circolare Ministeriale 177/E/1995, richiamata nella prassi sulle spese di acquisizione e riattamento.
