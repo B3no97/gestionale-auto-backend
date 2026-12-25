@@ -147,8 +147,14 @@ public class GestioneIvaService {
             entity.setDocumentoAcquisto(documento);
         }
 
-        entity.setValidatoIl(request.statoVerifica() == StatoVerificaIva.VALIDATO
-            ? java.time.Instant.now() : null);
+        boolean nuovaValidazione = esistente == null
+            || esistente.getStatoVerifica() != StatoVerificaIva.VALIDATO
+            || classificazioneModificata(esistente, request);
+        if (request.statoVerifica() == StatoVerificaIva.VALIDATO) {
+            if (nuovaValidazione) entity.setValidatoIl(java.time.Instant.now());
+        } else {
+            entity.setValidatoIl(null);
+        }
         return risposta(regimiVeicoli.save(entity));
     }
 
