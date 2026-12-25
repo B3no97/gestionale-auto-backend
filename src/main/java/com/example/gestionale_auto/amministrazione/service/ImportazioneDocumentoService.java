@@ -6,6 +6,9 @@ import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo
 import lombok.RequiredArgsConstructor;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -22,8 +25,16 @@ import org.w3c.dom.NodeList;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.Charset;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -154,6 +165,115 @@ public class ImportazioneDocumentoService {
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "XML non leggibile o non conforme al tracciato FatturaPA");
         }
+    }
+
+
+    /**
+     * Crea una copia PDF leggibile del contenuto XML ricevuto.
+     * Il testo XML non viene normalizzato né serializzato nuovamente: si usa la
+     * codifica dichiarata nel documento e si mantengono ordine, tag, attributi e valori.
+     * La resa grafica è raster per supportare anche caratteri Unicode non coperti
+     * dai font standard PDF. Il PDF è restituito al client e non viene archiviato.
+     */
+    public byte[] generaPdfVerificaXml(MultipartFile file) throws IOException {
+        if (file == null || file.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seleziona un file XML");
+        }
+        if (file.getSize() > MAX_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Il file non può superare 15 MB");
+        }
+        String name = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
+        if (!name.endsWith(".xml")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La generazione del PDF di verifica è disponibile per file XML");
+        }
+
+        byte[] xmlBytes = file.getBytes();
+        String xmlText = decodificaXml(xmlBytes);
+        if (xmlText.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Il file XML è vuoto");
+        }
+
+        final int scale = 2;
+        final int pageWidth = 595;
+        final int pageHeight = 842;
+        final int margin = 34;
+        final int fontSize = 8;
+        final int lineHeight = 11;
+        final int imageWidth = pageWidth * scale;
+        final int imageHeight = pageHeight * scale;
+        List<String> lines = new ArrayList<>();
+        Font font = new Font(Font.MONOSPACED, Font.PLAIN, fontSize * scale);
+        BufferedImage metricsImage = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+        Graphics2D metricsGraphics = metricsImage.createGraphics();
+        metricsGraphics.setFont(font);
+        FontMetrics metrics = metricsGraphics.getFontMetrics();
+        int maxWidth = (pageWidth - margin * 2) * scale;
+        for (String sourceLine : xmlText.split("\\R", -1)) {
+            String line = sourceLine.replace("\\t", "    ");
+            if (line.isEmpty()) {
+                lines.add("");
+                continue;
+            }
+            StringBuilder part = new StringBuilder();
+            for (int offset = 0; offset < line.length();) {
+                int codePoint = line.codePointAt(offset);
+                String character = new String(Character.toChars(codePoint));
+                if (metrics.stringWidth(part + character) > maxWidth && !part.isEmpty()) {
+                    lines.add(part.toString());
+                    part.setLength(0);
+                }
+                part.append(character);
+                offset += Character.charCount(codePoint);
+            }
+            lines.add(part.toString());
+        }
+        metricsGraphics.dispose();
+
+        int linesPerPage = (pageHeight - margin * 2) / lineHeight;
+        try (PDDocument pdf = new PDDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            for (int start = 0; start < lines.size(); start += linesPerPage) {
+                BufferedImage pageImage = new BufferedImage(imageWidth, imageHeight, BufferedImage.TYPE_INT_RGB);
+                Graphics2D graphics = pageImage.createGraphics();
+                graphics.setColor(Color.WHITE);
+                graphics.fillRect(0, 0, imageWidth, imageHeight);
+                graphics.setColor(Color.BLACK);
+                graphics.setFont(font);
+                graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+                int y = margin * scale + font.getSize();
+                int end = Math.min(start + linesPerPage, lines.size());
+                for (int index = start; index < end; index++) {
+                    graphics.drawString(lines.get(index), margin * scale, y);
+                    y += lineHeight * scale;
+                }
+                graphics.dispose();
+
+                PDPage page = new PDPage(PDRectangle.A4);
+                pdf.addPage(page);
+                var image = LosslessFactory.createFromImage(pdf, pageImage);
+                try (var content = new org.apache.pdfbox.pdmodel.PDPageContentStream(pdf, page)) {
+                    content.drawImage(image, 0, 0, pageWidth, pageHeight);
+                }
+                pageImage.flush();
+            }
+            pdf.getDocumentInformation().setTitle("Copia di consultazione XML FatturaPA");
+            pdf.getDocumentInformation().setSubject("Resa grafica del contenuto XML originale; nessun dato estratto o modificato");
+            pdf.save(output);
+            return output.toByteArray();
+        }
+    }
+
+    private String decodificaXml(byte[] bytes) {
+        String declaration = new String(bytes, 0, Math.min(bytes.length, 256), StandardCharsets.ISO_8859_1);
+        Matcher encoding = Pattern.compile("(?i)encoding\\s*=\\s*['\\\"]([^'\\\"]+)['\\\"]").matcher(declaration);
+        if (encoding.find()) {
+            try {
+                return new String(bytes, Charset.forName(encoding.group(1)));
+            } catch (RuntimeException ignored) {
+                // In caso di dichiarazione non riconosciuta si usa UTF-8 come fallback.
+            }
+        }
+        return new String(bytes, StandardCharsets.UTF_8);
     }
 
     private ImportazionePreview analizzaPdf(byte[] bytes) throws IOException {
