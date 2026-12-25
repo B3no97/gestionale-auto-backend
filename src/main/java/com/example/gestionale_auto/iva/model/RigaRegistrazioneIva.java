@@ -40,6 +40,13 @@ public class RigaRegistrazioneIva {
     @Column(name = "esigibilita_iva", length = 1)
     private String esigibilitaIva;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 24)
+    private TrattamentoRigaIva trattamento = TrattamentoRigaIva.DA_VERIFICARE;
+
+    @Column(name = "percentuale_detraibilita", precision = 5, scale = 2)
+    private BigDecimal percentualeDetraibilita;
+
     @Column(name = "riferimento_normativo", length = 1000)
     private String riferimentoNormativo;
 
