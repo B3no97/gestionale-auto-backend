@@ -29,6 +29,7 @@ La configurazione singleton è intenzionale: il gestionale attualmente opera per
 - `iva_registrazioni_righe`: singoli riepiloghi IVA importati, con aliquota, natura, imponibile, imposta, esigibilità, trattamento fiscale, percentuale di detraibilità e snapshot originale.
 - `iva_operazioni_margine`: acquisti, vendite, riparazioni, spese accessorie e rettifiche collegati al veicolo e al documento.
 - `iva_operazioni_margine_eventi`: storico append-only di creazione, validazione e storno.
+- `iva_calcoli_margine` e `iva_calcoli_margine_righe`: anteprime/conferme del calcolo globale o analitico, con righe per veicolo e snapshot delle operazioni sorgente.
 
 Le tabelle sono create da Hibernate tramite le entità JPA. Le tabelle `admin_*` esistenti non vengono rinominate né modificate da questa fase.
 
@@ -47,6 +48,10 @@ Le tabelle sono create da Hibernate tramite le entità JPA. Le tabelle `admin_*`
 - `GET /api/iva/veicoli`
 - `GET /api/iva/veicoli/{autoId}/regime`
 - `PUT /api/iva/veicoli/{autoId}/regime`
+- `GET /api/iva/margine/calcoli`
+- `GET /api/iva/margine/calcoli/{id}`
+- `POST /api/iva/margine/calcoli/bozza`
+- `POST /api/iva/margine/calcoli/{id}/conferma`
 - `GET /api/iva/margine/operazioni`
 - `GET /api/iva/veicoli/{autoId}/margine`
 - `POST /api/iva/margine/operazioni`
@@ -104,3 +109,19 @@ Ogni riga importata nasce con trattamento `DA_VERIFICARE`. Prima di validare la 
 Il registro operativo `GET /api/iva/registro` considera esclusivamente registrazioni validate. Espone le righe originali e riepiloga imponibili documentali non-margine, imposta acquisti, IVA detraibile per le righe ordinarie, imposta vendite ordinarie e totale dei riepiloghi delle vendite in regime del margine. Quest'ultimo totale **non è il margine imponibile** e non viene utilizzato per calcolare l'IVA del margine.
 
 Il calcolo automatico della detraibilità è limitato alle righe classificate `ORDINARIO`; reverse charge, regimi speciali, rettifiche e operazioni marginali richiedono motori dedicati. Il registro non è ancora una liquidazione IVA e non produce LIPE.
+
+
+## Calcolo del margine
+
+Il calcolo è disponibile solo quando il profilo aziendale è confermato, il metodo è esplicito e la periodicità è nota. I periodi devono coincidere con il mese o trimestre solare configurato.
+
+- **Metodo globale:** aggrega acquisti, vendite, riparazioni, spese accessorie e rettifiche del periodo. Il margine netto è ridotto dell'eventuale margine negativo riportato dal periodo precedente. L'eccedenza negativa viene riportata al periodo successivo.
+- **Metodo analitico:** per ogni veicolo venduto nel periodo, confronta il corrispettivo con il prezzo di acquisto, riparazioni, spese accessorie e rettifiche riferibili a quel veicolo. Le perdite di un veicolo non compensano i margini positivi di altri veicoli e non vengono riportate.
+- Per un margine lordo positivo, il sistema scorpora l'IVA inclusa applicando l'aliquota standard attualmente prevista per gli autoveicoli (22%); imponibile e imposta sono arrotondati a due decimali e la somma coincide con il margine lordo.
+- Il calcolo non detrae l'IVA sugli acquisti, riparazioni e spese accessorie del regime del margine.
+- Il primo calcolo globale richiede un margine negativo iniziale esplicito (anche zero) e la motivazione della verifica storica. I periodi globali successivi devono essere continui e riportano automaticamente l'eccedenza negativa precedente.
+- Le anteprime salvano uno snapshot delle operazioni. La conferma è bloccata se i dati sorgente o il metodo sono cambiati dopo la creazione.
+
+Il metodo globale è la modalità prevista per il commercio di veicoli usati dall'art. 143, comma 6, del Testo unico IVA, salva l'opzione per il metodo analitico. Poiché l'azienda non ha ancora confermato se abbia esercitato tale opzione, VECTO non seleziona automaticamente il metodo.
+
+Il calcolo confermato del margine è un componente della futura liquidazione IVA; non è da solo una liquidazione, non genera F24 e non produce LIPE.
