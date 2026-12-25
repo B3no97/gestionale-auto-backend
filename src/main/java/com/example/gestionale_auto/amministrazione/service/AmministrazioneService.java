@@ -91,6 +91,8 @@ public class AmministrazioneService {
     public AllegatoAmministrativo aggiungiAllegato(Long documentoId, MultipartFile file) throws IOException {
         DocumentoAmministrativo documento = documenti.findById(documentoId)
             .orElseThrow(() -> new NotFoundException("Documento non trovato: " + documentoId));
+        byte[] contenuto = file.getBytes();
+        String hash = sha256(contenuto);
         String path = storage.salva(file);
         try {
             AllegatoAmministrativo a = new AllegatoAmministrativo();
@@ -99,7 +101,7 @@ public class AmministrazioneService {
             a.setPercorsoStorage(path);
             a.setTipoContenuto(file.getContentType());
             a.setDimensioneBytes(file.getSize());
-            a.setSha256(sha256(file.getBytes()));
+            a.setSha256(hash);
             return allegati.save(a);
         } catch (RuntimeException ex) {
             storage.elimina(path);
