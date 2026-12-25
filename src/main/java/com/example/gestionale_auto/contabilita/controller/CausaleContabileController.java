@@ -4,6 +4,7 @@ import com.example.gestionale_auto.contabilita.dto.CausaleContabileRequest;
 import com.example.gestionale_auto.contabilita.dto.CausaleContabileResponse;
 import com.example.gestionale_auto.contabilita.dto.PrimaNotaResponse;
 import com.example.gestionale_auto.contabilita.dto.PropostaContabileRequest;
+import com.example.gestionale_auto.contabilita.dto.PropostaContabileAutomaticaResponse;
 import com.example.gestionale_auto.contabilita.service.CausaleContabileService;
 import com.example.gestionale_auto.contabilita.service.PropostaContabileService;
 import jakarta.validation.Valid;
@@ -48,5 +49,11 @@ public class CausaleContabileController {
             @PathVariable Long documentoId,
             @Valid @RequestBody PropostaContabileRequest request) {
         return proposte.generaBozza(documentoId, request.causaleId());
+    }
+
+    @PostMapping("/documenti/{documentoId}/proposte-contabili/automatica")
+    @ResponseStatus(HttpStatus.CREATED)
+    public PropostaContabileAutomaticaResponse generaPropostaAutomatica(@PathVariable Long documentoId) {
+        return proposte.generaBozzaAutomatica(documentoId);
     }
 }
