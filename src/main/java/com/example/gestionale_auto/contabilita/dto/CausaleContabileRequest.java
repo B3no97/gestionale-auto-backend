@@ -15,7 +15,7 @@ public record CausaleContabileRequest(
     boolean attiva,
     @NotNull @Size(min = 2, max = 100) List<@Valid RigaCausaleContabileRequest> righe,
     Long anagraficaId,
-    boolean autocontabilizza
+    Boolean autocontabilizza
 ) {
     public CausaleContabileRequest(String codice, String descrizione,
             DocumentoAmministrativo.Tipo tipoDocumento, boolean attiva,
