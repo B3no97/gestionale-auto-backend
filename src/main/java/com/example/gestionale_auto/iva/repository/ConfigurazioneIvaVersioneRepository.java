@@ -14,5 +14,7 @@ public interface ConfigurazioneIvaVersioneRepository extends JpaRepository<Confi
 
     Optional<ConfigurazioneIvaVersione> findFirstByOrderByValidaDalDesc();
 
+    boolean existsByValidaDalBetween(LocalDate dal, LocalDate al);
+
     List<ConfigurazioneIvaVersione> findAllByOrderByValidaDalDesc();
 }
