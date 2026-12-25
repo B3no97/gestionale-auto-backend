@@ -147,6 +147,20 @@ public class ImportazioneDocumentoService {
             put(documento, "codiceDestinatario", value(first(header, "DatiTrasmissione"), "CodiceDestinatario"));
             put(documento, "pecDestinatario", value(first(header, "DatiTrasmissione"), "PECDestinatario"));
             List<String> avvisi = new ArrayList<>();
+            Map<String, Object> veicolo = new LinkedHashMap<>();
+            Element datiVeicoli = first(body, "DatiVeicoli");
+            if (datiVeicoli != null) veicolo.put("datiVeicoli", mappaElemento(datiVeicoli, 0));
+            String descrizioniRighe = righe.stream().map(r -> Objects.toString(r.get("descrizione"), "")).reduce("", (a, b) -> a + " " + b);
+            Matcher targaXml = PLATE.matcher(descrizioniRighe);
+            if (targaXml.find()) {
+                veicolo.put("targa", targaXml.group().toUpperCase(Locale.ROOT));
+                avvisi.add("Targa individuata nel testo descrittivo di una riga: verificare che si riferisca effettivamente al veicolo oggetto del documento.");
+            }
+            Matcher telaioXml = VIN.matcher(descrizioniRighe);
+            if (telaioXml.find()) {
+                veicolo.put("telaio", telaioXml.group().toUpperCase(Locale.ROOT));
+                avvisi.add("Numero di telaio individuato nella descrizione: verificare il dato sul documento originale.");
+            }
             List<Element> fatture = elements(root, "FatturaElettronicaBody");
             if (fatture.size() > 1) {
                 List<String> altre = fatture.stream().skip(1)
@@ -168,7 +182,7 @@ public class ImportazioneDocumentoService {
             }
             if (cedente.isEmpty() || cessionario.isEmpty()) avvisi.add("Verificare i dati delle parti: uno dei soggetti risulta incompleto.");
             return new ImportazionePreview("XML_FATTURAPA", "PARSING_XML", tipo, documento, cedente,
-                cessionario, righe, iva, pagamenti, Map.of(), null, avvisi);
+                cessionario, righe, iva, pagamenti, veicolo, null, avvisi);
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
