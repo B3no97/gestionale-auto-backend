@@ -50,7 +50,7 @@ public class PrimaNota {
     private String chiaveIdempotenza;
 
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "storno_di_id", unique = true)
+    @JoinColumn(name = "storno_di_id")
     private PrimaNota stornoDi;
 
     @OneToOne(mappedBy = "stornoDi", fetch = FetchType.LAZY)
