@@ -76,7 +76,8 @@ class LiquidazioneMargineGlobaleServiceTest {
         entity.setRiportoNegativoIniziale(apertura);
         entity.setCreataDa("operatore");
         when(liquidazioni.findById(8L)).thenReturn(Optional.of(entity));
-        when(liquidazioni.findTopByAlBeforeOrderByAlDesc(dal)).thenReturn(Optional.empty());
+        when(liquidazioni.findTopByStatoNotAndAlBeforeOrderByAlDesc(
+            StatoLiquidazioneMargineGlobale.ANNULLATA, dal)).thenReturn(Optional.empty());
         when(operazioni.findAllByDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(dal, al)).thenReturn(List.of());
         when(calcoli.calcolaPeriodo(dal, al, apertura)).thenReturn(prospetto(dal, al, apertura));
         when(liquidazioni.save(any(LiquidazioneMargineGlobale.class))).thenAnswer(invocation -> invocation.getArgument(0));
