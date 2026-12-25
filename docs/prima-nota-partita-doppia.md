@@ -34,3 +34,27 @@ Introdurre una base tecnica per la contabilità generale in partita doppia. Ques
 ## Limiti da completare
 
 Non sono ancora presenti periodi contabili aperti/chiusi, numerazione progressiva per esercizio, storno tramite scrittura inversa, bilancio di verifica, mastri, libro giornale, apertura/chiusura esercizio, automatismi di contabilizzazione delle fatture, pagamenti, IVA e regime del margine. Non utilizzare queste API come contabilità fiscale completa finché tali componenti non saranno implementate e verificate.
+
+
+## Periodi contabili e report
+
+La gestione dei periodi contabili è stata aggiunta come controllo obbligatorio per contabilizzare una scrittura:
+
+- `periodi_contabili`: esercizi/periodi con date personalizzabili e stato aperto/chiuso.
+- `periodi_contabili_eventi`: storico di creazione, chiusura e riapertura con utente e motivo.
+- Non sono ammessi periodi sovrapposti.
+- Non si contabilizzano scritture senza un periodo aperto che contenga la data.
+- La chiusura è bloccata se restano bozze di prima nota nel periodo.
+- Un periodo chiuso può essere riaperto con motivazione e tracciamento.
+
+API aggiuntive:
+
+- `GET /api/contabilita/periodi`
+- `POST /api/contabilita/periodi`
+- `POST /api/contabilita/periodi/{id}/chiudi`
+- `POST /api/contabilita/periodi/{id}/riapri`
+- `GET /api/contabilita/periodi/{id}/eventi`
+- `GET /api/contabilita/bilancio-verifica?dal=YYYY-MM-DD&al=YYYY-MM-DD`
+- `GET /api/contabilita/mastri/{contoId}?dal=YYYY-MM-DD&al=YYYY-MM-DD`
+
+Il bilancio di verifica e i mastri includono esclusivamente scritture contabilizzate. Il saldo progressivo del mastro è esposto in Dare meno Avere. Non sono ancora implementati saldi iniziali, ratei/risconti, ammortamenti, chiusura conti economici o bilancio civilistico.
