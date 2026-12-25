@@ -4,7 +4,9 @@ import com.example.gestionale_auto.amministrazione.dto.AnagraficaRequest;
 import com.example.gestionale_auto.amministrazione.dto.DocumentoRequest;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipElemento;
 import com.example.gestionale_auto.amministrazione.service.ImportazioneDocumentoService;
+import com.example.gestionale_auto.amministrazione.service.ImportazioneZipService;
 import com.example.gestionale_auto.amministrazione.model.AllegatoAmministrativo;
 import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
@@ -29,6 +31,7 @@ import java.util.List;
 public class AmministrazioneController {
     private final AmministrazioneService service;
     private final ImportazioneDocumentoService importazione;
+    private final ImportazioneZipService importazioneZip;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -60,6 +63,11 @@ public class AmministrazioneController {
         return importazione.analizza(file);
     }
 
+
+    @PostMapping(value = "/importazioni/anteprima-zip", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public List<ImportazioneZipElemento> anteprimaImportazioneZip(@RequestPart("file") MultipartFile file) throws IOException {
+        return importazioneZip.analizza(file);
+    }
 
     @PostMapping(value = "/importazioni/verifica-pdf", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<ByteArrayResource> pdfVerificaXml(@RequestPart("file") MultipartFile file) throws IOException {
