@@ -33,8 +33,18 @@ public class RiconoscimentoVeicoloService {
         }
 
         JsonNode veicolo = root.path("veicolo");
-        String telaio = normalizzaTelaio(testo(veicolo, "telaio"));
-        String targa = normalizzaTarga(testo(veicolo, "targa"));
+        String telaioEstratto = testo(veicolo, "telaio");
+        String targaEstratta = testo(veicolo, "targa");
+        String telaio = normalizzaTelaio(telaioEstratto);
+        String targa = normalizzaTarga(targaEstratta);
+        if (telaioEstratto != null && telaio == null) {
+            return new EsitoRiconoscimento(null, "DA_VERIFICARE",
+                "Il telaio estratto non rispetta il formato VIN di 17 caratteri: il collegamento automatico è stato sospeso.");
+        }
+        if (targaEstratta != null && targa == null) {
+            return new EsitoRiconoscimento(null, "DA_VERIFICARE",
+                "La targa estratta non ha un formato utilizzabile: il collegamento automatico è stato sospeso.");
+        }
         if (telaio == null && targa == null) {
             return new EsitoRiconoscimento(null, "DA_VERIFICARE",
                 "Nel documento non è stato riconosciuto un telaio o una targa utilizzabile per il collegamento al veicolo.");
