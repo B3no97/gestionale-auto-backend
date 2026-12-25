@@ -80,7 +80,7 @@ La registrazione nasce in stato `DA_VERIFICARE`. Per validarla è necessario che
 
 Questa fase raccoglie e valida i dati del registro. Il prospetto di simulazione del margine globale è disponibile tramite `GET /api/iva/margine/liquidazione?dal=YYYY-MM-DD&al=YYYY-MM-DD`: richiede configurazione aziendale confermata, metodo globale e periodicità mensile o trimestrale. Include acquisti, vendite, riparazioni, spese accessorie, rettifiche e riporto dell'eccedenza negativa calcolata sui periodi precedenti. Considera solo operazioni validate con snapshot del metodo globale e restituisce il dettaglio documentale.
 
-Il prospetto non è una liquidazione IVA: non calcola l'imposta sul margine, non gestisce ancora esportazioni e altre operazioni non imponibili che richiedono trattamento separato, non chiude né congela il periodo e si ricalcola sui dati validati presenti. Le operazioni di riparazione e accessorie sono esposte separatamente e incluse nel costo secondo le istruzioni del metodo globale. Prima dell'uso fiscale occorre completare la gestione delle aliquote/margini per aliquota, delle operazioni particolari, dei registri obbligatori, delle chiusure e delle riconciliazioni.
+Il prospetto non è una liquidazione IVA ufficiale. Calcola l'imposta inclusa nel margine positivo ripartendo il margine tra le aliquote in proporzione ai corrispettivi di vendita per aliquota, con percentuali arrotondate a due decimali e conguaglio sulla quota di maggior importo. Scorpora imponibile e imposta da ciascuna quota lorda. Le esportazioni e le altre operazioni non imponibili, che richiedono determinazione analitica separata e l'esclusione dei relativi costi dal calcolo globale, non sono ancora gestite e devono essere escluse da questo motore. Le operazioni di riparazione e accessorie sono esposte separatamente e incluse nel costo secondo le istruzioni del metodo globale. Le vendite XML con riepiloghi IVA sono ammesse al registro solo se riportano la natura N5; le nature non imponibili e le vendite con IVA ordinaria vengono bloccate. Prima dell'uso fiscale occorre completare la gestione delle aliquote/margini per aliquota, delle operazioni particolari, dei registri obbligatori, delle chiusure e delle riconciliazioni.
 
 ## Normativa versionata
 
@@ -133,3 +133,17 @@ La prima chiusura richiede un riporto negativo iniziale esplicito, anche pari a 
 La chiusura è impedita se nel periodo esistono operazioni ancora da verificare. Una bozza errata può essere annullata con motivazione; il periodo torna disponibile per una nuova bozza. Dopo la conferma non è possibile validare, stornare o inserire operazioni con data appartenente al periodo chiuso. Le correzioni successive devono essere registrate nel periodo aperto, conservando la storia.
 
 La conferma salva uno snapshot dei dati utilizzati. Non esiste una riapertura distruttiva della chiusura: eventuali rettifiche sono nuove operazioni in periodi successivi. La chiusura congela il prospetto gestionale, ma **non costituisce ancora liquidazione IVA ufficiale**, non calcola l'imposta sul margine e non alimenta LIPE.
+
+
+## Ripartizione del margine per aliquota
+
+Ogni operazione di vendita e ogni relativa rettifica richiede l'aliquota IVA applicabile al margine. Per le fatture XML, il servizio verifica che i riepiloghi siano coerenti con la natura N5 del regime del margine; le operazioni con altre nature o IVA ordinaria vengono rifiutate perché non ancora gestite.
+
+Quando il margine globale dopo il riporto è positivo, il motore:
+1. raggruppa i corrispettivi netti per aliquota, includendo note di credito e note di debito;
+2. calcola il peso percentuale dei corrispettivi di ciascuna aliquota sul totale;
+3. arrotonda le percentuali a due decimali e assegna il residuo alla quota con i corrispettivi maggiori;
+4. ripartisce il margine lordo secondo tali percentuali;
+5. scorpora l'IVA da ciascuna quota lorda con la formula aliquota/(100 + aliquota), arrotondando imponibile e imposta ai centesimi.
+
+Il prospetto espone margine lordo, imponibile e imposta per aliquota. Non gestisce ancora operazioni non imponibili/esportazioni, regimi ordinari o rettifiche complesse riferite a periodi e aliquote differenti: in questi casi il calcolo deve essere bloccato o verificato separatamente prima di ogni adempimento.
