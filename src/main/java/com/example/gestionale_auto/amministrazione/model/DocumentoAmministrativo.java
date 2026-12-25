@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.amministrazione.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -74,6 +75,7 @@ public class DocumentoAmministrativo {
     private String descrizione;
 
     /** Snapshot JSON dei dati strutturati estratti dal file originale (righe, IVA, pagamenti, veicolo, testo OCR). */
+    @JsonIgnore
     @Column(name = "dati_estratti", columnDefinition = "LONGTEXT")
     private String datiEstratti;
 
