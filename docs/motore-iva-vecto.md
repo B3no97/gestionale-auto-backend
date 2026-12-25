@@ -113,14 +113,14 @@ Il calcolo automatico della detraibilità è limitato alle righe classificate `O
 
 ## Calcolo del margine
 
-Il calcolo è disponibile solo quando il profilo aziendale è confermato, il metodo è esplicito e la periodicità è nota. I periodi devono coincidere con il mese o trimestre solare configurato.
+Il calcolo è disponibile solo quando il profilo aziendale è confermato, il metodo è esplicito e la periodicità è nota. Se si seleziona il metodo analitico, la configurazione richiede data e riferimento documentale dell'opzione esercitata. I periodi devono coincidere con il mese o trimestre solare configurato.
 
 - **Metodo globale:** aggrega acquisti, vendite, riparazioni, sole spese accessorie inerenti alla fase di acquisto/riattamento e rettifiche del periodo. Il margine netto è ridotto dell'eventuale margine negativo riportato dal periodo precedente. L'eccedenza negativa viene riportata al periodo successivo.
 - **Metodo analitico:** per ogni veicolo venduto nel periodo, confronta il corrispettivo con il prezzo di acquisto, riparazioni, sole spese accessorie inerenti all'acquisto/riattamento e rettifiche riferibili a quel veicolo. Le perdite di un veicolo non compensano i margini positivi di altri veicoli e non vengono riportate.
 - Per un margine lordo positivo, il sistema scorpora l'IVA inclusa applicando l'aliquota standard attualmente prevista per gli autoveicoli (22%); imponibile e imposta sono arrotondati a due decimali e la somma coincide con il margine lordo.
 - Il calcolo non detrae l'IVA sugli acquisti, riparazioni e spese accessorie del regime del margine.
 - Il primo calcolo globale richiede un margine negativo iniziale esplicito (anche zero) e la motivazione della verifica storica. I periodi globali successivi devono essere continui e riportano automaticamente l'eccedenza negativa precedente.
-- Le anteprime salvano uno snapshot delle operazioni. La conferma è bloccata se i dati sorgente o il metodo sono cambiati dopo la creazione.
+- Le anteprime salvano uno snapshot delle operazioni. La conferma è bloccata se i dati sorgente, il metodo o il riporto negativo precedente sono cambiati dopo la creazione. I calcoli confermati non si cancellano: possono essere stornati con motivazione; nel metodo globale gli storni devono seguire l'ordine cronologico inverso.
 
 Il metodo globale è la modalità prevista per il commercio di veicoli usati dall'art. 143, comma 6, del Testo unico IVA, salva l'opzione per il metodo analitico. Poiché l'azienda non ha ancora confermato se abbia esercitato tale opzione, VECTO non seleziona automaticamente il metodo.
 
