@@ -318,6 +318,13 @@ public class CalcoloMargineIvaService {
     private void verificaClassificazioni(List<OperazioneMargineIva> selezionate, MetodoMargine metodo) {
         Set<Long> veicoli = new HashSet<>();
         for (OperazioneMargineIva operazione : selezionate) {
+            if (operazione.getTipo() == TipoOperazioneMargineIva.SPESA_ACCESSORIA_ACQUISTO
+                    && ((operazione.getRiferimentoRiga() == null || operazione.getRiferimentoRiga().isBlank())
+                        && (operazione.getNote() == null || operazione.getNote().isBlank()))) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "La spesa accessoria del veicolo " + operazione.getAuto().getTarga()
+                        + " non contiene una descrizione dell'inerenza all'acquisto/riattamento.");
+            }
             if (operazione.getMetodoMargineSnapshot() != metodo) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Il metodo salvato sull'operazione non coincide con il metodo aziendale confermato. Verificare la classificazione.");
