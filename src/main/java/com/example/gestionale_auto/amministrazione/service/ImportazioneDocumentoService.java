@@ -94,6 +94,13 @@ public class ImportazioneDocumentoService {
             put(documento, "importoTotaleDocumento", value(general, "ImportoTotaleDocumento"));
             List<String> causali = values(general, "Causale");
             if (!causali.isEmpty()) documento.put("causale", String.join(" | ", causali));
+            // Conserva anche i blocchi FatturaPA opzionali (ordini, contratti, ritenute,
+            // bolli, casse previdenziali, DDT, trasporto e altri dati gestionali).
+            documento.put("datiGeneraliCompleti", mappaElemento(first(body, "DatiGenerali"), 0));
+            documento.put("datiBeniServiziCompleti", mappaElemento(first(body, "DatiBeniServizi"), 0));
+            documento.put("datiPagamentoCompleti", mappaElemento(first(body, "DatiPagamento"), 0));
+            documento.put("datiTrasmissione", mappaElemento(first(header, "DatiTrasmissione"), 0));
+            documento.put("datiTerzoIntermediario", mappaElemento(first(header, "TerzoIntermediarioOSoggettoEmittente"), 0));
 
             Map<String, Object> cedente = soggetto(first(header, "CedentePrestatore"));
             Map<String, Object> cessionario = soggetto(first(header, "CessionarioCommittente"));
@@ -299,6 +306,41 @@ public class ImportazioneDocumentoService {
         if (nodes.getLength() == 0) nodes = parent.getElementsByTagName(name);
         for (int i = 0; i < nodes.getLength(); i++) result.add((Element) nodes.item(i));
         return result;
+    }
+
+    private Object mappaElemento(Element element, int profondita) {
+        if (element == null) return Map.of();
+        if (profondita > 12) return element.getTextContent().trim();
+        Map<String, Object> values = new LinkedHashMap<>();
+        NodeList children = element.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            Node node = children.item(i);
+            if (node.getNodeType() != Node.ELEMENT_NODE) continue;
+            Element child = (Element) node;
+            String key = local(child);
+            boolean hasElement = false;
+            NodeList nested = child.getChildNodes();
+            for (int j = 0; j < nested.getLength(); j++) {
+                if (nested.item(j).getNodeType() == Node.ELEMENT_NODE) {
+                    hasElement = true;
+                    break;
+                }
+            }
+            Object value = hasElement ? mappaElemento(child, profondita + 1) : child.getTextContent().trim();
+            if (!values.containsKey(key)) {
+                values.put(key, value);
+            } else if (values.get(key) instanceof List<?> existing) {
+                @SuppressWarnings("unchecked")
+                List<Object> repeated = (List<Object>) existing;
+                repeated.add(value);
+            } else {
+                List<Object> repeated = new ArrayList<>();
+                repeated.add(values.get(key));
+                repeated.add(value);
+                values.put(key, repeated);
+            }
+        }
+        return values;
     }
 
     private String value(Element parent, String name) {
