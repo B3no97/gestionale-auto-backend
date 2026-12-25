@@ -12,7 +12,6 @@ public interface PrimaNotaRepository extends JpaRepository<PrimaNota, Long> {
     Optional<PrimaNota> findWithDetailsById(Long id);
 
     @EntityGraph(attributePaths = {"documento", "righe", "righe.conto"})
-    @EntityGraph(attributePaths = {"documento", "righe", "righe.conto"})
     List<PrimaNota> findAllByOrderByDataRegistrazioneDescIdDesc();
 
     Optional<PrimaNota> findByChiaveIdempotenza(String chiaveIdempotenza);
