@@ -20,6 +20,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 @Service
@@ -71,14 +72,26 @@ public class ContabilitaService {
         ContoContabile conto = conti.findById(id)
             .orElseThrow(() -> new NotFoundException("Conto contabile non trovato: " + id));
         String codice = request.codice().trim();
+        String descrizione = request.descrizione().trim();
         conti.findByCodiceIgnoreCase(codice)
             .filter(esistente -> !esistente.getId().equals(id))
             .ifPresent(esistente -> { throw new ResponseStatusException(HttpStatus.CONFLICT, "Esiste già un conto con questo codice."); });
-        if (primaNota.existsByRighe_Conto_Id(id) && conto.getClasse() != request.classe()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Non è possibile cambiare la classe di un conto già utilizzato in prima nota.");
-        }
+
         boolean movimentabile = request.movimentabile() == null ? conto.isMovimentabile() : request.movimentabile();
+        boolean utilizzato = primaNota.existsByRighe_Conto_Id(id);
+        if (utilizzato) {
+            Long contoPadreCorrenteId = conto.getContoPadre() == null ? null : conto.getContoPadre().getId();
+            boolean modificaIdentitaContabile = !conto.getCodice().equals(codice)
+                || !conto.getDescrizione().equals(descrizione)
+                || conto.getClasse() != request.classe()
+                || !Objects.equals(contoPadreCorrenteId, request.contoPadreId())
+                || conto.isMovimentabile() != movimentabile;
+            if (modificaIdentitaContabile) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Il conto è già utilizzato in prima nota: codice, descrizione, classe, gerarchia e movimentabilità non possono essere modificati. È possibile modificarne lo stato attivo.");
+            }
+        }
+
         if (movimentabile && conti.existsByContoPadreId(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Un conto che contiene sottoconti non può essere movimentabile.");
@@ -103,7 +116,7 @@ public class ContabilitaService {
             }
         }
         conto.setCodice(codice);
-        conto.setDescrizione(request.descrizione().trim());
+        conto.setDescrizione(descrizione);
         conto.setClasse(request.classe());
         conto.setContoPadre(padre);
         conto.setMovimentabile(movimentabile);
