@@ -57,12 +57,12 @@ public class PartitarioContabileService {
     }
 
     private void validaIntervallo(LocalDate dal, LocalDate al) {
-        if (anagraficaDataAssente(dal) || anagraficaDataAssente(al) || dal.isAfter(al)) {
+        if (dataAssente(dal) || dataAssente(al) || dal.isAfter(al)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Intervallo date non valido.");
         }
     }
 
-    private boolean anagraficaDataAssente(LocalDate data) {
+    private boolean dataAssente(LocalDate data) {
         return data == null;
     }
 
