@@ -104,8 +104,14 @@ public class PeriodiContabiliService {
     public List<MastroContabileRigaResponse> mastro(Long contoId, LocalDate dal, LocalDate al) {
         validaIntervallo(dal, al);
         if (!conti.existsById(contoId)) throw new NotFoundException("Conto contabile non trovato: " + contoId);
-        BigDecimal saldo = BigDecimal.ZERO.setScale(2);
+        BigDecimal saldo = nvl(righe.saldoAperturaConto(contoId, dal));
         List<MastroContabileRigaResponse> risultato = new java.util.ArrayList<>();
+        if (saldo.compareTo(BigDecimal.ZERO) != 0) {
+            BigDecimal dareApertura = saldo.signum() > 0 ? saldo : BigDecimal.ZERO.setScale(2);
+            BigDecimal avereApertura = saldo.signum() < 0 ? saldo.abs() : BigDecimal.ZERO.setScale(2);
+            risultato.add(new MastroContabileRigaResponse(dal.minusDays(1), null,
+                "Saldo iniziale al " + dal, null, null, 0, dareApertura, avereApertura, saldo));
+        }
         for (RigaPrimaNota riga : righe.findMovimentiConto(contoId, dal, al)) {
             saldo = saldo.add(nvl(riga.getDare())).subtract(nvl(riga.getAvere()));
             var entry = riga.getPrimaNota();
