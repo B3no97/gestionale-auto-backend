@@ -330,6 +330,10 @@ public class ContabilitaService {
             .reduce(ZERO, BigDecimal::add);
     }
 
+    private BigDecimal nvl(BigDecimal value) {
+        return value == null ? ZERO : value;
+    }
+
     private String utenteCorrente() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         String nome = authentication == null ? null : authentication.getName();
