@@ -11,5 +11,11 @@ public record RigaPrimaNotaRequest(
     @NotNull Integer numeroRiga,
     @Size(max = 300) String descrizione,
     @DecimalMin("0.00") BigDecimal dare,
-    @DecimalMin("0.00") BigDecimal avere
-) {}
+    @DecimalMin("0.00") BigDecimal avere,
+    Long anagraficaId
+) {
+    public RigaPrimaNotaRequest(Long contoId, Integer numeroRiga, String descrizione,
+                                BigDecimal dare, BigDecimal avere) {
+        this(contoId, numeroRiga, descrizione, dare, avere, null);
+    }
+}

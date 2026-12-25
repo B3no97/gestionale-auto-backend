@@ -10,5 +10,7 @@ public record RigaPrimaNotaResponse(
     String contoDescrizione,
     String descrizione,
     BigDecimal dare,
-    BigDecimal avere
+    BigDecimal avere,
+    Long anagraficaId,
+    String anagraficaDenominazione
 ) {}

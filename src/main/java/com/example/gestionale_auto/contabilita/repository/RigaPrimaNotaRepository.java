@@ -72,4 +72,33 @@ public interface RigaPrimaNotaRepository extends JpaRepository<RigaPrimaNota, Lo
     List<RigaPrimaNota> findMovimentiConto(@Param("contoId") Long contoId,
                                            @Param("dal") LocalDate dal,
                                            @Param("al") LocalDate al);
+
+    @Query("""
+        SELECT COALESCE(SUM(r.dare), 0) - COALESCE(SUM(r.avere), 0)
+        FROM RigaPrimaNota r
+        JOIN r.primaNota p
+        WHERE r.anagrafica.id = :anagraficaId
+          AND p.stato IN (com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA,
+                          com.example.gestionale_auto.contabilita.model.StatoPrimaNota.STORNATA)
+          AND p.dataRegistrazione < :dal
+    """)
+    java.math.BigDecimal saldoAperturaAnagrafica(
+        @Param("anagraficaId") Long anagraficaId, @Param("dal") LocalDate dal);
+
+    @Query("""
+        SELECT r
+        FROM RigaPrimaNota r
+        JOIN FETCH r.primaNota p
+        JOIN FETCH r.conto c
+        JOIN FETCH r.anagrafica a
+        LEFT JOIN FETCH p.documento
+        WHERE r.anagrafica.id = :anagraficaId
+          AND p.stato IN (com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA,
+                          com.example.gestionale_auto.contabilita.model.StatoPrimaNota.STORNATA)
+          AND p.dataRegistrazione BETWEEN :dal AND :al
+        ORDER BY p.dataRegistrazione, p.id, r.numeroRiga
+    """)
+    List<RigaPrimaNota> findMovimentiAnagrafica(
+        @Param("anagraficaId") Long anagraficaId,
+        @Param("dal") LocalDate dal, @Param("al") LocalDate al);
 }

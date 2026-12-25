@@ -1,6 +1,8 @@
 package com.example.gestionale_auto.contabilita.service;
 
+import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.repository.AnagraficaAmministrativaRepository;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.dto.*;
 import com.example.gestionale_auto.contabilita.model.*;
@@ -31,6 +33,7 @@ public class ContabilitaService {
     private final ContoContabileRepository conti;
     private final PrimaNotaRepository primaNota;
     private final DocumentoAmministrativoRepository documenti;
+    private final AnagraficaAmministrativaRepository anagrafiche;
     private final PeriodoContabileRepository periodi;
 
     @Transactional(readOnly = true)
@@ -286,6 +289,7 @@ public class ContabilitaService {
             rigaStorno.setConto(rigaOriginale.getConto());
             rigaStorno.setContoCodiceSnapshot(rigaOriginale.getContoCodiceSnapshot());
             rigaStorno.setContoDescrizioneSnapshot(rigaOriginale.getContoDescrizioneSnapshot());
+            rigaStorno.setAnagrafica(rigaOriginale.getAnagrafica());
             rigaStorno.setDescrizione("Storno: " + (rigaOriginale.getDescrizione() == null
                 ? originale.getDescrizione() : rigaOriginale.getDescrizione()));
             rigaStorno.setDare(nvl(rigaOriginale.getAvere()));
@@ -334,9 +338,13 @@ public class ContabilitaService {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Il conto selezionato non è attivo o non è movimentabile.");
             }
+            AnagraficaAmministrativa anagrafica = r.anagraficaId() == null ? null
+                : anagrafiche.findById(r.anagraficaId())
+                    .orElseThrow(() -> new NotFoundException("Anagrafica amministrativa non trovata: " + r.anagraficaId()));
             RigaPrimaNota riga = new RigaPrimaNota();
             riga.setNumeroRiga(r.numeroRiga());
             riga.setConto(conto);
+            riga.setAnagrafica(anagrafica);
             riga.setContoCodiceSnapshot(conto.getCodice());
             riga.setContoDescrizioneSnapshot(conto.getDescrizione());
             riga.setDescrizione(r.descrizione());
@@ -374,8 +382,13 @@ public class ContabilitaService {
 
     private PrimaNotaResponse risposta(PrimaNota entry) {
         List<RigaPrimaNotaResponse> righe = entry.getRighe().stream()
-            .map(r -> new RigaPrimaNotaResponse(r.getId(), r.getNumeroRiga(), r.getConto().getId(),
-                r.getContoCodiceSnapshot(), r.getContoDescrizioneSnapshot(), r.getDescrizione(), r.getDare(), r.getAvere()))
+            .map(r -> {
+                AnagraficaAmministrativa anagrafica = r.getAnagrafica();
+                return new RigaPrimaNotaResponse(r.getId(), r.getNumeroRiga(), r.getConto().getId(),
+                    r.getContoCodiceSnapshot(), r.getContoDescrizioneSnapshot(), r.getDescrizione(),
+                    r.getDare(), r.getAvere(), anagrafica == null ? null : anagrafica.getId(),
+                    anagrafica == null ? null : anagrafica.getDenominazione());
+            })
             .toList();
         BigDecimal dare = totale(entry, true);
         BigDecimal avere = totale(entry, false);
