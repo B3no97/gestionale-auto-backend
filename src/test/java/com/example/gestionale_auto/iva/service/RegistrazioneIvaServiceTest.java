@@ -85,7 +85,13 @@ class RegistrazioneIvaServiceTest {
 
     @Test
     void validaSoloDopoCheTuttiIDatiSonoCompleti() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(70L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setNumeroDocumento("FT-70");
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
         RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setDocumento(documento);
         registrazione.setId(7L);
         registrazione.setDataRegistrazione(LocalDate.of(2026, 12, 10));
         registrazione.setDirezione(RegistrazioneIva.Direzione.ACQUISTO);
