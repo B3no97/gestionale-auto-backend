@@ -156,6 +156,7 @@ class CalcoloMargineIvaServiceTest {
         operazione.setTipo(tipo);
         operazione.setDataOperazione(data);
         operazione.setImportoLordo(new BigDecimal(importo));
+        operazione.setRiferimentoRiga("Costo inerente all'acquisto/riattamento");
         operazione.setStato(StatoOperazioneMargineIva.VALIDATA);
         operazione.setMetodoMargineSnapshot(metodo);
         operazione.setCreataDa("test");
