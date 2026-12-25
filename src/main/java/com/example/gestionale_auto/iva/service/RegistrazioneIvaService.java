@@ -188,7 +188,11 @@ public class RegistrazioneIvaService {
 
     private String serializza(RegistrazioneIva registrazione) {
         try {
-            return objectMapper.writeValueAsString(registrazione.getRighe().stream().map(r -> {
+            var snapshot = new java.util.LinkedHashMap<String, Object>();
+            snapshot.put("dataRegistrazione", registrazione.getDataRegistrazione());
+            snapshot.put("direzione", registrazione.getDirezione());
+            snapshot.put("stato", registrazione.getStato());
+            snapshot.put("righe", registrazione.getRighe().stream().map(r -> {
                 var m = new java.util.LinkedHashMap<String, Object>();
                 m.put("id", r.getId());
                 m.put("numeroRiga", r.getNumeroRiga());
@@ -198,8 +202,10 @@ public class RegistrazioneIvaService {
                 m.put("imposta", r.getImposta());
                 m.put("esigibilitaIva", r.getEsigibilitaIva());
                 m.put("riferimentoNormativo", r.getRiferimentoNormativo());
+                m.put("datiOriginali", r.getDatiOriginali());
                 return m;
             }).toList());
+            return objectMapper.writeValueAsString(snapshot);
         } catch (Exception e) {
             throw new IllegalStateException("Impossibile creare lo snapshot di audit della registrazione IVA", e);
         }
@@ -263,8 +269,11 @@ public class RegistrazioneIvaService {
             }
         }
         registrazione.setAvvisi(avvisi.isEmpty() ? null : String.join("\n", avvisi));
-        registrazione.setStato(com.example.gestionale_auto.iva.model.StatoRegistrazioneIva.DA_VERIFICARE);
-        return risposta(registrazioni.save(registrazione));
+        registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
+        RegistrazioneIva salvata = registrazioni.save(registrazione);
+        registraEvento(salvata, EventoRegistrazioneIva.Tipo.CREAZIONE_BOZZA,
+            "Bozza generata dai dati strutturati della fattura importata.", null, serializza(salvata));
+        return risposta(salvata);
     }
 
     private RegistrazioneIva.Direzione direzione(DocumentoAmministrativo documento,
