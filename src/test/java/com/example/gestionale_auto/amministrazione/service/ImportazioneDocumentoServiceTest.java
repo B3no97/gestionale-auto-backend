@@ -1,0 +1,78 @@
+package com.example.gestionale_auto.amministrazione.service;
+
+import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+
+class ImportazioneDocumentoServiceTest {
+    private final ImportazioneDocumentoService service =
+        new ImportazioneDocumentoService(mock(AmministrazioneService.class));
+
+    @Test
+    void leggeCampiPrincipaliERigheDaFatturaPaXml() throws Exception {
+        String xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <p:FatturaElettronica xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">
+              <FatturaElettronicaHeader>
+                <CedentePrestatore>
+                  <DatiAnagrafici>
+                    <IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdFiscaleIVA>
+                    <Anagrafica><Denominazione>Fornitore Test</Denominazione></Anagrafica>
+                  </DatiAnagrafici>
+                  <Sede><Indirizzo>Via Roma</Indirizzo><CAP>38062</CAP><Comune>Arco</Comune><Provincia>TN</Provincia><Nazione>IT</Nazione></Sede>
+                </CedentePrestatore>
+                <CessionarioCommittente>
+                  <DatiAnagrafici><Anagrafica><Denominazione>Cliente Test</Denominazione></Anagrafica></DatiAnagrafici>
+                  <Sede><Indirizzo>Via Verdi</Indirizzo><CAP>38100</CAP><Comune>Trento</Comune><Nazione>IT</Nazione></Sede>
+                </CessionarioCommittente>
+              </FatturaElettronicaHeader>
+              <FatturaElettronicaBody>
+                <DatiGenerali><DatiGeneraliDocumento>
+                  <TipoDocumento>TD01</TipoDocumento><Divisa>EUR</Divisa><Data>2026-12-24</Data>
+                  <Numero>15/2026</Numero><ImportoTotaleDocumento>122.00</ImportoTotaleDocumento>
+                  <Causale>Test fattura</Causale>
+                </DatiGeneraliDocumento></DatiGenerali>
+                <DatiBeniServizi>
+                  <DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>Ricambio auto</Descrizione>
+                    <Quantita>2.00</Quantita><PrezzoUnitario>50.00</PrezzoUnitario><PrezzoTotale>100.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA>
+                  </DettaglioLinee>
+                  <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta></DatiRiepilogo>
+                </DatiBeniServizi>
+                <DatiPagamento><DettaglioPagamento><ModalitaPagamento>MP05</ModalitaPagamento>
+                  <DataScadenzaPagamento>2027-01-24</DataScadenzaPagamento><ImportoPagamento>122.00</ImportoPagamento>
+                </DettaglioPagamento></DatiPagamento>
+              </FatturaElettronicaBody>
+            </p:FatturaElettronica>
+            """;
+        MockMultipartFile file = new MockMultipartFile("file", "fattura.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+
+        ImportazionePreview preview = service.analizza(file);
+
+        assertEquals("XML_FATTURAPA", preview.formato());
+        assertEquals("15/2026", preview.campiDocumento().get("numero"));
+        assertEquals("2026-12-24", preview.campiDocumento().get("data"));
+        assertEquals("Fornitore Test", preview.cedentePrestatore().get("denominazione"));
+        assertEquals(1, preview.righe().size());
+        assertEquals("Ricambio auto", preview.righe().get(0).get("descrizione"));
+        assertEquals("100.00", preview.riepiloghiIva().get(0).get("imponibile"));
+        assertEquals("122.00", preview.pagamenti().get(0).get("importo"));
+    }
+
+    @Test
+    void rifiutaXmlConDoctype() {
+        String xml = """
+            <?xml version="1.0"?>
+            <!DOCTYPE FatturaElettronica [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+            <FatturaElettronica><FatturaElettronicaHeader>&xxe;</FatturaElettronicaHeader></FatturaElettronica>
+            """;
+        MockMultipartFile file = new MockMultipartFile("file", "malevolo.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+        assertThrows(ResponseStatusException.class, () -> service.analizza(file));
+    }
+}

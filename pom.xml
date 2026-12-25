@@ -89,6 +89,13 @@
 			<artifactId>spring-boot-starter-test</artifactId>
 			<scope>test</scope>
 		</dependency>
+                <!-- Lettura PDF e OCR locale (Tesseract installato nell’immagine runtime) -->
+                <dependency>
+                    <groupId>org.apache.pdfbox</groupId>
+                    <artifactId>pdfbox</artifactId>
+                    <version>3.0.4</version>
+                </dependency>
+
                 <!-- Supabase Storage Client -->
                 <dependency>
                     <groupId>io.github.jan-tennert.supabase</groupId>
