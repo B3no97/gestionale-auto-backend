@@ -156,6 +156,10 @@ public class CalcoloMargineIvaService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Il margine negativo iniziale deve avere al massimo due decimali.");
         }
+        if (calcoli.existsByDataInizioAfterAndStato(request.dal(), StatoCalcoloMargineIva.CONFERMATO)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Non è possibile inserire un calcolo globale precedente a un periodo già confermato.");
+        }
         var precedente = calcoli.findFirstByDataFineBeforeAndStatoOrderByDataFineDesc(
             request.dal(), StatoCalcoloMargineIva.CONFERMATO);
         if (precedente.isPresent()) {
@@ -217,14 +221,20 @@ public class CalcoloMargineIvaService {
         }
         if (autoVendute.isEmpty()) return List.of();
 
+        Map<Long, LocalDate> dateVendita = new HashMap<>();
+        venditePeriodo.forEach(v -> dateVendita.put(v.getAuto().getId(), v.getDataOperazione()));
         for (OperazioneMargineIva nonVerificata : nonVerificate) {
-            if (autoVendute.contains(nonVerificata.getAuto().getId())) {
+            LocalDate dataVendita = dateVendita.get(nonVerificata.getAuto().getId());
+            if (dataVendita != null && !nonVerificata.getDataOperazione().isAfter(dataVendita)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Il veicolo " + nonVerificata.getAuto().getTarga()
                         + " ha operazioni non verificate: completare la revisione prima del calcolo analitico.");
             }
         }
-        return valide.stream().filter(o -> autoVendute.contains(o.getAuto().getId())).toList();
+        return valide.stream()
+            .filter(o -> autoVendute.contains(o.getAuto().getId()))
+            .filter(o -> !o.getDataOperazione().isAfter(dateVendita.get(o.getAuto().getId())))
+            .toList();
     }
 
     private void verificaClassificazioni(List<OperazioneMargineIva> selezionate, MetodoMargine metodo) {
@@ -304,9 +314,10 @@ public class CalcoloMargineIvaService {
             Totali totali = new Totali();
             movimenti.stream().filter(o -> !o.getDataOperazione().isAfter(vendita.getDataOperazione()))
                 .forEach(o -> applicaOperazione(totali, o));
-            if (totali.acquisti.signum() <= 0) {
+            long numeroAcquisti = movimenti.stream().filter(o -> o.getTipo() == TipoOperazioneMargineIva.ACQUISTO).count();
+            if (numeroAcquisti != 1 || totali.acquisti.signum() <= 0) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Manca il prezzo di acquisto validato per il veicolo " + vendita.getAuto().getTarga());
+                    "Il metodo analitico richiede un solo prezzo di acquisto validato per il veicolo " + vendita.getAuto().getTarga());
             }
             BigDecimal margine = totali.margine();
             BigDecimal lordoImponibile = positivo(margine);
