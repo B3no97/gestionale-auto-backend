@@ -3,6 +3,7 @@ package com.example.gestionale_auto.iva.controller;
 import com.example.gestionale_auto.iva.dto.*;
 import com.example.gestionale_auto.iva.service.GestioneIvaService;
 import com.example.gestionale_auto.iva.service.RegistrazioneIvaService;
+import com.example.gestionale_auto.iva.service.OperazioniMargineIvaService;
 import com.example.gestionale_auto.iva.dto.MotivoIvaRequest;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
@@ -18,6 +19,7 @@ import java.util.List;
 public class IvaController {
     private final GestioneIvaService service;
     private final RegistrazioneIvaService registrazioneService;
+    private final OperazioniMargineIvaService operazioniMargineService;
 
 
     @PutMapping("/registrazioni/{id}")
@@ -44,6 +46,40 @@ public class IvaController {
     @GetMapping("/registrazioni/{id}/eventi")
     public List<EventoRegistrazioneIvaResponse> eventiRegistrazione(@PathVariable Long id) {
         return registrazioneService.eventi(id);
+    }
+
+    @GetMapping("/margine/operazioni")
+    public List<OperazioneMargineIvaResponse> operazioniMargine() {
+        return operazioniMargineService.elenco();
+    }
+
+    @GetMapping("/veicoli/{autoId}/margine")
+    public List<OperazioneMargineIvaResponse> operazioniMargineVeicolo(@PathVariable Long autoId) {
+        return operazioniMargineService.perVeicolo(autoId);
+    }
+
+    @PostMapping("/margine/operazioni")
+    @ResponseStatus(HttpStatus.CREATED)
+    public OperazioneMargineIvaResponse creaOperazioneMargine(
+            @Valid @RequestBody OperazioneMargineIvaRequest request) {
+        return operazioniMargineService.crea(request);
+    }
+
+    @PostMapping("/margine/operazioni/{id}/valida")
+    public OperazioneMargineIvaResponse validaOperazioneMargine(
+            @PathVariable Long id, @Valid @RequestBody MotivoIvaRequest request) {
+        return operazioniMargineService.valida(id, request.motivo());
+    }
+
+    @PostMapping("/margine/operazioni/{id}/storna")
+    public OperazioneMargineIvaResponse stornaOperazioneMargine(
+            @PathVariable Long id, @Valid @RequestBody MotivoIvaRequest request) {
+        return operazioniMargineService.storna(id, request.motivo());
+    }
+
+    @GetMapping("/margine/operazioni/{id}/eventi")
+    public List<EventoOperazioneMargineIvaResponse> eventiOperazioneMargine(@PathVariable Long id) {
+        return operazioniMargineService.eventi(id);
     }
 
     @GetMapping("/registrazioni")
