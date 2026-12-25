@@ -46,8 +46,9 @@ public class CausaleContabileService {
         causale.setDescrizione(request.descrizione().trim());
         causale.setTipoDocumento(request.tipoDocumento());
         causale.setAnagrafica(risolviAnagrafica(request.anagraficaId()));
-        verificaAutocontabilizzazione(request.autocontabilizza(), causale.getAnagrafica());
-        causale.setAutocontabilizza(request.autocontabilizza());
+        boolean autocontabilizza = Boolean.TRUE.equals(request.autocontabilizza());
+        verificaAutocontabilizzazione(autocontabilizza, causale.getAnagrafica());
+        causale.setAutocontabilizza(autocontabilizza);
         causale.setAttiva(request.attiva());
         causale.setVersione(1);
         causale.sostituisciRighe(mappaRighe(request.righe()));
@@ -70,8 +71,10 @@ public class CausaleContabileService {
         causale.setDescrizione(request.descrizione().trim());
         causale.setTipoDocumento(request.tipoDocumento());
         causale.setAnagrafica(risolviAnagrafica(request.anagraficaId()));
-        verificaAutocontabilizzazione(request.autocontabilizza(), causale.getAnagrafica());
-        causale.setAutocontabilizza(request.autocontabilizza());
+        boolean autocontabilizza = request.autocontabilizza() == null
+            ? causale.isAutocontabilizza() : request.autocontabilizza();
+        verificaAutocontabilizzazione(autocontabilizza, causale.getAnagrafica());
+        causale.setAutocontabilizza(autocontabilizza);
         causale.setAttiva(request.attiva());
         causale.setVersione(causale.getVersione() + 1);
         causale.sostituisciRighe(mappaRighe(request.righe()));
