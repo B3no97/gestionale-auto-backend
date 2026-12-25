@@ -3,6 +3,7 @@ package com.example.gestionale_auto.amministrazione.service;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
@@ -86,6 +87,30 @@ class ImportazioneDocumentoServiceTest {
         try (PDDocument pdf = Loader.loadPDF(pdfBytes)) {
             assertEquals(1, pdf.getNumberOfPages());
             assertEquals("Copia di consultazione XML FatturaPA", pdf.getDocumentInformation().getTitle());
+        }
+    }
+
+    @Test
+    void pdfRiportaValoriEsattiECampiNonPrevisti() throws Exception {
+        String xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <FatturaElettronica versione="FPR12">
+              <FatturaElettronicaHeader/>
+              <FatturaElettronicaBody>
+                <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Numero>15/A</Numero></DatiGeneraliDocumento></DatiGenerali>
+                <DatiBeniServizi><DettaglioLinee><PrezzoUnitario>250.00000000</PrezzoUnitario><CampoNuovo>XYZ123</CampoNuovo></DettaglioLinee></DatiBeniServizi>
+              </FatturaElettronicaBody>
+              <Extra><Nota>ABC987</Nota></Extra>
+            </FatturaElettronica>
+            """;
+        MockMultipartFile file = new MockMultipartFile("file", "fattura.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+
+        try (PDDocument pdf = Loader.loadPDF(service.generaPdfVerificaXml(file))) {
+            String testo = new PDFTextStripper().getText(pdf);
+            for (String atteso : new String[]{"15/A", "250.00000000", "XYZ123", "ABC987"}) {
+                assertTrue(testo.contains(atteso), atteso);
+            }
+            assertFalse(testo.contains("<"));
         }
     }
 
