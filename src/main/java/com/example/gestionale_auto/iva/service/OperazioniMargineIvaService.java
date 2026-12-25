@@ -90,8 +90,25 @@ public class OperazioniMargineIvaService {
                 "Il veicolo deve avere una classificazione del margine validata e un metodo esplicito.");
         }
         validaTipoDocumento(operazione.getTipo(), operazione.getDocumento().getTipo());
+        if (operazione.getTipo() == TipoOperazioneMargineIva.ACQUISTO
+                && (regime.getDocumentoAcquisto() == null
+                    || !regime.getDocumentoAcquisto().getId().equals(operazione.getDocumento().getId()))) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Il documento dell'operazione di acquisto deve coincidere con il documento collegato alla classificazione fiscale del veicolo.");
+        }
+        if (operazione.getTipo() == TipoOperazioneMargineIva.VENDITA
+                && operazione.getAuto().getStato() != Auto.StatoAuto.Venduta) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Un'operazione di vendita può essere validata solo dopo che il veicolo risulta venduto nel Parco Auto.");
+        }
 
         ConfigurazioneIva configurazione = configurazioni.findById(1L).orElse(null);
+        if (configurazione != null
+                && configurazione.getRegimeFiscale() != ConfigurazioneIva.RegimeFiscale.MARGINE
+                && configurazione.getRegimeFiscale() != ConfigurazioneIva.RegimeFiscale.MISTO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "La configurazione aziendale non prevede il regime del margine.");
+        }
         if (configurazione != null && configurazione.getStato() == StatoConfigurazioneIva.CONFERMATA
                 && configurazione.getMetodoMargine() != regime.getMetodoMargine()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
