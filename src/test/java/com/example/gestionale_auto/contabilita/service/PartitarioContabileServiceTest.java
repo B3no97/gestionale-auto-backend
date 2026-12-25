@@ -89,8 +89,8 @@ class PartitarioContabileServiceTest {
 
         assertThrows(com.example.gestionale_auto.exception.NotFoundException.class,
             () -> service.partitario(TipoPartitarioConto.CLIENTE, 55L, dal, al));
-        verify(righe, never()).saldoAperturaAnagrafica(any(), any());
-        verify(righe, never()).findMovimentiAnagrafica(any(), any(), any());
+        verify(righe, never()).saldoAperturaAnagrafica(any(), any(), any());
+        verify(righe, never()).findMovimentiAnagrafica(any(), any(), any(), any());
     }
 
     @Test
