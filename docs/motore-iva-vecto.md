@@ -35,6 +35,10 @@ Le tabelle sono create da Hibernate tramite le entità JPA. Le tabelle `admin_*`
 - `GET /api/iva/registrazioni`
 - `GET /api/iva/documenti/{documentoId}/registrazione`
 - `POST /api/iva/documenti/{documentoId}/registrazione/bozza`
+- `PUT /api/iva/registrazioni/{id}` per correggere data, direzione e valori delle righe in bozza.
+- `POST /api/iva/registrazioni/{id}/valida` per validare una bozza completa.
+- `POST /api/iva/registrazioni/{id}/riapri` per riaprire una registrazione validata non ancora contabilizzata.
+- `GET /api/iva/registrazioni/{id}/eventi` per consultare lo storico.
 - `GET /api/iva/configurazione`
 - `PUT /api/iva/configurazione`
 - `GET /api/iva/veicoli`
@@ -55,3 +59,5 @@ Le API ereditano l'autenticazione JWT già applicata a tutte le rotte non pubbli
 Le bozze IVA vengono create solo su richiesta per documenti con riepiloghi IVA strutturati. I valori importati sono conservati come proposti dal documento e lo stato resta `DA_VERIFICARE`: non sono ancora scritture contabilizzate e non alimentano liquidazioni o LIPE. Gli atti PDF senza riepiloghi XML richiedono una futura maschera di registrazione manuale.
 
 La creazione della bozza è idempotente per documento: una seconda richiesta restituisce la registrazione già presente, evitando duplicazioni.
+
+La validazione è un controllo operativo dei dati, non una certificazione fiscale: richiede direzione, data e righe complete. Ogni creazione, modifica, validazione e riapertura registra utente, motivo e snapshot prima/dopo nella tabella `iva_registrazioni_eventi`. Le righe di una registrazione validata non possono essere modificate finché non viene riaperta; non esiste ancora la contabilizzazione in partita doppia.
