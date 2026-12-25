@@ -47,6 +47,10 @@ public class OperazioniMargineIvaService {
         DocumentoAmministrativo documento = documenti.findById(request.documentoId())
             .orElseThrow(() -> new NotFoundException("Documento amministrativo non trovato: " + request.documentoId()));
         validaTipoDocumento(request.tipo(), documento.getTipo());
+        if (documento.getStato() == DocumentoAmministrativo.Stato.BOZZA) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Non è possibile collegare un documento ancora in bozza al registro del margine.");
+        }
         if (request.importoLordo().scale() > 2 || request.importoLordo().signum() <= 0) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "L'importo lordo deve essere positivo e avere al massimo due decimali.");
