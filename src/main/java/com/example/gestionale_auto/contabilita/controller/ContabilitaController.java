@@ -3,6 +3,7 @@ package com.example.gestionale_auto.contabilita.controller;
 import com.example.gestionale_auto.contabilita.dto.*;
 import com.example.gestionale_auto.contabilita.service.ContabilitaService;
 import com.example.gestionale_auto.contabilita.service.PeriodiContabiliService;
+import com.example.gestionale_auto.contabilita.service.PartitarioContabileService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,7 @@ import java.time.LocalDate;
 public class ContabilitaController {
     private final ContabilitaService service;
     private final PeriodiContabiliService periodiService;
+    private final PartitarioContabileService partitarioService;
 
     @GetMapping("/periodi")
     public List<PeriodoContabileResponse> periodi() {
@@ -64,6 +66,12 @@ public class ContabilitaController {
     public List<MastroContabileRigaResponse> mastro(
             @PathVariable Long contoId, @RequestParam LocalDate dal, @RequestParam LocalDate al) {
         return periodiService.mastro(contoId, dal, al);
+    }
+
+    @GetMapping("/partitari/{anagraficaId}")
+    public List<PartitarioContabileRigaResponse> partitario(
+            @PathVariable Long anagraficaId, @RequestParam LocalDate dal, @RequestParam LocalDate al) {
+        return partitarioService.partitario(anagraficaId, dal, al);
     }
 
     @GetMapping("/conti")
