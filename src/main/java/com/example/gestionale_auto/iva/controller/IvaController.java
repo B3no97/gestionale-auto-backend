@@ -146,6 +146,11 @@ public class IvaController {
         return service.salvaConfigurazione(request);
     }
 
+    @GetMapping("/configurazione/storico")
+    public List<ConfigurazioneIvaResponse> storicoConfigurazioni() {
+        return service.storicoConfigurazioni();
+    }
+
     @GetMapping("/veicoli")
     public List<RegimeIvaVeicoloResponse> regimiVeicoli() {
         return service.regimiVeicoli();
