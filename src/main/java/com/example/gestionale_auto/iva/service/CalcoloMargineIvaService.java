@@ -90,6 +90,7 @@ public class CalcoloMargineIvaService {
         ConfigurazioneIva configurazione = configurazioni.findById(1L)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Configurazione IVA aziendale non disponibile."));
         validaConfigurazione(configurazione, calcolo.getDataInizio(), calcolo.getDataFine());
+        validaPeriodo(configurazione.getPeriodicita(), calcolo.getDataInizio(), calcolo.getDataFine());
         if (configurazione.getMetodoMargine() != calcolo.getMetodoMargine()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Il metodo del margine aziendale è cambiato dopo la creazione della bozza. Rigenerare il calcolo.");
@@ -254,8 +255,8 @@ public class CalcoloMargineIvaService {
         Map<Long, AutoSnapshot> anagrafiche = new HashMap<>();
         for (OperazioneMargineIva operazione : selezionate) {
             applicaOperazione(totali, operazione);
-            perVeicolo.computeIfAbsent(operazione.getAuto().getId(), id -> new Totali())
-                .let(t -> applicaOperazione(t, operazione));
+            Totali totaliVeicolo = perVeicolo.computeIfAbsent(operazione.getAuto().getId(), id -> new Totali());
+            applicaOperazione(totaliVeicolo, operazione);
             anagrafiche.put(operazione.getAuto().getId(), new AutoSnapshot(
                 operazione.getAuto().getId(), operazione.getAuto().getTarga(),
                 operazione.getAuto().getMarca() + " " + operazione.getAuto().getModello()));
