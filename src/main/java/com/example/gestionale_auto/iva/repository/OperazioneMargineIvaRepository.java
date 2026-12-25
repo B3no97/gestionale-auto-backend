@@ -23,6 +23,8 @@ public interface OperazioneMargineIvaRepository extends JpaRepository<Operazione
     List<OperazioneMargineIva> findAllByStatoAndDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(
         StatoOperazioneMargineIva stato, LocalDate dal, LocalDate al);
 
+    boolean existsByAutoIdAndStatoNot(Long autoId, com.example.gestionale_auto.iva.model.StatoOperazioneMargineIva stato);
+
     Optional<OperazioneMargineIva> findByDocumentoIdAndAutoIdAndTipo(Long documentoId, Long autoId,
                                                                      com.example.gestionale_auto.iva.model.TipoOperazioneMargineIva tipo);
 }
