@@ -11,6 +11,16 @@ import java.util.List;
 
 public interface RigaPrimaNotaRepository extends JpaRepository<RigaPrimaNota, Long> {
     @Query("""
+        SELECT COALESCE(SUM(r.dare), 0) - COALESCE(SUM(r.avere), 0)
+        FROM RigaPrimaNota r
+        JOIN r.primaNota p
+        WHERE r.conto.id = :contoId
+          AND p.stato = com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA
+          AND p.dataRegistrazione < :dal
+    """)
+    java.math.BigDecimal saldoAperturaConto(@Param("contoId") Long contoId, @Param("dal") LocalDate dal);
+
+    @Query("""
         SELECT new com.example.gestionale_auto.contabilita.dto.BilancioVerificaRigaResponse(
             c.id, r.contoCodiceSnapshot, r.contoDescrizioneSnapshot, c.classe,
             COALESCE(SUM(r.dare), 0), COALESCE(SUM(r.avere), 0),
