@@ -99,7 +99,7 @@ public class OperazioniMargineIvaService {
         }
 
         operazione.setMetodoMargineSnapshot(regime.getMetodoMargine());
-        operazione.setRiferimentoNormativo(NormativaIvaService.riferimentoRegimeMargine(operazione.getDataOperazione()));
+        operazione.setRiferimentoNormativo(NormativaIvaService.riferimentiOperazioneMargine(operazione.getDataOperazione()));
         operazione.setStato(StatoOperazioneMargineIva.VALIDATA);
         operazione.setValidataDa(utenteCorrente());
         operazione.setValidataIl(java.time.Instant.now());
