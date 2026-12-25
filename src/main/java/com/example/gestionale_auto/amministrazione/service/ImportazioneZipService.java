@@ -56,7 +56,8 @@ public class ImportazioneZipService {
                 if (entry.isDirectory()) continue;
                 String percorso = entry.getName() == null ? "" : entry.getName();
                 String normalizzato = percorso.replace((char) 92, '/');
-                if (normalizzato.startsWith("/") || Path.of(normalizzato).isAbsolute()
+                if (normalizzato.startsWith("/") || normalizzato.matches("^[A-Za-z]:/.*")
+                    || Path.of(normalizzato).isAbsolute()
                     || List.of(normalizzato.split("/")).contains("..")) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'archivio contiene un percorso non valido");
                 }
