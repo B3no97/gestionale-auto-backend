@@ -170,6 +170,10 @@ public class CalcoloMargineIvaService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Il margine negativo iniziale deve avere al massimo due decimali.");
         }
+        if (calcoli.existsByDataFineBeforeAndStato(request.dal(), StatoCalcoloMargineIva.BOZZA)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Esiste un calcolo globale precedente ancora in bozza. Confermarlo o verificarlo prima di proseguire.");
+        }
         if (calcoli.existsByDataInizioAfterAndStato(request.dal(), StatoCalcoloMargineIva.CONFERMATO)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Non è possibile inserire un calcolo globale precedente a un periodo già confermato.");
