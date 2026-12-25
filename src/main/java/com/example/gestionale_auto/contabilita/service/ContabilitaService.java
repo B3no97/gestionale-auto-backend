@@ -6,6 +6,7 @@ import com.example.gestionale_auto.contabilita.dto.*;
 import com.example.gestionale_auto.contabilita.model.*;
 import com.example.gestionale_auto.contabilita.repository.ContoContabileRepository;
 import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
+import com.example.gestionale_auto.contabilita.repository.PeriodoContabileRepository;
 import com.example.gestionale_auto.exception.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -29,6 +30,7 @@ public class ContabilitaService {
     private final ContoContabileRepository conti;
     private final PrimaNotaRepository primaNota;
     private final DocumentoAmministrativoRepository documenti;
+    private final PeriodoContabileRepository periodi;
 
     @Transactional(readOnly = true)
     public List<ContoContabileResponse> conti() {
@@ -167,6 +169,13 @@ public class ContabilitaService {
         if (entry.getRighe().size() < 2) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Una scrittura contabile richiede almeno due righe.");
+        }
+        PeriodoContabile periodo = periodi.findFirstByDataInizioLessThanEqualAndDataFineGreaterThanEqual(
+                entry.getDataRegistrazione(), entry.getDataRegistrazione())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Non esiste un periodo contabile aperto che includa la data della scrittura."));
+        if (periodo.getStato() != StatoPeriodoContabile.APERTO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La data della scrittura ricade in un periodo contabile chiuso.");
         }
         for (RigaPrimaNota riga : entry.getRighe()) {
             if (!riga.getConto().isAttivo() || !riga.getConto().isMovimentabile()) {
