@@ -18,6 +18,8 @@ public interface CalcoloMargineIvaRepository extends JpaRepository<CalcoloMargin
 
     Optional<CalcoloMargineIva> findByDataInizioAndDataFine(LocalDate dataInizio, LocalDate dataFine);
 
+    boolean existsByDataInizioAfterAndStato(LocalDate dataInizio, StatoCalcoloMargineIva stato);
+
     Optional<CalcoloMargineIva> findFirstByDataFineBeforeAndStatoOrderByDataFineDesc(
         LocalDate dataFine, StatoCalcoloMargineIva stato);
 }
