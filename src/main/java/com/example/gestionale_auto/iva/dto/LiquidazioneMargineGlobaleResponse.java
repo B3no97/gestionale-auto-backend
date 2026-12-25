@@ -20,9 +20,12 @@ public record LiquidazioneMargineGlobaleResponse(
     BigDecimal eccedenzaNegativaIniziale,
     BigDecimal margineDopoRiporto,
     BigDecimal marginePositivoLordo,
+    BigDecimal imponibileMargineTotale,
+    BigDecimal ivaMargineTotale,
     BigDecimal eccedenzaNegativaDaRiportare,
     int operazioniConsiderate,
     List<DettaglioOperazioneMargine> dettagli,
+    List<RipartizioneMargineAliquota> ripartizioneAliquote,
     String avvertenza
 ) {
     public record DettaglioOperazioneMargine(
@@ -34,6 +37,16 @@ public record LiquidazioneMargineGlobaleResponse(
         LocalDate dataOperazione,
         TipoOperazioneMargineIva tipo,
         BigDecimal importo,
+        BigDecimal aliquotaIva,
         String effettoSulCalcolo
+    ) {}
+
+    public record RipartizioneMargineAliquota(
+        BigDecimal aliquotaIva,
+        BigDecimal corrispettivi,
+        BigDecimal percentualeRipartizione,
+        BigDecimal margineLordo,
+        BigDecimal imponibile,
+        BigDecimal imposta
     ) {}
 }
