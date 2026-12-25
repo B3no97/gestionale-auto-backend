@@ -53,6 +53,7 @@ import java.util.regex.Pattern;
 public class ImportazioneDocumentoService {
     private static final long MAX_BYTES = 15L * 1024 * 1024;
     private static final int MAX_PDF_PAGES = 8;
+    private static final int MAX_XML_PDF_PAGES = 500;
     private static final Pattern DATE = Pattern.compile("\\b(\\d{1,2}[./-]\\d{1,2}[./-]\\d{4}|\\d{4}-\\d{2}-\\d{2})\\b");
     private static final Pattern VIN = Pattern.compile("\\b[A-HJ-NPR-Z0-9]{17}\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern PLATE = Pattern.compile("\\b[A-Z]{2}\\d{3}[A-Z]{2}\\b", Pattern.CASE_INSENSITIVE);
@@ -215,14 +216,18 @@ public class ImportazioneDocumentoService {
                 continue;
             }
             StringBuilder part = new StringBuilder();
+            int currentWidth = 0;
             for (int offset = 0; offset < line.length();) {
                 int codePoint = line.codePointAt(offset);
                 String character = new String(Character.toChars(codePoint));
-                if (metrics.stringWidth(part + character) > maxWidth && !part.isEmpty()) {
+                int characterWidth = metrics.stringWidth(character);
+                if (currentWidth + characterWidth > maxWidth && !part.isEmpty()) {
                     lines.add(part.toString());
                     part.setLength(0);
+                    currentWidth = 0;
                 }
                 part.append(character);
+                currentWidth += characterWidth;
                 offset += Character.charCount(codePoint);
             }
             lines.add(part.toString());
@@ -230,9 +235,12 @@ public class ImportazioneDocumentoService {
         metricsGraphics.dispose();
 
         int linesPerPage = (pageHeight - margin * 2) / lineHeight;
+        if ((lines.size() + linesPerPage - 1) / linesPerPage > MAX_XML_PDF_PAGES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "L'XML è troppo esteso per generare il PDF di verifica (massimo 500 pagine)");
+        }
         try (PDDocument pdf = new PDDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             for (int start = 0; start < lines.size(); start += linesPerPage) {
-                BufferedImage pageImage = new BufferedImage(imageWidth, imageHeight, BufferedImage.TYPE_INT_RGB);
+                BufferedImage pageImage = new BufferedImage(imageWidth, imageHeight, BufferedImage.TYPE_BYTE_BINARY);
                 Graphics2D graphics = pageImage.createGraphics();
                 graphics.setColor(Color.WHITE);
                 graphics.fillRect(0, 0, imageWidth, imageHeight);
