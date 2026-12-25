@@ -8,7 +8,7 @@ import lombok.Setter;
 import java.time.Instant;
 
 @Entity
-@Table(name = "admin_documenti_allegati",
+@Table(name = "admin_documenti_allegati", schema = "gestionale_auto",
        indexes = @Index(name = "idx_admin_allegato_documento", columnList = "documento_id"))
 @Getter
 @Setter
