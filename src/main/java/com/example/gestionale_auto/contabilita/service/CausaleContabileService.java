@@ -1,5 +1,7 @@
 package com.example.gestionale_auto.contabilita.service;
 
+import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
+import com.example.gestionale_auto.amministrazione.repository.AnagraficaAmministrativaRepository;
 import com.example.gestionale_auto.contabilita.dto.*;
 import com.example.gestionale_auto.contabilita.model.*;
 import com.example.gestionale_auto.contabilita.repository.CausaleContabileRepository;
@@ -20,6 +22,7 @@ import java.util.Set;
 public class CausaleContabileService {
     private final CausaleContabileRepository causali;
     private final ContoContabileRepository conti;
+    private final AnagraficaAmministrativaRepository anagrafiche;
 
     @Transactional(readOnly = true)
     public List<CausaleContabileResponse> elenco() {
@@ -42,6 +45,7 @@ public class CausaleContabileService {
         causale.setCodice(codice);
         causale.setDescrizione(request.descrizione().trim());
         causale.setTipoDocumento(request.tipoDocumento());
+        causale.setAnagrafica(risolviAnagrafica(request.anagraficaId()));
         causale.setAttiva(request.attiva());
         causale.setVersione(1);
         causale.sostituisciRighe(mappaRighe(request.righe()));
@@ -63,10 +67,17 @@ public class CausaleContabileService {
         causale.setCodice(codice);
         causale.setDescrizione(request.descrizione().trim());
         causale.setTipoDocumento(request.tipoDocumento());
+        causale.setAnagrafica(risolviAnagrafica(request.anagraficaId()));
         causale.setAttiva(request.attiva());
         causale.setVersione(causale.getVersione() + 1);
         causale.sostituisciRighe(mappaRighe(request.righe()));
         return risposta(causali.save(causale));
+    }
+
+    private AnagraficaAmministrativa risolviAnagrafica(Long anagraficaId) {
+        if (anagraficaId == null) return null;
+        return anagrafiche.findById(anagraficaId)
+            .orElseThrow(() -> new NotFoundException("Anagrafica amministrativa non trovata: " + anagraficaId));
     }
 
     private List<RigaCausaleContabile> mappaRighe(List<RigaCausaleContabileRequest> richieste) {
@@ -112,8 +123,12 @@ public class CausaleContabileService {
                 r.getConto().getDescrizione(), r.getFonteImporto(), r.getVerso(),
                 r.getDescrizione(), r.isAssociaAnagraficaDocumento()))
             .toList();
+        AnagraficaAmministrativa anagrafica = causale.getAnagrafica();
         return new CausaleContabileResponse(causale.getId(), causale.getCodice(),
-            causale.getDescrizione(), causale.getTipoDocumento(), causale.isAttiva(),
-            causale.getVersione(), causale.getCreataIl(), causale.getModificataIl(), righe);
+            causale.getDescrizione(), causale.getTipoDocumento(),
+            anagrafica == null ? null : anagrafica.getId(),
+            anagrafica == null ? null : anagrafica.getDenominazione(),
+            causale.isAttiva(), causale.getVersione(), causale.getCreataIl(),
+            causale.getModificataIl(), righe);
     }
 }
