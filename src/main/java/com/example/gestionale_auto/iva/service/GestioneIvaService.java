@@ -134,11 +134,6 @@ public class GestioneIvaService {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Per il regime del margine è necessario indicare il metodo applicato");
             }
-            if (request.provenienzaAcquisto() != ProvenienzaAcquisto.PRIVATO
-                    && request.provenienzaAcquisto() != ProvenienzaAcquisto.REGIME_MARGINE) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "La provenienza indicata non è coerente con il trattamento del margine: verificare la documentazione");
-            }
         } else if (request.metodoMargine() != MetodoMargine.NON_APPLICABILE) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Per un trattamento diverso dal margine il metodo deve essere NON_APPLICABILE");
