@@ -1,11 +1,16 @@
 package com.example.gestionale_auto.iva.service;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 
 public final class NormativaIvaService {
     private static final LocalDate DECORRENZA_TESTO_UNICO = LocalDate.of(2027, 1, 1);
 
     private NormativaIvaService() {}
+
+    public static BigDecimal aliquotaMargine(LocalDate dataOperazione) {
+        return new BigDecimal("22.00");
+    }
 
     public static String riferimentoRegimeMargine(LocalDate dataOperazione) {
         return dataOperazione.isBefore(DECORRENZA_TESTO_UNICO)
