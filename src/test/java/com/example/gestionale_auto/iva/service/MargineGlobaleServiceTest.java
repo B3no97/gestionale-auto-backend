@@ -43,7 +43,8 @@ class MargineGlobaleServiceTest {
 
     @Test
     void riportaEccedenzaNegativaDelMesePrecedente() {
-        when(operazioni.findAllByOrderByDataOperazioneDescIdDesc()).thenReturn(List.of(
+        when(operazioni.findAllByStatoAndDataOperazioneLessThanEqualOrderByDataOperazioneAscIdAsc(
+            StatoOperazioneMargineIva.VALIDATA, LocalDate.of(2026, 2, 28))).thenReturn(List.of(
             operazione(1L, TipoOperazioneMargineIva.VENDITA, "600.00", "2026-01-20"),
             operazione(2L, TipoOperazioneMargineIva.ACQUISTO, "1000.00", "2026-01-10"),
             operazione(3L, TipoOperazioneMargineIva.VENDITA, "700.00", "2026-02-20"),
@@ -63,7 +64,8 @@ class MargineGlobaleServiceTest {
 
     @Test
     void riportaInteramenteIlMargineNegativoDelPeriodo() {
-        when(operazioni.findAllByOrderByDataOperazioneDescIdDesc()).thenReturn(List.of(
+        when(operazioni.findAllByStatoAndDataOperazioneLessThanEqualOrderByDataOperazioneAscIdAsc(
+            StatoOperazioneMargineIva.VALIDATA, LocalDate.of(2026, 1, 31))).thenReturn(List.of(
             operazione(1L, TipoOperazioneMargineIva.VENDITA, "100.00", "2026-01-20"),
             operazione(2L, TipoOperazioneMargineIva.ACQUISTO, "500.00", "2026-01-10")
         ));
