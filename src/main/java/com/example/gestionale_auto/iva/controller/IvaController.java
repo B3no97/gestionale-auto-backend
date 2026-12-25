@@ -7,6 +7,7 @@ import com.example.gestionale_auto.iva.service.OperazioniMargineIvaService;
 import com.example.gestionale_auto.iva.service.RegistroIvaService;
 import com.example.gestionale_auto.iva.service.MargineGlobaleService;
 import com.example.gestionale_auto.iva.service.LiquidazioneMargineGlobaleService;
+import com.example.gestionale_auto.iva.service.LiquidazionePeriodicaIvaService;
 import com.example.gestionale_auto.iva.dto.MotivoIvaRequest;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
@@ -26,6 +27,7 @@ public class IvaController {
     private final RegistroIvaService registroIvaService;
     private final MargineGlobaleService margineGlobaleService;
     private final LiquidazioneMargineGlobaleService liquidazioneMargineGlobaleService;
+    private final LiquidazionePeriodicaIvaService liquidazionePeriodicaIvaService;
 
     @PutMapping("/registrazioni/{id}")
     public RegistrazioneIvaResponse aggiornaRegistrazione(
@@ -51,6 +53,29 @@ public class IvaController {
     @GetMapping("/registrazioni/{id}/eventi")
     public List<EventoRegistrazioneIvaResponse> eventiRegistrazione(@PathVariable Long id) {
         return registrazioneService.eventi(id);
+    }
+
+    @GetMapping("/liquidazioni-periodiche")
+    public List<LiquidazionePeriodicaIvaSalvataResponse> liquidazioniPeriodiche() {
+        return liquidazionePeriodicaIvaService.elenco();
+    }
+
+    @PostMapping("/liquidazioni-periodiche/bozza")
+    @ResponseStatus(HttpStatus.CREATED)
+    public LiquidazionePeriodicaIvaSalvataResponse creaBozzaLiquidazionePeriodica(
+            @Valid @RequestBody CreaLiquidazionePeriodicaIvaRequest request) {
+        return liquidazionePeriodicaIvaService.creaBozza(request);
+    }
+
+    @PostMapping("/liquidazioni-periodiche/{id}/conferma")
+    public LiquidazionePeriodicaIvaSalvataResponse confermaLiquidazionePeriodica(@PathVariable Long id) {
+        return liquidazionePeriodicaIvaService.conferma(id);
+    }
+
+    @PostMapping("/liquidazioni-periodiche/{id}/annulla")
+    public LiquidazionePeriodicaIvaSalvataResponse annullaLiquidazionePeriodica(
+            @PathVariable Long id, @Valid @RequestBody MotivoIvaRequest request) {
+        return liquidazionePeriodicaIvaService.annulla(id, request.motivo());
     }
 
     @GetMapping("/registro")
