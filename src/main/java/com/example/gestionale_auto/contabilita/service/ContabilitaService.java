@@ -84,9 +84,6 @@ public class ContabilitaService {
                     "Il conto padre deve essere un conto di gruppo della stessa classe.");
             }
         }
-        if (!request.attivo() && primaNota.existsByRigheContoId(id)) {
-            // Un conto già usato resta nello storico, ma può essere disattivato.
-        }
         conto.setCodice(codice);
         conto.setDescrizione(request.descrizione().trim());
         conto.setClasse(request.classe());
