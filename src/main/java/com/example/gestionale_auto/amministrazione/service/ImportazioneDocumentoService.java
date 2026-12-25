@@ -66,6 +66,15 @@ public class ImportazioneDocumentoService {
         return amministrazione.creaDocumentoImportato(request.documento(), request.datiEstratti());
     }
 
+    @Transactional
+    public DocumentoAmministrativo conferma(MultipartFile file, ImportazioneConfermaRequest request) throws IOException {
+        validaFile(file);
+        if (file.getOriginalFilename() == null || !file.getOriginalFilename().toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'archiviazione del file originale è prevista solo per gli atti PDF");
+        }
+        return amministrazione.creaDocumentoImportato(request.documento(), request.datiEstratti(), file);
+    }
+
     private ImportazionePreview analizzaXml(byte[] bytes) throws IOException {
         try {
             Document xml = leggiXml(bytes);
