@@ -4,6 +4,7 @@ import com.example.gestionale_auto.iva.dto.*;
 import com.example.gestionale_auto.iva.service.GestioneIvaService;
 import com.example.gestionale_auto.iva.service.RegistrazioneIvaService;
 import com.example.gestionale_auto.iva.service.OperazioniMargineIvaService;
+import com.example.gestionale_auto.iva.service.RegistroIvaService;
 import com.example.gestionale_auto.iva.dto.MotivoIvaRequest;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
@@ -20,6 +21,7 @@ public class IvaController {
     private final GestioneIvaService service;
     private final RegistrazioneIvaService registrazioneService;
     private final OperazioniMargineIvaService operazioniMargineService;
+    private final RegistroIvaService registroIvaService;
 
 
     @PutMapping("/registrazioni/{id}")
@@ -46,6 +48,13 @@ public class IvaController {
     @GetMapping("/registrazioni/{id}/eventi")
     public List<EventoRegistrazioneIvaResponse> eventiRegistrazione(@PathVariable Long id) {
         return registrazioneService.eventi(id);
+    }
+
+    @GetMapping("/registro")
+    public RegistroIvaRiepilogoResponse registro(
+            @RequestParam java.time.LocalDate dal,
+            @RequestParam java.time.LocalDate al) {
+        return registroIvaService.registro(dal, al);
     }
 
     @GetMapping("/margine/operazioni")
