@@ -27,6 +27,8 @@ La configurazione singleton è intenzionale: il gestionale attualmente opera per
 - `iva_regimi_veicoli`: provenienza, trattamento e stato di verifica per veicolo.
 - `iva_registrazioni`: bozza di registrazione collegata univocamente al documento.
 - `iva_registrazioni_righe`: singoli riepiloghi IVA importati, con aliquota, natura, imponibile, imposta, esigibilità e snapshot originale.
+- `iva_operazioni_margine`: acquisti, vendite, riparazioni, spese accessorie e rettifiche collegati al veicolo e al documento.
+- `iva_operazioni_margine_eventi`: storico append-only di creazione, validazione e storno.
 
 Le tabelle sono create da Hibernate tramite le entità JPA. Le tabelle `admin_*` esistenti non vengono rinominate né modificate da questa fase.
 
@@ -44,6 +46,12 @@ Le tabelle sono create da Hibernate tramite le entità JPA. Le tabelle `admin_*`
 - `GET /api/iva/veicoli`
 - `GET /api/iva/veicoli/{autoId}/regime`
 - `PUT /api/iva/veicoli/{autoId}/regime`
+- `GET /api/iva/margine/operazioni`
+- `GET /api/iva/veicoli/{autoId}/margine`
+- `POST /api/iva/margine/operazioni`
+- `POST /api/iva/margine/operazioni/{id}/valida`
+- `POST /api/iva/margine/operazioni/{id}/storna`
+- `GET /api/iva/margine/operazioni/{id}/eventi`
 
 Le API ereditano l'autenticazione JWT già applicata a tutte le rotte non pubbliche.
 
@@ -61,3 +69,28 @@ Le bozze IVA vengono create solo su richiesta per documenti con riepiloghi IVA s
 La creazione della bozza è idempotente per documento: una seconda richiesta restituisce la registrazione già presente, evitando duplicazioni.
 
 La validazione è un controllo operativo dei dati, non una certificazione fiscale: richiede direzione, data e righe complete. Ogni creazione, modifica, validazione e riapertura registra utente, motivo e snapshot prima/dopo nella tabella `iva_registrazioni_eventi`. Le righe di una registrazione validata non possono essere modificate finché non viene riaperta; non esiste ancora la contabilizzazione in partita doppia.
+
+
+## Registro delle operazioni del margine
+
+Ogni operazione viene collegata a un'automobile e a un documento amministrativo. Sono distinte le tipologie acquisto, vendita, riparazione, spesa accessoria e rettifiche. Gli importi sono memorizzati al lordo e non vengono ricalcolati automaticamente a partire dal totale documento.
+
+La registrazione nasce in stato `DA_VERIFICARE`. Per validarla è necessario che il veicolo abbia una classificazione fiscale validata come `REGIME_MARGINE`, con metodo globale o analitico esplicito, e che il tipo del documento sia coerente con l'operazione. Le duplicazioni per documento, veicolo e tipo sono bloccate. Le operazioni validate possono essere stornate con evento tracciato, non cancellate.
+
+Questa fase raccoglie e valida i dati del registro, ma **non calcola ancora il margine né l'IVA**. Il metodo aziendale e la sua decorrenza restano da confermare; nessuna operazione alimenta liquidazioni o LIPE.
+
+## Normativa versionata
+
+La data dell'operazione determina il riferimento normativo memorizzato:
+
+- fino al 31/12/2026: D.L. 41/1995, art. 36 per la base imponibile e art. 38 per fatturazione/registro;
+- dal 01/01/2027: D.Lgs. 10/2026, art. 143 per la base imponibile e art. 145 per fatturazione/registro.
+
+Il Testo unico IVA decorre dal 01/01/2027 (art. 171); l'art. 143 riprende la disciplina del margine e il comma 6 prevede la determinazione globale per il commercio di veicoli usati, salva l'opzione per il metodo del comma 1. VECTO conserva quindi il metodo come dato esplicito e non lo deduce solo dalla descrizione aziendale.
+
+Riferimenti ufficiali:
+- Normattiva, D.Lgs. 19 gennaio 2026 n. 10, art. 171: https://www.normattiva.it/atto/caricaDettaglioAtto?atto.codiceRedazionale=26G00022
+- Dipartimento Giustizia Tributaria, art. 143: https://def.giustiziatributaria.gov.it/DocTribFrontend/executePrintArticolo.do?articolo=Articolo+143
+- Dipartimento Giustizia Tributaria, art. 145: https://def.giustiziatributaria.gov.it/DocTribFrontend/executePrintArticolo.do?articolo=Articolo+145
+
+Il passaggio di riferimenti normativi è gestito per data di operazione, non con una sostituzione retroattiva delle registrazioni 2026.
