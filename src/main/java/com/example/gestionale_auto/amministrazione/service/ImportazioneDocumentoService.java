@@ -46,7 +46,7 @@ public class ImportazioneDocumentoService {
     private static final Pattern PLATE = Pattern.compile("\\b[A-Z]{2}\\d{3}[A-Z]{2}\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern CF = Pattern.compile("\\b[A-Z0-9]{16}\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern VAT = Pattern.compile("(?<!\\d)\\d{11}(?!\\d)");
-    private static final Pattern EURO = Pattern.compile("(?:€\\s*)?([0-9]{1,3}(?:[. ][0-9]{3})*(?:,[0-9]{2})|[0-9]+,[0-9]{2})\\s*(?:€|EUR)?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EURO = Pattern.compile("(?:€\\s*)?([0-9]{1,3}(?:[. ][0-9]{3})*(?:[,.][0-9]{2})?|[0-9]+(?:[,.][0-9]{2})?)\\s*(?:€|EUR)?", Pattern.CASE_INSENSITIVE);
 
     private final AmministrazioneService amministrazione;
 
