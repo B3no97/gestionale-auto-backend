@@ -92,6 +92,60 @@ class ContabilitaServiceTest {
         verify(primaNota, never()).save(any());
     }
 
+    @Test
+    void nonModificaIlCodiceDiUnContoGiaUtilizzato() {
+        ContoContabile conto = conto(1L, "100", true);
+        when(conti.findById(1L)).thenReturn(Optional.of(conto));
+        when(conti.findByCodiceIgnoreCase("101")).thenReturn(Optional.empty());
+        when(primaNota.existsByRighe_Conto_Id(1L)).thenReturn(true);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () ->
+            service.aggiornaConto(1L, new ContoContabileRequest(
+                "101", "Conto 100", ClasseConto.ATTIVITA, null, true, true)));
+
+        assertEquals(409, exception.getStatusCode().value());
+        assertEquals("100", conto.getCodice());
+        verify(conti, never()).save(any(ContoContabile.class));
+    }
+
+    @Test
+    void nonModificaGerarchiaOMovimentabilitaDiUnContoGiaUtilizzato() {
+        ContoContabile conto = conto(1L, "100", true);
+        ContoContabile padre = conto(5L, "10", true);
+        padre.setMovimentabile(false);
+        conto.setContoPadre(padre);
+        when(conti.findById(1L)).thenReturn(Optional.of(conto));
+        when(conti.findByCodiceIgnoreCase("100")).thenReturn(Optional.of(conto));
+        when(primaNota.existsByRighe_Conto_Id(1L)).thenReturn(true);
+
+        ResponseStatusException cambioPadre = assertThrows(ResponseStatusException.class, () ->
+            service.aggiornaConto(1L, new ContoContabileRequest(
+                "100", "Conto 100", ClasseConto.ATTIVITA, 6L, true, true)));
+        assertEquals(409, cambioPadre.getStatusCode().value());
+
+        ResponseStatusException cambioMovimentabilita = assertThrows(ResponseStatusException.class, () ->
+            service.aggiornaConto(1L, new ContoContabileRequest(
+                "100", "Conto 100", ClasseConto.ATTIVITA, 5L, false, true)));
+        assertEquals(409, cambioMovimentabilita.getStatusCode().value());
+        verify(conti, never()).save(any(ContoContabile.class));
+    }
+
+    @Test
+    void consenteDiDisattivareUnContoUtilizzatoSenzaAlterarneIdentita() {
+        ContoContabile conto = conto(1L, "100", true);
+        when(conti.findById(1L)).thenReturn(Optional.of(conto));
+        when(conti.findByCodiceIgnoreCase("100")).thenReturn(Optional.of(conto));
+        when(primaNota.existsByRighe_Conto_Id(1L)).thenReturn(true);
+        when(conti.save(any(ContoContabile.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.aggiornaConto(1L, new ContoContabileRequest(
+            "100", "Conto 100", ClasseConto.ATTIVITA, null, true, false));
+
+        assertFalse(response.attivo());
+        assertFalse(conto.isAttivo());
+        verify(conti).save(conto);
+    }
+
     private ContoContabile conto(Long id, String codice, boolean attivo) {
         ContoContabile conto = new ContoContabile();
         conto.setId(id);
