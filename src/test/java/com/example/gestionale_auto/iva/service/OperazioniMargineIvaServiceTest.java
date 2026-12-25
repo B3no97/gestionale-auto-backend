@@ -24,7 +24,7 @@ class OperazioniMargineIvaServiceTest {
     private AutoRepository autoRepository;
     private DocumentoAmministrativoRepository documenti;
     private RegimeIvaVeicoloRepository regimi;
-    private ConfigurazioneIvaRepository configurazioni;
+    private ConfigurazioneIvaVersioneRepository configurazioni;
     private OperazioniMargineIvaService service;
 
     @BeforeEach
@@ -84,7 +84,7 @@ class OperazioniMargineIvaServiceTest {
         regime.setMetodoMargine(MetodoMargine.GLOBALE);
         when(operazioni.findById(31L)).thenReturn(Optional.of(operazione));
         when(regimi.findByAutoId(5L)).thenReturn(Optional.of(regime));
-        when(configurazioni.findById(1L)).thenReturn(Optional.empty());
+        when(configurazioni.findFirstByValidaDalLessThanEqualOrderByValidaDalDesc(any())).thenReturn(Optional.empty());
         when(operazioni.save(any(OperazioneMargineIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         var response = service.valida(31L, "Verificato con atto e classificazione");
