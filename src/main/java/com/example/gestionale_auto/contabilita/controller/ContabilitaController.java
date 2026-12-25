@@ -109,4 +109,11 @@ public class ContabilitaController {
     public PrimaNotaResponse contabilizza(@PathVariable Long id) {
         return service.contabilizza(id);
     }
+
+    @PostMapping("/prima-nota/{id}/storna")
+    public PrimaNotaResponse storna(
+            @PathVariable Long id,
+            @Valid @RequestBody StornoPrimaNotaRequest request) {
+        return service.storna(id, request);
+    }
 }

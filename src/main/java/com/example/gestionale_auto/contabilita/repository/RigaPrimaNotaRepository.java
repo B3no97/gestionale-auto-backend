@@ -15,7 +15,7 @@ public interface RigaPrimaNotaRepository extends JpaRepository<RigaPrimaNota, Lo
         FROM RigaPrimaNota r
         JOIN r.primaNota p
         WHERE r.conto.id = :contoId
-          AND p.stato = com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA
+          AND p.stato IN (com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA, com.example.gestionale_auto.contabilita.model.StatoPrimaNota.STORNATA)
           AND p.dataRegistrazione < :dal
     """)
     java.math.BigDecimal saldoAperturaConto(@Param("contoId") Long contoId, @Param("dal") LocalDate dal);
@@ -32,7 +32,7 @@ public interface RigaPrimaNotaRepository extends JpaRepository<RigaPrimaNota, Lo
         FROM RigaPrimaNota r
         JOIN r.primaNota p
         JOIN r.conto c
-        WHERE p.stato = com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA
+        WHERE p.stato IN (com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA, com.example.gestionale_auto.contabilita.model.StatoPrimaNota.STORNATA)
           AND p.dataRegistrazione <= :al
         GROUP BY c.id, r.contoCodiceSnapshot, r.contoDescrizioneSnapshot, c.classe
         ORDER BY r.contoCodiceSnapshot
@@ -52,7 +52,7 @@ public interface RigaPrimaNotaRepository extends JpaRepository<RigaPrimaNota, Lo
         FROM RigaPrimaNota r
         JOIN r.primaNota p
         JOIN r.conto c
-        WHERE p.stato = com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA
+        WHERE p.stato IN (com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA, com.example.gestionale_auto.contabilita.model.StatoPrimaNota.STORNATA)
           AND p.dataRegistrazione BETWEEN :dal AND :al
         GROUP BY c.id, r.contoCodiceSnapshot, r.contoDescrizioneSnapshot, c.classe
         ORDER BY r.contoCodiceSnapshot
@@ -65,7 +65,7 @@ public interface RigaPrimaNotaRepository extends JpaRepository<RigaPrimaNota, Lo
         JOIN FETCH r.primaNota p
         LEFT JOIN FETCH p.documento
         WHERE r.conto.id = :contoId
-          AND p.stato = com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA
+          AND p.stato IN (com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA, com.example.gestionale_auto.contabilita.model.StatoPrimaNota.STORNATA)
           AND p.dataRegistrazione BETWEEN :dal AND :al
         ORDER BY p.dataRegistrazione, p.id, r.numeroRiga
     """)

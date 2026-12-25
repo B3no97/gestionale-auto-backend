@@ -23,5 +23,8 @@ public record PrimaNotaResponse(
     String utenteCreazione,
     String utenteContabilizzazione,
     Instant contabilizzataIl,
+    Long stornoDiId,
+    Long stornoId,
+    String motivoStorno,
     List<RigaPrimaNotaResponse> righe
 ) {}
