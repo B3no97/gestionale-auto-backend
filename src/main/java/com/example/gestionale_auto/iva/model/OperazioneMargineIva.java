@@ -45,6 +45,9 @@ public class OperazioneMargineIva {
     @Column(name = "importo_lordo", nullable = false, precision = 15, scale = 2)
     private BigDecimal importoLordo;
 
+    @Column(name = "aliquota_iva", precision = 5, scale = 2)
+    private BigDecimal aliquotaIva;
+
     @Column(name = "riferimento_riga", length = 120)
     private String riferimentoRiga;
 
