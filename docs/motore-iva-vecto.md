@@ -161,4 +161,4 @@ Il prospetto somma l'IVA sulle vendite ordinarie e l'IVA sul margine globale con
 
 La liquidazione è bloccata se ci sono registrazioni IVA o operazioni del margine da verificare, oppure se le operazioni a margine non hanno una chiusura confermata. La conferma salva uno snapshot e blocca modifiche, validazioni e riaperture delle registrazioni IVA con data nel periodo chiuso. Le bozze possono essere annullate con motivazione.
 
-Questo modulo è ancora un prospetto gestionale: non tratta ancora tutti i casi di reverse charge, split payment, rettifiche/compensazioni particolari, versamenti F24, operazioni non imponibili/esportazioni e ogni quadro LIPE. Non va usato come liquidazione ufficiale finché tali componenti non sono implementate e verificate.
+Questo modulo è un prospetto gestionale in evoluzione: non tratta ancora tutti i casi di reverse charge, split payment, rettifiche/compensazioni particolari, versamenti F24, operazioni non imponibili/esportazioni e ogni quadro LIPE. Non va usato come liquidazione ufficiale finché tali componenti non sono implementate e verificate.
