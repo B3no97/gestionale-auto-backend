@@ -22,6 +22,9 @@ public class AutoPermutaRequest {
     @NotBlank @Size(max = 15)
     private String targa;
 
+    @Size(max = 17)
+    private String telaio;
+
     private Integer annoImmatricolazione;
     private Integer chilometraggio;
     private Integer potenzaKw;
