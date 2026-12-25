@@ -26,5 +26,8 @@ public record PrimaNotaResponse(
     Long stornoDiId,
     Long stornoId,
     String motivoStorno,
+    String motivoAnnullamento,
+    String utenteAnnullamento,
+    Instant annullataIl,
     List<RigaPrimaNotaResponse> righe
 ) {}
