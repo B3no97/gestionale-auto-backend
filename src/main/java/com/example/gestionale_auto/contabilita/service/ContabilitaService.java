@@ -76,7 +76,8 @@ public class ContabilitaService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Non è possibile cambiare la classe di un conto già utilizzato in prima nota.");
         }
-        if (request.movimentabile() != null && request.movimentabile() && conti.existsByContoPadreId(id)) {
+        boolean movimentabile = request.movimentabile() == null ? conto.isMovimentabile() : request.movimentabile();
+        if (movimentabile && conti.existsByContoPadreId(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Un conto che contiene sottoconti non può essere movimentabile.");
         }
@@ -87,17 +88,24 @@ public class ContabilitaService {
             }
             padre = conti.findById(request.contoPadreId())
                 .orElseThrow(() -> new NotFoundException("Conto padre non trovato: " + request.contoPadreId()));
-            if (padre.isMovimentabile() || padre.getClasse() != request.classe()) {
+            if (padre.isMovimentabile() || !padre.isAttivo() || padre.getClasse() != request.classe()) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Il conto padre deve essere un conto di gruppo della stessa classe.");
+                    "Il conto padre deve essere un conto di gruppo attivo della stessa classe.");
+            }
+            ContoContabile antenato = padre;
+            while (antenato != null) {
+                if (antenato.getId().equals(id)) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "La gerarchia dei conti non può contenere cicli.");
+                }
+                antenato = antenato.getContoPadre();
             }
         }
         conto.setCodice(codice);
         conto.setDescrizione(request.descrizione().trim());
         conto.setClasse(request.classe());
         conto.setContoPadre(padre);
-        conto.setMovimentabile(request.movimentabile() == null || request.movimentabile());
-        conto.setAttivo(request.attivo() == null || request.attivo());
+        conto.setMovimentabile(movimentabile);
+        conto.setAttivo(request.attivo() == null ? conto.isAttivo() : request.attivo());
         return risposta(conti.save(conto));
     }
 
