@@ -54,6 +54,12 @@ public class ContabilitaController {
         return periodiService.bilancioVerifica(dal, al);
     }
 
+    @GetMapping("/bilancio-verifica/completo")
+    public List<BilancioVerificaCompletoRigaResponse> bilancioVerificaCompleto(
+            @RequestParam LocalDate dal, @RequestParam LocalDate al) {
+        return periodiService.bilancioVerificaCompleto(dal, al);
+    }
+
     @GetMapping("/mastri/{contoId}")
     public List<MastroContabileRigaResponse> mastro(
             @PathVariable Long contoId, @RequestParam LocalDate dal, @RequestParam LocalDate al) {
