@@ -1,5 +1,7 @@
 package com.example.gestionale_auto.iva.dto;
 
+import com.example.gestionale_auto.iva.model.TrattamentoRigaIva;
+
 import java.math.BigDecimal;
 
 public record RigaRegistrazioneIvaResponse(
@@ -11,5 +13,7 @@ public record RigaRegistrazioneIvaResponse(
     BigDecimal imposta,
     String esigibilitaIva,
     String riferimentoNormativo,
-    String datiOriginali
+    String datiOriginali,
+    TrattamentoRigaIva trattamento,
+    BigDecimal percentualeDetraibilita
 ) {}
