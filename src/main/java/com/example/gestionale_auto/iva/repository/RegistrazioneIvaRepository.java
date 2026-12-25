@@ -1,6 +1,8 @@
 package com.example.gestionale_auto.iva.repository;
 
 import com.example.gestionale_auto.iva.model.RegistrazioneIva;
+import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
+import java.time.LocalDate;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -13,4 +15,8 @@ public interface RegistrazioneIvaRepository extends JpaRepository<RegistrazioneI
 
     @EntityGraph(attributePaths = {"documento", "righe"})
     List<RegistrazioneIva> findAllByOrderByDataRegistrazioneDescIdDesc();
+
+    @EntityGraph(attributePaths = {"documento", "righe"})
+    List<RegistrazioneIva> findAllByStatoAndDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(
+        StatoRegistrazioneIva stato, LocalDate dal, LocalDate al);
 }
