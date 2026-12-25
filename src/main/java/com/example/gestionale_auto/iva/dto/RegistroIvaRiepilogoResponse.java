@@ -7,11 +7,11 @@ import java.util.List;
 public record RegistroIvaRiepilogoResponse(
     LocalDate dal,
     LocalDate al,
-    BigDecimal imponibileAcquistiOrdinari,
+    BigDecimal baseDocumentiAcquistoNonMargine,
     BigDecimal impostaAcquisti,
     BigDecimal impostaDetraibile,
-    BigDecimal imponibileVenditeOrdinarie,
-    BigDecimal impostaVendite,
-    BigDecimal imponibileOperazioniMargine,
+    BigDecimal baseDocumentiVenditaNonMargine,
+    BigDecimal impostaVenditeOrdinarie,
+    BigDecimal totaleRiepiloghiVenditeMargine,
     List<RegistroIvaRigaResponse> righe
 ) {}
