@@ -6,6 +6,7 @@ import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministr
 import com.example.gestionale_auto.contabilita.dto.PrimaNotaResponse;
 import com.example.gestionale_auto.contabilita.dto.PropostaContabileAutomaticaResponse;
 import com.example.gestionale_auto.contabilita.service.PropostaContabileService;
+import com.example.gestionale_auto.contabilita.service.ContabilitaService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,9 +22,10 @@ import static org.mockito.Mockito.*;
 class ImportazioneAutomaticaServiceTest {
     private final ImportazioneDocumentoService importazione = mock(ImportazioneDocumentoService.class);
     private final PropostaContabileService proposte = mock(PropostaContabileService.class);
+    private final ContabilitaService contabilita = mock(ContabilitaService.class);
     private final DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
     private final ImportazioneAutomaticaService service =
-        new ImportazioneAutomaticaService(importazione, proposte, documenti, new ObjectMapper());
+        new ImportazioneAutomaticaService(importazione, proposte, contabilita, documenti, new ObjectMapper());
 
     @Test
     void generaLaPropostaContabileSenzaRichiedereUnAzioneSeparata() {
@@ -57,6 +59,29 @@ class ImportazioneAutomaticaServiceTest {
         assertEquals("DA_VERIFICARE", leggi(risultato).path("automazioneContabile").path("stato").asText());
         assertTrue(leggi(risultato).path("automazioneContabile").path("motivazione").asText().contains("Causale non configurata"));
         verify(documenti).save(documento);
+    }
+
+    @Test
+    void contabilizzaAutomaticamenteQuandoLaCausaleSpecificataLoAutorizza() {
+        DocumentoAmministrativo documento = documento();
+        PrimaNotaResponse bozza = primaNota();
+        when(importazione.conferma(any(ImportazioneConfermaRequest.class))).thenReturn(documento);
+        when(proposte.generaBozzaAutomatica(42L)).thenReturn(new PropostaContabileAutomaticaResponse(
+            7L, "ACQ-SPECIFICA", 2, new BigDecimal("100.00"), "Controparte verificata", bozza, true));
+        when(contabilita.contabilizza(99L)).thenReturn(bozza);
+        when(documenti.save(any(DocumentoAmministrativo.class))).thenAnswer(i -> i.getArgument(0));
+
+        DocumentoAmministrativo risultato = service.conferma(new ImportazioneConfermaRequest(null, null));
+
+        verify(contabilita).contabilizza(99L);
+        assertEquals("CONTABILIZZATA", leggi(risultato).path("automazioneContabile").path("stato").asText());
+        assertTrue(leggi(risultato).path("automazioneContabile").path("autocontabilizzata").asBoolean());
+    }
+
+    private PrimaNotaResponse primaNota() {
+        return new PrimaNotaResponse(99L, LocalDate.of(2026, 12, 1), "Fattura", 42L, "1/2026",
+            null, null, null, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            null, null, null, null, null, null, null, null, null, List.of());
     }
 
     private DocumentoAmministrativo documento() {
