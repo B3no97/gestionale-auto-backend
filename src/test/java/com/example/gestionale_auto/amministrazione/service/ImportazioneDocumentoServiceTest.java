@@ -66,8 +66,29 @@ class ImportazioneDocumentoServiceTest {
         assertEquals("Ricambio auto", preview.righe().get(0).get("descrizione"));
         assertEquals("100.00", preview.riepiloghiIva().get(0).get("imponibile"));
         assertEquals("122.00", preview.pagamenti().get(0).get("importo"));
+        assertEquals("DA_VERIFICARE", preview.campiDocumento().get("direzioneSuggerita"));
+        assertTrue(preview.campiDocumento().containsKey("xmlCompleto"));
+        assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("namespace FatturaPA")));
     }
 
+
+    @Test
+    void riconosceLaDirezioneConLaPartitaIvaDiMcAuto() throws Exception {
+        String xml = """
+            <FatturaElettronica>
+              <FatturaElettronicaHeader>
+                <CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>02774460204</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>M&C Auto SNC</Denominazione></Anagrafica></DatiAnagrafici></CedentePrestatore>
+                <CessionarioCommittente><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>Cliente</Denominazione></Anagrafica></DatiAnagrafici></CessionarioCommittente>
+              </FatturaElettronicaHeader>
+              <FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2026-12-24</Data><Numero>V-1</Numero></DatiGeneraliDocumento></DatiGenerali>
+              <DatiBeniServizi><DatiRiepilogo><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta></DatiRiepilogo></DatiBeniServizi></FatturaElettronicaBody>
+            </FatturaElettronica>
+            """;
+        MockMultipartFile file = new MockMultipartFile("file", "vendita.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+        ImportazionePreview preview = service.analizza(file);
+        assertEquals("VENDITA", preview.campiDocumento().get("direzioneSuggerita"));
+        assertEquals("FATTURA_VENDITA", preview.tipoSuggerito());
+    }
 
     @Test
     void generaPdfDiVerificaConPaginePerXmlOriginale() throws Exception {
