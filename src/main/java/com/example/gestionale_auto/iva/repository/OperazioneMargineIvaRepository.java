@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDate;
 
 public interface OperazioneMargineIvaRepository extends JpaRepository<OperazioneMargineIva, Long> {
     @EntityGraph(attributePaths = {"auto", "documento"})
@@ -13,6 +14,10 @@ public interface OperazioneMargineIvaRepository extends JpaRepository<Operazione
 
     @EntityGraph(attributePaths = {"auto", "documento"})
     List<OperazioneMargineIva> findAllByAutoIdOrderByDataOperazioneDescIdDesc(Long autoId);
+
+    @EntityGraph(attributePaths = {"auto", "documento"})
+    List<OperazioneMargineIva> findAllByStatoAndDataOperazioneLessThanEqualOrderByDataOperazioneAscIdAsc(
+        com.example.gestionale_auto.iva.model.StatoOperazioneMargineIva stato, LocalDate dataOperazione);
 
     Optional<OperazioneMargineIva> findByDocumentoIdAndAutoIdAndTipo(Long documentoId, Long autoId,
                                                                      com.example.gestionale_auto.iva.model.TipoOperazioneMargineIva tipo);
