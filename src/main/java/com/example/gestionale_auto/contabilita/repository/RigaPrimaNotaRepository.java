@@ -1,6 +1,7 @@
 package com.example.gestionale_auto.contabilita.repository;
 
 import com.example.gestionale_auto.contabilita.model.RigaPrimaNota;
+import com.example.gestionale_auto.contabilita.model.TipoPartitarioConto;
 import com.example.gestionale_auto.contabilita.dto.BilancioVerificaRigaResponse;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -78,12 +79,14 @@ public interface RigaPrimaNotaRepository extends JpaRepository<RigaPrimaNota, Lo
         FROM RigaPrimaNota r
         JOIN r.primaNota p
         WHERE r.anagrafica.id = :anagraficaId
+          AND r.conto.tipoPartitario = :tipo
           AND p.stato IN (com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA,
                           com.example.gestionale_auto.contabilita.model.StatoPrimaNota.STORNATA)
           AND p.dataRegistrazione < :dal
     """)
     java.math.BigDecimal saldoAperturaAnagrafica(
-        @Param("anagraficaId") Long anagraficaId, @Param("dal") LocalDate dal);
+        @Param("anagraficaId") Long anagraficaId,
+        @Param("tipo") TipoPartitarioConto tipo, @Param("dal") LocalDate dal);
 
     @Query("""
         SELECT r
@@ -93,6 +96,7 @@ public interface RigaPrimaNotaRepository extends JpaRepository<RigaPrimaNota, Lo
         JOIN FETCH r.anagrafica a
         LEFT JOIN FETCH p.documento
         WHERE r.anagrafica.id = :anagraficaId
+          AND r.conto.tipoPartitario = :tipo
           AND p.stato IN (com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA,
                           com.example.gestionale_auto.contabilita.model.StatoPrimaNota.STORNATA)
           AND p.dataRegistrazione BETWEEN :dal AND :al
@@ -100,5 +104,6 @@ public interface RigaPrimaNotaRepository extends JpaRepository<RigaPrimaNota, Lo
     """)
     List<RigaPrimaNota> findMovimentiAnagrafica(
         @Param("anagraficaId") Long anagraficaId,
+        @Param("tipo") TipoPartitarioConto tipo,
         @Param("dal") LocalDate dal, @Param("al") LocalDate al);
 }
