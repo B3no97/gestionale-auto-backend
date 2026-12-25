@@ -9,4 +9,5 @@ import java.util.Optional;
 public interface ContoContabileRepository extends JpaRepository<ContoContabile, Long> {
     List<ContoContabile> findAllByOrderByCodiceAsc();
     Optional<ContoContabile> findByCodiceIgnoreCase(String codice);
+    boolean existsByContoPadreId(Long contoPadreId);
 }
