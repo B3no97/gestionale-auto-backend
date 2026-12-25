@@ -34,7 +34,7 @@ class OperazioniMargineIvaServiceTest {
         autoRepository = mock(AutoRepository.class);
         documenti = mock(DocumentoAmministrativoRepository.class);
         regimi = mock(RegimeIvaVeicoloRepository.class);
-        configurazioni = mock(ConfigurazioneIvaRepository.class);
+        configurazioni = mock(ConfigurazioneIvaVersioneRepository.class);
         service = new OperazioniMargineIvaService(operazioni, eventi, autoRepository, documenti, regimi, configurazioni);
     }
 
