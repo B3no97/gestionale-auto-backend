@@ -19,6 +19,8 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class PeriodiContabiliService {
+    private static final BigDecimal ZERO = new BigDecimal("0.00");
+
     private final PeriodoContabileRepository periodi;
     private final EventoPeriodoContabileRepository eventi;
     private final PrimaNotaRepository primaNota;
@@ -101,14 +103,35 @@ public class PeriodiContabiliService {
     }
 
     @Transactional(readOnly = true)
+    public List<BilancioVerificaCompletoRigaResponse> bilancioVerificaCompleto(LocalDate dal, LocalDate al) {
+        validaIntervallo(dal, al);
+        return righe.bilancioVerificaCompleto(dal, al).stream()
+            .map(riga -> {
+                BigDecimal aperturaDare = nvl(riga.getAperturaDare());
+                BigDecimal aperturaAvere = nvl(riga.getAperturaAvere());
+                BigDecimal movimentiDare = nvl(riga.getMovimentiDare());
+                BigDecimal movimentiAvere = nvl(riga.getMovimentiAvere());
+                BigDecimal saldoFinale = aperturaDare.subtract(aperturaAvere)
+                    .add(movimentiDare).subtract(movimentiAvere);
+                return new BilancioVerificaCompletoRigaResponse(
+                    riga.getContoId(), riga.getCodice(), riga.getDescrizione(), riga.getClasse(),
+                    aperturaDare.subtract(aperturaAvere).max(ZERO),
+                    aperturaAvere.subtract(aperturaDare).max(ZERO),
+                    movimentiDare, movimentiAvere,
+                    saldoFinale.max(ZERO), saldoFinale.negate().max(ZERO));
+            })
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<MastroContabileRigaResponse> mastro(Long contoId, LocalDate dal, LocalDate al) {
         validaIntervallo(dal, al);
         if (!conti.existsById(contoId)) throw new NotFoundException("Conto contabile non trovato: " + contoId);
         BigDecimal saldo = nvl(righe.saldoAperturaConto(contoId, dal));
         List<MastroContabileRigaResponse> risultato = new java.util.ArrayList<>();
         if (saldo.compareTo(BigDecimal.ZERO) != 0) {
-            BigDecimal dareApertura = saldo.signum() > 0 ? saldo : BigDecimal.ZERO.setScale(2);
-            BigDecimal avereApertura = saldo.signum() < 0 ? saldo.abs() : BigDecimal.ZERO.setScale(2);
+            BigDecimal dareApertura = saldo.signum() > 0 ? saldo : ZERO;
+            BigDecimal avereApertura = saldo.signum() < 0 ? saldo.abs() : ZERO;
             risultato.add(new MastroContabileRigaResponse(dal.minusDays(1), null,
                 "Saldo iniziale al " + dal, null, null, 0, dareApertura, avereApertura, saldo));
         }
@@ -131,7 +154,7 @@ public class PeriodiContabiliService {
     }
 
     private BigDecimal nvl(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO : value;
+        return value == null ? ZERO : value;
     }
 
     private void registraEvento(PeriodoContabile periodo, EventoPeriodoContabile.Tipo tipo, String motivo) {

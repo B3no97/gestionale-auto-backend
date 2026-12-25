@@ -73,6 +73,58 @@ class PeriodiContabiliServiceTest {
     }
 
     @Test
+    void bilancioVerificaCompletoIncludeAperturaMovimentiESaldoFinaleInEntrambiISensi() {
+        LocalDate dal = LocalDate.of(2026, 6, 1);
+        LocalDate al = LocalDate.of(2026, 6, 30);
+
+        BilancioVerificaAggregatoProjection contoAttivo = aggregato(
+            1L, "100", "Banca", ClasseConto.ATTIVITA,
+            "100.00", "40.00", "20.00", "50.00");
+        BilancioVerificaAggregatoProjection contoPassivo = aggregato(
+            2L, "200", "Debiti", ClasseConto.PASSIVITA,
+            "0.00", "150.00", "20.00", "10.00");
+        when(righe.bilancioVerificaCompleto(dal, al))
+            .thenReturn(List.of(contoAttivo, contoPassivo));
+
+        var risultato = service.bilancioVerificaCompleto(dal, al);
+
+        assertEquals(2, risultato.size());
+        assertEquals(0, risultato.get(0).aperturaDare().compareTo(new BigDecimal("60.00")));
+        assertEquals(0, risultato.get(0).aperturaAvere().compareTo(new BigDecimal("0.00")));
+        assertEquals(0, risultato.get(0).movimentiDare().compareTo(new BigDecimal("20.00")));
+        assertEquals(0, risultato.get(0).movimentiAvere().compareTo(new BigDecimal("50.00")));
+        assertEquals(0, risultato.get(0).saldoFinaleDare().compareTo(new BigDecimal("30.00")));
+        assertEquals(0, risultato.get(0).saldoFinaleAvere().compareTo(new BigDecimal("0.00")));
+
+        assertEquals(0, risultato.get(1).aperturaDare().compareTo(new BigDecimal("0.00")));
+        assertEquals(0, risultato.get(1).aperturaAvere().compareTo(new BigDecimal("150.00")));
+        assertEquals(0, risultato.get(1).saldoFinaleDare().compareTo(new BigDecimal("0.00")));
+        assertEquals(0, risultato.get(1).saldoFinaleAvere().compareTo(new BigDecimal("140.00")));
+    }
+
+    @Test
+    void rifiutaIntervalloNonValidoNelBilancioCompleto() {
+        assertThrows(ResponseStatusException.class, () -> service.bilancioVerificaCompleto(
+            LocalDate.of(2026, 7, 1), LocalDate.of(2026, 6, 30)));
+        verify(righe, never()).bilancioVerificaCompleto(any(), any());
+    }
+
+    private BilancioVerificaAggregatoProjection aggregato(
+            Long id, String codice, String descrizione, ClasseConto classe,
+            String aperturaDare, String aperturaAvere, String movimentiDare, String movimentiAvere) {
+        BilancioVerificaAggregatoProjection riga = mock(BilancioVerificaAggregatoProjection.class);
+        when(riga.getContoId()).thenReturn(id);
+        when(riga.getCodice()).thenReturn(codice);
+        when(riga.getDescrizione()).thenReturn(descrizione);
+        when(riga.getClasse()).thenReturn(classe);
+        when(riga.getAperturaDare()).thenReturn(new BigDecimal(aperturaDare));
+        when(riga.getAperturaAvere()).thenReturn(new BigDecimal(aperturaAvere));
+        when(riga.getMovimentiDare()).thenReturn(new BigDecimal(movimentiDare));
+        when(riga.getMovimentiAvere()).thenReturn(new BigDecimal(movimentiAvere));
+        return riga;
+    }
+
+    @Test
     void mastroIncludeSaldoAperturaCalcolatoSulleRegistrazioniPrecedenti() {
         Long contoId = 7L;
         LocalDate dal = LocalDate.of(2026, 6, 1);
