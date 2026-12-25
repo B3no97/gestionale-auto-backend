@@ -3,7 +3,6 @@ package com.example.gestionale_auto.amministrazione.service;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -49,7 +48,6 @@ public class ImportazioneDocumentoService {
     private static final Pattern VAT = Pattern.compile("(?<!\\d)\\d{11}(?!\\d)");
     private static final Pattern EURO = Pattern.compile("(?:€\\s*)?([0-9]{1,3}(?:[. ][0-9]{3})*(?:,[0-9]{2})|[0-9]+,[0-9]{2})\\s*(?:€|EUR)?", Pattern.CASE_INSENSITIVE);
 
-    private final ObjectMapper objectMapper;
     private final AmministrazioneService amministrazione;
 
     public ImportazionePreview analizza(MultipartFile file) throws IOException {
