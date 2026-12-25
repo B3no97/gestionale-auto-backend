@@ -1,0 +1,19 @@
+package com.example.gestionale_auto.iva.repository;
+
+import com.example.gestionale_auto.iva.model.OperazioneMargineIva;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface OperazioneMargineIvaRepository extends JpaRepository<OperazioneMargineIva, Long> {
+    @EntityGraph(attributePaths = {"auto", "documento"})
+    List<OperazioneMargineIva> findAllByOrderByDataOperazioneDescIdDesc();
+
+    @EntityGraph(attributePaths = {"auto", "documento"})
+    List<OperazioneMargineIva> findAllByAutoIdOrderByDataOperazioneDescIdDesc(Long autoId);
+
+    Optional<OperazioneMargineIva> findByDocumentoIdAndAutoIdAndTipo(Long documentoId, Long autoId,
+                                                                     com.example.gestionale_auto.iva.model.TipoOperazioneMargineIva tipo);
+}
