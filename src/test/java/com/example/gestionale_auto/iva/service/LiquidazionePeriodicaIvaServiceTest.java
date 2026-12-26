@@ -1,11 +1,17 @@
 package com.example.gestionale_auto.iva.service;
 
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.iva.dto.CreaLiquidazionePeriodicaIvaRequest;
 import com.example.gestionale_auto.iva.dto.RegistroIvaRiepilogoResponse;
 import com.example.gestionale_auto.iva.model.*;
 import com.example.gestionale_auto.iva.repository.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -21,6 +27,7 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class LiquidazionePeriodicaIvaServiceTest {
+    @Mock private DocumentoAmministrativoRepository documenti;
     @Mock private LiquidazionePeriodicaIvaRepository liquidazioni;
     @Mock private LiquidazioneMargineGlobaleRepository liquidazioniMargine;
     @Mock private RegistrazioneIvaRepository registrazioni;
@@ -34,8 +41,10 @@ class LiquidazionePeriodicaIvaServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new LiquidazionePeriodicaIvaService(liquidazioni, liquidazioniMargine,
+        service = new LiquidazionePeriodicaIvaService(documenti, liquidazioni, liquidazioniMargine,
             registrazioni, operazioniMargine, configurazioni, registroIvaService, new ObjectMapper());
+        when(documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class), any(Pageable.class))).thenReturn(Page.empty());
         ConfigurazioneIva config = new ConfigurazioneIva();
         config.setId(1L);
         config.setRegimeFiscale(ConfigurazioneIva.RegimeFiscale.MARGINE);
@@ -43,6 +52,23 @@ class LiquidazionePeriodicaIvaServiceTest {
         config.setPeriodicita(PeriodicitaIva.MENSILE);
         config.setStato(StatoConfigurazioneIva.CONFERMATA);
         when(configurazioni.findById(1L)).thenReturn(Optional.of(config));
+    }
+
+    @Test
+    void bloccaBozzaSeEsisteDocumentoIvaDelPeriodoNonApprovatoNellAnteprimaAggregata() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(54L);
+        documento.setDataDocumento(dal);
+        documento.setDatiEstratti("""
+            {"riepiloghiIva":[{"aliquotaIva":"22","imponibile":"100","imposta":"22"}]}
+            """);
+        when(documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(documento), PageRequest.of(0, 5), 1));
+
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> service.creaBozza(new CreaLiquidazionePeriodicaIvaRequest(dal, al, BigDecimal.ZERO)));
+        org.mockito.Mockito.verify(liquidazioni, org.mockito.Mockito.never()).save(any());
     }
 
     @Test
