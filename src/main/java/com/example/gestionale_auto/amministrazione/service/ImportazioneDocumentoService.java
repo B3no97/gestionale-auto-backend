@@ -558,12 +558,13 @@ public class ImportazioneDocumentoService {
         if (!riepiloghiCompleti) righeCoerenti = false;
         BigDecimal bollo = sommaComponenti(datiGeneraliDocumento, "DatiBollo", "ImportoBollo");
         BigDecimal cassa = sommaComponenti(datiGeneraliDocumento, "DatiCassaPrevidenziale", "ImportoContributoCassa");
-        if (bollo == null) bollo = BigDecimal.ZERO;
-        if (cassa == null) cassa = BigDecimal.ZERO;
+        boolean componentiEspliciteComplete = true;
+        if (bollo == null) { componentiEspliciteComplete = false; anomalie.add("ImportoBollo presente ma non numerico."); bollo = BigDecimal.ZERO; }
+        if (cassa == null) { componentiEspliciteComplete = false; anomalie.add("ImportoContributoCassa presente ma non numerico."); cassa = BigDecimal.ZERO; }
         BigDecimal totale = decimaleEstratto(totaleDichiarato);
         BigDecimal calcolato = imponibileRiepiloghi.add(impostaRiepiloghi).add(arrotondamenti).add(bollo).add(cassa);
         BigDecimal deltaTotale = totale == null ? null : calcolato.subtract(totale);
-        boolean totaleCoerente = deltaTotale != null && deltaTotale.abs().compareTo(tolleranza) <= 0;
+        boolean totaleCoerente = componentiEspliciteComplete && deltaTotale != null && deltaTotale.abs().compareTo(tolleranza) <= 0;
         if (!totaleCoerente) anomalie.add(totale == null
             ? "ImportoTotaleDocumento assente o non numerico."
             : "ImportoTotaleDocumento " + totale.toPlainString() + " diverso da imponibile+imposta+arrotondamenti+bollo+cassa "
