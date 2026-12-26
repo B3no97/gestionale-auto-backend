@@ -38,8 +38,8 @@ public class ImportazioneZipService {
     static final long MAX_ARCHIVE_BYTES = 20L * 1024 * 1024;
     static final int MAX_ENTRIES = 500;
     static final int MAX_XML_FILES = 100;
-    static final long MAX_ENTRY_BYTES = 15L * 1024 * 1024;
-    static final long MAX_TOTAL_DECOMPRESSED_BYTES = 50L * 1024 * 1024;
+    static final long MAX_ENTRY_BYTES = 5L * 1024 * 1024;
+    static final long MAX_TOTAL_DECOMPRESSED_BYTES = 25L * 1024 * 1024;
     static final int MAX_COMPRESSION_RATIO = 100;
     private static final int BUFFER_SIZE = 32 * 1024;
 
@@ -101,6 +101,8 @@ public class ImportazioneZipService {
                         zip.closeEntry();
                         contenuto = Files.createTempFile("vecto-zip-xml-", ".xml");
                         estraiXmlFirmato(cms, contenuto, contatori);
+                        eliminaTemporaneo(cms);
+                        cms = null;
                     } else {
                         contenuto = Files.createTempFile("vecto-zip-xml-", ".xml");
                         copiaLimitata(zip, contenuto, contatori);
