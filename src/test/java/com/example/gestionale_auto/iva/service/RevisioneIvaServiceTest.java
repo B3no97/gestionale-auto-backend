@@ -381,6 +381,30 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void prevalidaN5RichiedeVeicoloAliquotaMotivoEAuditSenzaConfermareFattura() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+             "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00","imposta":"0.00","esigibilitaIva":"I"}]}
+            """);
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Map<String, Object> result = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
+            .prevalidaN5(41L, new com.example.gestionale_auto.iva.dto.PrevalidazioneMargineN5Request(
+                "VEH-41", new BigDecimal("22.00"), "Fattura N5 e provenienza veicolo controllate"));
+
+        JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals(true, result.get("prevalidata"));
+        assertEquals("VEH-41", saved.path("prevalidazioneMargineN5").path("veicoloId").asText());
+        assertEquals(1, saved.path("auditRevisioneIva").size());
+        assertTrue(saved.path("revisioneIva").isMissingNode());
+        verify(documents).save(d);
+    }
+
+    @Test
     void confermaMassivaAccettaSoloN5ConVeicoloEAliquotaMargineDocumentati() throws Exception {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
@@ -388,6 +412,7 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativo d = document();
         d.setDatiEstratti("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"VEH-41","aliquotaMargine":"22.00","ammessaAlMargine":true},
+             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"VEH-41","aliquotaMargine":"22.00","motivo":"Fattura N5 verificata e collegata al VIN"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00",
              "imposta":"0.00","esigibilitaIva":"I"}]}
             """);
