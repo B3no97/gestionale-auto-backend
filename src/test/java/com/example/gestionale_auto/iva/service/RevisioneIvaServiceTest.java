@@ -308,7 +308,7 @@ class RevisioneIvaServiceTest {
         when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(noMargin);
 
         Map<String, Object> result = service(documents, vatPeriods, marginPeriods, simulator)
-            .anteprimaAggregata(DAL, AL, new BigDecimal("0.00"));
+            .anteprimaAggregata(DAL, AL, new BigDecimal("0.00"), new BigDecimal("0.00"));
 
         ArgumentCaptor<MargineGlobaleSimulator.Richiesta> captor = ArgumentCaptor.forClass(MargineGlobaleSimulator.Richiesta.class);
         verify(simulator).simula(captor.capture());
@@ -436,7 +436,7 @@ class RevisioneIvaServiceTest {
         when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(noMargin);
 
         Map<String, Object> result = service(documents, vatPeriods, marginPeriods, simulator)
-            .anteprimaAggregata(DAL, AL, new BigDecimal("0.00"));
+            .anteprimaAggregata(DAL, AL, new BigDecimal("0.00"), new BigDecimal("0.00"));
 
         assertEquals(new BigDecimal("17.60"), result.get("ivaDebitoOrdinariaEReverse"));
         assertEquals(new BigDecimal("17.60"), result.get("saldoIvaProposto"));
@@ -473,7 +473,7 @@ class RevisioneIvaServiceTest {
         when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(noMargin);
 
         Map<String, Object> result = service(documents, vatPeriods, marginPeriods, simulator)
-            .anteprimaAggregata(DAL, AL, new BigDecimal("0.00"));
+            .anteprimaAggregata(DAL, AL, new BigDecimal("0.00"), new BigDecimal("0.00"));
 
         assertEquals(2, result.get("documentiAnalizzati"));
         assertEquals(1, result.get("documentiConfermati"));
