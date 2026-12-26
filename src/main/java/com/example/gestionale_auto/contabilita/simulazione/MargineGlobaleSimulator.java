@@ -30,7 +30,7 @@ public class MargineGlobaleSimulator {
         LocalDate end = start == null ? null : start.plusMonths(3).minusDays(1);
         if (start == null || !Objects.equals(start,r.dataInizio()) || !Objects.equals(end,r.dataFine())) a.add(err("PERIODO_NON_VALIDO",null,"Date non coincidenti con il trimestre solare dichiarato."));
         if (!r.periodoAperto()) a.add(err("PERIODO_CHIUSO_O_ASSENTE",null,"Periodo contabile assente o non aperto."));
-        if (r.riportoNegativoIniziale()==null || r.riportoNegativoIniziale().signum()<0) a.add(err("RIPORTO_NON_VALIDO",null,"Riporto negativo iniziale mancante o negativo."));
+        if (r.riportoNegativoIniziale()==null || r.riportoNegativoIniziale().signum()<0 || r.riportoNegativoIniziale().scale()>2) a.add(err("RIPORTO_NON_VALIDO",null,"Riporto negativo iniziale mancante, negativo o con più di due decimali."));
         validaConti(r.pianoConti(),a);
 
         BigDecimal sales=ZERO, buys=ZERO, admitted=ZERO, excluded=ZERO;
@@ -49,7 +49,7 @@ public class MargineGlobaleSimulator {
             };
             if (m.fonteImporto()!=expectedSource) a.add(err("FONTE_IMPORTO_INCOERENTE",id,"Fonte importo mancante o incompatibile; attesa "+expectedSource+"."));
             if (m.data()==null || r.dataInizio()==null || r.dataFine()==null || m.data().isBefore(r.dataInizio()) || m.data().isAfter(r.dataFine())) a.add(err("DATA_FUORI_PERIODO",id,"Movimento fuori dal trimestre."));
-            if (m.importoLordo()==null || m.importoLordo().signum()<=0) { a.add(err("IMPORTO_NON_VALIDO",id,"Importo lordo deve essere positivo.")); continue; }
+            if (m.importoLordo()==null || m.importoLordo().signum()<=0 || m.importoLordo().scale()>2) { a.add(err("IMPORTO_NON_VALIDO",id,"Importo lordo deve essere positivo e avere al massimo due decimali.")); continue; }
             BigDecimal amount=money(m.importoLordo());
             boolean purchase=EnumSet.of(TipoMovimento.ACQUISTO_AUTO,TipoMovimento.NOTA_CREDITO_ACQUISTO,TipoMovimento.NOTA_DEBITO_ACQUISTO).contains(m.tipo());
             boolean sale=EnumSet.of(TipoMovimento.VENDITA_AUTO,TipoMovimento.NOTA_CREDITO_VENDITA,TipoMovimento.NOTA_DEBITO_VENDITA).contains(m.tipo());
@@ -60,7 +60,7 @@ public class MargineGlobaleSimulator {
             if (nota && (m.documentoOrigineId()==null || m.documentoOrigineId().isBlank()))
                 a.add(err("DOCUMENTO_ORIGINE_MANCANTE",id,"La nota deve essere collegata al documento originario."));
             if (sale) {
-                if (m.aliquotaIva()==null || m.aliquotaIva().signum()<=0 || m.aliquotaIva().compareTo(new BigDecimal("100"))>=0)
+                if (m.aliquotaIva()==null || m.aliquotaIva().signum()<=0 || m.aliquotaIva().compareTo(new BigDecimal("100"))>=0 || m.aliquotaIva().scale()>2)
                     a.add(err("ALIQUOTA_VENDITA_NON_VALIDA",id,"Ogni vendita/rettifica vendita richiede aliquota IVA valida per ripartire il margine."));
                 else {
                     BigDecimal signed = m.tipo()==TipoMovimento.NOTA_CREDITO_VENDITA ? amount.negate() : amount;
