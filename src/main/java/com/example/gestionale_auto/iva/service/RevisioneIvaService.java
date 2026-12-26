@@ -353,7 +353,8 @@ public class RevisioneIvaService {
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Object> anteprimaAggregata(LocalDate dal, LocalDate al, BigDecimal riportoNegativoIniziale) {
+    public Map<String, Object> anteprimaAggregata(LocalDate dal, LocalDate al, BigDecimal riportoNegativoIniziale,
+                                                   BigDecimal creditoIvaPrecedente) {
         validaPeriodo(dal, al);
         if (!trimestreValido(dal, al)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La liquidazione margine richiede un trimestre solare completo.");
@@ -430,11 +431,24 @@ public class RevisioneIvaService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Indicare il riporto negativo iniziale verificato; non viene assunto automaticamente pari a zero.");
         }
+        if (creditoIvaPrecedente == null || creditoIvaPrecedente.signum() < 0 || creditoIvaPrecedente.scale() > 2) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Indicare il credito IVA precedente riconciliato, anche pari a zero; non viene assunto automaticamente.");
+        }
+        Set<BigDecimal> aliquoteMargine = new TreeSet<>();
+        for (MargineGlobaleSimulator.Movimento movimento : movimentiMargine) {
+            if (movimento.tipo() == MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO && movimento.aliquotaIva() != null) {
+                aliquoteMargine.add(movimento.aliquotaIva().stripTrailingZeros());
+            }
+        }
+        if (aliquoteMargine.size() > 1) {
+            anomalie.add("Margine globale con aliquote multiple: ripartizione per bucket/aliquota non ancora validata. Il saldo fiscale resta bloccato.");
+        }
         BigDecimal carry = riportoNegativoIniziale;
         MargineGlobaleSimulator.Risultato margine = simulatoreMargine.simula(
             richiestaSimulatore(dal, al, carry, movimentiMargine));
         boolean completo = nonConfermati == 0 && anomalie.isEmpty() && !margine.bloccato();
-        BigDecimal saldo = completo ? money(ivaDebito.subtract(ivaCredito).add(margine.ivaSuMargine())) : null;
+        BigDecimal saldo = completo ? money(ivaDebito.subtract(ivaCredito).add(margine.ivaSuMargine()).subtract(creditoIvaPrecedente)) : null;
         List<Map<String, Object>> gruppi = new ArrayList<>();
         Set<String> keys = new TreeSet<>(imponibiliXml.keySet());
         keys.addAll(imponibiliConfermati.keySet());
@@ -453,6 +467,8 @@ public class RevisioneIvaService {
         result.put("gruppiIva", gruppi);
         result.put("ivaDebitoOrdinariaEReverse", money(ivaDebito));
         result.put("ivaCreditoDetraibile", money(ivaCredito));
+        result.put("creditoIvaPrecedente", money(creditoIvaPrecedente));
+        result.put("riportoNegativoIniziale", money(riportoNegativoIniziale));
         result.put("margineGlobale", margine);
         result.put("anomalie", anomalie);
         result.put("anteprimaCompleta", completo);
