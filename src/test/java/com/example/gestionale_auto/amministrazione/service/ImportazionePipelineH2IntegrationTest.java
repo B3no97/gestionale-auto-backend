@@ -267,7 +267,7 @@ class ImportazionePipelineH2IntegrationTest {
         assertEquals(0, primeNote.count());
         assertEquals(0, conti.count());
         assertEquals(0, causali.count());
-        assertEquals(0, anagrafiche.count());
+        assertEquals(1, anagrafiche.count()); // La controparte viene comunque riconosciuta/creata; manca soltanto la configurazione contabile.
     }
 
     @Test
