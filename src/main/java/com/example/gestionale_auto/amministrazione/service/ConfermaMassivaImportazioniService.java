@@ -140,6 +140,8 @@ public class ConfermaMassivaImportazioniService {
         try { root = mapper.readTree(elemento.getAnteprimaJson()==null ? "{}" : elemento.getAnteprimaJson()); }
         catch(Exception e) { return new Valutazione("ANOMALIA","ANOMALIA",false,List.of("Anteprima non leggibile."),List.of()); }
         String tipo = root.path("tipoSuggerito").asText("");
+        if (!"FATTURA_ACQUISTO".equals(tipo) && !"FATTURA_VENDITA".equals(tipo))
+            motivi.add("Tipologia non supportata dalla conferma massiva: revisione singola necessaria.");
         JsonNode campi=root.path("campiDocumento");
         String suggerita = campi.path("direzioneSuggerita").asText("");
         String direzione;
