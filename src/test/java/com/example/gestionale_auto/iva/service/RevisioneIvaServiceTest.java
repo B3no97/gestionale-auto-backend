@@ -919,4 +919,31 @@ class RevisioneIvaServiceTest {
         assertEquals(1, ((List<?>) result.get("documenti")).size());
     }
 
+
+    @Test
+    void direzioneFattureAcquistoEVenditaDerivaDalTipoImportatoMaLeNoteRestanoAmbigue() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo purchase = document();
+        purchase.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        purchase.setDatiEstratti("""
+            {"riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00"}]}
+            """);
+        DocumentoAmministrativo creditNote = document();
+        creditNote.setId(42L);
+        creditNote.setTipo(DocumentoAmministrativo.Tipo.NOTA_CREDITO);
+        creditNote.setDatiEstratti("""
+            {"riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"20.00","imposta":"4.40"}]}
+            """);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(purchase, creditNote), PageRequest.of(0, 5), 2));
+
+        Map<String, Object> result = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
+            .elenco(DAL, AL);
+        List<?> items = (List<?>) result.get("documenti");
+        assertEquals("ACQUISTO", ((Map<?, ?>) items.get(0)).get("direzioneSuggerita"));
+        assertEquals("DA_VERIFICARE", ((Map<?, ?>) items.get(1)).get("direzioneSuggerita"));
+    }
+
 }
