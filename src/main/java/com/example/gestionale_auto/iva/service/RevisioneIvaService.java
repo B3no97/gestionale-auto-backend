@@ -303,6 +303,8 @@ public class RevisioneIvaService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
         verificaPeriodoAperto(documento.getDataDocumento());
         ObjectNode root = snapshot(documento.getDatiEstratti());
+        if (!quadraturaSnapshotOk(root)) throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Quadratura XML non validata/versione parser obsoleta: rianalizzare prima della prevalidazione N5.");
         JsonNode rows = righeIvaDocumento(root);
         String direction = direzioneDocumento(documento, root);
         String tipoDocumentoXml = root.path("campiDocumento").path("tipoDocumento").asText(
@@ -703,13 +705,17 @@ public class RevisioneIvaService {
             String treatment = saved.path("trattamento").asText("");
             String classification = saved.path("classificazione").asText("");
             boolean pending = !confirmed;
-            boolean marginSelected = "N5".equalsIgnoreCase(nature)
-                || (confirmed && (classification.contains("MARGINE") || "REGIME_MARGINE".equals(treatment)))
-                || (pending && nature.isBlank());
-            boolean ordinarySelected = confirmed
+            boolean manualNature = nature.toUpperCase(Locale.ROOT).startsWith("N1")
+                || nature.toUpperCase(Locale.ROOT).startsWith("N4")
+                || nature.toUpperCase(Locale.ROOT).startsWith("N2")
+                || nature.toUpperCase(Locale.ROOT).startsWith("N3")
+                || nature.toUpperCase(Locale.ROOT).startsWith("N6");
+            boolean marginSelected = !manualNature && ("N5".equalsIgnoreCase(nature)
+                || (confirmed && classification.contains("MARGINE") && "REGIME_MARGINE".equals(treatment))
+                || (pending && nature.isBlank()));
+            boolean ordinarySelected = !manualNature && (confirmed
                 ? !marginSelected && "ORDINARIO".equals(treatment)
-                : !"N5".equalsIgnoreCase(nature) && (nature.isBlank() || nature.startsWith("N6")
-                    || nature.startsWith("N3") || nature.startsWith("N4") || nature.startsWith("N1") || nature.startsWith("N2"));
+                : nature.isBlank());
             BigDecimal taxable = pending ? dec(xml.path("imponibile")) : dec(saved.path("imponibileConfermato"));
             BigDecimal tax = pending ? dec(xml.path("imposta")) : dec(saved.path("impostaConfermata"));
             BigDecimal rate = dec(xml.path("aliquotaIva"));
