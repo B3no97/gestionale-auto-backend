@@ -99,7 +99,7 @@ Non convertire automaticamente `Movimento` in una relazione JPA: i movimenti son
 
 - I campi ID e le tre relazioni sono mappati, ma le associazioni verso auto e movimento sono dichiarate `@ManyToOne`; i vincoli UNIQUE su `auto_venduta_id` e `auto_ricevuta_id` esprimono cardinalità più restrittive. Valutare l'allineamento semantico, senza cambiare mapping durante questo audit.
 - Il DDL imposta `ON DELETE CASCADE` sulle due auto e sul movimento di vendita: la cancellazione di un record correlato può eliminare la permuta.
-- `TransazionePermutaService.deleteTransazione` cancella esplicitamente il movimento di vendita e l'auto ricevuta; il commento del servizio conferma che la cascata elimina la permuta e i movimenti collegati all'auto ricevuta.
+- `TransazionePermutaService.deleteTransazione` cancella esplicitamente il movimento di vendita e poi elimina l'auto ricevuta; la FK cascade elimina la riga di permuta. **Il commento del servizio afferma anche che verrebbero eliminati i movimenti dell'auto ricevuta, ma il DDL non prevede alcuna FK da `movimenti_veicolo.veicolo_id` ad `auto.id`: il movimento di costo/acquisto dell'auto ricevuta non viene quindi eliminato dalla cascata e può restare orfano.**
 
 Per un gestionale con storico commerciale e contabile, questa politica è ad alto rischio: prima di cambiarla definire annullamento/rettifica, conservazione documentale e trattamento dei movimenti. Non eliminare le cascata o cambiare il servizio in questo intervento documentale.
 
@@ -121,7 +121,7 @@ L'inventario rileva cinque righe in `movimenti_veicolo` il cui `veicolo_id` non 
 - non verifica né elimina/trasferisce i movimenti collegati;
 - il database non ha una FK da `movimenti_veicolo.veicolo_id` ad `auto.id`.
 
-Questa combinazione può generare movimenti orfani. È una causa plausibile e direttamente supportata dal codice, ma non dimostra che tutti e cinque i record derivino da questo endpoint: per provarlo servono gli ID e lo storico applicativo/audit.
+Questa combinazione può generare movimenti orfani. C'è anche un secondo percorso concreto: `TransazionePermutaService.deleteTransazione` elimina l'auto ricevuta confidando, secondo il commento, in una cascata sui suoi movimenti; il DDL però non collega i movimenti alle auto, quindi il movimento di acquisto creato per l'auto ricevuta può sopravvivere alla cancellazione e diventare orfano. Entrambi i percorsi sono cause plausibili e supportate dal codice/DDL, ma non dimostrano che tutti e cinque i record derivino da questi endpoint: per provarlo servono gli ID e lo storico applicativo/audit.
 
 La cancellazione dell'auto può inoltre attivare le FK cascade di `transazioni_permuta`, eliminando la riga di permuta, mentre i movimenti non protetti da FK possono restare. Sono presenti anche FK restrittive da altre tabelle IVA verso `auto`, quindi l'esito dipende dai collegamenti esistenti.
 
