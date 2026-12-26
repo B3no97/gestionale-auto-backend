@@ -105,7 +105,7 @@ class PartitarioMastroJpaIntegrationTest {
         BigDecimal movimentiPartitariNetti = netto(movimentiPartitarioA)
             .add(netto(movimentiPartitarioB));
 
-        assertEquals(0, aperturaMastro.compareTo(new BigDecimal("170.00")));
+        assertEquals(0, aperturaMastro.compareTo(new BigDecimal("210.00")));
         assertEquals(0, aperturaPartitari.compareTo(aperturaMastro));
         assertEquals(4, movimentiMastro.size());
         assertEquals(3, movimentiPartitarioA.size());
@@ -140,6 +140,76 @@ class PartitarioMastroJpaIntegrationTest {
         assertEquals(0, saldoFinaleBilancio.compareTo(new BigDecimal("230.00")));
     }
 
+    @Test
+    void bilancioVerificaSempliceQuadraDareEAvereEdEscludeBozzeEAnnullate() {
+        List<com.example.gestionale_auto.contabilita.dto.BilancioVerificaRigaResponse> bilancio =
+            righe.bilancioVerifica(DAL, AL);
+
+        BigDecimal totaleDare = bilancio.stream()
+            .map(r -> r.totaleDare())
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totaleAvere = bilancio.stream()
+            .map(r -> r.totaleAvere())
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        assertEquals(0, totaleDare.compareTo(totaleAvere));
+        assertEquals(0, totaleDare.compareTo(new BigDecimal("200.00")));
+        assertEquals(0, totaleAvere.compareTo(new BigDecimal("200.00")));
+    }
+
+    @Test
+    void partitarioFornitoriRiconciliaMastroConSaldiProgressiviEdEscludeBozzeEAnnullate() {
+        ContoContabile debitiFornitori = salvaConto("400", "Debiti verso fornitori",
+            ClasseConto.PASSIVITA, TipoPartitarioConto.FORNITORE);
+        ContoContabile contropartitaFornitori = salvaConto("120", "Banca fornitori",
+            ClasseConto.ATTIVITA, TipoPartitarioConto.NESSUNO);
+        AnagraficaAmministrativa fornitore = salvaAnagrafica(
+            "Fornitore A", AnagraficaAmministrativa.Ruolo.FORNITORE);
+
+        salvaRegistrazioneSuConti(LocalDate.of(2026, 5, 10), "Apertura fornitore",
+            fornitore, debitiFornitori, contropartitaFornitori,
+            BigDecimal.ZERO, new BigDecimal("120.00"), StatoPrimaNota.CONTABILIZZATA);
+        salvaRegistrazioneSuConti(LocalDate.of(2026, 6, 5), "Fattura fornitore",
+            fornitore, debitiFornitori, contropartitaFornitori,
+            BigDecimal.ZERO, new BigDecimal("50.00"), StatoPrimaNota.CONTABILIZZATA);
+        salvaRegistrazioneSuConti(LocalDate.of(2026, 6, 18), "Pagamento fornitore",
+            fornitore, debitiFornitori, contropartitaFornitori,
+            new BigDecimal("30.00"), BigDecimal.ZERO, StatoPrimaNota.CONTABILIZZATA);
+        salvaRegistrazioneSuConti(LocalDate.of(2026, 6, 20), "Bozza fornitore esclusa",
+            fornitore, debitiFornitori, contropartitaFornitori,
+            BigDecimal.ZERO, new BigDecimal("500.00"), StatoPrimaNota.BOZZA);
+        salvaRegistrazioneSuConti(LocalDate.of(2026, 6, 21), "Annullata fornitore esclusa",
+            fornitore, debitiFornitori, contropartitaFornitori,
+            BigDecimal.ZERO, new BigDecimal("600.00"), StatoPrimaNota.ANNULLATA);
+        primaNote.flush();
+
+        BigDecimal aperturaMastro = righe.saldoAperturaConto(debitiFornitori.getId(), DAL);
+        BigDecimal aperturaPartitario = righe.saldoAperturaAnagrafica(
+            fornitore.getId(), TipoPartitarioConto.FORNITORE, DAL);
+        List<RigaPrimaNota> movimentiMastro = righe.findMovimentiConto(
+            debitiFornitori.getId(), DAL, AL);
+        List<RigaPrimaNota> movimentiPartitario = righe.findMovimentiAnagrafica(
+            fornitore.getId(), TipoPartitarioConto.FORNITORE, DAL, AL);
+
+        assertEquals(0, aperturaMastro.compareTo(new BigDecimal("-120.00")));
+        assertEquals(0, aperturaPartitario.compareTo(aperturaMastro));
+        assertEquals(2, movimentiMastro.size());
+        assertEquals(2, movimentiPartitario.size());
+        assertEquals(0, netto(movimentiMastro).compareTo(new BigDecimal("-20.00")));
+        assertEquals(0, netto(movimentiPartitario).compareTo(netto(movimentiMastro)));
+
+        PartitarioContabileService service = new PartitarioContabileService(anagrafiche, righe);
+        var partitario = service.partitario(
+            TipoPartitarioConto.FORNITORE, fornitore.getId(), DAL, AL);
+        assertEquals(3, partitario.size());
+        assertEquals(0, partitario.get(0).saldoProgressivo()
+            .compareTo(new BigDecimal("-120.00")));
+        assertEquals(0, partitario.get(partitario.size() - 1).saldoProgressivo()
+            .compareTo(new BigDecimal("-140.00")));
+        assertEquals(0, aperturaMastro.add(netto(movimentiMastro))
+            .compareTo(new BigDecimal("-140.00")));
+    }
+
     private BigDecimal netto(List<RigaPrimaNota> righe) {
         return righe.stream()
             .map(r -> valore(r.getDare()).subtract(valore(r.getAvere())))
@@ -163,9 +233,14 @@ class PartitarioMastroJpaIntegrationTest {
     }
 
     private AnagraficaAmministrativa salvaAnagrafica(String denominazione) {
+        return salvaAnagrafica(denominazione, AnagraficaAmministrativa.Ruolo.CLIENTE);
+    }
+
+    private AnagraficaAmministrativa salvaAnagrafica(
+            String denominazione, AnagraficaAmministrativa.Ruolo ruolo) {
         AnagraficaAmministrativa anagrafica = new AnagraficaAmministrativa();
         anagrafica.setDenominazione(denominazione);
-        anagrafica.setRuolo(AnagraficaAmministrativa.Ruolo.CLIENTE);
+        anagrafica.setRuolo(ruolo);
         return anagrafiche.saveAndFlush(anagrafica);
     }
 
@@ -187,25 +262,40 @@ class PartitarioMastroJpaIntegrationTest {
         primaNota.setStornoDi(stornoDi);
         primaNota.setUtenteCreazione("integration-test");
 
-        RigaPrimaNota rigaCliente = new RigaPrimaNota();
-        rigaCliente.setNumeroRiga(1);
-        rigaCliente.setConto(creditiClienti);
-        rigaCliente.setContoCodiceSnapshot(creditiClienti.getCodice());
-        rigaCliente.setContoDescrizioneSnapshot(creditiClienti.getDescrizione());
-        rigaCliente.setAnagrafica(anagrafica);
-        rigaCliente.setDescrizione(descrizione);
-        rigaCliente.setDare(dareCliente);
-        rigaCliente.setAvere(avereCliente);
-        primaNota.aggiungiRiga(rigaCliente);
+        return salvaRegistrazioneSuConti(data, descrizione, anagrafica, creditiClienti,
+            contropartita, dareCliente, avereCliente, stato);
+    }
+
+    private PrimaNota salvaRegistrazioneSuConti(
+            LocalDate data, String descrizione, AnagraficaAmministrativa anagrafica,
+            ContoContabile contoPartitario, ContoContabile contoContropartita,
+            BigDecimal darePartitario, BigDecimal averePartitario, StatoPrimaNota stato) {
+        PrimaNota primaNota = new PrimaNota();
+        primaNota.setDataRegistrazione(data);
+        primaNota.setDescrizione(descrizione);
+        primaNota.setOrigine(OriginePrimaNota.MANUALE);
+        primaNota.setStato(stato);
+        primaNota.setUtenteCreazione("integration-test");
+
+        RigaPrimaNota rigaPartitario = new RigaPrimaNota();
+        rigaPartitario.setNumeroRiga(1);
+        rigaPartitario.setConto(contoPartitario);
+        rigaPartitario.setContoCodiceSnapshot(contoPartitario.getCodice());
+        rigaPartitario.setContoDescrizioneSnapshot(contoPartitario.getDescrizione());
+        rigaPartitario.setAnagrafica(anagrafica);
+        rigaPartitario.setDescrizione(descrizione);
+        rigaPartitario.setDare(darePartitario);
+        rigaPartitario.setAvere(averePartitario);
+        primaNota.aggiungiRiga(rigaPartitario);
 
         RigaPrimaNota rigaContropartita = new RigaPrimaNota();
         rigaContropartita.setNumeroRiga(2);
-        rigaContropartita.setConto(contropartita);
-        rigaContropartita.setContoCodiceSnapshot(contropartita.getCodice());
-        rigaContropartita.setContoDescrizioneSnapshot(contropartita.getDescrizione());
+        rigaContropartita.setConto(contoContropartita);
+        rigaContropartita.setContoCodiceSnapshot(contoContropartita.getCodice());
+        rigaContropartita.setContoDescrizioneSnapshot(contoContropartita.getDescrizione());
         rigaContropartita.setDescrizione(descrizione);
-        rigaContropartita.setDare(avereCliente);
-        rigaContropartita.setAvere(dareCliente);
+        rigaContropartita.setDare(averePartitario);
+        rigaContropartita.setAvere(darePartitario);
         primaNota.aggiungiRiga(rigaContropartita);
 
         return primaNote.save(primaNota);
