@@ -56,16 +56,33 @@ class RevisioneIvaServiceTest {
         d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
         d.setDataDocumento(LocalDate.of(2026, 10, 15));
         d.setNumeroDocumento("FT-41");
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
              "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00",
              "imposta":"22.00","esigibilitaIva":"I","riferimentoNormativo":null,
              "speseAccessorie":"0.00","arrotondamento":"0.00"}]}
-            """);
+            """));
         d.setImponibile(new BigDecimal("100.00"));
         d.setImposta(new BigDecimal("22.00"));
         d.setTotale(new BigDecimal("122.00"));
         return d;
+    }
+
+    private String snapshotConQuadratura(String json) {
+        try {
+            ObjectMapper mapper = new ObjectMapper();
+            com.fasterxml.jackson.databind.node.ObjectNode root = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(json);
+            com.fasterxml.jackson.databind.node.ObjectNode fields = root.with("campiDocumento");
+            fields.put("versioneParserIva", 2);
+            com.fasterxml.jackson.databind.node.ObjectNode quadratura = mapper.createObjectNode();
+            quadratura.put("coerente", true);
+            quadratura.put("coerenteRigheRiepiloghi", true);
+            quadratura.put("coerenteTotaleDocumento", true);
+            fields.set("quadraturaIva", quadratura);
+            return mapper.writeValueAsString(root);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Fixture IVA non valida", e);
+        }
     }
 
     private RevisioneIvaDocumentoRequest venditaOrdinaria() {
@@ -86,12 +103,12 @@ class RevisioneIvaServiceTest {
     void elencoRianalizzaDocumentiConRigheIvaManualiSenzaRiepiloghiXml() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"ACQUISTO"},
              "origineRiepiloghiIva":"INSERIMENTO_MANUALE",
              "riepiloghiIvaManuali":[{"numeroRiga":1,"aliquotaIva":"22.00","natura":null,
                "imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I","origine":"INSERIMENTO_MANUALE"}]}
-            """);
+            """));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(d), PageRequest.of(0, 5), 1));
@@ -110,7 +127,7 @@ class RevisioneIvaServiceTest {
     void dettaglioConservaValoriXmlCalcoloAttesoSpeseEArrotondamento() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
              "riepiloghiIva":[
                {"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"},
@@ -120,7 +137,7 @@ class RevisioneIvaServiceTest {
                {"aliquotaIva":"0.00","natura":"N3.1","imponibile":"30.00","imposta":"0.00"},
                {"aliquotaIva":"0.00","natura":"N5","imponibile":"200.00","imposta":"0.00"}
              ]}
-            """);
+            """));
         when(documents.findById(41L)).thenReturn(Optional.of(d));
         RevisioneIvaService service = service(documents,
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
@@ -218,9 +235,9 @@ class RevisioneIvaServiceTest {
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
         LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo d = document();
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.03"}]}
-            """);
+            """));
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
         periodoAperto(vatPeriods, marginPeriods);
         var request = new RevisioneIvaDocumentoRequest("VENDITA", null, List.of(
@@ -238,9 +255,9 @@ class RevisioneIvaServiceTest {
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
         LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo d = document();
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N6.7","imponibile":"100.00","imposta":"0.00"}]}
-            """);
+            """));
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
         periodoAperto(vatPeriods, marginPeriods);
         when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -262,10 +279,10 @@ class RevisioneIvaServiceTest {
         LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo d = document();
         d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"ACQUISTO","tipoDocumento":"TD18"},
              "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}]}
-            """);
+            """));
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
         periodoAperto(vatPeriods, marginPeriods);
         var margin = new RevisioneIvaDocumentoRequest("ACQUISTO", "Tentativo di margine su TD18", List.of(
@@ -283,11 +300,11 @@ class RevisioneIvaServiceTest {
         LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo d = document();
         d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"ACQUISTO","tipoDocumento":"TD01"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N4","imponibile":"100.00","imposta":"0.00",
              "esigibilitaIva":"I","riferimentoNormativo":"art. 10, n. 27-quinquies, DPR 633/72"}]}
-            """);
+            """));
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
         periodoAperto(vatPeriods, marginPeriods);
         when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -312,11 +329,11 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativo d = document();
         d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
         d.setDataDocumento(LocalDate.of(2027, 1, 15));
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"ACQUISTO","tipoDocumento":"TD01"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N4","imponibile":"100.00","imposta":"0.00",
              "esigibilitaIva":"I","riferimentoNormativo":"art. 37, comma 1, lettera gg), D.Lgs. 10/2026"}]}
-            """);
+            """));
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
         periodoAperto(vatPeriods, marginPeriods);
         when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -338,7 +355,7 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
         d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"ACQUISTO","tipoDocumento":"TD17"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N6.7","imponibile":"100.00","imposta":"22.00",
              "esigibilitaIva":"I","riferimentoNormativo":"art. 17, DPR 633/72"}],
@@ -348,7 +365,7 @@ class RevisioneIvaServiceTest {
                "aliquotaConfermata":"22","aliquotaMargine":"22","ammessaAlMargine":true,"veicoloId":"41",
                "xmlOriginale":{"aliquotaIva":"0.00","natura":"N6.7","esigibilitaIva":"I"},
                "documentoOrigineId":""}]}}
-            """);
+            """));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(d), PageRequest.of(0, 5), 1));
@@ -367,11 +384,11 @@ class RevisioneIvaServiceTest {
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
         LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo d = document();
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N3.1","imponibile":"100.00","imposta":"0.00",
              "esigibilitaIva":"I","riferimentoNormativo":"art. 8, comma 1, DPR 633/72"}]}
-            """);
+            """));
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
         periodoAperto(vatPeriods, marginPeriods);
         var request = new RevisioneIvaDocumentoRequest("VENDITA", "Esportazione da documentare", List.of(
@@ -448,15 +465,15 @@ class RevisioneIvaServiceTest {
         MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
         DocumentoAmministrativo d = document();
         d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"ACQUISTO"},
              "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"ACQUISTO","righe":[
-               {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"SPESA_RIPARAZIONE_MARGINE",
+               {"numeroRiga":1,"trattamento":"REGIME_MARGINE","classificazione":"SPESA_RIPARAZIONE_MARGINE",
                 "imponibileConfermato":"100.00","impostaConfermata":"22.00","percentualeDetraibilita":"0",
                 "ammessaAlMargine":true,"tipoSpesa":"RIPARAZIONE","veicoloId":"41",
                 "xmlOriginale":{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I","speseAccessorie":"10.00","arrotondamento":"0.01"}}]}}
-            """);
+            """));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(d), PageRequest.of(0, 5), 1));
@@ -483,10 +500,10 @@ class RevisioneIvaServiceTest {
             DocumentoAmministrativo d = document();
             d.setId(id);
             d.setNumeroDocumento("FT-" + id);
-            d.setDatiEstratti("""
+            d.setDatiEstratti(snapshotConQuadratura("""
                 {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
                  "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}]}
-                """);
+                """));
             all.add(d);
         }
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
@@ -519,10 +536,10 @@ class RevisioneIvaServiceTest {
     void prevalidaN5RichiedeVeicoloAliquotaMotivoEAuditSenzaConfermareFattura() throws Exception {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00","imposta":"0.00","esigibilitaIva":"I"}]}
-            """);
+            """));
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
         when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -543,10 +560,10 @@ class RevisioneIvaServiceTest {
     void prevalidaN5BloccaSeTipoDocumentoXmlNonEIdentificato() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00","imposta":"0.00","esigibilitaIva":"I"}]}
-            """);
+            """));
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
 
         assertThrows(ResponseStatusException.class, () -> service(documents,
@@ -562,12 +579,12 @@ class RevisioneIvaServiceTest {
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
         LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo d = document();
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01","veicoloId":"41","aliquotaMargine":"22.00","ammessaAlMargine":true},
              "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22.00","motivo":"Fattura N5 verificata e collegata al VIN"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00",
              "imposta":"0.00","esigibilitaIva":"I"}]}
-            """);
+            """));
         when(documents.findById(41L)).thenReturn(Optional.of(d));
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
         periodoAperto(vatPeriods, marginPeriods);
@@ -594,10 +611,10 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
         when(documents.findById(41L)).thenReturn(Optional.of(d));
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"41","aliquotaMargine":"22"},
              "riepiloghiIva":[{"aliquotaIva":"22","natura":null,"imponibile":"100","imposta":"22","esigibilitaIva":"I"}]}
-            """);
+            """));
         Map<String, Object> result = service(documents,
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
             .confermaMassiva(new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
@@ -612,24 +629,24 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
         DocumentoAmministrativo first = document();
-        first.setDatiEstratti("""
+        first.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
              "riepiloghiIva":[{"aliquotaIva":"0","natura":"N5","imponibile":"100","imposta":"0"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
                {"numeroRiga":1,"trattamento":"REGIME_MARGINE","classificazione":"VENDITA_VEICOLO_MARGINE",
                 "imponibileConfermato":"100","impostaConfermata":"0","veicoloId":"41","aliquotaMargine":"22",
                 "xmlOriginale":{"aliquotaIva":"0","natura":"N5","imponibile":"100","imposta":"0"}}]}}
-            """);
+            """));
         DocumentoAmministrativo second = document();
         second.setId(42L);
-        second.setDatiEstratti("""
+        second.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
              "riepiloghiIva":[{"aliquotaIva":"0","natura":"N5","imponibile":"100","imposta":"0"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
                {"numeroRiga":1,"trattamento":"REGIME_MARGINE","classificazione":"VENDITA_VEICOLO_MARGINE",
                 "imponibileConfermato":"100","impostaConfermata":"0","veicoloId":"42","aliquotaMargine":"10",
                 "xmlOriginale":{"aliquotaIva":"0","natura":"N5","imponibile":"100","imposta":"0"}}]}}
-            """);
+            """));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(first, second), PageRequest.of(0, 5), 2));
@@ -655,25 +672,25 @@ class RevisioneIvaServiceTest {
         LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
         MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
         DocumentoAmministrativo sale = document();
-        sale.setDatiEstratti("""
+        sale.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
              "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
                {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"VENDITA_ORDINARIA",
                 "imponibileConfermato":"100.00","impostaConfermata":"22.00","xmlOriginale":
                 {"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}}]}}
-            """);
+            """));
         DocumentoAmministrativo credit = document();
         credit.setId(42L);
         credit.setTipo(DocumentoAmministrativo.Tipo.NOTA_CREDITO);
-        credit.setDatiEstratti("""
+        credit.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
              "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"20.00","imposta":"4.40","esigibilitaIva":"I"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
                {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"VENDITA_ORDINARIA",
                 "imponibileConfermato":"20.00","impostaConfermata":"4.40","xmlOriginale":
                 {"aliquotaIva":"22.00","natura":null,"imponibile":"20.00","imposta":"4.40","esigibilitaIva":"I"}}]}}
-            """);
+            """));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(sale, credit), PageRequest.of(0, 5), 2));
@@ -696,25 +713,25 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
         DocumentoAmministrativo sale = document();
-        sale.setDatiEstratti("""
+        sale.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
              "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
                {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"VENDITA_ORDINARIA",
                 "imponibileConfermato":"100.00","impostaConfermata":"22.00","xmlOriginale":
                 {"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}}]}}
-            """);
+            """));
         DocumentoAmministrativo debit = document();
         debit.setId(42L);
         debit.setTipo(DocumentoAmministrativo.Tipo.NOTA_DEBITO);
-        debit.setDatiEstratti("""
+        debit.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
              "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"20.00","imposta":"4.40","esigibilitaIva":"I"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
                {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"VENDITA_ORDINARIA",
                 "imponibileConfermato":"20.00","impostaConfermata":"4.40","xmlOriginale":
                 {"aliquotaIva":"22.00","natura":null,"imponibile":"20.00","imposta":"4.40","esigibilitaIva":"I"}}]}}
-            """);
+            """));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(sale, debit), PageRequest.of(0, 5), 2));
@@ -739,19 +756,19 @@ class RevisioneIvaServiceTest {
         LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
         MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
         DocumentoAmministrativo confirmed = document();
-        confirmed.setDatiEstratti("""
+        confirmed.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
              "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"D"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
                {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"VENDITA_ORDINARIA",
                 "imponibileConfermato":"100.00","impostaConfermata":"22.00","xmlOriginale":
                 {"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"D"}}]}}
-            """);
+            """));
         DocumentoAmministrativo pending = document();
         pending.setId(42L);
-        pending.setDatiEstratti("""
+        pending.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA"},"riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"50.00","imposta":"11.00","esigibilitaIva":"I"}]}
-            """);
+            """));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(confirmed, pending), PageRequest.of(0, 5), 2));
@@ -814,13 +831,19 @@ class RevisioneIvaServiceTest {
     void rianalisiRecuperaTuttiIRiepiloghiMancantiUnaVoltaSola() throws Exception {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
-        d.setDatiEstratti("""
+        d.setDatiEstratti(snapshotConQuadratura("""
             {"riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00"}],
-             "campiDocumento":{"datiBeniServiziCompleti":{"DatiRiepilogo":[
-              {"AliquotaIVA":"22.00","ImponibileImporto":"100.00","Imposta":"22.00","EsigibilitaIVA":"I"},
-              {"AliquotaIVA":"0.00","Natura":"N5","ImponibileImporto":"50.00","Imposta":"0.00","EsigibilitaIVA":"I","RiferimentoNormativo":"Regime del margine"}
-            ]}}}
-            """);
+             "campiDocumento":{"importoTotaleDocumento":"172.00",
+              "datiBeniServiziCompleti":{
+               "DettaglioLinee":[
+                {"NumeroLinea":"1","AliquotaIVA":"22.00","PrezzoTotale":"100.00"},
+                {"NumeroLinea":"2","AliquotaIVA":"0.00","Natura":"N5","PrezzoTotale":"50.00"}
+               ],
+               "DatiRiepilogo":[
+                {"AliquotaIVA":"22.00","ImponibileImporto":"100.00","Imposta":"22.00","EsigibilitaIVA":"I"},
+                {"AliquotaIVA":"0.00","Natura":"N5","ImponibileImporto":"50.00","Imposta":"0.00","EsigibilitaIVA":"I","RiferimentoNormativo":"Regime del margine"}
+               ]}}}
+            """));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(d), PageRequest.of(0, 25), 1));
@@ -833,11 +856,11 @@ class RevisioneIvaServiceTest {
         assertEquals(2, recovered.size());
         assertEquals("N5", recovered.get(1).path("natura").asText());
         assertEquals("Regime del margine", recovered.get(1).path("riferimentoNormativo").asText());
-        assertEquals(1, first.get("riepiloghiRecuperati"));
+        assertEquals(1, first.get("corretti"));
 
         Map<String, Object> second = service.rianalizzaSnapshot(DAL, AL);
         assertEquals(1, second.get("invariati"));
-        assertEquals(0, second.get("riepiloghiRecuperati"));
+        assertEquals(0, second.get("corretti"));
         verify(documents, times(1)).save(d);
     }
 
@@ -847,24 +870,24 @@ class RevisioneIvaServiceTest {
         MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
         DocumentoAmministrativo purchase = document();
         purchase.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
-        purchase.setDatiEstratti("""
+        purchase.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"ACQUISTO"},
              "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}]}
-            """);
+            """));
         DocumentoAmministrativo sale = document();
         sale.setId(42L);
         sale.setTipo(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
-        sale.setDatiEstratti("""
+        sale.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
              "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"300.00","imposta":"66.00","esigibilitaIva":"I"}]}
-            """);
+            """));
         DocumentoAmministrativo n5 = document();
         n5.setId(43L);
         n5.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
-        n5.setDatiEstratti("""
+        n5.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"ACQUISTO"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"50.00","imposta":"0.00","esigibilitaIva":"I"}]}
-            """);
+            """));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(purchase, sale, n5), PageRequest.of(0, 5), 3));
@@ -925,15 +948,15 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo purchase = document();
         purchase.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
-        purchase.setDatiEstratti("""
+        purchase.setDatiEstratti(snapshotConQuadratura("""
             {"riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00"}]}
-            """);
+            """));
         DocumentoAmministrativo creditNote = document();
         creditNote.setId(42L);
         creditNote.setTipo(DocumentoAmministrativo.Tipo.NOTA_CREDITO);
-        creditNote.setDatiEstratti("""
+        creditNote.setDatiEstratti(snapshotConQuadratura("""
             {"riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"20.00","imposta":"4.40"}]}
-            """);
+            """));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(purchase, creditNote), PageRequest.of(0, 5), 2));
@@ -944,6 +967,189 @@ class RevisioneIvaServiceTest {
         List<?> items = (List<?>) result.get("documenti");
         assertEquals("ACQUISTO", ((Map<?, ?>) items.get(0)).get("direzioneSuggerita"));
         assertEquals("DA_VERIFICARE", ((Map<?, ?>) items.get(1)).get("direzioneSuggerita"));
+    }
+
+
+    @Test
+    void q3Aggrega50DocumentiE66RiepiloghiSenzaPerdereCodiciIva() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
+        ObjectMapper mapper = new ObjectMapper();
+        List<DocumentoAmministrativo> items = new java.util.ArrayList<>();
+        long id = 1000;
+        int detailLines = 0;
+        int summaryRows = 0;
+        int[] taxableCents22 = {10305,10224,9959,9795,10150,9922,9971,9926,9800,9922,10004,9907,9966,9727,10341,10255,9944,9935,10209,10122,9996,9828,10143,9982,19979,19671,20319,19935,19886,19853,20167,20000,19997,20054,20038,19943,20031,19918,81435};
+        for (int n = 0; n < taxableCents22.length; n++) {
+            DocumentoAmministrativo d = new DocumentoAmministrativo();
+            d.setId(id++);
+            d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+            d.setDataDocumento(LocalDate.of(2026, 7, 3 + (n % 20)));
+            var root = mapper.createObjectNode();
+            var fields = root.putObject("campiDocumento");
+            fields.put("direzioneSuggerita", "ACQUISTO");
+            fields.put("versioneParserIva", 2);
+            fields.put("conteggioRigheDettaglio", 2);
+            fields.putObject("quadraturaIva").put("coerente", true);
+            var summaries = root.putArray("riepiloghiIva");
+            BigDecimal base22 = BigDecimal.valueOf(taxableCents22[n], 2);
+            BigDecimal tax22 = base22.multiply(new BigDecimal("22")).divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
+            addSummary(summaries, "22.00", null, base22, tax22);
+            if (n >= 24) {
+                BigDecimal n1Base = n == 38 ? new BigDecimal("1571.30") : new BigDecimal("100.00");
+                addSummary(summaries, "0.00", "N1", n1Base, BigDecimal.ZERO);
+            }
+            if (n == 38) addSummary(summaries, "0.00", "N4", new BigDecimal("10.40"), BigDecimal.ZERO);
+            d.setDatiEstratti(mapper.writeValueAsString(root));
+            items.add(d);
+            summaryRows += summaries.size();
+            detailLines += 2;
+        }
+        for (int n = 0; n < 10; n++) {
+            DocumentoAmministrativo d = new DocumentoAmministrativo();
+            d.setId(id++); d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+            d.setDataDocumento(LocalDate.of(2026, 8, 1 + n));
+            var root = mapper.createObjectNode();
+            var fields = root.putObject("campiDocumento");
+            fields.put("direzioneSuggerita", "ACQUISTO"); fields.put("versioneParserIva", 2);
+            fields.put("conteggioRigheDettaglio", 1); fields.putObject("quadraturaIva").put("coerente", true);
+            var summaries = root.putArray("riepiloghiIva");
+            addSummary(summaries, "0.00", "N5", new BigDecimal("3439.00"), BigDecimal.ZERO);
+            d.setDatiEstratti(mapper.writeValueAsString(root)); items.add(d);
+            summaryRows++; detailLines++;
+        }
+        DocumentoAmministrativo tenPercent = new DocumentoAmministrativo();
+        tenPercent.setId(id++); tenPercent.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        tenPercent.setDataDocumento(LocalDate.of(2026, 9, 1));
+        var tenRoot = mapper.createObjectNode();
+        var tenFields = tenRoot.putObject("campiDocumento");
+        tenFields.put("direzioneSuggerita", "ACQUISTO"); tenFields.put("versioneParserIva", 2);
+        tenFields.put("conteggioRigheDettaglio", 1); tenFields.putObject("quadraturaIva").put("coerente", true);
+        var tenRows = tenRoot.putArray("riepiloghiIva");
+        addSummary(tenRows, "10.00", null, new BigDecimal("39.64"), new BigDecimal("3.96"));
+        tenPercent.setDatiEstratti(mapper.writeValueAsString(tenRoot)); items.add(tenPercent);
+        summaryRows++; detailLines++;
+
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(LocalDate.of(2026, 7, 1)), eq(LocalDate.of(2026, 9, 30)), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(items, PageRequest.of(0, 100), items.size()));
+        MargineGlobaleSimulator.Risultato empty = new MargineGlobaleSimulator.Risultato(false,
+            "ANTEPRIMA_NON_PERSISTENTE", 2026, 3, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of(),
+            List.of(), List.of(), "test");
+        when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(empty);
+
+        Map<String, Object> result = service(documents, mock(LiquidazionePeriodicaIvaRepository.class),
+            mock(LiquidazioneMargineGlobaleRepository.class), simulator)
+            .anteprimaAggregata(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 9, 30), BigDecimal.ZERO, BigDecimal.ZERO);
+
+        assertEquals(50, result.get("documentiAnalizzati"));
+        assertEquals(66, result.get("riepiloghiAnalizzati"));
+        assertEquals(89, result.get("righeDettaglioAnalizzate"));
+        assertEquals(50, result.get("documentiConQuadraturaOk"));
+        assertEquals(0, result.get("documentiConQuadraturaKo"));
+        assertEquals(new BigDecimal("1327.41"), result.get("totaleImpostaXml"));
+        assertEquals(new BigDecimal("1327.41"), result.get("totaleImpostaCalcolata"));
+        assertEquals(new BigDecimal("0.00"), result.get("differenzaImpostaXmlCalcolata"));
+        List<?> groups = (List<?>) result.get("gruppiIva");
+        BigDecimal aggregateGross = groups.stream().map(g -> (Map<?, ?>) g)
+            .map(g -> (BigDecimal) g.get("imponibileXml"))
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .add(groups.stream().map(g -> (Map<?, ?>) g)
+                .map(g -> (BigDecimal) g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertEquals(new BigDecimal("44754.34"), aggregateGross);
+        Map<?, ?> rate22 = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Aliquota 22.00")).findFirst().orElseThrow();
+        assertEquals(new BigDecimal("6015.59"), rate22.get("imponibileXml"));
+        assertEquals(new BigDecimal("1323.45"), rate22.get("impostaXml"));
+        Map<?, ?> n5 = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Natura N5")).findFirst().orElseThrow();
+        assertEquals(new BigDecimal("34390.00"), n5.get("imponibileXml"));
+        Map<?, ?> n1 = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Natura N1")).findFirst().orElseThrow();
+        assertEquals(new BigDecimal("2971.30"), n1.get("imponibileXml"));
+        Map<?, ?> n4 = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Natura N4")).findFirst().orElseThrow();
+        assertEquals(new BigDecimal("10.40"), n4.get("imponibileXml"));
+        Map<?, ?> ten = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Aliquota 10.00")).findFirst().orElseThrow();
+        assertEquals(new BigDecimal("39.64"), ten.get("imponibileXml"));
+        assertEquals(new BigDecimal("3.96"), ten.get("impostaXml"));
+        Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
+        Map<?, ?> ordinary = (Map<?, ?>) scenarios.get("ordinario");
+        Map<?, ?> margin = (Map<?, ?>) scenarios.get("margine");
+        assertEquals(new BigDecimal("41772.64"), margin.get("acquistiLordi"));
+        assertEquals(new BigDecimal("1327.41"), ordinary.get("ivaCreditoStimata100"));
+        assertEquals(new BigDecimal("0.00"), ordinary.get("ivaCreditoStimata0"));
+        assertNull(result.get("saldoIvaProposto"));
+        assertEquals(false, result.get("anteprimaCompleta"));
+    }
+
+    private void addSummary(com.fasterxml.jackson.databind.node.ArrayNode rows, String rate, String nature,
+            BigDecimal base, BigDecimal tax) {
+        var row = rows.addObject();
+        row.put("aliquotaIva", rate);
+        if (nature != null) row.put("natura", nature);
+        row.put("imponibile", base.toPlainString());
+        row.put("imposta", tax.toPlainString());
+        row.put("esigibilitaIva", "I");
+    }
+
+    @Test
+    void q4RigaMargineConTrattamentoOrdinarioNonGeneraIvaDebitoDuplicata() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo sale = document();
+        sale.setId(91L); sale.setTipo(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        sale.setDataDocumento(LocalDate.of(2026, 11, 12));
+        sale.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"156.00","imposta":"34.32","esigibilitaIva":"I"}],
+             "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
+               {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"VENDITA_VEICOLO_MARGINE",
+                "imponibileConfermato":"156.00","impostaConfermata":"34.32","ammessaAlMargine":true,
+                "veicoloId":"41","aliquotaMargine":"22.00",
+                "xmlOriginale":{"aliquotaIva":"22.00","natura":null,"imponibile":"156.00","imposta":"34.32","esigibilitaIva":"I"}}
+             ]}}
+            """));
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(LocalDate.of(2026, 10, 1)), eq(AL), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(sale), PageRequest.of(0, 5), 1));
+        MargineGlobaleSimulator.Risultato empty = new MargineGlobaleSimulator.Risultato(false,
+            "ANTEPRIMA_NON_PERSISTENTE", 2026, 4, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of(),
+            List.of(), List.of(), "test");
+        MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
+        when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(empty);
+
+        Map<String, Object> result = service(documents, mock(LiquidazionePeriodicaIvaRepository.class),
+            mock(LiquidazioneMargineGlobaleRepository.class), simulator)
+            .anteprimaAggregata(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31), BigDecimal.ZERO, BigDecimal.ZERO);
+
+        assertEquals(BigDecimal.ZERO.setScale(2), result.get("ivaDebitoOrdinariaEReverse"));
+        assertNull(result.get("saldoIvaProposto"));
+        assertTrue(((List<?>) result.get("anomalie")).stream().anyMatch(a -> a.toString().contains("trattamento diverso da REGIME_MARGINE")));
+        Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
+        Map<?, ?> margin = (Map<?, ?>) scenarios.get("margine");
+        Map<?, ?> ordinary = (Map<?, ?>) scenarios.get("ordinario");
+        assertEquals(BigDecimal.ZERO.setScale(2), margin.get("ivaStimataSulMargine"));
+        assertEquals(BigDecimal.ZERO.setScale(2), ordinary.get("ivaDebitoStimata"));
+    }
+
+    @Test
+    void confermaBloccaN1ConAliquota22EImpostaZeroAncheConMotivoManuale() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"ACQUISTO"},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","natura":"N1","imponibile":"56.50","imposta":"0.00","esigibilitaIva":"I","riferimentoNormativo":"art. 15"}]}
+            """));
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vatPeriods, marginPeriods);
+        var request = new RevisioneIvaDocumentoRequest("ACQUISTO", "N1 verificata manualmente", List.of(
+            new RigaRevisioneIvaRequest(1, "FUORI_CAMPO", new BigDecimal("56.50"), BigDecimal.ZERO,
+                BigDecimal.ZERO, null, "FUORI_CAMPO", false, null, null, null, null)));
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+            () -> service(documents, vatPeriods, marginPeriods).conferma(41L, request));
+        assertTrue(error.getReason().contains("Natura N1 incompatibile"));
+        verify(documents, never()).save(any());
     }
 
 }

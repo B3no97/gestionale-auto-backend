@@ -95,6 +95,8 @@ public class RevisioneIvaService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
         verificaPeriodoAperto(documento.getDataDocumento());
         ObjectNode root = snapshot(documento.getDatiEstratti());
+        if (!quadraturaSnapshotOk(root)) throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Quadratura XML non validata/versione parser obsoleta. Eseguire prima la rianalisi dello snapshot e verificare DettaglioLinee, DatiRiepilogo e ImportoTotaleDocumento.");
         String tipoDocumentoXml = root.path("campiDocumento").path("tipoDocumento").asText(
             root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText(""))).toUpperCase();
         JsonNode riepiloghi = righeIvaDocumento(root);
@@ -122,6 +124,10 @@ public class RevisioneIvaService {
             JsonNode original = riepiloghi.get(index);
             int expectedNumber = index + 1;
             String natureCode = original.path("natura").asText("");
+            BigDecimal xmlRate = dec(original.path("aliquotaIva"));
+            if (natureCode.toUpperCase(Locale.ROOT).startsWith("N1") && xmlRate != null && xmlRate.signum() > 0) {
+                blockers.add("Riga " + expectedNumber + ": Natura N1 incompatibile con AliquotaIVA positiva; verificare il codice Natura e il riepilogo XML originale prima di qualsiasi conferma. Conferma singola e massiva bloccate.");
+            }
             if (!"N5".equalsIgnoreCase(natureCode) && (request.motivo() == null || request.motivo().isBlank())) {
                 blockers.add("Riga " + expectedNumber + ": per ogni aliquota o Natura diversa da N5 è obbligatorio motivare la scelta di Simone.");
             }
@@ -301,6 +307,8 @@ public class RevisioneIvaService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
         verificaPeriodoAperto(documento.getDataDocumento());
         ObjectNode root = snapshot(documento.getDatiEstratti());
+        if (!quadraturaSnapshotOk(root)) throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Quadratura XML non validata/versione parser obsoleta: rianalizzare prima della prevalidazione N5.");
         JsonNode rows = righeIvaDocumento(root);
         String direction = direzioneDocumento(documento, root);
         String tipoDocumentoXml = root.path("campiDocumento").path("tipoDocumento").asText(
@@ -376,6 +384,8 @@ public class RevisioneIvaService {
                     throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Documento fuori dal periodo selezionato.");
                 }
                 ObjectNode root = snapshot(d.getDatiEstratti());
+                if (!quadraturaSnapshotOk(root)) throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Quadratura XML non validata/versione parser obsoleta: rianalizzare e correggere prima della conferma massiva.");
                 if ("CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
                     esiti.add(Map.of("documentoId", id, "esito", "GIA_CONFERMATO",
                         "motivo", "Revisione N5 già confermata: nessuna seconda scrittura o duplicazione audit."));
@@ -504,11 +514,13 @@ public class RevisioneIvaService {
         Map<String, BigDecimal> imposteConfermate = new TreeMap<>();
         Map<String, BigDecimal> differenzeConfermate = new TreeMap<>();
         BigDecimal ivaDebito = ZERO, ivaCredito = ZERO;
+        boolean quadraturaAggregataOk = true;
         List<MargineGlobaleSimulator.Movimento> movimentiMargine = new ArrayList<>();
         List<String> anomalie = new ArrayList<>();
         ScenarioAccumulator scenarioMargine = new ScenarioAccumulator();
         ScenarioAccumulator scenarioOrdinario = new ScenarioAccumulator();
         int confermati = 0, nonConfermati = 0, documentiAnalizzati = 0;
+        int riepiloghiAnalizzati = 0, righeDettaglioAnalizzate = 0, documentiConQuadraturaOk = 0, documentiConQuadraturaKo = 0;
         Pageable pageRequest = PageRequest.of(0, 5);
         Page<DocumentoAmministrativo> page;
         do {
@@ -519,9 +531,18 @@ public class RevisioneIvaService {
             JsonNode xmlRows = righeIvaDocumento(root);
             if (!xmlRows.isArray() || xmlRows.isEmpty()) continue;
             documentiAnalizzati++;
+            riepiloghiAnalizzati += xmlRows.size();
+            righeDettaglioAnalizzate += root.path("campiDocumento").path("conteggioRigheDettaglio").asInt(0);
             String xmlDirection = direzioneDocumento(d, root);
             boolean revisioneConfermata = "CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText());
-            accumulaScenari(scenarioMargine, scenarioOrdinario, d, root, xmlRows, xmlDirection, revisioneConfermata);
+            if (!quadraturaSnapshotOk(root)) {
+                quadraturaAggregataOk = false;
+                documentiConQuadraturaKo++;
+                anomalie.add("Documento #" + d.getId() + ": quadratura XML assente, non valida o parser obsoleto; rianalisi obbligatoria. Escluso dagli scenari.");
+            } else {
+                documentiConQuadraturaOk++;
+                accumulaScenari(scenarioMargine, scenarioOrdinario, d, root, xmlRows, xmlDirection, revisioneConfermata);
+            }
             BigDecimal documentSign = "NOTA_CREDITO".equals(d.getTipo().name()) ? new BigDecimal("-1") : BigDecimal.ONE;
             for (JsonNode xmlRow : xmlRows) {
                 String key = xmlDirection + "|Aliquota " + Objects.toString(xmlRow.path("aliquotaIva").asText(null), "—")
@@ -529,6 +550,13 @@ public class RevisioneIvaService {
                     + "|Esigibilità " + Objects.toString(xmlRow.path("esigibilitaIva").asText(null), "I");
                 imponibiliXml.merge(key, nvl(dec(xmlRow.path("imponibile"))).multiply(documentSign), BigDecimal::add);
                 BigDecimal xmlTax = dec(xmlRow.path("imposta"));
+                String nature = xmlRow.path("natura").asText("");
+                BigDecimal rate = dec(xmlRow.path("aliquotaIva"));
+                if (nature.toUpperCase(Locale.ROOT).startsWith("N1") && rate != null && rate.signum() > 0) {
+                    anomalie.add("Documento #" + d.getId() + ": Natura N1 con aliquota positiva; classificazione manuale obbligatoria e riga esclusa dagli scenari.");
+                } else if (nature.toUpperCase(Locale.ROOT).startsWith("N4")) {
+                    anomalie.add("Documento #" + d.getId() + ": Natura N4 richiede scelta manuale e riferimento normativo; riga esclusa dagli scenari.");
+                }
                 if (xmlTax != null) imposteXml.merge(key, xmlTax.multiply(documentSign), BigDecimal::add);
                 BigDecimal expectedTax = calcolaImposta(dec(xmlRow.path("imponibile")), dec(xmlRow.path("aliquotaIva")), xmlRow.path("natura").asText(null));
                 if (expectedTax != null) imposteAttese.merge(key, expectedTax.multiply(documentSign), BigDecimal::add);
@@ -563,6 +591,16 @@ public class RevisioneIvaService {
                         + ": trattamento IVA ALTRO non incluso automaticamente nel saldo.");
                 }
 
+                if (classification.contains("MARGINE") && !"REGIME_MARGINE".equals(treatment) && !"REVERSE_CHARGE".equals(treatment)) {
+                    anomalie.add("Documento #" + d.getId() + ", riga " + row.path("numeroRiga").asInt()
+                        + ": classificazione margine associata a trattamento diverso da REGIME_MARGINE; esclusa dal saldo.");
+                    continue;
+                }
+                if ("REGIME_MARGINE".equals(treatment) && !classification.contains("MARGINE")) {
+                    anomalie.add("Documento #" + d.getId() + ", riga " + row.path("numeroRiga").asInt()
+                        + ": trattamento REGIME_MARGINE senza classificazione margine coerente; esclusa dal saldo.");
+                    continue;
+                }
                 if ("ORDINARIO".equals(treatment) && !classification.contains("MARGINE")) {
                     if ("VENDITA".equals(direction)) ivaDebito = ivaDebito.add(tax.multiply(documentSign));
                     else ivaCredito = ivaCredito.add(tax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
@@ -577,7 +615,9 @@ public class RevisioneIvaService {
                         ivaCredito = ivaCredito.add(reverseTax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
                     }
                 }
-                creaMovimentoMargine(movimentiMargine, d, row, direction, classification, dal, al);
+                if ("REGIME_MARGINE".equals(treatment) && classification.contains("MARGINE")) {
+                    creaMovimentoMargine(movimentiMargine, d, row, direction, classification, dal, al);
+                }
             }
           }
           if (page.hasNext()) pageRequest = page.nextPageable();
@@ -593,9 +633,10 @@ public class RevisioneIvaService {
         // Con aliquote multiple il simulatore ripartisce il margine positivo in proporzione ai corrispettivi per aliquota,
         // come previsto dalla disciplina dei registri del metodo globale (art. 38, c. 4, DL 41/1995).
         BigDecimal carry = riportoNegativoIniziale;
-        MargineGlobaleSimulator.Risultato margine = simulatoreMargine.simula(
-            richiestaSimulatore(dal, al, carry, movimentiMargine));
-        boolean completo = nonConfermati == 0 && anomalie.isEmpty() && !margine.bloccato();
+        MargineGlobaleSimulator.Risultato margine = quadraturaAggregataOk
+            ? simulatoreMargine.simula(richiestaSimulatore(dal, al, carry, movimentiMargine)) : null;
+        boolean completo = quadraturaAggregataOk && nonConfermati == 0 && anomalie.isEmpty()
+            && margine != null && !margine.bloccato();
         BigDecimal saldo = completo ? money(ivaDebito.subtract(ivaCredito).add(margine.ivaSuMargine()).subtract(creditoIvaPrecedente)) : null;
         List<Map<String, Object>> gruppi = new ArrayList<>();
         Set<String> keys = new TreeSet<>(imponibiliXml.keySet());
@@ -616,12 +657,18 @@ public class RevisioneIvaService {
         result.put("dal", dal); result.put("al", al);
         result.put("documentiAnalizzati", documentiAnalizzati);
         result.put("totaleDocumenti", documentiAnalizzati);
+        result.put("riepiloghiAnalizzati", riepiloghiAnalizzati);
+        result.put("righeDettaglioAnalizzate", righeDettaglioAnalizzate);
+        result.put("documentiConQuadraturaOk", documentiConQuadraturaOk);
+        result.put("documentiConQuadraturaKo", documentiConQuadraturaKo);
         result.put("documentiConfermati", confermati);
         result.put("documentiDaConfermare", nonConfermati);
         result.put("gruppiIva", gruppi);
         result.put("quadraturaDocumenti", Map.of("totale", documentiAnalizzati, "confermati", confermati,
             "daConfermare", nonConfermati, "coerente", documentiAnalizzati == confermati + nonConfermati));
-        result.put("scenariStimati", creaScenariStimati(scenarioMargine, scenarioOrdinario, riportoNegativoIniziale, creditoIvaPrecedente));
+        result.put("scenariStimati", quadraturaAggregataOk
+            ? creaScenariStimati(scenarioMargine, scenarioOrdinario, riportoNegativoIniziale, creditoIvaPrecedente)
+            : Map.of("soloStima", true, "abilitati", false, "motivo", "Scenari sospesi: almeno un documento non supera la quadratura XML o usa un parser obsoleto.", "alimentazioneLiquidazione", false));
         result.put("totaleImpostaXml", money(imposteXml.values().stream().reduce(ZERO, BigDecimal::add)));
         result.put("totaleImpostaCalcolata", money(imposteAttese.values().stream().reduce(ZERO, BigDecimal::add)));
         result.put("differenzaImpostaXmlCalcolata", money(imposteXml.values().stream().reduce(ZERO, BigDecimal::add).subtract(imposteAttese.values().stream().reduce(ZERO, BigDecimal::add))));
@@ -630,6 +677,7 @@ public class RevisioneIvaService {
         result.put("creditoIvaPrecedente", money(creditoIvaPrecedente));
         result.put("riportoNegativoIniziale", money(riportoNegativoIniziale));
         result.put("margineGlobale", margine);
+        result.put("quadraturaXmlAggregataCoerente", quadraturaAggregataOk);
         result.put("anomalie", anomalie);
         result.put("anteprimaCompleta", completo);
         result.put("saldoIvaProposto", saldo);
@@ -670,13 +718,23 @@ public class RevisioneIvaService {
             String treatment = saved.path("trattamento").asText("");
             String classification = saved.path("classificazione").asText("");
             boolean pending = !confirmed;
-            boolean marginSelected = "N5".equalsIgnoreCase(nature)
-                || (confirmed && (classification.contains("MARGINE") || "REGIME_MARGINE".equals(treatment)))
-                || (pending && nature.isBlank());
-            boolean ordinarySelected = confirmed
+            if (confirmed && ((classification.contains("MARGINE") && !"REGIME_MARGINE".equals(treatment) && !"REVERSE_CHARGE".equals(treatment))
+                    || ("REGIME_MARGINE".equals(treatment) && !classification.contains("MARGINE")))) {
+                margine.righeEscluse++;
+                ordinario.righeEscluse++;
+                continue;
+            }
+            boolean manualNature = nature.toUpperCase(Locale.ROOT).startsWith("N1")
+                || nature.toUpperCase(Locale.ROOT).startsWith("N4")
+                || nature.toUpperCase(Locale.ROOT).startsWith("N2")
+                || nature.toUpperCase(Locale.ROOT).startsWith("N3")
+                || nature.toUpperCase(Locale.ROOT).startsWith("N6");
+            boolean marginSelected = !manualNature && ("N5".equalsIgnoreCase(nature)
+                || (confirmed && classification.contains("MARGINE") && "REGIME_MARGINE".equals(treatment))
+                || (pending && nature.isBlank()));
+            boolean ordinarySelected = !manualNature && (confirmed
                 ? !marginSelected && "ORDINARIO".equals(treatment)
-                : !"N5".equalsIgnoreCase(nature) && (nature.isBlank() || nature.startsWith("N6")
-                    || nature.startsWith("N3") || nature.startsWith("N4") || nature.startsWith("N1") || nature.startsWith("N2"));
+                : nature.isBlank());
             BigDecimal taxable = pending ? dec(xml.path("imponibile")) : dec(saved.path("imponibileConfermato"));
             BigDecimal tax = pending ? dec(xml.path("imposta")) : dec(saved.path("impostaConfermata"));
             BigDecimal rate = dec(xml.path("aliquotaIva"));
@@ -757,9 +815,11 @@ public class RevisioneIvaService {
         BigDecimal margineCompensato = money(margineLordo.subtract(riporto));
         BigDecimal ivaMargine = calcolaIvaMargineScenario(margine, riporto);
         BigDecimal ivaMargineOrdinario = calcolaIvaMargineScenario(ordinario, riporto);
-        BigDecimal saldoMargine = money(ordinario.ivaDebitoOrdinaria.subtract(ordinario.ivaCreditoMassimo)
+        BigDecimal saldoMargine = money(margine.ivaDebitoOrdinaria.subtract(margine.ivaCreditoMassimo)
             .add(ivaMargine).subtract(creditoPrecedente));
-        BigDecimal saldoOrdinario = money(ordinario.ivaDebitoOrdinaria.subtract(ordinario.ivaCreditoMassimo)
+        BigDecimal creditoOrdinario100 = money(ordinario.ivaCreditoMassimo);
+        BigDecimal saldoOrdinario0 = money(ordinario.ivaDebitoOrdinaria.add(ivaMargineOrdinario).subtract(creditoPrecedente));
+        BigDecimal saldoOrdinario100 = money(ordinario.ivaDebitoOrdinaria.subtract(creditoOrdinario100)
             .add(ivaMargineOrdinario).subtract(creditoPrecedente));
         Map<String, Object> margin = new LinkedHashMap<>();
         margin.put("documentiInclusi", margine.documentiInclusi);
@@ -779,11 +839,15 @@ public class RevisioneIvaService {
         ordinary.put("righeIncluse", ordinario.righeIncluse);
         ordinary.put("righeEscluse", ordinario.righeEscluse);
         ordinary.put("ivaDebitoStimata", money(ordinario.ivaDebitoOrdinaria));
-        ordinary.put("ivaCreditoMassimaStimata", money(ordinario.ivaCreditoMassimo));
+        ordinary.put("ivaCreditoStimata0", ZERO);
+        ordinary.put("ivaCreditoStimata100", creditoOrdinario100);
+        ordinary.put("ivaCreditoMassimaStimata", creditoOrdinario100);
         ordinary.put("ivaMargineN5EConfermati", ivaMargineOrdinario);
-        ordinary.put("detraibilitaAcquistiAssunta", "100% massimo teorico, da confermare; non è una detrazione autorizzata");
+        ordinary.put("detraibilitaAcquistiAssunta", "Sono mostrati due estremi alternativi 0% e 100% teorico; percentuale effettiva da scegliere e documentare per singola riga.");
         ordinary.put("creditoIvaPrecedente", money(creditoPrecedente));
-        ordinary.put("saldoStimatoDopoCredito", saldoOrdinario);
+        ordinary.put("saldoStimatoDopoCredito0", saldoOrdinario0);
+        ordinary.put("saldoStimatoDopoCredito100", saldoOrdinario100);
+        ordinary.put("saldoStimatoDopoCredito", saldoOrdinario100);
         ordinary.put("ipotesi", "Scenario ipotetico: i non-N5 non confermati con aliquota e Natura assente sono trattati come ordinari; acquisti al 100% di detraibilità massima teorica. N5 resta nel metodo globale. Esenzioni, non imponibilità e fuori campo non generano IVA ordinaria.");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("soloStima", true);
@@ -797,7 +861,8 @@ public class RevisioneIvaService {
     @Transactional
     public Map<String, Object> rianalizzaSnapshot(LocalDate dal, LocalDate al) {
         validaPeriodo(dal, al);
-        int analizzati = 0, recuperati = 0, invariati = 0;
+        int analizzati = 0, corretti = 0, invariati = 0, nonRianalizzabili = 0;
+        Map<String, BigDecimal> prima = new TreeMap<>(), dopo = new TreeMap<>();
         Pageable pageable = PageRequest.of(0, 25);
         Page<DocumentoAmministrativo> page;
         do {
@@ -806,53 +871,244 @@ public class RevisioneIvaService {
                 if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) continue;
                 analizzati++;
                 ObjectNode root = snapshot(documento.getDatiEstratti());
-                JsonNode current = root.path("riepiloghiIva");
-                JsonNode source = root.path("campiDocumento").path("datiBeniServiziCompleti").path("DatiRiepilogo");
-                if (source.isMissingNode() || source.isNull()) {
-                    source = root.path("xmlCompleto").path("FatturaElettronicaBody").path("DatiBeniServizi").path("DatiRiepilogo");
+                JsonNode fieldsNode = root.path("campiDocumento");
+                if (!(fieldsNode instanceof ObjectNode fields)) { nonRianalizzabili++; continue; }
+
+                JsonNode beni = fields.path("datiBeniServiziCompleti");
+                JsonNode sourceSummaries = beni.path("DatiRiepilogo");
+                if (sourceSummaries.isMissingNode() || sourceSummaries.isNull()) {
+                    JsonNode originalXml = fields.path("xmlCompleto");
+                    JsonNode body = originalXml.path("FatturaElettronicaBody");
+                    if (body.isArray() && body.size() == 1) body = body.get(0);
+                    sourceSummaries = body.path("DatiBeniServizi").path("DatiRiepilogo");
                 }
-                if (source.isMissingNode() || source.isNull()) { invariati++; continue; }
-                if (current.isArray() && !current.isEmpty() && !riepiloghiIncompleti(current, source)) {
-                    invariati++;
+                JsonNode sourceLines = beni.path("DettaglioLinee");
+                if (sourceLines.isMissingNode() || sourceLines.isNull()) {
+                    JsonNode originalXml = fields.path("xmlCompleto");
+                    JsonNode body = originalXml.path("FatturaElettronicaBody");
+                    if (body.isArray() && body.size() == 1) body = body.get(0);
+                    sourceLines = body.path("DatiBeniServizi").path("DettaglioLinee");
+                }
+                if (sourceSummaries.isMissingNode() || sourceSummaries.isNull()
+                        || sourceLines.isMissingNode() || sourceLines.isNull()) {
+                    nonRianalizzabili++;
                     continue;
                 }
+
+                JsonNode current = root.path("riepiloghiIva");
+                accumulaRiepiloghi(prima, current);
                 ArrayNode recovered = mapper.createArrayNode();
-                if (source.isArray()) source.forEach(node -> recovered.add(normalizzaRiepilogo(node)));
-                else recovered.add(normalizzaRiepilogo(source));
-                if (recovered.isEmpty()) { invariati++; continue; }
-                root.set("riepiloghiIva", recovered);
-                root.put("rianalisiSnapshotVersione", 1);
-                root.put("rianalisiSnapshotIl", Instant.now().toString());
-                documento.setDatiEstratti(serializza(root));
-                documenti.save(documento);
-                recuperati++;
+                if (sourceSummaries.isArray()) sourceSummaries.forEach(node -> recovered.add(normalizzaRiepilogo(node)));
+                else recovered.add(normalizzaRiepilogo(sourceSummaries));
+                ArrayNode normalizedLines = mapper.createArrayNode();
+                if (sourceLines.isArray()) sourceLines.forEach(node -> normalizedLines.add(normalizzaDettaglioLinea(node)));
+                else normalizedLines.add(normalizzaDettaglioLinea(sourceLines));
+                if (recovered.isEmpty() || normalizedLines.isEmpty()) { nonRianalizzabili++; continue; }
+
+                boolean valuesChanged = !riepiloghiUguali(current, recovered);
+                Map<String, Object> quadratura = quadraturaSnapshot(fields, recovered, normalizedLines);
+                boolean versionChanged = fields.path("versioneParserIva").asInt(0) < 2;
+                boolean qChanged = !quadraturaSnapshotUguale(fields.path("quadraturaIva"), quadratura);
+                if (valuesChanged || versionChanged || qChanged) {
+                    root.set("riepiloghiIva", recovered);
+                    fields.put("versioneParserIva", 2);
+                    fields.put("conteggioRiepiloghiIva", recovered.size());
+                    fields.put("conteggioRigheDettaglio", normalizedLines.size());
+                    fields.set("quadraturaIva", mapper.valueToTree(quadratura));
+                    root.put("rianalisiSnapshotVersione", 2);
+                    root.put("rianalisiSnapshotIl", Instant.now().toString());
+                    documento.setDatiEstratti(serializza(root));
+                    documenti.save(documento);
+                    corretti++;
+                } else invariati++;
+                accumulaRiepiloghi(dopo, recovered);
             }
             if (page.hasNext()) pageable = page.nextPageable();
         } while (page.hasNext());
-        return Map.of("analizzati", analizzati, "riepiloghiRecuperati", recuperati, "invariati", invariati,
+        return Map.of("analizzati", analizzati, "corretti", corretti, "invariati", invariati,
+            "nonRianalizzabili", nonRianalizzabili, "anteprimaPrima", prima, "anteprimaDopo", dopo,
             "idempotente", true, "soloSnapshot", true, "nessunaDuplicazione", true,
-            "nota", "Recupera solo DatiRiepilogo mancanti dal blocco XML completo già archiviato. Se riepiloghiIva è già presente non modifica né duplica righe.");
+            "nota", "Riconcilia lo snapshot strutturato archiviato con DatiBeniServiziCompleti/XMLCompleto. Non legge né modifica registrazioni, liquidazioni o dati contabili reali.");
     }
 
-    private boolean riepiloghiIncompleti(JsonNode current, JsonNode source) {
-        int sourceSize = source.isArray() ? source.size() : 1;
-        if (current.size() != sourceSize) return true;
-        String[][] fields = {
-            {"AliquotaIVA", "aliquotaIva"}, {"Natura", "natura"},
-            {"ImponibileImporto", "imponibile"}, {"Imposta", "imposta"},
-            {"SpeseAccessorie", "speseAccessorie"}, {"Arrotondamento", "arrotondamento"},
-            {"EsigibilitaIVA", "esigibilitaIva"}, {"RiferimentoNormativo", "riferimentoNormativo"}
-        };
-        for (int i = 0; i < sourceSize; i++) {
-            JsonNode original = source.isArray() ? source.get(i) : source;
-            JsonNode saved = current.get(i);
-            for (String[] field : fields) {
-                JsonNode sourceValue = original.path(field[0]);
-                if (!sourceValue.isMissingNode() && !sourceValue.isNull()
-                        && (saved == null || saved.path(field[1]).isMissingNode() || saved.path(field[1]).isNull())) return true;
+    private boolean riepiloghiUguali(JsonNode current, JsonNode recovered) {
+        if (!current.isArray() || current.size() != recovered.size()) return false;
+        String[] fields = {"aliquotaIva", "natura", "imponibile", "imposta", "speseAccessorie",
+            "arrotondamento", "esigibilitaIva", "riferimentoNormativo"};
+        for (int i = 0; i < recovered.size(); i++) {
+            JsonNode a = current.get(i), b = recovered.get(i);
+            for (String field : fields) {
+                String av = a.path(field).isMissingNode() || a.path(field).isNull() ? "" : a.path(field).asText();
+                String bv = b.path(field).isMissingNode() || b.path(field).isNull() ? "" : b.path(field).asText();
+                BigDecimal an = decTesto(av), bn = decTesto(bv);
+                if (an != null && bn != null) {
+                    if (an.compareTo(bn) != 0) return false;
+                } else if (!av.trim().equalsIgnoreCase(bv.trim())) return false;
             }
         }
-        return false;
+        return true;
+    }
+
+    private BigDecimal decTesto(String value) {
+        if (value == null || value.isBlank()) return null;
+        try { return new BigDecimal(value.trim().replace(',', '.')); }
+        catch (NumberFormatException ignored) { return null; }
+    }
+
+    private ObjectNode normalizzaDettaglioLinea(JsonNode source) {
+        ObjectNode row = mapper.createObjectNode();
+        copiaTesto(source, row, "NumeroLinea", "numero");
+        copiaTesto(source, row, "Quantita", "quantita");
+        copiaTesto(source, row, "PrezzoUnitario", "prezzoUnitario");
+        copiaTesto(source, row, "PrezzoTotale", "prezzoTotale");
+        copiaTesto(source, row, "AliquotaIVA", "aliquotaIva");
+        copiaTesto(source, row, "Natura", "natura");
+        return row;
+    }
+
+    private Map<String, Object> quadraturaSnapshot(JsonNode fields, JsonNode summaries, JsonNode lines) {
+        BigDecimal tolerance = new BigDecimal("0.02");
+        Map<String, BigDecimal> lineTotals = new TreeMap<>(), summaryTotals = new TreeMap<>(), expenses = new TreeMap<>();
+        List<String> anomalies = new ArrayList<>();
+        boolean linesComplete = lines.isArray() && !lines.isEmpty();
+        for (JsonNode line : lines) {
+            String key = chiaveIvaSnapshot(line.path("aliquotaIva").asText(null), line.path("natura").asText(null));
+            BigDecimal amount = dec(line.path("prezzoTotale"));
+            if (amount == null) { linesComplete = false; anomalies.add("DettaglioLinee senza PrezzoTotale: nessuna ricostruzione da PrezzoUnitario × Quantita."); }
+            else lineTotals.merge(key, amount, BigDecimal::add);
+        }
+        BigDecimal taxable = ZERO, tax = ZERO, rounding = ZERO;
+        for (JsonNode row : summaries) {
+            String key = chiaveIvaSnapshot(row.path("aliquotaIva").asText(null), row.path("natura").asText(null));
+            BigDecimal summaryRate = dec(row.path("aliquotaIva"));
+            if (row.path("natura").asText("").toUpperCase(Locale.ROOT).startsWith("N1")
+                    && summaryRate != null && summaryRate.signum() > 0) {
+                linesComplete = false;
+                anomalies.add("Natura N1 con AliquotaIVA positiva: codice Natura e aliquota incompatibili.");
+            }
+            BigDecimal base = dec(row.path("imponibile")), vat = dec(row.path("imposta"));
+            if (base == null || vat == null) { linesComplete = false; anomalies.add("DatiRiepilogo incompleto."); continue; }
+            taxable = taxable.add(base); tax = tax.add(vat);
+            BigDecimal expense = dec(row.path("speseAccessorie"));
+            BigDecimal roundingRow = dec(row.path("arrotondamento"));
+            if (expense != null) expenses.merge(key, expense, BigDecimal::add);
+            if (roundingRow != null) rounding = rounding.add(roundingRow);
+            summaryTotals.merge(key, base, BigDecimal::add);
+        }
+        Set<String> keys = new TreeSet<>(); keys.addAll(lineTotals.keySet()); keys.addAll(summaryTotals.keySet());
+        List<Map<String, Object>> groups = new ArrayList<>();
+        boolean linesOk = linesComplete;
+        for (String key : keys) {
+            BigDecimal detail = lineTotals.getOrDefault(key, ZERO);
+            BigDecimal extra = expenses.getOrDefault(key, ZERO);
+            BigDecimal summary = summaryTotals.getOrDefault(key, ZERO);
+            BigDecimal deltaWithout = detail.subtract(summary);
+            BigDecimal deltaWith = detail.add(extra).subtract(summary);
+            boolean expenseIncluded = deltaWithout.abs().compareTo(tolerance) <= 0;
+            boolean groupOk = expenseIncluded || deltaWith.abs().compareTo(tolerance) <= 0;
+            BigDecimal delta = expenseIncluded ? deltaWithout : deltaWith;
+            groups.add(Map.of("chiave", key, "dettaglioLinee", detail, "speseAccessorie", extra,
+                "speseAccessorieGiaIncluseNelleRighe", expenseIncluded,
+                "imponibileRiepilogo", summary, "differenza", delta, "coerente", groupOk));
+            if (!groupOk) linesOk = false;
+        }
+        JsonNode general = fields.path("datiGeneraliCompleti").path("DatiGeneraliDocumento");
+        BigDecimal bollo = sommaJsonComponent(general.path("DatiBollo"), "ImportoBollo");
+        BigDecimal cassa = sommaJsonComponent(general.path("DatiCassaPrevidenziale"), "ImportoContributoCassa");
+        boolean explicitComponentsOk = bollo != null && cassa != null;
+        if (bollo == null) bollo = ZERO;
+        if (cassa == null) cassa = ZERO;
+        BigDecimal declared = dec(fields.path("importoTotaleDocumento"));
+        BigDecimal baseTotal = taxable.add(tax).add(rounding);
+        List<Map<String, Object>> candidates = new ArrayList<>();
+        if (declared != null && explicitComponentsOk) {
+            boolean[] bolloOptions = bollo.signum() == 0 ? new boolean[]{false} : new boolean[]{false, true};
+            boolean[] cassaOptions = cassa.signum() == 0 ? new boolean[]{false} : new boolean[]{false, true};
+            for (boolean addBollo : bolloOptions) for (boolean addCassa : cassaOptions) {
+                BigDecimal candidate = baseTotal.add(addBollo ? bollo : ZERO).add(addCassa ? cassa : ZERO);
+                if (candidate.subtract(declared).abs().compareTo(tolerance) <= 0)
+                    candidates.add(Map.of("totale", candidate, "bolloAggiunto", addBollo, "cassaAggiunta", addCassa));
+            }
+        }
+        boolean totalOk = candidates.size() == 1;
+        BigDecimal calculated = candidates.size() == 1 ? (BigDecimal) candidates.get(0).get("totale") : baseTotal;
+        BigDecimal totalDelta = declared == null ? null : calculated.subtract(declared);
+        if (!totalOk) anomalies.add(candidates.size() > 1
+            ? "Quadratura totale ambigua sulle componenti bollo/cassa."
+            : "ImportoTotaleDocumento non riconciliato con imponibili, imposte, arrotondamenti, bollo e cassa espliciti.");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("versione", 2);
+        result.put("numeroRiepiloghi", summaries.size());
+        result.put("numeroRigheDettaglio", lines.size());
+        result.put("imponibileRiepiloghi", taxable);
+        result.put("impostaRiepiloghi", tax);
+        result.put("arrotondamentoRiepiloghi", rounding);
+        result.put("bolloEsplicito", bollo);
+        result.put("cassaEsplicita", cassa);
+        result.put("totaleCalcolato", calculated);
+        result.put("totaleDichiarato", declared == null ? ZERO : declared);
+        result.put("differenzaTotale", totalDelta == null ? ZERO : totalDelta);
+        result.put("gruppi", groups);
+        result.put("tolleranza", tolerance);
+        result.put("coerenteRigheRiepiloghi", linesOk);
+        result.put("coerenteTotaleDocumento", totalOk);
+        result.put("coerente", linesOk && totalOk);
+        result.put("anomalie", anomalies);
+        result.put("motivo", anomalies.isEmpty() ? "Quadratura XML coerente entro 0,02 EUR." : String.join(" ", anomalies));
+        return result;
+    }
+
+    private BigDecimal sommaJsonComponent(JsonNode parent, String amountField) {
+        if (parent == null || parent.isMissingNode() || parent.isNull()) return ZERO;
+        if (parent.isArray()) {
+            BigDecimal sum = ZERO;
+            for (JsonNode item : parent) {
+                BigDecimal value = dec(item.path(amountField));
+                if (value == null) return null;
+                sum = sum.add(value);
+            }
+            return sum;
+        }
+        BigDecimal value = dec(parent.path(amountField));
+        return value == null ? null : value;
+    }
+
+    private String chiaveIvaSnapshot(String rate, String nature) {
+        BigDecimal parsed = decTesto(rate);
+        return (parsed == null ? "ALIQUOTA_ASSENTE" : parsed.stripTrailingZeros().toPlainString()) + "|"
+            + (nature == null || nature.isBlank() ? "NATURA_ASSENTE" : nature.trim().toUpperCase(Locale.ROOT));
+    }
+
+    private void accumulaRiepiloghi(Map<String, BigDecimal> totals, JsonNode rows) {
+        if (!rows.isArray()) return;
+        for (JsonNode row : rows) {
+            String key = chiaveIvaSnapshot(row.path("aliquotaIva").asText(null), row.path("natura").asText(null));
+            BigDecimal base = dec(row.path("imponibile"));
+            if (base != null) totals.merge(key, base, BigDecimal::add);
+        }
+    }
+
+    private boolean quadraturaSnapshotUguale(JsonNode current, Map<String, Object> expected) {
+        if (current == null || !current.isObject()) return false;
+        String[] numeric = {"numeroRiepiloghi", "numeroRigheDettaglio", "imponibileRiepiloghi",
+            "impostaRiepiloghi", "totaleCalcolato", "totaleDichiarato", "differenzaTotale"};
+        for (String field : numeric) {
+            Object value = expected.get(field);
+            if (value instanceof Number || value instanceof BigDecimal) {
+                BigDecimal a = dec(current.path(field));
+                BigDecimal b = value instanceof BigDecimal bd ? bd : new BigDecimal(value.toString());
+                if (a == null || a.compareTo(b) != 0) return false;
+            }
+        }
+        return current.path("coerente").asBoolean(false) == Boolean.TRUE.equals(expected.get("coerente"))
+            && current.path("coerenteRigheRiepiloghi").asBoolean(false) == Boolean.TRUE.equals(expected.get("coerenteRigheRiepiloghi"))
+            && current.path("coerenteTotaleDocumento").asBoolean(false) == Boolean.TRUE.equals(expected.get("coerenteTotaleDocumento"));
+    }
+
+    private boolean quadraturaSnapshotOk(JsonNode root) {
+        JsonNode fields = root.path("campiDocumento");
+        return fields.path("versioneParserIva").asInt(0) >= 2
+            && fields.path("quadraturaIva").path("coerente").asBoolean(false);
     }
 
     private ObjectNode normalizzaRiepilogo(JsonNode source) {

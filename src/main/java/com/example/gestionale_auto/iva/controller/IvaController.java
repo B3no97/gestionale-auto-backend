@@ -15,6 +15,7 @@ import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -197,6 +198,7 @@ public class IvaController {
     }
 
     @PostMapping("/documenti/{documentoId}/archivia-test")
+    @PreAuthorize("hasRole('USER')")
     public java.util.Map<String, Object> archiviaDocumentoTest(
             @PathVariable Long documentoId, @Valid @RequestBody MotivoIvaRequest request) {
         return testDocumentCleanupService.archiviaDocumentoTest(documentoId, request.motivo());
