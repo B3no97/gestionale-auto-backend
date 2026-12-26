@@ -51,6 +51,11 @@ public class OperazioniMargineIvaService {
         DocumentoAmministrativo documento = documenti.findById(request.documentoId())
             .orElseThrow(() -> new NotFoundException("Documento amministrativo non trovato: " + request.documentoId()));
         validaTipoDocumento(request.tipo(), documento.getTipo());
+        if (documento.getTipo() == DocumentoAmministrativo.Tipo.ALTRO
+                && (request.note() == null || request.note().isBlank())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Per un documento generico/manuale indicare una motivazione e il riferimento probatorio prima di inserirlo nel registro margine.");
+        }
         verificaDocumentoVenditaMargine(documento, request.tipo());
         verificaPeriodoNonChiuso(documento.getDataDocumento());
         if (documento.getStato() == DocumentoAmministrativo.Stato.BOZZA) {
@@ -103,6 +108,11 @@ public class OperazioniMargineIvaService {
                 "Il veicolo deve avere una classificazione del margine validata e un metodo esplicito.");
         }
         validaTipoDocumento(operazione.getTipo(), operazione.getDocumento().getTipo());
+        if (operazione.getDocumento().getTipo() == DocumentoAmministrativo.Tipo.ALTRO
+                && (operazione.getNote() == null || operazione.getNote().isBlank())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Documento generico/manuale privo della motivazione probatoria richiesta.");
+        }
         verificaDocumentoVenditaMargine(operazione.getDocumento(), operazione.getTipo());
         validaAliquota(operazione.getTipo(), operazione.getAliquotaIva());
         if (operazione.getTipo() == TipoOperazioneMargineIva.ACQUISTO
@@ -222,13 +232,19 @@ public class OperazioniMargineIvaService {
     private void validaTipoDocumento(TipoOperazioneMargineIva tipo, DocumentoAmministrativo.Tipo documento) {
         boolean valido = switch (tipo) {
             case ACQUISTO -> documento == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
-                || documento == DocumentoAmministrativo.Tipo.ATTO_ACQUISTO;
+                || documento == DocumentoAmministrativo.Tipo.ATTO_ACQUISTO
+                || documento == DocumentoAmministrativo.Tipo.RICEVUTA
+                || documento == DocumentoAmministrativo.Tipo.ALTRO;
             case VENDITA -> documento == DocumentoAmministrativo.Tipo.FATTURA_VENDITA
-                || documento == DocumentoAmministrativo.Tipo.ATTO_VENDITA;
+                || documento == DocumentoAmministrativo.Tipo.ATTO_VENDITA
+                || documento == DocumentoAmministrativo.Tipo.ALTRO;
             case RIPARAZIONE, SPESA_ACCESSORIA -> documento == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
-                || documento == DocumentoAmministrativo.Tipo.SPESE;
-            case RETTIFICA_ACQUISTO, RETTIFICA_VENDITA -> documento == DocumentoAmministrativo.Tipo.NOTA_CREDITO;
-            case INTEGRAZIONE_ACQUISTO, INTEGRAZIONE_VENDITA -> documento == DocumentoAmministrativo.Tipo.NOTA_DEBITO;
+                || documento == DocumentoAmministrativo.Tipo.SPESE
+                || documento == DocumentoAmministrativo.Tipo.ALTRO;
+            case RETTIFICA_ACQUISTO, RETTIFICA_VENDITA -> documento == DocumentoAmministrativo.Tipo.NOTA_CREDITO
+                || documento == DocumentoAmministrativo.Tipo.ALTRO;
+            case INTEGRAZIONE_ACQUISTO, INTEGRAZIONE_VENDITA -> documento == DocumentoAmministrativo.Tipo.NOTA_DEBITO
+                || documento == DocumentoAmministrativo.Tipo.ALTRO;
         };
         if (!valido) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,

@@ -9,6 +9,7 @@ import com.example.gestionale_auto.iva.service.MargineGlobaleService;
 import com.example.gestionale_auto.iva.service.LiquidazioneMargineGlobaleService;
 import com.example.gestionale_auto.iva.service.LiquidazionePeriodicaIvaService;
 import com.example.gestionale_auto.iva.service.MovimentoF24Service;
+import com.example.gestionale_auto.iva.service.TestDocumentCleanupService;
 import com.example.gestionale_auto.iva.dto.MotivoIvaRequest;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
@@ -30,6 +31,7 @@ public class IvaController {
     private final LiquidazioneMargineGlobaleService liquidazioneMargineGlobaleService;
     private final LiquidazionePeriodicaIvaService liquidazionePeriodicaIvaService;
     private final MovimentoF24Service movimentoF24Service;
+    private final TestDocumentCleanupService testDocumentCleanupService;
 
     @PutMapping("/registrazioni/{id}")
     public RegistrazioneIvaResponse aggiornaRegistrazione(
@@ -188,9 +190,23 @@ public class IvaController {
         return registrazioneService.perDocumento(documentoId);
     }
 
+    @PostMapping("/documenti/{documentoId}/archivia-test")
+    public java.util.Map<String, Object> archiviaDocumentoTest(
+            @PathVariable Long documentoId, @Valid @RequestBody MotivoIvaRequest request) {
+        return testDocumentCleanupService.archiviaDocumentoTest(documentoId, request.motivo());
+    }
+
     @PostMapping("/documenti/{documentoId}/registrazione/bozza")
     public RegistrazioneIvaResponse creaBozzaRegistrazione(@PathVariable Long documentoId) {
         return registrazioneService.creaBozzaDaDocumento(documentoId);
+    }
+
+    @PostMapping("/documenti/{documentoId}/registrazione/bozza-manuale")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RegistrazioneIvaResponse creaBozzaRegistrazioneManuale(
+            @PathVariable Long documentoId,
+            @Valid @RequestBody CreaRegistrazioneIvaManualeRequest request) {
+        return registrazioneService.creaBozzaManuale(documentoId, request);
     }
 
     @GetMapping("/configurazione")

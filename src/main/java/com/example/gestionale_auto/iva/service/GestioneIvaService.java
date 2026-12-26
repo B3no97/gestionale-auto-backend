@@ -84,10 +84,14 @@ public class GestioneIvaService {
         } else {
             DocumentoAmministrativo documento = documenti.findById(request.documentoAcquistoId())
                 .orElseThrow(() -> new NotFoundException("Documento di acquisto non trovato: " + request.documentoAcquistoId()));
-            if (documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
-                    && documento.getTipo() != DocumentoAmministrativo.Tipo.ATTO_ACQUISTO) {
+            boolean documentoStandard = documento.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+                || documento.getTipo() == DocumentoAmministrativo.Tipo.ATTO_ACQUISTO;
+            boolean documentoManuale = documento.getTipo() == DocumentoAmministrativo.Tipo.RICEVUTA
+                || documento.getTipo() == DocumentoAmministrativo.Tipo.ALTRO;
+            if (!documentoStandard && (!documentoManuale
+                    || request.riferimentoDocumentale() == null || request.riferimentoDocumentale().isBlank())) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Il documento collegato deve essere una fattura o un atto di acquisto");
+                    "Collega una fattura/atto di acquisto oppure, per ricevuta/documento manuale, inserisci il riferimento probatorio.");
             }
             entity.setDocumentoAcquisto(documento);
         }

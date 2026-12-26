@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.iva.service;
 
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.iva.dto.RegimeIvaVeicoloRequest;
 import com.example.gestionale_auto.iva.dto.ConfigurazioneIvaRequest;
@@ -77,6 +78,26 @@ class GestioneIvaServiceTest {
 
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, exception.getStatusCode());
         verify(regimiVeicoli, never()).save(any());
+    }
+
+    @Test
+    void consenteDocumentoRicevutaManualeConRiferimentoProbatorio() {
+        Auto auto = new Auto(); auto.setId(12L);
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(54L); documento.setTipo(DocumentoAmministrativo.Tipo.RICEVUTA);
+        when(autoRepository.findById(12L)).thenReturn(Optional.of(auto));
+        when(documenti.findById(54L)).thenReturn(Optional.of(documento));
+        when(regimiVeicoli.findByAutoId(12L)).thenReturn(Optional.empty());
+        when(regimiVeicoli.save(any(RegimeIvaVeicolo.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.salvaRegimeVeicolo(12L, new RegimeIvaVeicoloRequest(
+            ProvenienzaAcquisto.PRIVATO, TrattamentoIva.REGIME_MARGINE, MetodoMargine.GLOBALE,
+            StatoVerificaIva.DA_VERIFICARE, 54L, "Ricevuta privata firmata del 12/12/2026",
+            "Documento manuale; provenienza da verificare"));
+
+        assertEquals(54L, response.documentoAcquistoId());
+        assertEquals(StatoVerificaIva.DA_VERIFICARE, response.statoVerifica());
+        verify(regimiVeicoli).save(any(RegimeIvaVeicolo.class));
     }
 
     @Test

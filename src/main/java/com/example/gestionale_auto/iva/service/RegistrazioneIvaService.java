@@ -71,6 +71,123 @@ public class RegistrazioneIvaService {
     }
 
     @Transactional
+    public RegistrazioneIvaResponse creaBozzaManuale(Long documentoId,
+            com.example.gestionale_auto.iva.dto.CreaRegistrazioneIvaManualeRequest request) {
+        DocumentoAmministrativo documento = documenti.findById(documentoId)
+            .orElseThrow(() -> new NotFoundException("Documento non trovato: " + documentoId));
+        return registrazioni.findByDocumentoId(documentoId).map(this::risposta).orElseGet(() -> {
+            java.time.LocalDate data = request.dataRegistrazione() == null
+                ? documento.getDataDocumento() : request.dataRegistrazione();
+            verificaPeriodoNonChiuso(data);
+            if (request.direzione() == null || request.direzione() == RegistrazioneIva.Direzione.DA_VERIFICARE
+                    || request.righe() == null || request.righe().isEmpty() || request.righe().size() > 100) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "La bozza manuale richiede direzione e da 1 a 100 righe IVA.");
+            }
+            String tipo = request.tipoDocumentoXml() == null ? "" : request.tipoDocumentoXml().trim().toUpperCase();
+            boolean notaCredito = "TD04".equals(tipo) || "TD08".equals(tipo)
+                || documento.getTipo() == DocumentoAmministrativo.Tipo.NOTA_CREDITO;
+            boolean notaDebito = "TD05".equals(tipo) || "TD09".equals(tipo)
+                || documento.getTipo() == DocumentoAmministrativo.Tipo.NOTA_DEBITO;
+            if (notaCredito && notaDebito) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Tipo documento nota credito/debito ambiguo.");
+            RegistrazioneIva registrazione = new RegistrazioneIva();
+            registrazione.setDocumento(documento);
+            registrazione.setDataRegistrazione(data);
+            registrazione.setValuta(documento.getValuta() == null ? "EUR" : documento.getValuta());
+            registrazione.setDirezione(request.direzione());
+            registrazione.setTipoDocumentoXml(tipo.isBlank() ? null : tipo);
+            List<String> avvisi = new ArrayList<>();
+            int expected = 0;
+            for (RigaRegistrazioneIvaRequest r : request.righe()) {
+                expected++;
+                if (r.numeroRiga() == null || r.numeroRiga() != expected
+                        || r.imponibile() == null || r.imposta() == null
+                        || r.imponibile().scale() > 2 || r.imposta().scale() > 2
+                        || (r.aliquotaIva() == null && (r.natura() == null || r.natura().isBlank()))
+                        || (r.aliquotaIva() != null && r.aliquotaIva().signum() > 0
+                            && r.natura() != null && !r.natura().isBlank())) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Riga manuale " + expected + ": numerazione, aliquota/natura o importi non validi.");
+                }
+                if (notaCredito && (r.imponibile().signum() > 0 || r.imposta().signum() > 0)) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Le righe di una nota credito manuale devono avere imponibile e imposta con segno negativo.");
+                }
+                if (notaDebito && (r.imponibile().signum() < 0 || r.imposta().signum() < 0)) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Le righe di una nota debito manuale devono avere imponibile e imposta con segno positivo.");
+                }
+                if (!notaCredito && !notaDebito && (r.imponibile().signum() < 0 || r.imposta().signum() < 0)) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Per una fattura ordinaria gli importi manuali non possono essere negativi.");
+                }
+                if (r.percentualeDetraibilita() != null
+                        && (r.percentualeDetraibilita().signum() < 0
+                            || r.percentualeDetraibilita().compareTo(new BigDecimal("100")) > 0
+                            || r.percentualeDetraibilita().scale() > 2)) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Detraibilità manuale fuori dall'intervallo 0-100 alla riga " + expected + ".");
+                }
+                RigaRegistrazioneIva row = new RigaRegistrazioneIva();
+                row.setNumeroRiga(expected);
+                row.setAliquotaIva(r.aliquotaIva());
+                row.setNatura(r.natura());
+                row.setImponibile(r.imponibile());
+                row.setImposta(r.imposta());
+                row.setEsigibilitaIva(r.esigibilitaIva());
+                row.setRiferimentoNormativo(r.riferimentoNormativo());
+                row.setTrattamento(r.trattamento() == null
+                    ? TrattamentoRigaIva.DA_VERIFICARE : r.trattamento());
+                row.setPercentualeDetraibilita(r.percentualeDetraibilita());
+                row.setDatiOriginali("{\"origine\":\"INSERIMENTO_MANUALE\",\"motivo\":\""
+                    + (request.motivo() == null ? "" : request.motivo().replace("\\", "\\\\").replace("\"", "\\\""))
+                    + "\"}");
+                registrazione.aggiungiRiga(row);
+            }
+            avvisi.add("Righe IVA inserite manualmente: confrontare con documento originale e motivare ogni correzione.");
+            if ("TD02".equals(tipo) || "TD03".equals(tipo)) {
+                avvisi.add("Acconto/anticipo: collegare alla fattura finale prima di liquidare per evitare doppio conteggio.");
+            }
+            registrazione.setAvvisi(String.join("\n", avvisi));
+            registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
+            // Conserva una copia delle righe manuali nello snapshot amministrativo senza sovrascrivere l'XML originale.
+            try {
+                JsonNode existingSnapshot = documento.getDatiEstratti() == null || documento.getDatiEstratti().isBlank()
+                    ? objectMapper.createObjectNode() : objectMapper.readTree(documento.getDatiEstratti());
+                com.fasterxml.jackson.databind.node.ObjectNode snapshot = existingSnapshot instanceof com.fasterxml.jackson.databind.node.ObjectNode objectNode
+                    ? objectNode : objectMapper.createObjectNode();
+                com.fasterxml.jackson.databind.node.ArrayNode manualRows = objectMapper.createArrayNode();
+                for (RigaRegistrazioneIvaRequest r : request.righe()) {
+                    com.fasterxml.jackson.databind.node.ObjectNode item = objectMapper.createObjectNode();
+                    item.put("numeroRiga", r.numeroRiga());
+                    if (r.aliquotaIva() != null) item.put("aliquotaIva", r.aliquotaIva()); else item.putNull("aliquotaIva");
+                    if (r.natura() != null) item.put("natura", r.natura()); else item.putNull("natura");
+                    item.put("imponibile", r.imponibile()); item.put("imposta", r.imposta());
+                    if (r.esigibilitaIva() != null) item.put("esigibilitaIva", r.esigibilitaIva());
+                    if (r.riferimentoNormativo() != null) item.put("riferimentoNormativo", r.riferimentoNormativo());
+                    item.put("origine", "INSERIMENTO_MANUALE");
+                    manualRows.add(item);
+                }
+                snapshot.set("riepiloghiIvaManuali", manualRows);
+                snapshot.put("origineRiepiloghiIva", "INSERIMENTO_MANUALE");
+                snapshot.put("tipoDocumentoXmlManuale", tipo);
+                snapshot.put("direzioneManuale", request.direzione().name());
+                documento.setDatiEstratti(objectMapper.writeValueAsString(snapshot));
+                documenti.save(documento);
+            } catch (JsonProcessingException e) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Impossibile conservare lo snapshot delle righe IVA manuali.", e);
+            }
+            RegistrazioneIva salvata = registrazioni.save(registrazione);
+            registraEvento(salvata, EventoRegistrazioneIva.Tipo.CREAZIONE_BOZZA,
+                "Bozza IVA inserita manualmente. " + (request.motivo() == null ? "" : request.motivo()),
+                null, serializza(salvata));
+            return risposta(salvata);
+        });
+    }
+
+    @Transactional
     public RegistrazioneIvaResponse aggiorna(Long id, AggiornaRegistrazioneIvaRequest request) {
         RegistrazioneIva registrazione = registrazioni.findById(id)
             .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
@@ -140,6 +257,26 @@ public class RegistrazioneIvaService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo una bozza da verificare può essere validata.");
         }
         verificaPeriodoNonChiuso(registrazione.getDataRegistrazione());
+        if (registrazione.getDocumento() != null && registrazione.getDocumento().getDatiEstratti() != null) {
+            try {
+                JsonNode documentSnapshot = objectMapper.readTree(registrazione.getDocumento().getDatiEstratti());
+                boolean hasVatRows = documentSnapshot.path("riepiloghiIva").isArray()
+                    || documentSnapshot.path("riepiloghiIvaManuali").isArray();
+                boolean aggregateApproved = documentSnapshot.path("liquidazioneAggregataApprovata").asBoolean(false);
+                if (hasVatRows && !aggregateApproved) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Registrazione non validabile: prima serve l'approvazione esplicita dell'anteprima IVA trimestrale aggregata. Nessun dato viene alimentato alla liquidazione.");
+                }
+            } catch (JsonProcessingException e) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Snapshot IVA del documento non leggibile: validazione bloccata.", e);
+            }
+        }
+        if ("TD02".equalsIgnoreCase(registrazione.getTipoDocumentoXml())
+                || "TD03".equalsIgnoreCase(registrazione.getTipoDocumentoXml())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Acconto/anticipo non validabile in liquidazione finché non è collegato alla fattura finale e riconciliato per evitare doppio conteggio.");
+        }
         if (registrazione.getDirezione() == RegistrazioneIva.Direzione.DA_VERIFICARE
                 || registrazione.getDataRegistrazione() == null || registrazione.getRighe().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
