@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, fix/importazione-sicura-direzione-importi]
+    branches: [main, fix/importazione-sicura-direzione-importi, fix/transazioni-importazione-contabile]
 
 permissions:
   contents: read
