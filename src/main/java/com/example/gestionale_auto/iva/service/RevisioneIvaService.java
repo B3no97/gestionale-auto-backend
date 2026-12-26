@@ -699,6 +699,7 @@ public class RevisioneIvaService {
         result.put("quadraturaXmlAggregataCoerente", quadraturaAggregataOk);
         result.put("anomalie", anomalie);
         result.put("anteprimaCompleta", completo);
+        result.put("saldoUfficialeDisponibile", completo);
         result.put("saldoIvaProposto", saldo);
         result.put("f24Proposto", saldo == null ? null : saldo.signum() > 0 ? saldo : ZERO);
         result.put("creditoDaRiportareProposto", saldo == null ? null : saldo.signum() < 0 ? saldo.abs() : ZERO);
