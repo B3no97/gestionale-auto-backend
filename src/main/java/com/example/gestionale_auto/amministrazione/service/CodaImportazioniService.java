@@ -88,6 +88,18 @@ public class CodaImportazioniService {
         return documento;
     }
 
+
+    @Transactional
+    public void ignora(Long id) {
+        ImportazioneDocumentale elemento = repository.findByIdForUpdate(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Importazione non trovata"));
+        if (elemento.getStato() != ImportazioneDocumentale.Stato.DA_REVISIONARE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "L'importazione non è più in revisione");
+        }
+        elemento.setStato(ImportazioneDocumentale.Stato.IGNORATA);
+        repository.save(elemento);
+    }
+
     @Transactional(readOnly = true)
     public byte[] pdfVerifica(Long id) throws IOException {
         ImportazioneDocumentale elemento = repository.findById(id)
