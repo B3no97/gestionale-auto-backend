@@ -21,6 +21,22 @@ from typing import Any
 
 
 PAGE_SIZE = 1000
+APPLY_CONFIRMATION = "APPLY-R2-MIGRATION"
+BUCKETS = {
+    "images": ("auto-images", "auto-images"),
+    "documents": ("admin-documents", "admin-documents"),
+}
+
+
+def validate_mode_and_confirmation(mode: str, confirmation: str = "") -> str:
+    """Validate the selected operation; apply always requires the exact confirmation."""
+    if mode not in ("dry_run", "apply"):
+        raise ValueError("Unsupported migration mode")
+    if mode == "apply" and confirmation != APPLY_CONFIRMATION:
+        raise ValueError("Apply requires confirmation APPLY-R2-MIGRATION")
+    if mode == "dry_run" and confirmation:
+        raise ValueError("Confirmation must be empty for dry_run")
+    return mode
 
 
 def validate_object_key(key: str) -> str:
@@ -227,10 +243,11 @@ def required_environment() -> dict[str, str]:
 
 
 def run(args: argparse.Namespace) -> int:
-    if not args.apply:
+    mode = validate_mode_and_confirmation(args.mode, args.confirmation)
+    if mode == "dry_run":
         print("DRY RUN: no network requests, no storage reads/writes, no database access.")
         print("Planned buckets: Supabase auto-images/admin-documents -> R2 auto-images/admin-documents.")
-        print("Pass --apply only from an explicitly authorized migration environment.")
+        print("Dry run is a local validation only; it does not enumerate remote objects.")
         return 0
 
     env = required_environment()
@@ -239,13 +256,17 @@ def run(args: argparse.Namespace) -> int:
     public_base_url = env["R2_PUBLIC_BASE_URL"]
     r2 = create_r2_client()
 
+    selected = ("images", "documents") if args.bucket == "all" else (args.bucket,)
     buckets = []
-    if args.bucket in ("all", "images"):
-        buckets.append(("images", os.getenv("SUPABASE_BUCKET", "auto-images"),
-                        os.getenv("R2_IMAGES_BUCKET", "auto-images")))
-    if args.bucket in ("all", "documents"):
-        buckets.append(("documents", os.getenv("SUPABASE_ADMIN_BUCKET", "admin-documents"),
-                        os.getenv("R2_DOCUMENTS_BUCKET", "admin-documents")))
+    for kind in selected:
+        source_default, destination_default = BUCKETS[kind]
+        if kind == "images":
+            source_bucket = os.getenv("SUPABASE_BUCKET", source_default)
+            destination_bucket = os.getenv("R2_IMAGES_BUCKET", destination_default)
+        else:
+            source_bucket = os.getenv("SUPABASE_ADMIN_BUCKET", source_default)
+            destination_bucket = os.getenv("R2_DOCUMENTS_BUCKET", destination_default)
+        buckets.append((kind, source_bucket, destination_bucket))
 
     report: dict[str, Any] = {
         "startedAt": datetime.now(timezone.utc).isoformat(),
@@ -300,7 +321,8 @@ def run(args: argparse.Namespace) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apply", action="store_true", help="perform source reads, R2 writes and read-back verification")
+    parser.add_argument("--mode", choices=("dry_run", "apply"), default="dry_run")
+    parser.add_argument("--confirmation", default="", help="must be APPLY-R2-MIGRATION when --mode=apply")
     parser.add_argument("--bucket", choices=("all", "images", "documents"), default="all")
     parser.add_argument("--limit", type=int, default=None, help="maximum objects per selected source bucket")
     parser.add_argument("--report", default="r2-storage-migration-report.json")

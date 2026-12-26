@@ -88,13 +88,14 @@ jobs:
         shell: bash
         env:
           MIGRATION_MODE: ${{ inputs.mode }}
+          MIGRATION_CONFIRMATION: ${{ inputs.confirmation }}
         run: |
           set -uo pipefail
           rc=0
           if [[ "$MIGRATION_MODE" == "dry_run" ]]; then
-            python scripts/migrate_supabase_to_r2.py || rc=$?
+            python scripts/migrate_supabase_to_r2.py --mode dry_run || rc=$?
           else
-            python scripts/migrate_supabase_to_r2.py --apply --bucket all --report r2-storage-migration-raw.json || rc=$?
+            python scripts/migrate_supabase_to_r2.py --mode apply --confirmation "$MIGRATION_CONFIRMATION" --bucket all --report r2-storage-migration-raw.json || rc=$?
           fi
           python - <<'PY'
           import hashlib, json, os
