@@ -63,6 +63,7 @@ public class RevisioneIvaService {
         do {
             page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
             for (DocumentoAmministrativo documento : page.getContent()) {
+                if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) continue;
                 JsonNode riepiloghi = righeIvaDocumento(snapshot(documento.getDatiEstratti()));
                 if (riepiloghi.isArray() && !riepiloghi.isEmpty()) items.add(anteprimaDocumento(documento));
             }
@@ -504,18 +505,23 @@ public class RevisioneIvaService {
         BigDecimal ivaDebito = ZERO, ivaCredito = ZERO;
         List<MargineGlobaleSimulator.Movimento> movimentiMargine = new ArrayList<>();
         List<String> anomalie = new ArrayList<>();
+        ScenarioAccumulator scenarioMargine = new ScenarioAccumulator();
+        ScenarioAccumulator scenarioOrdinario = new ScenarioAccumulator();
         int confermati = 0, nonConfermati = 0, documentiAnalizzati = 0;
         Pageable pageRequest = PageRequest.of(0, 5);
         Page<DocumentoAmministrativo> page;
         do {
           page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
           for (DocumentoAmministrativo d : page.getContent()) {
+            if (d.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) continue;
             ObjectNode root = snapshot(d.getDatiEstratti());
             JsonNode xmlRows = righeIvaDocumento(root);
             if (!xmlRows.isArray() || xmlRows.isEmpty()) continue;
             documentiAnalizzati++;
             String xmlDirection = root.path("direzioneConfermata").asText(
-                root.path("campiDocumento").path("direzioneSuggerita").asText("DA_VERIFICARE"));
+                root.path("direzioneManuale").asText(root.path("campiDocumento").path("direzioneSuggerita").asText("DA_VERIFICARE")));
+            boolean revisioneConfermata = "CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText());
+            accumulaScenari(scenarioMargine, scenarioOrdinario, d, root, xmlRows, xmlDirection, revisioneConfermata);
             BigDecimal documentSign = "NOTA_CREDITO".equals(d.getTipo().name()) ? new BigDecimal("-1") : BigDecimal.ONE;
             for (JsonNode xmlRow : xmlRows) {
                 String key = xmlDirection + "|Aliquota " + Objects.toString(xmlRow.path("aliquotaIva").asText(null), "—")
@@ -609,9 +615,13 @@ public class RevisioneIvaService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal); result.put("al", al);
         result.put("documentiAnalizzati", documentiAnalizzati);
+        result.put("totaleDocumenti", documentiAnalizzati);
         result.put("documentiConfermati", confermati);
         result.put("documentiDaConfermare", nonConfermati);
         result.put("gruppiIva", gruppi);
+        result.put("quadraturaDocumenti", Map.of("totale", documentiAnalizzati, "confermati", confermati,
+            "daConfermare", nonConfermati, "coerente", documentiAnalizzati == confermati + nonConfermati));
+        result.put("scenariStimati", creaScenariStimati(scenarioMargine, scenarioOrdinario, riportoNegativoIniziale, creditoIvaPrecedente));
         result.put("totaleImpostaXml", money(imposteXml.values().stream().reduce(ZERO, BigDecimal::add)));
         result.put("totaleImpostaCalcolata", money(imposteAttese.values().stream().reduce(ZERO, BigDecimal::add)));
         result.put("differenzaImpostaXmlCalcolata", money(imposteXml.values().stream().reduce(ZERO, BigDecimal::add).subtract(imposteAttese.values().stream().reduce(ZERO, BigDecimal::add))));
@@ -628,6 +638,192 @@ public class RevisioneIvaService {
         result.put("soloAnteprima", true);
         result.put("nota", "Anteprima completa solo se tutti i documenti XML sono confermati, non ci sono anomalie e il simulatore margine non è bloccato. Nessuna registrazione, liquidazione o delega F24 è stata creata.");
         return result;
+    }
+
+    private static final class ScenarioAccumulator {
+        BigDecimal acquistiMargine = ZERO;
+        BigDecimal venditeMargine = ZERO;
+        BigDecimal ivaDebitoOrdinaria = ZERO;
+        BigDecimal ivaCreditoMassimo = ZERO;
+        Map<BigDecimal, BigDecimal> venditeMarginePerAliquota = new TreeMap<>();
+        int documentiInclusi = 0;
+        int righeIncluse = 0;
+        int righeEscluse = 0;
+    }
+
+    private void accumulaScenari(ScenarioAccumulator margine, ScenarioAccumulator ordinario,
+            DocumentoAmministrativo documento, JsonNode root, JsonNode xmlRows, String direction, boolean confirmed) {
+        if (!Set.of("ACQUISTO", "VENDITA").contains(direction)) {
+            margine.righeEscluse += xmlRows.size();
+            ordinario.righeEscluse += xmlRows.size();
+            return;
+        }
+        JsonNode revisionRows = root.path("revisioneIva").path("righe");
+        boolean documentIncludedMargin = false;
+        boolean documentIncludedOrdinary = false;
+        BigDecimal sign = documento.getTipo() == DocumentoAmministrativo.Tipo.NOTA_CREDITO
+            ? new BigDecimal("-1") : BigDecimal.ONE;
+        for (int i = 0; i < xmlRows.size(); i++) {
+            JsonNode xml = xmlRows.get(i);
+            JsonNode saved = confirmed && revisionRows.isArray() && i < revisionRows.size() ? revisionRows.get(i) : mapper.createObjectNode();
+            String nature = xml.path("natura").asText("");
+            String treatment = saved.path("trattamento").asText("");
+            String classification = saved.path("classificazione").asText("");
+            boolean pending = !confirmed;
+            boolean marginSelected = "N5".equalsIgnoreCase(nature)
+                || (confirmed && (classification.contains("MARGINE") || "REGIME_MARGINE".equals(treatment)))
+                || (pending && !"N5".equalsIgnoreCase(nature));
+            boolean ordinarySelected = confirmed
+                ? !marginSelected && "ORDINARIO".equals(treatment)
+                : !"N5".equalsIgnoreCase(nature) && (nature.isBlank() || nature.startsWith("N6")
+                    || nature.startsWith("N3") || nature.startsWith("N4") || nature.startsWith("N1") || nature.startsWith("N2"));
+            BigDecimal taxable = pending ? dec(xml.path("imponibile")) : dec(saved.path("imponibileConfermato"));
+            BigDecimal tax = pending ? dec(xml.path("imposta")) : dec(saved.path("impostaConfermata"));
+            BigDecimal rate = dec(xml.path("aliquotaIva"));
+            if (taxable == null) { margine.righeEscluse++; ordinario.righeEscluse++; continue; }
+            BigDecimal gross = taxable.add(nvl(tax)).multiply(sign);
+            if (marginSelected) {
+                ScenarioAccumulator target = margine;
+                if ("ACQUISTO".equals(direction)) target.acquistiMargine = target.acquistiMargine.add(gross);
+                else {
+                    target.venditeMargine = target.venditeMargine.add(gross);
+                    if (rate != null && rate.signum() > 0) target.venditeMarginePerAliquota.merge(rate, gross, BigDecimal::add);
+                }
+                target.righeIncluse++;
+                documentIncludedMargin = true;
+            }
+            if (ordinarySelected) {
+                ScenarioAccumulator target = ordinario;
+                BigDecimal effectiveTax = tax;
+                if (effectiveTax == null && rate != null && rate.signum() > 0 && nature.isBlank()) {
+                    effectiveTax = money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
+                }
+                if (nature.isBlank() && effectiveTax != null) {
+                    if ("VENDITA".equals(direction)) target.ivaDebitoOrdinaria = target.ivaDebitoOrdinaria.add(effectiveTax.multiply(sign));
+                    else target.ivaCreditoMassimo = target.ivaCreditoMassimo.add(effectiveTax.multiply(sign));
+                } else if (nature.startsWith("N6") && effectiveTax != null) {
+                    if ("VENDITA".equals(direction)) target.ivaDebitoOrdinaria = target.ivaDebitoOrdinaria.add(effectiveTax.multiply(sign));
+                    else target.ivaCreditoMassimo = target.ivaCreditoMassimo.add(effectiveTax.multiply(sign));
+                }
+                target.righeIncluse++;
+                documentIncludedOrdinary = true;
+            }
+            if (!marginSelected && !ordinarySelected) {
+                margine.righeEscluse++;
+                ordinario.righeEscluse++;
+            }
+        }
+        if (documentIncludedMargin) margine.documentiInclusi++;
+        if (documentIncludedOrdinary) ordinario.documentiInclusi++;
+    }
+
+    private Map<String, Object> creaScenariStimati(ScenarioAccumulator margine, ScenarioAccumulator ordinario,
+            BigDecimal riporto, BigDecimal creditoPrecedente) {
+        BigDecimal margineLordo = money(margine.venditeMargine.subtract(margine.acquistiMargine));
+        BigDecimal margineCompensato = money(margineLordo.subtract(riporto));
+        BigDecimal ivaMargine = ZERO;
+        if (margineCompensato.signum() > 0 && !margine.venditeMarginePerAliquota.isEmpty()) {
+            BigDecimal corrispettivi = margine.venditeMarginePerAliquota.values().stream().reduce(ZERO, BigDecimal::add);
+            BigDecimal allocato = ZERO;
+            List<Map.Entry<BigDecimal, BigDecimal>> entries = new ArrayList<>(margine.venditeMarginePerAliquota.entrySet());
+            for (int i = 0; i < entries.size(); i++) {
+                Map.Entry<BigDecimal, BigDecimal> entry = entries.get(i);
+                BigDecimal quota = i == entries.size() - 1 ? margineCompensato.subtract(allocato)
+                    : margineCompensato.multiply(entry.getValue()).divide(corrispettivi, 2, RoundingMode.HALF_UP);
+                if (i < entries.size() - 1) allocato = allocato.add(quota);
+                ivaMargine = ivaMargine.add(money(quota.multiply(entry.getKey())
+                    .divide(new BigDecimal("100").add(entry.getKey()), 2, RoundingMode.HALF_UP)));
+            }
+        }
+        BigDecimal saldoMargine = money(ordinario.ivaDebitoOrdinaria.subtract(ordinario.ivaCreditoMassimo)
+            .add(ivaMargine).subtract(creditoPrecedente));
+        BigDecimal saldoOrdinario = money(ordinario.ivaDebitoOrdinaria.subtract(ordinario.ivaCreditoMassimo)
+            .subtract(creditoPrecedente));
+        Map<String, Object> margin = new LinkedHashMap<>();
+        margin.put("documentiInclusi", margine.documentiInclusi);
+        margin.put("righeIncluse", margine.righeIncluse);
+        margin.put("righeEscluse", margine.righeEscluse);
+        margin.put("acquistiLordi", money(margine.acquistiMargine));
+        margin.put("venditeLorde", money(margine.venditeMargine));
+        margin.put("marginePrimaDelRiporto", margineLordo);
+        margin.put("riportoNegativoIniziale", money(riporto));
+        margin.put("margineDopoRiporto", margineCompensato.max(ZERO));
+        margin.put("riportoNegativoFinale", margineCompensato.signum() < 0 ? margineCompensato.abs() : ZERO);
+        margin.put("ivaStimataSulMargine", money(ivaMargine));
+        margin.put("saldoStimatoDopoCredito", saldoMargine);
+        margin.put("ipotesi", "Scenario ipotetico: tutti i documenti non confermati non-N5 sono trattati come potenzialmente ammissibili al margine; N5 resta nel metodo globale. Non sostituisce la verifica di veicolo, provenienza, note, spese e presupposti.");
+        Map<String, Object> ordinary = new LinkedHashMap<>();
+        ordinary.put("documentiInclusi", ordinario.documentiInclusi);
+        ordinary.put("righeIncluse", ordinario.righeIncluse);
+        ordinary.put("righeEscluse", ordinario.righeEscluse);
+        ordinary.put("ivaDebitoStimata", money(ordinario.ivaDebitoOrdinaria));
+        ordinary.put("ivaCreditoMassimaStimata", money(ordinario.ivaCreditoMassimo));
+        ordinary.put("detraibilitaAcquistiAssunta", "100% massimo teorico, da confermare; non è una detrazione autorizzata");
+        ordinary.put("creditoIvaPrecedente", money(creditoPrecedente));
+        ordinary.put("saldoStimatoDopoCredito", saldoOrdinario);
+        ordinary.put("ipotesi", "Scenario ipotetico: i non-N5 non confermati con aliquota e Natura assente sono trattati come ordinari; acquisti al 100% di detraibilità massima teorica. N5 resta nel metodo globale. Esenzioni, non imponibilità e fuori campo non generano IVA ordinaria.");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("soloStima", true);
+        result.put("alimentazioneLiquidazione", false);
+        result.put("margine", margin);
+        result.put("ordinario", ordinary);
+        result.put("avvertenza", "Entrambi gli scenari sono simulazioni alternative non confermate. Non generano registrazioni, liquidazioni, saldi fiscali ufficiali o F24.");
+        return result;
+    }
+
+    @Transactional
+    public Map<String, Object> rianalizzaSnapshot(LocalDate dal, LocalDate al) {
+        validaPeriodo(dal, al);
+        int analizzati = 0, recuperati = 0, invariati = 0;
+        Pageable pageable = PageRequest.of(0, 25);
+        Page<DocumentoAmministrativo> page;
+        do {
+            page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageable);
+            for (DocumentoAmministrativo documento : page.getContent()) {
+                if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) continue;
+                analizzati++;
+                ObjectNode root = snapshot(documento.getDatiEstratti());
+                JsonNode current = root.path("riepiloghiIva");
+                if (current.isArray() && !current.isEmpty()) { invariati++; continue; }
+                JsonNode source = root.path("campiDocumento").path("datiBeniServiziCompleti").path("DatiRiepilogo");
+                if (source.isMissingNode() || source.isNull()) {
+                    source = root.path("xmlCompleto").path("FatturaElettronicaBody").path("DatiBeniServizi").path("DatiRiepilogo");
+                }
+                if (source.isMissingNode() || source.isNull()) { invariati++; continue; }
+                ArrayNode recovered = mapper.createArrayNode();
+                if (source.isArray()) source.forEach(node -> recovered.add(normalizzaRiepilogo(node)));
+                else recovered.add(normalizzaRiepilogo(source));
+                if (recovered.isEmpty()) { invariati++; continue; }
+                root.set("riepiloghiIva", recovered);
+                root.put("rianalisiSnapshotVersione", 1);
+                root.put("rianalisiSnapshotIl", Instant.now().toString());
+                documento.setDatiEstratti(serializza(root));
+                documenti.save(documento);
+                recuperati++;
+            }
+            if (page.hasNext()) pageable = page.nextPageable();
+        } while (page.hasNext());
+        return Map.of("analizzati", analizzati, "riepiloghiRecuperati", recuperati, "invariati", invariati,
+            "idempotente", true, "soloSnapshot", true, "nessunaDuplicazione", true,
+            "nota", "Recupera solo DatiRiepilogo mancanti dal blocco XML completo già archiviato. Se riepiloghiIva è già presente non modifica né duplica righe.");
+    }
+
+    private ObjectNode normalizzaRiepilogo(JsonNode source) {
+        ObjectNode row = mapper.createObjectNode();
+        copiaTesto(source, row, "AliquotaIVA", "aliquotaIva");
+        copiaTesto(source, row, "Natura", "natura");
+        copiaTesto(source, row, "ImponibileImporto", "imponibile");
+        copiaTesto(source, row, "Imposta", "imposta");
+        copiaTesto(source, row, "SpeseAccessorie", "speseAccessorie");
+        copiaTesto(source, row, "Arrotondamento", "arrotondamento");
+        copiaTesto(source, row, "EsigibilitaIVA", "esigibilitaIva");
+        copiaTesto(source, row, "RiferimentoNormativo", "riferimentoNormativo");
+        return row;
+    }
+
+    private void copiaTesto(JsonNode source, ObjectNode target, String from, String to) {
+        JsonNode value = source.path(from);
+        if (!value.isMissingNode() && !value.isNull()) target.set(to, value.deepCopy());
     }
 
     private void creaMovimentoMargine(List<MargineGlobaleSimulator.Movimento> out, DocumentoAmministrativo d,
