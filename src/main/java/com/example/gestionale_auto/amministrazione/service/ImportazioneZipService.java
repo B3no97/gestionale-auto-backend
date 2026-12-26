@@ -184,6 +184,11 @@ public class ImportazioneZipService {
                 if (++entries > MAX_ENTRIES) throw troppoGrande("L'archivio contiene più di 500 elementi");
                 if (entry.isDirectory()) { zip.closeEntry(); continue; }
                 String percorso = normalizzaEValidaPercorso(entry.getName());
+                String nomeLower = percorso.substring(percorso.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+                if (!isMetadata(nomeLower) && (nomeLower.endsWith(".xml") || nomeLower.endsWith(".xml.p7m"))
+                    && ++xmlFiles > MAX_XML_FILES) {
+                    throw troppoGrande("Puoi importare al massimo 100 fatture per archivio ZIP");
+                }
                 if (!percorso.equals(richiesto)) {
                     long primaEntry = totale;
                     totale = drena(zip, totale);
@@ -196,7 +201,6 @@ public class ImportazioneZipService {
                 if (isMetadata(nomeEntry)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "I file di metadati AdE non sono fatture importabili");
                 boolean firmato = nomeEntry.endsWith(".xml.p7m");
                 if (!firmato && !nomeEntry.endsWith(".xml")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'elemento selezionato non è un XML FatturaPA");
-                if (++xmlFiles > MAX_XML_FILES) throw troppoGrande("Puoi importare al massimo 100 fatture per archivio ZIP");
                 if (contenuto != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Il percorso XML è duplicato nell'archivio");
                 byte[] originale = leggiSingolaEntry(zip, MAX_ENTRY_BYTES);
                 totale += originale.length;
