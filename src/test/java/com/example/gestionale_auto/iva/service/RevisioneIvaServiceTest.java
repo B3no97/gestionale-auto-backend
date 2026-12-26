@@ -1150,6 +1150,46 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void q4VenditaSingolaNonConfermataProduceDueScenariNumericiAlternativiSenzaDoppioConteggio() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo sale = document();
+        sale.setId(96L);
+        sale.setTipo(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        sale.setDataDocumento(LocalDate.of(2026, 11, 12));
+        sale.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"156.00","imposta":"34.32","esigibilitaIva":"I"}]}
+            """));
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(LocalDate.of(2026, 10, 1)), eq(LocalDate.of(2026, 12, 31)), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(sale), PageRequest.of(0, 5), 1));
+        MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
+        MargineGlobaleSimulator.Risultato empty = new MargineGlobaleSimulator.Risultato(false,
+            "ANTEPRIMA_NON_PERSISTENTE", 2026, 4, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of(),
+            List.of(), List.of(), "test");
+        when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(empty);
+
+        Map<String, Object> result = service(documents, mock(LiquidazionePeriodicaIvaRepository.class),
+            mock(LiquidazioneMargineGlobaleRepository.class), simulator)
+            .anteprimaAggregata(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31), BigDecimal.ZERO, BigDecimal.ZERO);
+
+        assertEquals(1, result.get("totaleDocumentiUnici"));
+        assertEquals(1, result.get("riepiloghiAnalizzati"));
+        assertNull(result.get("saldoIvaProposto"));
+        Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
+        Map<?, ?> margin = (Map<?, ?>) scenarios.get("margine");
+        Map<?, ?> ordinary = (Map<?, ?>) scenarios.get("ordinario");
+        assertEquals(new BigDecimal("190.32"), margin.get("venditeLorde"));
+        assertEquals(new BigDecimal("34.32"), margin.get("ivaStimataSulMargine"));
+        assertEquals(new BigDecimal("34.32"), ordinary.get("ivaDebitoStimata"));
+        assertEquals(new BigDecimal("34.32"), ordinary.get("saldoScenarioOrdinarioStimato0"));
+        assertEquals(new BigDecimal("34.32"), margin.get("saldoScenarioMargineStimato"));
+        assertEquals(false, scenarios.get("saldoUfficialeDisponibile"));
+    }
+
+    @Test
     void q4RigaMargineConTrattamentoOrdinarioNonGeneraIvaDebitoDuplicata() throws Exception {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo sale = document();
