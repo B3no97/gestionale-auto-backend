@@ -243,10 +243,11 @@ def required_environment() -> dict[str, str]:
 
 
 def run(args: argparse.Namespace) -> int:
-    if not args.apply:
+    mode = validate_mode_and_confirmation(args.mode, args.confirmation)
+    if mode == "dry_run":
         print("DRY RUN: no network requests, no storage reads/writes, no database access.")
         print("Planned buckets: Supabase auto-images/admin-documents -> R2 auto-images/admin-documents.")
-        print("Pass --apply only from an explicitly authorized migration environment.")
+        print("Dry run is a local validation only; it does not enumerate remote objects.")
         return 0
 
     env = required_environment()
