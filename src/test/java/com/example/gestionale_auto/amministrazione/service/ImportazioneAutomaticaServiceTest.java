@@ -2,13 +2,12 @@ package com.example.gestionale_auto.amministrazione.service;
 
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
-import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.dto.PrimaNotaResponse;
 import com.example.gestionale_auto.contabilita.dto.PropostaContabileAutomaticaResponse;
-import com.example.gestionale_auto.contabilita.service.PropostaContabileService;
-import com.example.gestionale_auto.contabilita.service.ContabilitaService;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -16,107 +15,137 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class ImportazioneAutomaticaServiceTest {
-    private final ImportazioneDocumentoService importazione = mock(ImportazioneDocumentoService.class);
-    private final PropostaContabileService proposte = mock(PropostaContabileService.class);
-    private final ContabilitaService contabilita = mock(ContabilitaService.class);
-    private final DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
-    private final ImportazioneAutomaticaService service =
-        new ImportazioneAutomaticaService(importazione, proposte, contabilita, documenti, new ObjectMapper());
+    private final ImportazioneTransazioniService transazioni = mock(ImportazioneTransazioniService.class);
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final ImportazioneAutomaticaService service = new ImportazioneAutomaticaService(transazioni, mapper);
 
     @Test
-    void generaLaPropostaContabileSenzaRichiedereUnAzioneSeparata() {
+    void generaLaPropostaContabileDopoAverAcquisitoIlDocumento() {
         DocumentoAmministrativo documento = documento();
-        when(importazione.conferma(any(ImportazioneConfermaRequest.class))).thenReturn(documento);
-        when(proposte.generaBozzaAutomatica(42L)).thenReturn(new PropostaContabileAutomaticaResponse(
-            7L, "ACQ-GENERICA", 2, new BigDecimal("85.00"), "Regola generica",
-            new PrimaNotaResponse(99L, LocalDate.of(2026, 12, 1), "Fattura", 42L, "1/2026",
-                null, null, null, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
-                null, null, null, null, null, null, null, null, null, List.of())));
-        when(documenti.save(any(DocumentoAmministrativo.class))).thenAnswer(i -> i.getArgument(0));
+        when(transazioni.acquisisci(any(ImportazioneConfermaRequest.class))).thenReturn(documento);
+        when(transazioni.caricaDocumento(42L)).thenReturn(documento);
+        when(transazioni.generaProposta(42L)).thenReturn(proposta(99L, false));
+        when(transazioni.salvaDatiEstratti(eq(42L), anyString())).thenAnswer(i -> {
+            documento.setDatiEstratti(i.getArgument(1));
+            return documento;
+        });
 
         DocumentoAmministrativo risultato = service.conferma(new ImportazioneConfermaRequest(null, null));
 
-        verify(proposte).generaBozzaAutomatica(42L);
+        verify(transazioni).acquisisci(any(ImportazioneConfermaRequest.class));
+        verify(transazioni).generaProposta(42L);
         assertEquals("BOZZA_GENERATA", leggi(risultato).path("automazioneContabile").path("stato").asText());
         assertEquals(99L, leggi(risultato).path("automazioneContabile").path("primaNotaId").asLong());
-        verify(documenti).save(documento);
+        verify(transazioni, times(2)).salvaDatiEstratti(eq(42L), anyString());
     }
 
     @Test
-    void conservaIlDocumentoERegistraEccezioneQuandoMancaUnaRegola() {
+    void conservaIlDocumentoERegistraLaMotivazioneSeFallisceLaGenerazioneDellaProposta() {
         DocumentoAmministrativo documento = documento();
-        when(importazione.conferma(any(ImportazioneConfermaRequest.class))).thenReturn(documento);
-        when(proposte.generaBozzaAutomatica(42L)).thenThrow(
-            new ResponseStatusException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "Causale non configurata"));
-        when(documenti.save(any(DocumentoAmministrativo.class))).thenAnswer(i -> i.getArgument(0));
+        when(transazioni.acquisisci(any(ImportazioneConfermaRequest.class))).thenReturn(documento);
+        when(transazioni.caricaDocumento(42L)).thenReturn(documento);
+        when(transazioni.generaProposta(42L)).thenThrow(
+            new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Causale non configurata"));
+        when(transazioni.salvaDatiEstratti(eq(42L), anyString())).thenAnswer(i -> {
+            documento.setDatiEstratti(i.getArgument(1));
+            return documento;
+        });
 
         DocumentoAmministrativo risultato = service.conferma(new ImportazioneConfermaRequest(null, null));
 
-        assertEquals("DA_VERIFICARE", leggi(risultato).path("automazioneContabile").path("stato").asText());
-        assertTrue(leggi(risultato).path("automazioneContabile").path("motivazione").asText().contains("Causale non configurata"));
-        verify(documenti).save(documento);
-    }
-
-    @Test
-    void nonAutocontabilizzaSeLaDirezioneNonEConfermata() {
-        DocumentoAmministrativo documento = documento();
-        when(importazione.conferma(any(ImportazioneConfermaRequest.class))).thenReturn(documento);
-        when(proposte.generaBozzaAutomatica(42L)).thenThrow(
-            new ResponseStatusException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
-                "Direzione del documento non confermata o anomala"));
-        when(documenti.save(any(DocumentoAmministrativo.class))).thenAnswer(i -> i.getArgument(0));
-
-        DocumentoAmministrativo risultato = service.conferma(new ImportazioneConfermaRequest(null, null));
-
-        verify(proposte).generaBozzaAutomatica(42L);
-        verify(contabilita, never()).contabilizza(any());
+        assertEquals(42L, risultato.getId());
         assertEquals("DA_VERIFICARE", leggi(risultato).path("automazioneContabile").path("stato").asText());
         assertTrue(leggi(risultato).path("automazioneContabile").path("motivazione").asText()
-            .contains("Direzione del documento non confermata"));
+            .contains("Causale non configurata"));
+        verify(transazioni, never()).contabilizza(anyLong());
     }
 
     @Test
-    void contabilizzaAutomaticamenteQuandoLaCausaleSpecificataLoAutorizza() {
+    void conservaLaBozzaERegistraLaMotivazioneSeFallisceLaContabilizzazione() {
         DocumentoAmministrativo documento = documento();
-        PrimaNotaResponse bozza = primaNota();
-        when(importazione.conferma(any(ImportazioneConfermaRequest.class))).thenReturn(documento);
-        when(proposte.generaBozzaAutomatica(42L)).thenReturn(new PropostaContabileAutomaticaResponse(
-            7L, "ACQ-SPECIFICA", 2, new BigDecimal("100.00"), "Controparte verificata", bozza, true));
-        when(contabilita.contabilizza(99L)).thenReturn(bozza);
-        when(documenti.save(any(DocumentoAmministrativo.class))).thenAnswer(i -> i.getArgument(0));
+        when(transazioni.acquisisci(any(ImportazioneConfermaRequest.class))).thenReturn(documento);
+        when(transazioni.caricaDocumento(42L)).thenReturn(documento);
+        when(transazioni.generaProposta(42L)).thenReturn(proposta(99L, true));
+        when(transazioni.contabilizza(99L)).thenThrow(
+            new ResponseStatusException(HttpStatus.CONFLICT, "Periodo contabile chiuso"));
+        when(transazioni.salvaDatiEstratti(eq(42L), anyString())).thenAnswer(i -> {
+            documento.setDatiEstratti(i.getArgument(1));
+            return documento;
+        });
 
         DocumentoAmministrativo risultato = service.conferma(new ImportazioneConfermaRequest(null, null));
 
-        verify(contabilita).contabilizza(99L);
-        assertEquals("CONTABILIZZATA", leggi(risultato).path("automazioneContabile").path("stato").asText());
-        assertTrue(leggi(risultato).path("automazioneContabile").path("autocontabilizzata").asBoolean());
-    }
-
-    @Test
-    void conservaLaBozzaQuandoFallisceLaContabilizzazioneAutomatica() {
-        DocumentoAmministrativo documento = documento();
-        PrimaNotaResponse bozza = primaNota();
-        when(importazione.conferma(any(ImportazioneConfermaRequest.class))).thenReturn(documento);
-        when(proposte.generaBozzaAutomatica(42L)).thenReturn(new PropostaContabileAutomaticaResponse(
-            7L, "ACQ-SPECIFICA", 2, new BigDecimal("100.00"), "Controparte verificata", bozza, true));
-        when(contabilita.contabilizza(99L)).thenThrow(
-            new ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Periodo contabile chiuso"));
-        when(documenti.save(any(DocumentoAmministrativo.class))).thenAnswer(i -> i.getArgument(0));
-
-        DocumentoAmministrativo risultato = service.conferma(new ImportazioneConfermaRequest(null, null));
-
-        verify(contabilita).contabilizza(99L);
         assertEquals("DA_VERIFICARE", leggi(risultato).path("automazioneContabile").path("stato").asText());
         assertEquals(99L, leggi(risultato).path("automazioneContabile").path("primaNotaId").asLong());
-        assertTrue(leggi(risultato).path("automazioneContabile").path("autocontabilizzazioneRichiesta").asBoolean());
+        assertTrue(leggi(risultato).path("automazioneContabile").path("motivazione").asText()
+            .contains("Periodo contabile chiuso"));
     }
 
-    private PrimaNotaResponse primaNota() {
-        return new PrimaNotaResponse(99L, LocalDate.of(2026, 12, 1), "Fattura", 42L, "1/2026",
+    @Test
+    void contabilizzaQuandoLaCausaleLoAutorizza() {
+        DocumentoAmministrativo documento = documento();
+        when(transazioni.acquisisci(any(ImportazioneConfermaRequest.class))).thenReturn(documento);
+        when(transazioni.caricaDocumento(42L)).thenReturn(documento);
+        when(transazioni.generaProposta(42L)).thenReturn(proposta(99L, true));
+        when(transazioni.contabilizza(99L)).thenReturn(primaNota(99L));
+        when(transazioni.salvaDatiEstratti(eq(42L), anyString())).thenAnswer(i -> {
+            documento.setDatiEstratti(i.getArgument(1));
+            return documento;
+        });
+
+        DocumentoAmministrativo risultato = service.conferma(new ImportazioneConfermaRequest(null, null));
+
+        assertEquals("CONTABILIZZATA", leggi(risultato).path("automazioneContabile").path("stato").asText());
+        verify(transazioni).contabilizza(99L);
+    }
+
+    @Test
+    void riprovaUnaBozzaEsistenteSenzaCambiareIlDocumentoAcquisito() {
+        DocumentoAmministrativo documento = documento();
+        documento.setDatiEstratti("""
+            {"campiDocumento":{"numero":"1/2026"},"automazioneContabile":{"stato":"DA_VERIFICARE","primaNotaId":99}}
+            """);
+        when(transazioni.caricaDocumento(42L)).thenReturn(documento);
+        when(transazioni.generaProposta(42L)).thenReturn(proposta(99L, true));
+        when(transazioni.contabilizza(99L)).thenReturn(primaNota(99L));
+        when(transazioni.salvaDatiEstratti(eq(42L), anyString())).thenAnswer(i -> {
+            documento.setDatiEstratti(i.getArgument(1));
+            return documento;
+        });
+
+        DocumentoAmministrativo risultato = service.riprova(42L);
+
+        assertEquals(42L, risultato.getId());
+        assertEquals("CONTABILIZZATA", leggi(risultato).path("automazioneContabile").path("stato").asText());
+        verify(transazioni, never()).acquisisci(any(ImportazioneConfermaRequest.class));
+        verify(transazioni).generaProposta(42L);
+        verify(transazioni).contabilizza(99L);
+    }
+
+    @Test
+    void nonConsenteDiRiacquisireUnDocumentoGiaInStatoDiversoDaDaVerificare() {
+        DocumentoAmministrativo documento = documento();
+        documento.setDatiEstratti("""
+            {"automazioneContabile":{"stato":"CONTABILIZZATA"}}
+            """);
+        when(transazioni.caricaDocumento(42L)).thenReturn(documento);
+
+        assertThrows(ResponseStatusException.class, () -> service.riprova(42L));
+        verify(transazioni, never()).generaProposta(anyLong());
+    }
+
+    private PropostaContabileAutomaticaResponse proposta(Long id, boolean autocontabilizza) {
+        return new PropostaContabileAutomaticaResponse(
+            7L, "ACQ-SPECIFICA", 2, new BigDecimal("100.00"), "Controparte verificata",
+            primaNota(id), autocontabilizza);
+    }
+
+    private PrimaNotaResponse primaNota(Long id) {
+        return new PrimaNotaResponse(id, LocalDate.of(2026, 12, 1), "Fattura", 42L, "1/2026",
             null, null, null, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
             null, null, null, null, null, null, null, null, null, List.of());
     }
@@ -128,9 +157,9 @@ class ImportazioneAutomaticaServiceTest {
         return documento;
     }
 
-    private com.fasterxml.jackson.databind.JsonNode leggi(DocumentoAmministrativo documento) {
+    private JsonNode leggi(DocumentoAmministrativo documento) {
         try {
-            return new ObjectMapper().readTree(documento.getDatiEstratti());
+            return mapper.readTree(documento.getDatiEstratti());
         } catch (Exception e) {
             throw new AssertionError(e);
         }
