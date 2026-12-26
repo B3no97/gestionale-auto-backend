@@ -204,7 +204,7 @@ class ImportazioneH2IntegrationTest {
                 fields.get("numero").toString(), data, null, null, new java.math.BigDecimal("100.00"),
                 new java.math.BigDecimal("22.00"), new java.math.BigDecimal("122.00"), "EUR", "Test H2");
             richieste.add(new ImportazioneConfermaMassivaItemRequest(item.id(),
-                new ImportazioneConfermaRequest(documento, "{\\"direzioneConfermata\\":\\"ACQUISTO\\"}")));
+                new ImportazioneConfermaRequest(documento, null)));
         }
 
         var primo = massiva.conferma(new ImportazioneConfermaMassivaRequest(richieste));
