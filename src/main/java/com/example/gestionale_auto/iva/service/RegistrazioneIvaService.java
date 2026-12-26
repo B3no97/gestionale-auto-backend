@@ -229,6 +229,11 @@ public class RegistrazioneIvaService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo una bozza da verificare può essere validata.");
         }
         verificaPeriodoNonChiuso(registrazione.getDataRegistrazione());
+        if ("TD02".equalsIgnoreCase(registrazione.getTipoDocumentoXml())
+                || "TD03".equalsIgnoreCase(registrazione.getTipoDocumentoXml())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Acconto/anticipo non validabile in liquidazione finché non è collegato alla fattura finale e riconciliato per evitare doppio conteggio.");
+        }
         if (registrazione.getDirezione() == RegistrazioneIva.Direzione.DA_VERIFICARE
                 || registrazione.getDataRegistrazione() == null || registrazione.getRighe().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
