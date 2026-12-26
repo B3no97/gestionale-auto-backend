@@ -647,7 +647,8 @@ public class RevisioneIvaService {
         BigDecimal carry = riportoNegativoIniziale;
         MargineGlobaleSimulator.Risultato margine = quadraturaAggregataOk
             ? simulatoreMargine.simula(richiestaSimulatore(dal, al, carry, movimentiMargine)) : null;
-        boolean completo = quadraturaAggregataOk && nonConfermati == 0 && anomalie.isEmpty()
+        boolean completo = documentiAnalizzati > 0 && quadraturaAggregataOk
+            && nonConfermati == 0 && anomalie.isEmpty()
             && margine != null && !margine.bloccato();
         BigDecimal saldo = completo ? money(ivaDebito.subtract(ivaCredito).add(margine.ivaSuMargine()).subtract(creditoIvaPrecedente)) : null;
         List<Map<String, Object>> gruppi = new ArrayList<>();
