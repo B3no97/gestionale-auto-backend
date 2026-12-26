@@ -315,34 +315,60 @@ public class RevisioneIvaService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La liquidazione margine richiede un trimestre solare completo.");
         }
         List<DocumentoAmministrativo> docs = documenti
-            .findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al);
-        Map<String, BigDecimal> gruppi = new TreeMap<>();
+            .findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al)
+            .stream().filter(d -> {
+                JsonNode rows = snapshot(d.getDatiEstratti()).path("riepiloghiIva");
+                return rows.isArray() && !rows.isEmpty();
+            }).toList();
+        Map<String, BigDecimal> imponibiliXml = new TreeMap<>();
+        Map<String, BigDecimal> imponibiliConfermati = new TreeMap<>();
         BigDecimal ivaDebito = ZERO, ivaCredito = ZERO;
         List<MargineGlobaleSimulator.Movimento> movimentiMargine = new ArrayList<>();
+        List<String> anomalie = new ArrayList<>();
         int confermati = 0, nonConfermati = 0;
         for (DocumentoAmministrativo d : docs) {
             ObjectNode root = snapshot(d.getDatiEstratti());
+            JsonNode xmlRows = root.path("riepiloghiIva");
+            String xmlDirection = root.path("direzioneConfermata").asText(
+                root.path("campiDocumento").path("direzioneSuggerita").asText("DA_VERIFICARE"));
+            BigDecimal documentSign = "NOTA_CREDITO".equals(d.getTipo().name()) ? new BigDecimal("-1") : BigDecimal.ONE;
+            for (JsonNode xmlRow : xmlRows) {
+                String key = xmlDirection + "|Aliquota " + Objects.toString(xmlRow.path("aliquotaIva").asText(null), "—")
+                    + "|Natura " + Objects.toString(xmlRow.path("natura").asText(null), "—");
+                imponibiliXml.merge(key, nvl(dec(xmlRow.path("imponibile"))).multiply(documentSign), BigDecimal::add);
+            }
+
             JsonNode rev = root.path("revisioneIva");
             if (!"CONFERMATA_STAGING".equals(rev.path("stato").asText())) { nonConfermati++; continue; }
             confermati++;
             String direction = rev.path("direzione").asText("DA_VERIFICARE");
-            BigDecimal documentSign = "NOTA_CREDITO".equals(d.getTipo().name()) ? new BigDecimal("-1") : BigDecimal.ONE;
             for (JsonNode row : rev.path("righe")) {
                 String treatment = row.path("trattamento").asText("DA_VERIFICARE");
                 BigDecimal taxable = nvl(dec(row.path("imponibileConfermato")));
                 BigDecimal tax = nvl(dec(row.path("impostaConfermata")));
                 BigDecimal pct = nvl(dec(row.path("percentualeDetraibilita")));
                 String classification = row.path("classificazione").asText("");
-                String key = direction + "|" + treatment + "|" + Objects.toString(row.path("xmlOriginale").path("aliquotaIva").asText(null), "—")
-                    + "|" + Objects.toString(row.path("xmlOriginale").path("natura").asText(null), "—");
-                gruppi.merge(key, taxable.multiply(documentSign), BigDecimal::add);
+                JsonNode original = row.path("xmlOriginale");
+                String key = direction + "|Aliquota " + Objects.toString(original.path("aliquotaIva").asText(null), "—")
+                    + "|Natura " + Objects.toString(original.path("natura").asText(null), "—");
+                imponibiliConfermati.merge(key, taxable.multiply(documentSign), BigDecimal::add);
+
+                String esigibilita = original.path("esigibilitaIva").asText("");
+                if ("D".equalsIgnoreCase(esigibilita) || "S".equalsIgnoreCase(esigibilita)) {
+                    anomalie.add("Documento #" + d.getId() + ", riga " + row.path("numeroRiga").asInt()
+                        + ": esigibilità IVA " + esigibilita + " da verificare prima del saldo.");
+                }
+                if ("ALTRO".equals(treatment)) {
+                    anomalie.add("Documento #" + d.getId() + ", riga " + row.path("numeroRiga").asInt()
+                        + ": trattamento IVA ALTRO non incluso automaticamente nel saldo.");
+                }
 
                 if ("ORDINARIO".equals(treatment)) {
                     if ("VENDITA".equals(direction)) ivaDebito = ivaDebito.add(tax.multiply(documentSign));
                     else ivaCredito = ivaCredito.add(tax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
                 } else if ("REVERSE_CHARGE".equals(treatment)) {
                     BigDecimal rate = dec(row.path("aliquotaConfermata"));
-                    if (rate == null) rate = dec(row.path("xmlOriginale").path("aliquotaIva"));
+                    if (rate == null) rate = dec(original.path("aliquotaIva"));
                     BigDecimal reverseTax = rate == null ? tax : money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
                     ivaDebito = ivaDebito.add(reverseTax.multiply(documentSign));
                     if ("ACQUISTO".equals(direction)) {
@@ -359,21 +385,34 @@ public class RevisioneIvaService {
         BigDecimal carry = riportoNegativoIniziale;
         MargineGlobaleSimulator.Risultato margine = simulatoreMargine.simula(
             richiestaSimulatore(dal, al, carry, movimentiMargine));
-        BigDecimal saldo = margine.bloccato() ? null : money(ivaDebito.subtract(ivaCredito).add(margine.ivaSuMargine()));
+        boolean completo = nonConfermati == 0 && anomalie.isEmpty() && !margine.bloccato();
+        BigDecimal saldo = completo ? money(ivaDebito.subtract(ivaCredito).add(margine.ivaSuMargine())) : null;
+        List<Map<String, Object>> gruppi = new ArrayList<>();
+        Set<String> keys = new TreeSet<>(imponibiliXml.keySet());
+        keys.addAll(imponibiliConfermati.keySet());
+        for (String key : keys) {
+            Map<String, Object> group = new LinkedHashMap<>();
+            group.put("chiave", key);
+            group.put("imponibileXml", money(imponibiliXml.getOrDefault(key, ZERO)));
+            group.put("imponibileConfermato", money(imponibiliConfermati.getOrDefault(key, ZERO)));
+            gruppi.add(group);
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal); result.put("al", al);
         result.put("documentiAnalizzati", docs.size());
         result.put("documentiConfermati", confermati);
         result.put("documentiDaConfermare", nonConfermati);
-        result.put("gruppiIva", gruppi.entrySet().stream().map(e -> Map.of("chiave", e.getKey(), "imponibile", money(e.getValue()))).toList());
+        result.put("gruppiIva", gruppi);
         result.put("ivaDebitoOrdinariaEReverse", money(ivaDebito));
         result.put("ivaCreditoDetraibile", money(ivaCredito));
         result.put("margineGlobale", margine);
+        result.put("anomalie", anomalie);
+        result.put("anteprimaCompleta", completo);
         result.put("saldoIvaProposto", saldo);
         result.put("f24Proposto", saldo == null ? null : saldo.signum() > 0 ? saldo : ZERO);
         result.put("creditoDaRiportareProposto", saldo == null ? null : saldo.signum() < 0 ? saldo.abs() : ZERO);
         result.put("soloAnteprima", true);
-        result.put("nota", "Nessuna registrazione, liquidazione o delega F24 è stata creata. I dati sono in area staging e non alimentano i registri IVA.");
+        result.put("nota", "Anteprima completa solo se tutti i documenti XML sono confermati, non ci sono anomalie e il simulatore margine non è bloccato. Nessuna registrazione, liquidazione o delega F24 è stata creata.");
         return result;
     }
 
