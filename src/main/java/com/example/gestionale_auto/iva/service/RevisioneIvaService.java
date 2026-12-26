@@ -138,7 +138,10 @@ public class RevisioneIvaService {
             }
             if (row.classificazione() != null && row.classificazione().contains("MARGINE")) {
                 if (row.veicoloId() == null || row.veicoloId().isBlank()) blockers.add("Collegamento al veicolo mancante alla riga " + expectedNumber + ".");
-                if (row.classificazione().startsWith("VENDITA_VEICOLO") && (row.aliquotaMargine() == null || row.aliquotaMargine().signum() <= 0))
+                if ((row.classificazione().startsWith("VENDITA_VEICOLO")
+                        || row.classificazione().startsWith("NOTA_CREDITO_VENDITA")
+                        || row.classificazione().startsWith("NOTA_DEBITO_VENDITA"))
+                        && (row.aliquotaMargine() == null || row.aliquotaMargine().signum() <= 0))
                     blockers.add("Aliquota di ripartizione margine mancante alla riga " + expectedNumber + ".");
                 if (row.classificazione().startsWith("NOTA_") && (row.documentoOrigineId() == null || row.documentoOrigineId().isBlank()))
                     blockers.add("Documento origine mancante per la nota alla riga " + expectedNumber + ".");
@@ -301,10 +304,14 @@ public class RevisioneIvaService {
                 creaMovimentoMargine(movimentiMargine, d, row, direction, classification, dal, al);
             }
         }
-        BigDecimal carry = riportoNegativoIniziale == null ? ZERO : riportoNegativoIniziale;
+        if (riportoNegativoIniziale == null || riportoNegativoIniziale.signum() < 0 || riportoNegativoIniziale.scale() > 2) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Indicare il riporto negativo iniziale verificato; non viene assunto automaticamente pari a zero.");
+        }
+        BigDecimal carry = riportoNegativoIniziale;
         MargineGlobaleSimulator.Risultato margine = simulatoreMargine.simula(
             richiestaSimulatore(dal, al, carry, movimentiMargine));
-        BigDecimal saldo = money(ivaDebito.subtract(ivaCredito).add(margine.ivaSuMargine()));
+        BigDecimal saldo = margine.bloccato() ? null : money(ivaDebito.subtract(ivaCredito).add(margine.ivaSuMargine()));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal); result.put("al", al);
         result.put("documentiAnalizzati", docs.size());
@@ -315,8 +322,8 @@ public class RevisioneIvaService {
         result.put("ivaCreditoDetraibile", money(ivaCredito));
         result.put("margineGlobale", margine);
         result.put("saldoIvaProposto", saldo);
-        result.put("f24Proposto", saldo.signum() > 0 ? saldo : ZERO);
-        result.put("creditoDaRiportareProposto", saldo.signum() < 0 ? saldo.abs() : ZERO);
+        result.put("f24Proposto", saldo == null ? null : saldo.signum() > 0 ? saldo : ZERO);
+        result.put("creditoDaRiportareProposto", saldo == null ? null : saldo.signum() < 0 ? saldo.abs() : ZERO);
         result.put("soloAnteprima", true);
         result.put("nota", "Nessuna registrazione, liquidazione o delega F24 è stata creata. I dati sono in area staging e non alimentano i registri IVA.");
         return result;
