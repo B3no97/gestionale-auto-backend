@@ -299,7 +299,8 @@ public class RevisioneIvaService {
         if (!previous.isMissingNode() && !previous.isNull()) event.set("prima", previous.deepCopy());
         event.set("dopo", validated.deepCopy());
         audit.add(event);
-        documenti.save(documento.toBuilder().datiEstratti(serializza(root)).build());
+        documento.setDatiEstratti(serializza(root));
+        documenti.save(documento);
         return Map.of("documentoId", documentoId, "prevalidata", true,
             "veicoloId", request.veicoloId(), "aliquotaMargine", request.aliquotaMargine(),
             "nota", "Prevalidazione N5 salvata con audit; non è una conferma IVA e non alimenta registri o liquidazioni.");
