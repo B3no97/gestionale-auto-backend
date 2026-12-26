@@ -684,8 +684,6 @@ public class RevisioneIvaService {
             BigDecimal xmlRate = dec(xml.path("aliquotaIva"));
             BigDecimal xmlTax = dec(xml.path("imposta"));
             boolean anomalousN1 = isAnomaliaN1(nature, xmlRate, dec(xml.path("imponibile")), xmlTax);
-            boolean manualNature = nature.startsWith("N1") || nature.startsWith("N4")
-                || nature.startsWith("N2") || nature.startsWith("N3") || nature.startsWith("N6");
             boolean marginSelected = !anomalousN1 && ("N5".equalsIgnoreCase(nature)
                 || (confirmed && (classification.contains("MARGINE") || "REGIME_MARGINE".equals(treatment)))
                 || (pending && nature.isBlank()));
@@ -994,7 +992,7 @@ public class RevisioneIvaService {
             row.put("classificazioneSuggerita", classificaNatura(original.path("natura").asText(null), rate));
             row.put("calcoloCoerente", expected != null && delta != null && delta.abs().compareTo(TOLLERANZA) <= 0
                 && !isAnomaliaN1(original.path("natura").asText(null), rate, taxable, tax));
-            row.put("anomaliaNaturaAliquota", isAnomaliaN1(original.path("natura").asText(null), rate, tax));
+            row.put("anomaliaNaturaAliquota", isAnomaliaN1(original.path("natura").asText(null), rate, taxable, tax));
             if (isAnomaliaN1(original.path("natura").asText(null), rate, tax)) {
                 row.put("avviso", "N1 incoerente con aliquota/imposta: scelta manuale obbligatoria; escluso da conferma massiva e simulazioni automatiche.");
             }
