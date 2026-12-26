@@ -2,6 +2,8 @@ package com.example.gestionale_auto.iva.service;
 
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
+import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
+import com.example.gestionale_auto.contabilita.model.StatoPrimaNota;
 import com.example.gestionale_auto.iva.model.StatoOperazioneMargineIva;
 import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
 import com.example.gestionale_auto.iva.repository.OperazioneMargineIvaRepository;
@@ -23,6 +25,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -30,6 +33,7 @@ public class TestDocumentCleanupService {
     private final DocumentoAmministrativoRepository documenti;
     private final RegistrazioneIvaRepository registrazioni;
     private final OperazioneMargineIvaRepository operazioniMargine;
+    private final PrimaNotaRepository primaNotaRepository;
     private final ObjectMapper mapper;
 
     @Transactional
@@ -55,6 +59,11 @@ public class TestDocumentCleanupService {
         if (operazioniMargine.existsByDocumentoIdAndStatoNot(id, StatoOperazioneMargineIva.STORNATA)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Documento TEST collegato a un'operazione margine attiva: storna prima l'operazione con motivazione.");
+        }
+        if (primaNotaRepository.existsByDocumentoIdAndStatoIn(id,
+                Set.of(StatoPrimaNota.BOZZA, StatoPrimaNota.CONTABILIZZATA))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Documento TEST collegato a una scrittura contabile attiva: annulla o storna prima la prima nota con motivazione.");
         }
         try {
             JsonNode existing = documento.getDatiEstratti() == null || documento.getDatiEstratti().isBlank()
