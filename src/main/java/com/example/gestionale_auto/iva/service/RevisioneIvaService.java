@@ -354,7 +354,8 @@ public class RevisioneIvaService {
             BigDecimal documentSign = "NOTA_CREDITO".equals(d.getTipo().name()) ? new BigDecimal("-1") : BigDecimal.ONE;
             for (JsonNode xmlRow : xmlRows) {
                 String key = xmlDirection + "|Aliquota " + Objects.toString(xmlRow.path("aliquotaIva").asText(null), "—")
-                    + "|Natura " + Objects.toString(xmlRow.path("natura").asText(null), "—");
+                    + "|Natura " + Objects.toString(xmlRow.path("natura").asText(null), "—")
+                    + "|Esigibilità " + Objects.toString(xmlRow.path("esigibilitaIva").asText(null), "I");
                 imponibiliXml.merge(key, nvl(dec(xmlRow.path("imponibile"))).multiply(documentSign), BigDecimal::add);
             }
 
@@ -370,7 +371,8 @@ public class RevisioneIvaService {
                 String classification = row.path("classificazione").asText("");
                 JsonNode original = row.path("xmlOriginale");
                 String key = direction + "|Aliquota " + Objects.toString(original.path("aliquotaIva").asText(null), "—")
-                    + "|Natura " + Objects.toString(original.path("natura").asText(null), "—");
+                    + "|Natura " + Objects.toString(original.path("natura").asText(null), "—")
+                    + "|Esigibilità " + Objects.toString(original.path("esigibilitaIva").asText(null), "I");
                 imponibiliConfermati.merge(key, taxable.multiply(documentSign), BigDecimal::add);
 
                 String esigibilita = original.path("esigibilitaIva").asText("");
