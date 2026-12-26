@@ -2,7 +2,8 @@ import io
 import unittest
 from unittest.mock import patch
 
-from report_foto_orfane import percorso_da_url\nfrom migrate_supabase_to_r2 import (
+from report_foto_orfane import percorso_da_url
+from migrate_supabase_to_r2 import (
     destination_reference,
     migrate_object,
     sha256_hex,
