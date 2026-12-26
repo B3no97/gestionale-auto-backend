@@ -7,6 +7,7 @@ import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaReque
 import org.mockito.ArgumentCaptor;
 import org.springframework.web.multipart.MultipartFile;
 import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
+import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.bouncycastle.cms.CMSProcessableByteArray;
 import org.bouncycastle.cms.CMSSignedData;
@@ -39,6 +40,7 @@ class CodaImportazioniServiceTest {
         ImportazioneAutomaticaService automazione = mock(ImportazioneAutomaticaService.class);
         ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
         StorageDocumentiService storage = mock(StorageDocumentiService.class);
+        DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
         ObjectMapper mapper = new ObjectMapper();
         ImportazionePreview preview = new ImportazionePreview(
             "XML_FATTURAPA", "PARSING_XML", "FATTURA_ACQUISTO",
@@ -53,7 +55,7 @@ class CodaImportazioniServiceTest {
         when(repository.save(any(ImportazioneDocumentale.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         CodaImportazioniService service = new CodaImportazioniService(
-            parser, zip, automazione, repository, storage, mapper
+            parser, zip, automazione, repository, documenti, storage, mapper
         );
 
         var result = service.acquisisci(file);
@@ -77,6 +79,7 @@ class CodaImportazioniServiceTest {
         ImportazioneZipService zip = new ImportazioneZipService(parser);
         ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
         StorageDocumentiService storage = mock(StorageDocumentiService.class);
+        DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
         Map<String, ImportazioneDocumentale> archiviate = new HashMap<>();
         when(repository.findFirstBySha256OrderByCreatoIlDesc(anyString()))
             .thenAnswer(invocation -> Optional.ofNullable(archiviate.get(invocation.getArgument(0))));
@@ -88,7 +91,7 @@ class CodaImportazioniServiceTest {
         when(storage.salva(any())).thenReturn("r2:amministrazione/test/fattura.xml");
 
         CodaImportazioniService service = new CodaImportazioniService(
-            parser, zip, mock(ImportazioneAutomaticaService.class), repository, storage, new ObjectMapper()
+            parser, zip, mock(ImportazioneAutomaticaService.class), repository, documenti, storage, new ObjectMapper()
         );
         MockMultipartFile archivio = zipCinquantaDocumentiECinquantaMetadati();
 
@@ -147,8 +150,8 @@ class CodaImportazioniServiceTest {
         when(repository.findTop100ByOrderByCreatoIlDesc()).thenReturn(List.of(elemento));
         CodaImportazioniService service = new CodaImportazioniService(
             mock(ImportazioneDocumentoService.class), mock(ImportazioneZipService.class),
-            mock(ImportazioneAutomaticaService.class), repository, mock(StorageDocumentiService.class),
-            new ObjectMapper()
+            mock(ImportazioneAutomaticaService.class), repository, mock(DocumentoAmministrativoRepository.class),
+            mock(StorageDocumentiService.class), new ObjectMapper()
         );
 
         var result = service.coda();
@@ -186,7 +189,7 @@ class CodaImportazioniServiceTest {
 
         CodaImportazioniService service = new CodaImportazioniService(
             mock(ImportazioneDocumentoService.class), mock(ImportazioneZipService.class),
-            automazione, repository, storage, new ObjectMapper()
+            automazione, repository, mock(DocumentoAmministrativoRepository.class), storage, new ObjectMapper()
         );
         ImportazioneConfermaRequest request = new ImportazioneConfermaRequest(null, """
             {"formato":"XML_FATTURAPA","campiDocumento":{"numero":"1"},
@@ -217,7 +220,7 @@ class CodaImportazioniServiceTest {
         when(repository.findByIdForUpdate(10L)).thenReturn(Optional.of(elemento));
 
         CodaImportazioniService service = new CodaImportazioniService(
-            parser, zip, automazione, repository, storage, new ObjectMapper()
+            parser, zip, automazione, repository, mock(DocumentoAmministrativoRepository.class), storage, new ObjectMapper()
         );
 
         service.ignora(10L);
@@ -237,6 +240,7 @@ class CodaImportazioniServiceTest {
             mock(ImportazioneZipService.class),
             mock(ImportazioneAutomaticaService.class),
             repository,
+            mock(DocumentoAmministrativoRepository.class),
             mock(StorageDocumentiService.class),
             new ObjectMapper()
         );
