@@ -517,12 +517,14 @@ public class RevisioneIvaService {
     }
 
     private boolean coerenteClassificazione(String classification, String treatment, String direction) {
+        if ("SPESA_RIPARAZIONE_MARGINE".equals(classification) || "SPESA_ACCESSORIA_MARGINE".equals(classification)) {
+            return "ACQUISTO".equals(direction)
+                && ("ORDINARIO".equals(treatment) || "REGIME_MARGINE".equals(treatment));
+        }
         if (classification.contains("MARGINE")) {
             if (!"REGIME_MARGINE".equals(treatment)) return false;
             if (classification.startsWith("ACQUISTO_VEICOLO") || classification.startsWith("NOTA_CREDITO_ACQUISTO")
-                    || classification.startsWith("NOTA_DEBITO_ACQUISTO") || classification.startsWith("SPESA_")) {
-                return "ACQUISTO".equals(direction);
-            }
+                    || classification.startsWith("NOTA_DEBITO_ACQUISTO")) return "ACQUISTO".equals(direction);
             if (classification.startsWith("VENDITA_VEICOLO") || classification.startsWith("NOTA_CREDITO_VENDITA")
                     || classification.startsWith("NOTA_DEBITO_VENDITA")) return "VENDITA".equals(direction);
         }
