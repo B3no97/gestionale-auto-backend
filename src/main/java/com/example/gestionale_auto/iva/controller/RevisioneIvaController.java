@@ -1,6 +1,7 @@
 package com.example.gestionale_auto.iva.controller;
 
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
+import com.example.gestionale_auto.iva.dto.RevisioneIvaMassivaRequest;
 import com.example.gestionale_auto.iva.service.RevisioneIvaService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,11 @@ public class RevisioneIvaController {
     @PutMapping("/documenti/{id}/conferma")
     public Map<String, Object> conferma(@PathVariable Long id, @Valid @RequestBody RevisioneIvaDocumentoRequest request) {
         return service.conferma(id, request);
+    }
+
+    @PostMapping("/conferma-massiva")
+    public Map<String, Object> confermaMassiva(@Valid @RequestBody RevisioneIvaMassivaRequest request) {
+        return service.confermaMassiva(request);
     }
 
     @GetMapping("/anteprima-aggregata")
