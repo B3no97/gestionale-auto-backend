@@ -170,6 +170,23 @@ public class RevisioneIvaService {
                         || row.percentualeDetraibilita().scale() > 2)) {
                 blockers.add("Percentuale detraibilità fuori dall'intervallo 0-100 alla riga " + expectedNumber + ".");
             }
+            if (row.classificazione() != null && row.classificazione().contains("MARGINE")) {
+                String nature = original.path("natura").asText("");
+                if (nature.startsWith("N3") || nature.startsWith("N6")) {
+                    blockers.add("Natura " + nature + " non è inclusa automaticamente nel margine globale: esportazioni e reverse charge richiedono un flusso fiscale dedicato e verifica del commercialista.");
+                }
+                if ((row.classificazione().startsWith("SPESA_RIPARAZIONE_MARGINE")
+                        || row.classificazione().startsWith("SPESA_ACCESSORIA_MARGINE"))
+                        && row.percentualeDetraibilita() != null && row.percentualeDetraibilita().signum() != 0) {
+                    blockers.add("Per riparazioni e spese accessorie direttamente riferibili al veicolo in regime del margine l'IVA è indetraibile: indicare 0% e includere il lordo nel costo.");
+                }
+                if ((row.classificazione().startsWith("ACQUISTO_VEICOLO_MARGINE")
+                        || row.classificazione().startsWith("NOTA_CREDITO_ACQUISTO_MARGINE")
+                        || row.classificazione().startsWith("NOTA_DEBITO_ACQUISTO_MARGINE"))
+                        && row.percentualeDetraibilita() != null && row.percentualeDetraibilita().signum() != 0) {
+                    blockers.add("L'IVA sull'acquisto del bene in regime del margine non è detraibile: indicare 0%.");
+                }
+            }
             ObjectNode saved = mapper.createObjectNode();
             saved.put("numeroRiga", expectedNumber);
             saved.put("trattamento", row.trattamento() == null ? "DA_VERIFICARE" : row.trattamento());
@@ -392,10 +409,10 @@ public class RevisioneIvaService {
                         + ": trattamento IVA ALTRO non incluso automaticamente nel saldo.");
                 }
 
-                if ("ORDINARIO".equals(treatment)) {
+                if ("ORDINARIO".equals(treatment) && !classification.contains("MARGINE")) {
                     if ("VENDITA".equals(direction)) ivaDebito = ivaDebito.add(tax.multiply(documentSign));
                     else ivaCredito = ivaCredito.add(tax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
-                } else if ("REVERSE_CHARGE".equals(treatment)) {
+                } else if ("REVERSE_CHARGE".equals(treatment) && !classification.contains("MARGINE")) {
                     BigDecimal rate = dec(row.path("aliquotaConfermata"));
                     if (rate == null) rate = dec(original.path("aliquotaIva"));
                     BigDecimal reverseTax = rate == null ? tax : money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
@@ -466,17 +483,8 @@ public class RevisioneIvaService {
         BigDecimal base = nvl(dec(row.path("imponibileConfermato")));
         BigDecimal tax = nvl(dec(row.path("impostaConfermata")));
         BigDecimal gross = base.add(tax);
-        if (type == MargineGlobaleSimulator.TipoMovimento.SPESA_VEICOLO) {
-            String vatTreatment = row.path("trattamento").asText("");
-            if ("ORDINARIO".equals(vatTreatment) || "REVERSE_CHARGE".equals(vatTreatment)) {
-                BigDecimal deduction = dec(row.path("percentualeDetraibilita"));
-                if (deduction == null) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Detraibilità mancante per la spesa collegata al margine.");
-                BigDecimal nonDeductibleTax = tax.multiply(new BigDecimal("100").subtract(deduction))
-                    .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
-                gross = base.add(nonDeductibleTax);
-            }
-        }
+        // Per riparazioni/accessorie inerenti al bene in margine l'art. 36, c. 4,
+        // DL 41/1995 esclude la detrazione: il costo entra sempre al lordo IVA.
         BigDecimal rate = dec(row.path("aliquotaMargine"));
         if (rate == null) rate = dec(row.path("xmlOriginale").path("aliquotaIva"));
         String vehicle = row.path("veicoloId").asText("");
