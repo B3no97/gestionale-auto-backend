@@ -16,6 +16,7 @@ public interface ImportazioneDocumentaleRepository extends JpaRepository<Importa
     List<Long> findRecentIds(org.springframework.data.domain.Pageable pageable);
 
     Optional<ImportazioneDocumentale> findFirstBySha256OrderByCreatoIlDesc(String sha256);
+    List<ImportazioneDocumentale> findAllBySha256(String sha256);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT i FROM ImportazioneDocumentale i WHERE i.id = :id")
