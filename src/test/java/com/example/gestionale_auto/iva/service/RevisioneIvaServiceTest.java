@@ -785,6 +785,7 @@ class RevisioneIvaServiceTest {
         assertEquals(1, result.get("documentiConfermati"));
         assertEquals(1, result.get("documentiDaConfermare"));
         assertNull(result.get("saldoIvaProposto"));
+        assertEquals(false, result.get("saldoUfficialeDisponibile"));
         assertEquals(false, result.get("anteprimaCompleta"));
         assertEquals(new BigDecimal("22.00"), result.get("ivaDebitoOrdinariaEReverse"));
         assertEquals(2, ((List<?>) result.get("gruppiIva")).size());
@@ -870,6 +871,26 @@ class RevisioneIvaServiceTest {
         assertEquals(1, second.get("invariati"));
         assertEquals(0, second.get("corretti"));
         verify(documents, times(1)).save(d);
+    }
+
+    @Test
+    void rianalisiQ4SenzaDocumentiRitornaEsitoVuotoEsplicitoERetrySicuro() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(LocalDate.of(2026, 10, 1)), eq(LocalDate.of(2026, 12, 31)), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 25), 0));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+
+        Map<String, Object> first = service.rianalizzaSnapshot(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31));
+        Map<String, Object> retry = service.rianalizzaSnapshot(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31));
+
+        assertEquals(true, first.get("periodoVuoto"));
+        assertEquals("Nessun documento con snapshot XML nel periodo selezionato: rianalisi completata senza modifiche.", first.get("messaggio"));
+        assertEquals(0, first.get("analizzati"));
+        assertEquals(0, retry.get("corretti"));
+        assertEquals(0, retry.get("invariati"));
+        verify(documents, never()).save(any());
     }
 
     @Test
@@ -1008,6 +1029,18 @@ class RevisioneIvaServiceTest {
                 addSummary(summaries, "0.00", "N1", n1Base, BigDecimal.ZERO);
             }
             if (n == 38) addSummary(summaries, "0.00", "N4", new BigDecimal("10.40"), BigDecimal.ZERO);
+            var detailRows = fields.putObject("datiBeniServiziCompleti").putArray("DettaglioLinee");
+            for (var summary : summaries) {
+                var detail = detailRows.addObject();
+                detail.put("AliquotaIVA", summary.path("aliquotaIva").asText());
+                if (summary.hasNonNull("natura")) detail.put("Natura", summary.path("natura").asText());
+                detail.put("PrezzoTotale", summary.path("imponibile").asText());
+            }
+            if (n < 23) {
+                var extraDetail = detailRows.addObject();
+                extraDetail.put("AliquotaIVA", "22.00");
+                extraDetail.put("PrezzoTotale", "0.00");
+            }
             d.setDatiEstratti(mapper.writeValueAsString(root));
             items.add(d);
             summaryRows += summaries.size();
@@ -1023,6 +1056,8 @@ class RevisioneIvaServiceTest {
             fields.put("conteggioRigheDettaglio", 1); fields.putObject("quadraturaIva").put("coerente", true);
             var summaries = root.putArray("riepiloghiIva");
             addSummary(summaries, "0.00", "N5", new BigDecimal("3439.00"), BigDecimal.ZERO);
+            var detailRows = fields.putObject("datiBeniServiziCompleti").putArray("DettaglioLinee");
+            var detail = detailRows.addObject(); detail.put("AliquotaIVA", "0.00"); detail.put("Natura", "N5"); detail.put("PrezzoTotale", "3439.00");
             d.setDatiEstratti(mapper.writeValueAsString(root)); items.add(d);
             summaryRows++; detailLines++;
         }
@@ -1035,6 +1070,8 @@ class RevisioneIvaServiceTest {
         tenFields.put("conteggioRigheDettaglio", 1); tenFields.putObject("quadraturaIva").put("coerente", true);
         var tenRows = tenRoot.putArray("riepiloghiIva");
         addSummary(tenRows, "10.00", null, new BigDecimal("39.64"), new BigDecimal("3.96"));
+        var tenDetails = tenFields.putObject("datiBeniServiziCompleti").putArray("DettaglioLinee");
+        var tenDetail = tenDetails.addObject(); tenDetail.put("AliquotaIVA", "10.00"); tenDetail.put("PrezzoTotale", "39.64");
         tenPercent.setDatiEstratti(mapper.writeValueAsString(tenRoot)); items.add(tenPercent);
         summaryRows++; detailLines++;
 
@@ -1053,6 +1090,7 @@ class RevisioneIvaServiceTest {
             .anteprimaAggregata(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 9, 30), new BigDecimal("100.00"), new BigDecimal("200.00"));
 
         assertEquals(50, result.get("documentiAnalizzati"));
+        assertEquals(50, result.get("totaleDocumentiUnici"));
         assertEquals(66, result.get("riepiloghiAnalizzati"));
         assertEquals(89, result.get("righeDettaglioAnalizzate"));
         assertEquals(50, result.get("documentiConQuadraturaOk"));
@@ -1069,16 +1107,31 @@ class RevisioneIvaServiceTest {
         assertEquals(new BigDecimal("44754.34"), aggregateGross);
         Map<?, ?> rate22 = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Aliquota 22.00")).findFirst().orElseThrow();
         assertEquals(new BigDecimal("6015.59"), rate22.get("imponibileXml"));
+        assertEquals(39, rate22.get("documentiDistinti"));
+        assertEquals(39, rate22.get("numeroRiepiloghi"));
+        assertEquals(62, rate22.get("numeroRigheDettaglio"));
         assertEquals(new BigDecimal("1323.45"), rate22.get("impostaXml"));
         Map<?, ?> n5 = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Natura N5")).findFirst().orElseThrow();
         assertEquals(new BigDecimal("34390.00"), n5.get("imponibileXml"));
+        assertEquals(10, n5.get("documentiDistinti"));
+        assertEquals(10, n5.get("numeroRiepiloghi"));
+        assertEquals(10, n5.get("numeroRigheDettaglio"));
         Map<?, ?> n1 = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Natura N1")).findFirst().orElseThrow();
         assertEquals(new BigDecimal("2971.30"), n1.get("imponibileXml"));
+        assertEquals(15, n1.get("documentiDistinti"));
+        assertEquals(15, n1.get("numeroRiepiloghi"));
+        assertEquals(15, n1.get("numeroRigheDettaglio"));
         Map<?, ?> n4 = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Natura N4")).findFirst().orElseThrow();
         assertEquals(new BigDecimal("10.40"), n4.get("imponibileXml"));
+        assertEquals(1, n4.get("documentiDistinti"));
+        assertEquals(1, n4.get("numeroRiepiloghi"));
+        assertEquals(1, n4.get("numeroRigheDettaglio"));
         Map<?, ?> ten = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Aliquota 10.00")).findFirst().orElseThrow();
         assertEquals(new BigDecimal("39.64"), ten.get("imponibileXml"));
         assertEquals(new BigDecimal("3.96"), ten.get("impostaXml"));
+        assertEquals(1, ten.get("documentiDistinti"));
+        assertEquals(1, ten.get("numeroRiepiloghi"));
+        assertEquals(1, ten.get("numeroRigheDettaglio"));
         Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
         Map<?, ?> ordinary = (Map<?, ?>) scenarios.get("ordinario");
         Map<?, ?> margin = (Map<?, ?>) scenarios.get("margine");
@@ -1091,6 +1144,10 @@ class RevisioneIvaServiceTest {
         assertEquals(new BigDecimal("41872.64"), margin.get("riportoNegativoFinale"));
         assertEquals(new BigDecimal("1327.41"), ordinary.get("ivaCreditoStimata100"));
         assertEquals(new BigDecimal("0.00"), ordinary.get("ivaCreditoStimata0"));
+        assertEquals(true, margin.get("scenarioStimato"));
+        assertEquals(false, scenarios.get("saldoUfficialeDisponibile"));
+        assertEquals(new BigDecimal("-200.00"), ordinary.get("saldoScenarioOrdinarioStimato0"));
+        assertEquals(new BigDecimal("-1527.41"), ordinary.get("saldoScenarioOrdinarioStimato100"));
         assertNull(result.get("saldoIvaProposto"));
         assertEquals(false, result.get("anteprimaCompleta"));
     }
@@ -1103,6 +1160,111 @@ class RevisioneIvaServiceTest {
         row.put("imponibile", base.toPlainString());
         row.put("imposta", tax.toPlainString());
         row.put("esigibilitaIva", "I");
+    }
+
+    @Test
+    void periodoQ4VuotoRestituisceScenariNumericiStimatiESaldoUfficialeIndisponibile() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(LocalDate.of(2026, 10, 1)), eq(LocalDate.of(2026, 12, 31)), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 5), 0));
+        MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
+        MargineGlobaleSimulator.Risultato empty = new MargineGlobaleSimulator.Risultato(false,
+            "ANTEPRIMA_NON_PERSISTENTE", 2026, 4, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of(),
+            List.of(), List.of(), "test");
+        when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(empty);
+
+        Map<String, Object> result = service(documents, mock(LiquidazionePeriodicaIvaRepository.class),
+            mock(LiquidazioneMargineGlobaleRepository.class), simulator)
+            .anteprimaAggregata(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31), BigDecimal.ZERO, BigDecimal.ZERO);
+
+        assertEquals(0, result.get("totaleDocumentiUnici"));
+        assertEquals(0, result.get("riepiloghiAnalizzati"));
+        assertNull(result.get("saldoIvaProposto"));
+        assertEquals(false, result.get("saldoUfficialeDisponibile"));
+        Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
+        assertEquals(true, scenarios.get("soloStima"));
+        assertEquals(false, scenarios.get("saldoUfficialeDisponibile"));
+        assertEquals(new BigDecimal("0.00"), ((Map<?, ?>) scenarios.get("margine")).get("saldoScenarioMargineStimato"));
+        assertEquals(new BigDecimal("0.00"), ((Map<?, ?>) scenarios.get("ordinario")).get("saldoScenarioOrdinarioStimato0"));
+        assertEquals(new BigDecimal("0.00"), ((Map<?, ?>) scenarios.get("ordinario")).get("saldoScenarioOrdinarioStimato100"));
+    }
+
+    @Test
+    void rianalisiQ4VenditaSingolaSuSnapshotLegacyEIdempotente() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo sale = document();
+        sale.setId(97L);
+        sale.setTipo(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        sale.setDataDocumento(LocalDate.of(2026, 11, 12));
+        ObjectMapper mapper = new ObjectMapper();
+        var root = mapper.readTree(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","importoTotaleDocumento":"190.32",
+              "datiBeniServiziCompleti":{
+                "DettaglioLinee":[{"NumeroLinea":"1","AliquotaIVA":"22.00","PrezzoTotale":"156.00"}],
+                "DatiRiepilogo":[{"AliquotaIVA":"22.00","ImponibileImporto":"156.00","Imposta":"34.32","EsigibilitaIVA":"I"}]}},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"156.00","imposta":"34.32","esigibilitaIva":"I"}]}
+            """));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) root.path("campiDocumento")).put("versioneParserIva", 1);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) root.path("campiDocumento")).remove("quadraturaIva");
+        sale.setDatiEstratti(mapper.writeValueAsString(root));
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(LocalDate.of(2026, 10, 1)), eq(LocalDate.of(2026, 12, 31)), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(sale), PageRequest.of(0, 25), 1));
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+
+        Map<String, Object> first = service.rianalizzaSnapshot(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31));
+        Map<String, Object> retry = service.rianalizzaSnapshot(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31));
+
+        assertEquals(1, first.get("analizzati"));
+        assertEquals(1, first.get("corretti"));
+        assertEquals(1, retry.get("invariati"));
+        assertEquals(0, retry.get("corretti"));
+        verify(documents, times(1)).save(sale);
+    }
+
+    @Test
+    void q4VenditaSingolaNonConfermataProduceDueScenariNumericiAlternativiSenzaDoppioConteggio() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo sale = document();
+        sale.setId(96L);
+        sale.setTipo(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        sale.setDataDocumento(LocalDate.of(2026, 11, 12));
+        sale.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"156.00","imposta":"34.32","esigibilitaIva":"I"}]}
+            """));
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(LocalDate.of(2026, 10, 1)), eq(LocalDate.of(2026, 12, 31)), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(sale), PageRequest.of(0, 5), 1));
+        MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
+        MargineGlobaleSimulator.Risultato empty = new MargineGlobaleSimulator.Risultato(false,
+            "ANTEPRIMA_NON_PERSISTENTE", 2026, 4, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of(),
+            List.of(), List.of(), "test");
+        when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(empty);
+
+        Map<String, Object> result = service(documents, mock(LiquidazionePeriodicaIvaRepository.class),
+            mock(LiquidazioneMargineGlobaleRepository.class), simulator)
+            .anteprimaAggregata(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31), BigDecimal.ZERO, BigDecimal.ZERO);
+
+        assertEquals(1, result.get("totaleDocumentiUnici"));
+        assertEquals(1, result.get("riepiloghiAnalizzati"));
+        assertNull(result.get("saldoIvaProposto"));
+        Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
+        Map<?, ?> margin = (Map<?, ?>) scenarios.get("margine");
+        Map<?, ?> ordinary = (Map<?, ?>) scenarios.get("ordinario");
+        assertEquals(new BigDecimal("190.32"), margin.get("venditeLorde"));
+        assertEquals(new BigDecimal("34.32"), margin.get("ivaStimataSulMargine"));
+        assertEquals(new BigDecimal("34.32"), ordinary.get("ivaDebitoStimata"));
+        assertEquals(new BigDecimal("34.32"), ordinary.get("saldoScenarioOrdinarioStimato0"));
+        assertEquals(new BigDecimal("34.32"), margin.get("saldoScenarioMargineStimato"));
+        assertEquals(false, scenarios.get("saldoUfficialeDisponibile"));
     }
 
     @Test
