@@ -15,7 +15,7 @@ public class MargineGlobaleSimulator {
     public enum Partitario { NESSUNO, CLIENTE, FORNITORE }
     public record Conto(String codice, boolean attivo, boolean movimentabile, Partitario partitario) {}
     public record PianoConti(Conto stockMargine, Conto fornitori, Conto clienti, Conto ricaviMargine, Conto ivaMargine, Conto costiRiparazione, Conto costiAccessori, Conto altriCosti) {}
-    public record Movimento(String id, LocalDate data, TipoMovimento tipo, FonteImporto fonteImporto, BigDecimal importoLordo, BigDecimal aliquotaIva, String veicoloId, String controparteId, TipoSpesa tipoSpesa, boolean spesaAmmessaAlMargine) {}
+    public record Movimento(String id, LocalDate data, TipoMovimento tipo, FonteImporto fonteImporto, BigDecimal importoLordo, BigDecimal aliquotaIva, String veicoloId, String documentoOrigineId, String controparteId, TipoSpesa tipoSpesa, boolean spesaAmmessaAlMargine) {}
     public record Richiesta(int anno, int trimestre, LocalDate dataInizio, LocalDate dataFine, BigDecimal riportoNegativoIniziale, boolean periodoAperto, PianoConti pianoConti, List<Movimento> movimenti) {}
     public record RigaSimulata(String conto, String descrizione, BigDecimal dare, BigDecimal avere, String controparteId) {}
     public record CausaleBozza(String codice, String descrizione, String tipoDocumento, List<String> righe, boolean autocontabilizza, String nota) {}
@@ -54,7 +54,11 @@ public class MargineGlobaleSimulator {
             boolean purchase=EnumSet.of(TipoMovimento.ACQUISTO_AUTO,TipoMovimento.NOTA_CREDITO_ACQUISTO,TipoMovimento.NOTA_DEBITO_ACQUISTO).contains(m.tipo());
             boolean sale=EnumSet.of(TipoMovimento.VENDITA_AUTO,TipoMovimento.NOTA_CREDITO_VENDITA,TipoMovimento.NOTA_DEBITO_VENDITA).contains(m.tipo());
             if ((purchase||sale||m.tipo()==TipoMovimento.SPESA_VEICOLO) && (m.controparteId()==null||m.controparteId().isBlank())) a.add(err("CONTROPARTE_MANCANTE",id,"Controparte mancante."));
-            if ((m.tipo()==TipoMovimento.ACQUISTO_AUTO||m.tipo()==TipoMovimento.VENDITA_AUTO||m.tipo()==TipoMovimento.SPESA_VEICOLO) && (m.veicoloId()==null||m.veicoloId().isBlank())) a.add(err("VEICOLO_MANCANTE",id,"Collegamento veicolo mancante."));
+            if (m.veicoloId()==null||m.veicoloId().isBlank()) a.add(err("VEICOLO_MANCANTE",id,"Collegamento veicolo mancante."));
+            boolean nota = m.tipo()==TipoMovimento.NOTA_CREDITO_ACQUISTO || m.tipo()==TipoMovimento.NOTA_DEBITO_ACQUISTO
+                || m.tipo()==TipoMovimento.NOTA_CREDITO_VENDITA || m.tipo()==TipoMovimento.NOTA_DEBITO_VENDITA;
+            if (nota && (m.documentoOrigineId()==null || m.documentoOrigineId().isBlank()))
+                a.add(err("DOCUMENTO_ORIGINE_MANCANTE",id,"La nota deve essere collegata al documento originario."));
             if (sale) {
                 if (m.aliquotaIva()==null || m.aliquotaIva().signum()<=0 || m.aliquotaIva().compareTo(new BigDecimal("100"))>=0)
                     a.add(err("ALIQUOTA_VENDITA_NON_VALIDA",id,"Ogni vendita/rettifica vendita richiede aliquota IVA valida per ripartire il margine."));
