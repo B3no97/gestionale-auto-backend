@@ -124,6 +124,11 @@ public class MargineGlobaleSimulator {
     private void validaConti(PianoConti p,List<Anomalia>a){
         if(p==null){a.add(err("PIANO_CONTI_ASSENTE",null,"Piano conti assente."));return;}
         check(p.stockMargine(),Partitario.NESSUNO,"stock margine",a);check(p.fornitori(),Partitario.FORNITORE,"fornitori",a);check(p.clienti(),Partitario.CLIENTE,"clienti",a);check(p.ricaviMargine(),Partitario.NESSUNO,"ricavi margine",a);check(p.ivaMargine(),Partitario.NESSUNO,"IVA margine",a);
+        Set<String> codici=new HashSet<>();
+        for(Conto conto:List.of(p.stockMargine(),p.fornitori(),p.clienti(),p.ricaviMargine(),p.ivaMargine())) {
+            if(conto!=null && conto.codice()!=null && !conto.codice().isBlank() && !codici.add(conto.codice()))
+                a.add(err("CONTO_DUPLICATO",null,"Lo stesso codice conto è assegnato a più ruoli: "+conto.codice()));
+        }
     }
     private void check(Conto c,Partitario expected,String label,List<Anomalia>a){
         if(c==null){a.add(err("CONTO_MANCANTE",null,"Conto mancante: "+label));return;}
@@ -145,6 +150,7 @@ public class MargineGlobaleSimulator {
         if(p==null||!valid(p.fornitori()))return;
         Conto cost=m.tipoSpesa()==TipoSpesa.RIPARAZIONE?p.costiRiparazione():m.tipoSpesa()==TipoSpesa.ACCESSORIA?p.costiAccessori():p.altriCosti();
         if(!valid(cost)){a.add(err("CONTO_SPESA_MANCANTE",m.id(),"Conto costo assente o non movimentabile."));return;}
+        if(cost.partitario()!=Partitario.NESSUNO){a.add(err("PARTITARIO_SPESA_INCOERENTE",m.id(),"Il conto costo non deve avere un partitario."));return;}
         out.add(new RigaSimulata(cost.codice(),"Costo lordo spesa veicolo; IVA da verificare",n,ZERO,null));
         out.add(new RigaSimulata(p.fornitori().codice(),"Debito fornitore spesa",ZERO,n,m.controparteId()));
     }
