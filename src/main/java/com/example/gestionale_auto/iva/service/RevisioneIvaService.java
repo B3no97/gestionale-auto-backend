@@ -95,6 +95,8 @@ public class RevisioneIvaService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
         verificaPeriodoAperto(documento.getDataDocumento());
         ObjectNode root = snapshot(documento.getDatiEstratti());
+        if (!quadraturaSnapshotOk(root)) throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Quadratura XML non validata/versione parser obsoleta. Eseguire prima la rianalisi dello snapshot e verificare DettaglioLinee, DatiRiepilogo e ImportoTotaleDocumento.");
         String tipoDocumentoXml = root.path("campiDocumento").path("tipoDocumento").asText(
             root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText(""))).toUpperCase();
         JsonNode riepiloghi = righeIvaDocumento(root);
@@ -376,6 +378,8 @@ public class RevisioneIvaService {
                     throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Documento fuori dal periodo selezionato.");
                 }
                 ObjectNode root = snapshot(d.getDatiEstratti());
+                if (!quadraturaSnapshotOk(root)) throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Quadratura XML non validata/versione parser obsoleta: rianalizzare e correggere prima della conferma massiva.");
                 if ("CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
                     esiti.add(Map.of("documentoId", id, "esito", "GIA_CONFERMATO",
                         "motivo", "Revisione N5 già confermata: nessuna seconda scrittura o duplicazione audit."));
@@ -504,6 +508,7 @@ public class RevisioneIvaService {
         Map<String, BigDecimal> imposteConfermate = new TreeMap<>();
         Map<String, BigDecimal> differenzeConfermate = new TreeMap<>();
         BigDecimal ivaDebito = ZERO, ivaCredito = ZERO;
+        boolean quadraturaAggregataOk = true;
         List<MargineGlobaleSimulator.Movimento> movimentiMargine = new ArrayList<>();
         List<String> anomalie = new ArrayList<>();
         ScenarioAccumulator scenarioMargine = new ScenarioAccumulator();
@@ -521,7 +526,12 @@ public class RevisioneIvaService {
             documentiAnalizzati++;
             String xmlDirection = direzioneDocumento(d, root);
             boolean revisioneConfermata = "CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText());
-            accumulaScenari(scenarioMargine, scenarioOrdinario, d, root, xmlRows, xmlDirection, revisioneConfermata);
+            if (!quadraturaSnapshotOk(root)) {
+                quadraturaAggregataOk = false;
+                anomalie.add("Documento #" + d.getId() + ": quadratura XML assente, non valida o parser obsoleto; rianalisi obbligatoria. Escluso dagli scenari.");
+            } else {
+                accumulaScenari(scenarioMargine, scenarioOrdinario, d, root, xmlRows, xmlDirection, revisioneConfermata);
+            }
             BigDecimal documentSign = "NOTA_CREDITO".equals(d.getTipo().name()) ? new BigDecimal("-1") : BigDecimal.ONE;
             for (JsonNode xmlRow : xmlRows) {
                 String key = xmlDirection + "|Aliquota " + Objects.toString(xmlRow.path("aliquotaIva").asText(null), "—")
@@ -529,6 +539,13 @@ public class RevisioneIvaService {
                     + "|Esigibilità " + Objects.toString(xmlRow.path("esigibilitaIva").asText(null), "I");
                 imponibiliXml.merge(key, nvl(dec(xmlRow.path("imponibile"))).multiply(documentSign), BigDecimal::add);
                 BigDecimal xmlTax = dec(xmlRow.path("imposta"));
+                String nature = xmlRow.path("natura").asText("");
+                BigDecimal rate = dec(xmlRow.path("aliquotaIva"));
+                if (nature.toUpperCase(Locale.ROOT).startsWith("N1") && rate != null && rate.signum() > 0) {
+                    anomalie.add("Documento #" + d.getId() + ": Natura N1 con aliquota positiva; classificazione manuale obbligatoria e riga esclusa dagli scenari.");
+                } else if (nature.toUpperCase(Locale.ROOT).startsWith("N4")) {
+                    anomalie.add("Documento #" + d.getId() + ": Natura N4 richiede scelta manuale e riferimento normativo; riga esclusa dagli scenari.");
+                }
                 if (xmlTax != null) imposteXml.merge(key, xmlTax.multiply(documentSign), BigDecimal::add);
                 BigDecimal expectedTax = calcolaImposta(dec(xmlRow.path("imponibile")), dec(xmlRow.path("aliquotaIva")), xmlRow.path("natura").asText(null));
                 if (expectedTax != null) imposteAttese.merge(key, expectedTax.multiply(documentSign), BigDecimal::add);
@@ -563,6 +580,16 @@ public class RevisioneIvaService {
                         + ": trattamento IVA ALTRO non incluso automaticamente nel saldo.");
                 }
 
+                if (classification.contains("MARGINE") && !"REGIME_MARGINE".equals(treatment)) {
+                    anomalie.add("Documento #" + d.getId() + ", riga " + row.path("numeroRiga").asInt()
+                        + ": classificazione margine associata a trattamento diverso da REGIME_MARGINE; esclusa dal saldo.");
+                    continue;
+                }
+                if ("REGIME_MARGINE".equals(treatment) && !classification.contains("MARGINE")) {
+                    anomalie.add("Documento #" + d.getId() + ", riga " + row.path("numeroRiga").asInt()
+                        + ": trattamento REGIME_MARGINE senza classificazione margine coerente; esclusa dal saldo.");
+                    continue;
+                }
                 if ("ORDINARIO".equals(treatment) && !classification.contains("MARGINE")) {
                     if ("VENDITA".equals(direction)) ivaDebito = ivaDebito.add(tax.multiply(documentSign));
                     else ivaCredito = ivaCredito.add(tax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
@@ -577,7 +604,9 @@ public class RevisioneIvaService {
                         ivaCredito = ivaCredito.add(reverseTax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
                     }
                 }
-                creaMovimentoMargine(movimentiMargine, d, row, direction, classification, dal, al);
+                if ("REGIME_MARGINE".equals(treatment) && classification.contains("MARGINE")) {
+                    creaMovimentoMargine(movimentiMargine, d, row, direction, classification, dal, al);
+                }
             }
           }
           if (page.hasNext()) pageRequest = page.nextPageable();
@@ -593,9 +622,10 @@ public class RevisioneIvaService {
         // Con aliquote multiple il simulatore ripartisce il margine positivo in proporzione ai corrispettivi per aliquota,
         // come previsto dalla disciplina dei registri del metodo globale (art. 38, c. 4, DL 41/1995).
         BigDecimal carry = riportoNegativoIniziale;
-        MargineGlobaleSimulator.Risultato margine = simulatoreMargine.simula(
-            richiestaSimulatore(dal, al, carry, movimentiMargine));
-        boolean completo = nonConfermati == 0 && anomalie.isEmpty() && !margine.bloccato();
+        MargineGlobaleSimulator.Risultato margine = quadraturaAggregataOk
+            ? simulatoreMargine.simula(richiestaSimulatore(dal, al, carry, movimentiMargine)) : null;
+        boolean completo = quadraturaAggregataOk && nonConfermati == 0 && anomalie.isEmpty()
+            && margine != null && !margine.bloccato();
         BigDecimal saldo = completo ? money(ivaDebito.subtract(ivaCredito).add(margine.ivaSuMargine()).subtract(creditoIvaPrecedente)) : null;
         List<Map<String, Object>> gruppi = new ArrayList<>();
         Set<String> keys = new TreeSet<>(imponibiliXml.keySet());
@@ -621,7 +651,9 @@ public class RevisioneIvaService {
         result.put("gruppiIva", gruppi);
         result.put("quadraturaDocumenti", Map.of("totale", documentiAnalizzati, "confermati", confermati,
             "daConfermare", nonConfermati, "coerente", documentiAnalizzati == confermati + nonConfermati));
-        result.put("scenariStimati", creaScenariStimati(scenarioMargine, scenarioOrdinario, riportoNegativoIniziale, creditoIvaPrecedente));
+        result.put("scenariStimati", quadraturaAggregataOk
+            ? creaScenariStimati(scenarioMargine, scenarioOrdinario, riportoNegativoIniziale, creditoIvaPrecedente)
+            : Map.of("soloStima", true, "abilitati", false, "motivo", "Scenari sospesi: almeno un documento non supera la quadratura XML o usa un parser obsoleto.", "alimentazioneLiquidazione", false));
         result.put("totaleImpostaXml", money(imposteXml.values().stream().reduce(ZERO, BigDecimal::add)));
         result.put("totaleImpostaCalcolata", money(imposteAttese.values().stream().reduce(ZERO, BigDecimal::add)));
         result.put("differenzaImpostaXmlCalcolata", money(imposteXml.values().stream().reduce(ZERO, BigDecimal::add).subtract(imposteAttese.values().stream().reduce(ZERO, BigDecimal::add))));
@@ -630,6 +662,7 @@ public class RevisioneIvaService {
         result.put("creditoIvaPrecedente", money(creditoIvaPrecedente));
         result.put("riportoNegativoIniziale", money(riportoNegativoIniziale));
         result.put("margineGlobale", margine);
+        result.put("quadraturaXmlAggregataCoerente", quadraturaAggregataOk);
         result.put("anomalie", anomalie);
         result.put("anteprimaCompleta", completo);
         result.put("saldoIvaProposto", saldo);
