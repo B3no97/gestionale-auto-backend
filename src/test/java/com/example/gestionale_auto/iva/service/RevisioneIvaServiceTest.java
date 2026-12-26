@@ -64,7 +64,7 @@ class RevisioneIvaServiceTest {
     }
 
     private RevisioneIvaDocumentoRequest venditaOrdinaria() {
-        return new RevisioneIvaDocumentoRequest("VENDITA", null, List.of(
+        return new RevisioneIvaDocumentoRequest("VENDITA", "Vendita ordinaria: veicolo non ammissibile al regime margine secondo documentazione", List.of(
             new RigaRevisioneIvaRequest(1, "ORDINARIO", new BigDecimal("100.00"),
                 new BigDecimal("22.00"), null, null, "VENDITA_ORDINARIA",
                 false, null, null, null, null)));
