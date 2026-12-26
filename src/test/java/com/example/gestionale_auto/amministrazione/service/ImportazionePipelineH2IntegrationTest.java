@@ -158,7 +158,7 @@ class ImportazionePipelineH2IntegrationTest {
         DocumentoAmministrativo acquisito = automazione.conferma(richiesta(preview, null));
         assertEquals("CONTABILIZZATA", stato(acquisito));
         assertNotNull(acquisito.getAnagrafica());
-        assertEquals(cfg.fornitore().getId(), acquisito.getAnagrafica().getId());
+        assertEquals(cfg.fornitore().getId(), documenti.findAllByOrderByDataDocumentoDescIdDesc().get(0).getAnagrafica().getId());
         assertEquals(1, anagrafiche.count());
         assertEquals(1, primeNote.count());
     }
@@ -194,10 +194,11 @@ class ImportazionePipelineH2IntegrationTest {
         DocumentoAmministrativo acquisito = automazione.conferma(
             new ImportazioneConfermaRequest(documento, mapper.writeValueAsString(snapshot)));
         assertEquals("CONTABILIZZATA", stato(acquisito));
-        assertNotNull(acquisito.getAnagrafica());
-        assertEquals("Cliente sintetico", acquisito.getAnagrafica().getDenominazione());
-        assertEquals("09876543210", acquisito.getAnagrafica().getPartitaIva());
-        assertEquals(AnagraficaAmministrativa.Ruolo.CLIENTE, acquisito.getAnagrafica().getRuolo());
+        AnagraficaAmministrativa controparteCreata = anagrafiche.findAllByOrderByDenominazioneAsc().get(0);
+        assertEquals("Cliente sintetico", controparteCreata.getDenominazione());
+        assertEquals("09876543210", controparteCreata.getPartitaIva());
+        assertEquals(AnagraficaAmministrativa.Ruolo.CLIENTE, controparteCreata.getRuolo());
+        assertEquals(controparteCreata.getId(), documenti.findAllByOrderByDataDocumentoDescIdDesc().get(0).getAnagrafica().getId());
         assertEquals(1, anagrafiche.count());
         assertEquals(1, primeNote.count());
     }
@@ -208,7 +209,7 @@ class ImportazionePipelineH2IntegrationTest {
         configuraContabilita(true);
         creaPeriodoAperto();
         for (String totaleXml : List.of("", "<ImportoTotaleDocumento>NON_NUMERICO</ImportoTotaleDocumento>")) {
-            String xml = new String(xmlAcquisto().getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8)
+            String xml = new String(xmlAcquisto().getBytes(), StandardCharsets.UTF_8)
                 .replace("<ImportoTotaleDocumento>122.00</ImportoTotaleDocumento>", totaleXml);
             ImportazionePreview preview = parser.analizza(new MockMultipartFile(
                 "file", "totale-incompleto.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8)));
@@ -221,7 +222,9 @@ class ImportazionePipelineH2IntegrationTest {
             DocumentoAmministrativo acquisito = automazione.conferma(
                 new ImportazioneConfermaRequest(documento, mapper.writeValueAsString(snapshot)));
             assertEquals("DA_VERIFICARE", stato(acquisito));
-            assertTrue(motivazione(acquisito).contains("totale"));
+            assertTrue(totaleXml.isEmpty()
+                ? motivazione(acquisito).contains("totale documento")
+                : motivazione(acquisito).contains("importo non numerico"));
             assertEquals(0, primeNote.count());
         }
     }
