@@ -153,7 +153,7 @@ class PartitarioMastroJpaIntegrationTest {
             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         assertEquals(0, totaleDare.compareTo(totaleAvere));
-        assertEquals(0, totaleDare.compareTo(new BigDecimal("200.00")));
+        assertEquals(0, totaleDare.compareTo(new BigDecimal("140.00")));
         assertEquals(0, totaleAvere.compareTo(new BigDecimal("200.00")));
     }
 
@@ -263,18 +263,28 @@ class PartitarioMastroJpaIntegrationTest {
         primaNota.setUtenteCreazione("integration-test");
 
         return salvaRegistrazioneSuConti(data, descrizione, anagrafica, creditiClienti,
-            contropartita, dareCliente, avereCliente, stato);
+            contropartita, dareCliente, avereCliente, stato, stornoDi);
     }
 
     private PrimaNota salvaRegistrazioneSuConti(
             LocalDate data, String descrizione, AnagraficaAmministrativa anagrafica,
             ContoContabile contoPartitario, ContoContabile contoContropartita,
             BigDecimal darePartitario, BigDecimal averePartitario, StatoPrimaNota stato) {
+        return salvaRegistrazioneSuConti(data, descrizione, anagrafica, contoPartitario,
+            contoContropartita, darePartitario, averePartitario, stato, null);
+    }
+
+    private PrimaNota salvaRegistrazioneSuConti(
+            LocalDate data, String descrizione, AnagraficaAmministrativa anagrafica,
+            ContoContabile contoPartitario, ContoContabile contoContropartita,
+            BigDecimal darePartitario, BigDecimal averePartitario, StatoPrimaNota stato,
+            PrimaNota stornoDi) {
         PrimaNota primaNota = new PrimaNota();
         primaNota.setDataRegistrazione(data);
         primaNota.setDescrizione(descrizione);
         primaNota.setOrigine(OriginePrimaNota.MANUALE);
         primaNota.setStato(stato);
+        primaNota.setStornoDi(stornoDi);
         primaNota.setUtenteCreazione("integration-test");
 
         RigaPrimaNota rigaPartitario = new RigaPrimaNota();
