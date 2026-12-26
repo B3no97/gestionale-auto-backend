@@ -158,6 +158,14 @@ public class AmministrazioneService {
         return storage.leggi(allegato.getPercorsoStorage());
     }
 
+    public String presignedDownloadUrl(String percorsoStorage) {
+        return storage.presignedDownloadUrl(percorsoStorage);
+    }
+
+    public long presignedDownloadTtlSeconds() {
+        return storage.presignedDownloadTtlSeconds();
+    }
+
     private String nomeOriginaleSicuro(String nome) {
         if (nome == null || nome.isBlank()) return "documento";
         String sicuro = nome.replaceAll("[\\\\/\\p{Cntrl}]", "_");
