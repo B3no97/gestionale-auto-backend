@@ -579,6 +579,7 @@ public class RevisioneIvaService {
         result.put("documentoId", d.getId()); result.put("tipo", d.getTipo()); result.put("numeroDocumento", d.getNumeroDocumento());
         result.put("dataDocumento", d.getDataDocumento()); result.put("imponibileDocumento", d.getImponibile()); result.put("impostaDocumento", d.getImposta()); result.put("totaleDocumento", d.getTotale()); result.put("direzioneSuggerita", root.path("direzioneConfermata").asText(root.path("campiDocumento").path("direzioneSuggerita").asText(null)));
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
+        result.put("ammessaAlMargineDocumentata", root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false));
         result.put("righe", rows); result.put("totaleImpostaXml", money(xmlTax)); result.put("totaleImpostaAttesa", money(expectedTax));
         result.put("speseAccessorieDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("SpeseAccessorie").asText(null));
         result.put("arrotondamentoDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("Arrotondamento").asText(null));
