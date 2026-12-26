@@ -628,6 +628,8 @@ public class RevisioneIvaService {
         result.put("totaleImpostaXml", money(imposteXml.values().stream().reduce(ZERO, BigDecimal::add)));
         result.put("totaleImpostaCalcolata", money(imposteAttese.values().stream().reduce(ZERO, BigDecimal::add)));
         result.put("differenzaImpostaXmlCalcolata", money(imposteXml.values().stream().reduce(ZERO, BigDecimal::add).subtract(imposteAttese.values().stream().reduce(ZERO, BigDecimal::add))));
+        result.put("totaleImpostaConfermata", money(imposteConfermate.values().stream().reduce(ZERO, BigDecimal::add)));
+        result.put("totaleDifferenzaImpostaConfermata", money(differenzeConfermate.values().stream().reduce(ZERO, BigDecimal::add)));
         result.put("ivaDebitoOrdinariaEReverse", money(ivaDebito));
         result.put("ivaCreditoDetraibile", money(ivaCredito));
         result.put("creditoIvaPrecedente", money(creditoIvaPrecedente));
