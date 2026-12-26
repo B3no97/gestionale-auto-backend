@@ -4,6 +4,15 @@ import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale;
 import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.bouncycastle.cms.CMSProcessableByteArray;
+import org.bouncycastle.cms.CMSSignedData;
+import org.bouncycastle.cms.CMSSignedDataGenerator;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.springframework.transaction.annotation.Transactional;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -51,6 +60,72 @@ class CodaImportazioniServiceTest {
         assertNotNull(result.sha256());
         verify(storage).salva(file);
         verify(repository).save(any(ImportazioneDocumentale.class));
+    }
+
+    @Test
+    void acquisizioneZipProcessa50Documenti50MetadatiEIlRetryDeduplicaSenzaNuoviUpload() throws Exception {
+        ImportazioneDocumentoService parser = mock(ImportazioneDocumentoService.class);
+        ImportazionePreview preview = new ImportazionePreview(
+            "XML_FATTURAPA", "PARSING_XML", "FATTURA_ACQUISTO",
+            Map.of(), Map.of(), Map.of(), List.of(), List.of(), List.of(), Map.of(), null, List.of()
+        );
+        when(parser.analizza(any())).thenReturn(preview);
+        ImportazioneZipService zip = new ImportazioneZipService(parser);
+        ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
+        StorageDocumentiService storage = mock(StorageDocumentiService.class);
+        Map<String, ImportazioneDocumentale> archiviate = new HashMap<>();
+        when(repository.findFirstBySha256OrderByCreatoIlDesc(anyString()))
+            .thenAnswer(invocation -> Optional.ofNullable(archiviate.get(invocation.getArgument(0))));
+        when(repository.save(any(ImportazioneDocumentale.class))).thenAnswer(invocation -> {
+            ImportazioneDocumentale entity = invocation.getArgument(0);
+            archiviate.put(entity.getSha256(), entity);
+            return entity;
+        });
+        when(storage.salva(any())).thenReturn("r2:amministrazione/test/fattura.xml");
+
+        CodaImportazioniService service = new CodaImportazioniService(
+            parser, zip, mock(ImportazioneAutomaticaService.class), repository, storage, new ObjectMapper()
+        );
+        MockMultipartFile archivio = zipCinquantaDocumentiECinquantaMetadati();
+
+        var prima = service.acquisisciZip(archivio);
+        assertEquals(50, prima.size());
+        assertEquals(50, archiviate.size());
+        verify(storage, times(50)).salva(any());
+
+        var retry = service.acquisisciZip(archivio);
+        assertEquals(50, retry.size());
+        assertEquals(50, archiviate.size());
+        verify(storage, times(50)).salva(any());
+        verify(repository, times(50)).save(any(ImportazioneDocumentale.class));
+        verify(parser, times(100)).analizza(any());
+
+        assertNull(CodaImportazioniService.class.getMethod("acquisisciZip", org.springframework.web.multipart.MultipartFile.class)
+            .getAnnotation(Transactional.class), "Il batch ZIP non deve aprire una transazione unica");
+    }
+
+    private MockMultipartFile zipCinquantaDocumentiECinquantaMetadati() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            for (int i = 0; i < 31; i++) {
+                zip.putNextEntry(new ZipEntry("Fatture/fattura-" + i + ".xml"));
+                zip.write(("<FatturaElettronica><Numero>XML-" + i + "</Numero></FatturaElettronica>").getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+            for (int i = 0; i < 19; i++) {
+                byte[] xml = ("<FatturaElettronica><Numero>P7M-" + i + "</Numero></FatturaElettronica>").getBytes(StandardCharsets.UTF_8);
+                byte[] cms = new CMSSignedDataGenerator().generate(new CMSProcessableByteArray(xml), true).getEncoded();
+                zip.putNextEntry(new ZipEntry("Fatture/firmata-" + i + ".xml.p7m"));
+                zip.write(cms);
+                zip.closeEntry();
+            }
+            for (int i = 0; i < 50; i++) {
+                zip.putNextEntry(new ZipEntry("Fatture/fattura-" + i + "_metadato.xml"));
+                zip.write("<Metadati/>".getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+        }
+        return new MockMultipartFile("file", "fatture-sintetiche.zip", "application/zip", bytes.toByteArray());
     }
 
     @Test
