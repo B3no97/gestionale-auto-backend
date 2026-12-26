@@ -297,7 +297,7 @@ public class RevisioneIvaService {
                         "motivo", "La conferma massiva è riservata a fatture N5 coerenti, con direzione certa, veicolo e aliquota margine già presenti nello snapshot. Tutte le altre fatture richiedono scelta manuale di Simone."));
                     continue;
                 }
-                conferma(id, new RevisioneIvaDocumentoRequest("VENDITA", null, rows));
+                conferma(id, new RevisioneIvaDocumentoRequest(direction, null, rows));
                 confermati++;
                 esiti.add(Map.of("documentoId", id, "esito", "CONFERMATO_STAGING",
                     "motivo", "N5 coerente con veicolo e aliquota margine già documentati. Nessuna liquidazione alimentata."));
