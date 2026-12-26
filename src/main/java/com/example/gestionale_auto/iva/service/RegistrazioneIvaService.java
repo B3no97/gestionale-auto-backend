@@ -151,6 +151,32 @@ public class RegistrazioneIvaService {
             }
             registrazione.setAvvisi(String.join("\n", avvisi));
             registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
+            // Conserva una copia delle righe manuali nello snapshot amministrativo senza sovrascrivere l'XML originale.
+            try {
+                com.fasterxml.jackson.databind.node.ObjectNode snapshot = documento.getDatiEstratti() == null
+                    || documento.getDatiEstratti().isBlank()
+                    ? objectMapper.createObjectNode()
+                    : (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(documento.getDatiEstratti());
+                com.fasterxml.jackson.databind.node.ArrayNode manualRows = objectMapper.createArrayNode();
+                for (RigaRegistrazioneIvaRequest r : request.righe()) {
+                    com.fasterxml.jackson.databind.node.ObjectNode item = objectMapper.createObjectNode();
+                    item.put("numeroRiga", r.numeroRiga());
+                    if (r.aliquotaIva() != null) item.put("aliquotaIva", r.aliquotaIva()); else item.putNull("aliquotaIva");
+                    if (r.natura() != null) item.put("natura", r.natura()); else item.putNull("natura");
+                    item.put("imponibile", r.imponibile()); item.put("imposta", r.imposta());
+                    if (r.esigibilitaIva() != null) item.put("esigibilitaIva", r.esigibilitaIva());
+                    if (r.riferimentoNormativo() != null) item.put("riferimentoNormativo", r.riferimentoNormativo());
+                    item.put("origine", "INSERIMENTO_MANUALE");
+                    manualRows.add(item);
+                }
+                snapshot.set("riepiloghiIvaManuali", manualRows);
+                snapshot.put("origineRiepiloghiIva", "INSERIMENTO_MANUALE");
+                documento.setDatiEstratti(objectMapper.writeValueAsString(snapshot));
+                documenti.save(documento);
+            } catch (JsonProcessingException e) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Impossibile conservare lo snapshot delle righe IVA manuali.", e);
+            }
             RegistrazioneIva salvata = registrazioni.save(registrazione);
             registraEvento(salvata, EventoRegistrazioneIva.Tipo.CREAZIONE_BOZZA,
                 "Bozza IVA inserita manualmente. " + (request.motivo() == null ? "" : request.motivo()),
