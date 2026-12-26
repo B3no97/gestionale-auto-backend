@@ -31,6 +31,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -186,11 +187,7 @@ class ImportazionePipelineH2IntegrationTest {
         ImportazionePreview preview = parser.analizza(xmlVendita());
         ObjectNode snapshot = mapper.valueToTree(preview);
         snapshot.put("direzioneConfermata", "VENDITA");
-        DocumentoRequest documento = new DocumentoRequest(
-            DocumentoAmministrativo.Tipo.FATTURA_VENDITA, DocumentoAmministrativo.Stato.REGISTRATO,
-            "V-NEW-1", LocalDate.of(2026, 12, 20), null, null,
-            new BigDecimal("100.00"), new BigDecimal("22.00"), new BigDecimal("122.00"),
-            "EUR", "Vendita con controparte automatica");
+        DocumentoRequest documento = documentoDaPreview(preview, DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
         DocumentoAmministrativo acquisito = automazione.conferma(
             new ImportazioneConfermaRequest(documento, mapper.writeValueAsString(snapshot)));
         assertEquals("CONTABILIZZATA", stato(acquisito));
@@ -360,12 +357,21 @@ class ImportazionePipelineH2IntegrationTest {
     private ImportazioneConfermaRequest richiesta(ImportazionePreview preview, Long anagraficaId) throws Exception {
         ObjectNode snapshot = mapper.valueToTree(preview);
         snapshot.put("direzioneConfermata", "ACQUISTO");
-        DocumentoRequest documento = new DocumentoRequest(
-            DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO, DocumentoAmministrativo.Stato.REGISTRATO,
-            "A-TEST-1", LocalDate.of(2026, 12, 20), null, null,
-            new BigDecimal("100.00"), new BigDecimal("22.00"), new BigDecimal("122.00"),
-            "EUR", "Fattura sintetica acquisto");
+        DocumentoRequest documento = documentoDaPreview(preview, DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
         return new ImportazioneConfermaRequest(documento, mapper.writeValueAsString(snapshot));
+    }
+
+    private DocumentoRequest documentoDaPreview(ImportazionePreview preview, DocumentoAmministrativo.Tipo tipo) {
+        var campi = preview.campiDocumento();
+        return new DocumentoRequest(
+            tipo, DocumentoAmministrativo.Stato.REGISTRATO,
+            Objects.toString(campi.get("numero"), null),
+            LocalDate.parse(Objects.toString(campi.get("data"))),
+            null, null,
+            new BigDecimal(Objects.toString(campi.get("imponibile"))),
+            new BigDecimal(Objects.toString(campi.get("imposta"))),
+            new BigDecimal(Objects.toString(campi.get("totale"))),
+            "EUR", "Documento acquisito dai dati estratti");
     }
 
     private MockMultipartFile xmlAcquisto() {
