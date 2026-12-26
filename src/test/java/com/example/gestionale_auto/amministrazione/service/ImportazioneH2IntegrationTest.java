@@ -4,6 +4,7 @@ import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.dto.*;
 import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
+import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.bouncycastle.cms.CMSProcessableByteArray;
 import org.bouncycastle.cms.CMSSignedData;
@@ -51,6 +52,7 @@ class ImportazioneH2IntegrationTest {
     @Autowired private CodaImportazioniService coda;
     @Autowired private ConfermaMassivaImportazioniService massiva;
     @Autowired private ImportazioneDocumentaleRepository repository;
+    @Autowired private DocumentoAmministrativoRepository documenti;
 
     @MockBean private StorageDocumentiService storage;
     @MockBean private ImportazioneAutomaticaService automazione;
@@ -61,6 +63,51 @@ class ImportazioneH2IntegrationTest {
         when(storage.salva(any())).thenAnswer(invocation ->
             "h2-test/" + repository.count() + "/" + invocation.getArgument(0, org.springframework.web.multipart.MultipartFile.class).getOriginalFilename());
         doNothing().when(storage).elimina(any());
+    }
+
+
+    @Test
+    void retryRecuperaDocumentoGiaCommitatoSenzaRicrearlo() throws Exception {
+        ImportazioneDocumentale codaItem = new ImportazioneDocumentale();
+        codaItem.setNomeOriginale("fattura-retry.xml");
+        codaItem.setTipoContenuto("application/xml");
+        codaItem.setDimensioneBytes(100);
+        codaItem.setSha256("sha-retry-unique");
+        codaItem.setPercorsoStorage("h2-test/originale-retry.xml");
+        codaItem.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
+        codaItem.setAnteprimaJson("{}");
+        codaItem = repository.saveAndFlush(codaItem);
+
+        DocumentoAmministrativo giaCreato = new DocumentoAmministrativo();
+        giaCreato.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        giaCreato.setStato(DocumentoAmministrativo.Stato.BOZZA);
+        giaCreato.setDataDocumento(java.time.LocalDate.of(2026, 12, 20));
+        giaCreato.setImponibile(new java.math.BigDecimal("100.00"));
+        giaCreato.setImposta(new java.math.BigDecimal("22.00"));
+        giaCreato.setTotale(new java.math.BigDecimal("122.00"));
+        giaCreato.setDatiEstratti("{\\"importazioneCodaId\\":" + codaItem.getId()
+            + ",\\"importazioneCodaSha256\\":\\"sha-retry-unique\\"}");
+        giaCreato = documenti.saveAndFlush(giaCreato);
+        Long documentoId = giaCreato.getId();
+
+        DocumentoRequest richiestaDocumento = new DocumentoRequest(
+            DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO, DocumentoAmministrativo.Stato.BOZZA,
+            "R-1", java.time.LocalDate.of(2026, 12, 20), null, null,
+            new java.math.BigDecimal("100.00"), new java.math.BigDecimal("22.00"),
+            new java.math.BigDecimal("122.00"), "EUR", "Retry sintetico");
+
+        DocumentoAmministrativo recuperato = coda.conferma(codaItem.getId(),
+            new ImportazioneConfermaRequest(richiestaDocumento, null));
+
+        assertEquals(documentoId, recuperato.getId());
+        ImportazioneDocumentale aggiornato = repository.findById(codaItem.getId()).orElseThrow();
+        assertEquals(ImportazioneDocumentale.Stato.REGISTRATA, aggiornato.getStato());
+        assertEquals(documentoId, aggiornato.getDocumentoId());
+        assertNull(aggiornato.getPercorsoStorage());
+        verifyNoInteractions(automazione);
+        verify(storage, never()).leggi(anyString());
+        verify(storage).elimina("h2-test/originale-retry.xml");
+        assertEquals(1, documenti.count());
     }
 
     @Test
