@@ -204,7 +204,7 @@ public class RevisioneIvaService {
     public Map<String, Object> confermaMassiva(RevisioneIvaMassivaRequest request) {
         if (request == null || request.dal() == null || request.al() == null || request.dal().isAfter(request.al())
                 || request.documentoIds() == null || request.documentoIds().isEmpty()
-                || request.documentoIds().size() > 5 || request.documentoIds().contains(null)
+                || request.documentoIds().size() > 5 || request.documentoIds().stream().anyMatch(Objects::isNull)
                 || new HashSet<>(request.documentoIds()).size() != request.documentoIds().size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "La conferma massiva accetta da 1 a 5 documenti per blocco.");
