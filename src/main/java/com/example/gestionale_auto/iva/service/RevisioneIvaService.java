@@ -544,12 +544,14 @@ public class RevisioneIvaService {
                 if ("ORDINARIO".equals(treatment) && !classification.contains("MARGINE")) {
                     if ("VENDITA".equals(direction)) ivaDebito = ivaDebito.add(tax.multiply(documentSign));
                     else ivaCredito = ivaCredito.add(tax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
-                } else if ("REVERSE_CHARGE".equals(treatment) && !classification.contains("MARGINE")) {
+                } else if ("REVERSE_CHARGE".equals(treatment)) {
                     BigDecimal rate = dec(row.path("aliquotaConfermata"));
                     if (rate == null) rate = dec(original.path("aliquotaIva"));
                     BigDecimal reverseTax = rate == null ? tax : money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
+                    // Il reverse charge genera sempre IVA a debito; sulle riparazioni/accessorie
+                    // inerenti a beni in margine la detrazione è esclusa (art. 36, c. 4).
                     ivaDebito = ivaDebito.add(reverseTax.multiply(documentSign));
-                    if ("ACQUISTO".equals(direction)) {
+                    if ("ACQUISTO".equals(direction) && !classification.contains("MARGINE")) {
                         ivaCredito = ivaCredito.add(reverseTax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
                     }
                 }
