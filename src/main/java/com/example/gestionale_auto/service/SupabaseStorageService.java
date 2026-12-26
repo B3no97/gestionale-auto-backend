@@ -182,7 +182,15 @@ public class SupabaseStorageService {
         if (url == null || url.isBlank()) return url;
         R2StorageService r2 = r2Storage.getIfAvailable();
         if (r2 == null || !isLegacyManagedPublicUrl(url)) return url;
-        return r2.publicImageUrl(extractRelativePath(url));
+        String migratedUrl = r2.publicImageUrl(extractRelativePath(url));
+        try {
+            // R2_UPLOAD_ENABLED può restare false dopo la migrazione: gli upload successivi
+            // continuano allora su Supabase e non devono essere riscritti verso copie inesistenti.
+            return r2.publicImageExists(migratedUrl) ? migratedUrl : url;
+        } catch (RuntimeException e) {
+            log.warn("Verifica copia immagine R2 non disponibile: tipo={}", e.getClass().getSimpleName());
+            return url;
+        }
     }
 
     /** Verifica che l'URL appartenga esattamente al bucket e alla cartella gestita. */
