@@ -109,22 +109,15 @@ public class MargineGlobaleSimulator {
         BigDecimal total=byRate.values().stream().reduce(ZERO,BigDecimal::add);
         if(total.signum()<=0 || byRate.isEmpty()) { a.add(err("CORRISPETTIVI_MANCANTI",null,"Margine positivo senza corrispettivi di vendita con aliquota.")); return List.of(); }
         if(byRate.values().stream().anyMatch(v->v.signum()<=0)) { a.add(err("CORRISPETTIVI_NON_POSITIVI",null,"Una aliquota ha corrispettivi netti non positivi dopo le rettifiche.")); return List.of(); }
-        BigDecimal max=byRate.values().stream().max(BigDecimal::compareTo).orElseThrow();
-        BigDecimal percentuali=ZERO, margini=ZERO;
-        List<RipartizioneIva> result=new ArrayList<>();
+        BigDecimal allocated=ZERO; List<RipartizioneIva> result=new ArrayList<>();
         List<Map.Entry<BigDecimal,BigDecimal>> entries=new ArrayList<>(byRate.entrySet());
-        for(var e:entries) {
-            boolean quotaResidua=e.getValue().compareTo(max)==0 && entries.stream()
-                .filter(x->x.getValue().compareTo(max)==0).findFirst().orElseThrow().getKey().compareTo(e.getKey())==0;
-            BigDecimal percentuale=quotaResidua?new BigDecimal("100.00").subtract(percentuali):
-                e.getValue().multiply(new BigDecimal("100")).divide(total,2,RoundingMode.HALF_UP);
-            if(!quotaResidua) percentuali=percentuali.add(percentuale);
-            BigDecimal lordo=quotaResidua?margin.subtract(margini):
-                margin.multiply(percentuale).divide(new BigDecimal("100"),2,RoundingMode.HALF_UP);
-            if(!quotaResidua) margini=margini.add(lordo);
-            BigDecimal base=money(lordo.multiply(new BigDecimal("100")).divide(new BigDecimal("100").add(e.getKey()),2,RoundingMode.HALF_UP));
-            BigDecimal tax=money(lordo.subtract(base));
-            result.add(new RipartizioneIva(e.getKey(),money(e.getValue()),money(lordo),base,tax));
+        for(int i=0;i<entries.size();i++) {
+            var e=entries.get(i); boolean last=i==entries.size()-1;
+            BigDecimal gross=last?money(margin.subtract(allocated)):money(margin.multiply(e.getValue()).divide(total,2,RoundingMode.HALF_UP));
+            if(!last) allocated=allocated.add(gross);
+            BigDecimal base=money(gross.multiply(new BigDecimal("100")).divide(new BigDecimal("100").add(e.getKey()),2,RoundingMode.HALF_UP));
+            BigDecimal tax=money(gross.subtract(base));
+            result.add(new RipartizioneIva(e.getKey(),money(e.getValue()),gross,base,tax));
         }
         return result;
     }
