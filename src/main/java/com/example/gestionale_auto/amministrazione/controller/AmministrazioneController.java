@@ -3,6 +3,8 @@ package com.example.gestionale_auto.amministrazione.controller;
 import com.example.gestionale_auto.amministrazione.dto.AnagraficaRequest;
 import com.example.gestionale_auto.amministrazione.dto.DocumentoRequest;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneCodaView;
+import com.example.gestionale_auto.amministrazione.service.CodaImportazioniService;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipElemento;
 import com.example.gestionale_auto.amministrazione.service.ImportazioneDocumentoService;
@@ -34,6 +36,7 @@ public class AmministrazioneController {
     private final ImportazioneDocumentoService importazione;
     private final ImportazioneAutomaticaService importazioneAutomatica;
     private final ImportazioneZipService importazioneZip;
+    private final CodaImportazioniService codaImportazioni;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -58,6 +61,47 @@ public class AmministrazioneController {
     @PostMapping("/documenti")
     public ResponseEntity<DocumentoAmministrativo> creaDocumento(@Valid @RequestBody DocumentoRequest request) {
         return ResponseEntity.status(201).body(service.creaDocumento(request));
+    }
+
+
+    @GetMapping("/importazioni/coda")
+    public List<ImportazioneCodaView> codaImportazioni() {
+        return codaImportazioni.coda();
+    }
+
+    @PostMapping(value = "/importazioni/acquisisci", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ImportazioneCodaView> acquisisciImportazione(
+            @RequestPart("file") MultipartFile file) throws IOException {
+        return ResponseEntity.status(201).body(codaImportazioni.acquisisci(file));
+    }
+
+    @PostMapping(value = "/importazioni/acquisisci-zip", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<List<ImportazioneCodaView>> acquisisciImportazioneZip(
+            @RequestPart("file") MultipartFile archivio) throws IOException {
+        return ResponseEntity.status(201).body(codaImportazioni.acquisisciZip(archivio));
+    }
+
+    @PostMapping("/importazioni/{id}/ignora")
+    public ResponseEntity<Void> ignoraImportazionePersistente(@PathVariable Long id) {
+        codaImportazioni.ignora(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/importazioni/{id}/conferma")
+    public ResponseEntity<DocumentoAmministrativo> confermaImportazionePersistente(
+            @PathVariable Long id, @Valid @RequestBody ImportazioneConfermaRequest request) throws IOException {
+        return ResponseEntity.status(201).body(codaImportazioni.conferma(id, request));
+    }
+
+    @PostMapping(value = "/importazioni/{id}/verifica-pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<ByteArrayResource> pdfVerificaImportazionePersistente(@PathVariable Long id) throws IOException {
+        byte[] pdf = codaImportazioni.pdfVerifica(id);
+        return ResponseEntity.ok()
+            .contentType(MediaType.APPLICATION_PDF)
+            .contentLength(pdf.length)
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .filename("documento-verifica.pdf", StandardCharsets.UTF_8).build().toString())
+            .body(new ByteArrayResource(pdf));
     }
 
     @PostMapping(value = "/importazioni/anteprima", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
