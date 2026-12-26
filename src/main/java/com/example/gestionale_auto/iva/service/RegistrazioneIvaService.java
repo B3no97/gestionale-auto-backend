@@ -153,10 +153,10 @@ public class RegistrazioneIvaService {
             registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
             // Conserva una copia delle righe manuali nello snapshot amministrativo senza sovrascrivere l'XML originale.
             try {
-                com.fasterxml.jackson.databind.node.ObjectNode snapshot = documento.getDatiEstratti() == null
-                    || documento.getDatiEstratti().isBlank()
-                    ? objectMapper.createObjectNode()
-                    : (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(documento.getDatiEstratti());
+                JsonNode existingSnapshot = documento.getDatiEstratti() == null || documento.getDatiEstratti().isBlank()
+                    ? objectMapper.createObjectNode() : objectMapper.readTree(documento.getDatiEstratti());
+                com.fasterxml.jackson.databind.node.ObjectNode snapshot = existingSnapshot instanceof com.fasterxml.jackson.databind.node.ObjectNode objectNode
+                    ? objectNode : objectMapper.createObjectNode();
                 com.fasterxml.jackson.databind.node.ArrayNode manualRows = objectMapper.createArrayNode();
                 for (RigaRegistrazioneIvaRequest r : request.righe()) {
                     com.fasterxml.jackson.databind.node.ObjectNode item = objectMapper.createObjectNode();
