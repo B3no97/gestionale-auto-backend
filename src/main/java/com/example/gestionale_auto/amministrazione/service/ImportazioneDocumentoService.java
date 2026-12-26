@@ -184,11 +184,17 @@ public class ImportazioneDocumentoService {
             if (!namespaceCoerente(root)) avvisi.add("Alcuni elementi XML non dichiarano il namespace FatturaPA atteso. Il contenuto è stato letto per nome locale: verificare la conformità del file.");
             if (first(root, "Signature") != null) avvisi.add("Il file contiene una firma XML, ma VECTO non ne verifica la validità crittografica.");
             totali(documento, iva, general, avvisi);
-            BigDecimal ritenute = null;
-            for (Element ritenuta : elements(general, "DatiRitenuta")) ritenute = somma(ritenute, value(ritenuta, "ImportoRitenuta"));
-            if (ritenute != null) {
-                documento.put("ritenute", ritenute.toPlainString());
-                avvisi.add("Fattura con ritenuta di " + ritenute.toPlainString() + ": l'importo da pagare può essere inferiore al totale documento.");
+            List<Element> blocchiRitenuta = elements(general, "DatiRitenuta");
+            if (!blocchiRitenuta.isEmpty()) {
+                documento.put("ritenutePresenti", true);
+                BigDecimal ritenute = sommaValoriCompleti(blocchiRitenuta.stream()
+                    .map(ritenuta -> value(ritenuta, "ImportoRitenuta")).toList());
+                if (ritenute != null) {
+                    documento.put("ritenute", ritenute.toPlainString());
+                    avvisi.add("Fattura con ritenuta di " + ritenute.toPlainString() + ": l'importo da pagare può essere inferiore al totale documento.");
+                } else {
+                    avvisi.add("Sono presenti dati di ritenuta, ma almeno un importo manca o non è valido: la proposta contabile deve essere verificata.");
+                }
             }
             verificaPagamenti(documento, pagamenti, avvisi);
             if (!pagamenti.isEmpty()) put(documento, "primaScadenzaPagamento", Objects.toString(pagamenti.get(0).get("dataScadenza"), null));
@@ -457,30 +463,56 @@ public class ImportazioneDocumentoService {
         return String.join("; ", voci);
     }
 
-    /** Somma i riepiloghi IVA (calcolo esatto) e segnala le differenze con il totale dichiarato. */
+    /** Conserva soltanto totali estratti completi; non ricostruisce il totale documento. */
     private void totali(Map<String, Object> documento, List<Map<String, Object>> iva, Element general, List<String> avvisi) {
-        BigDecimal imponibile = null;
-        BigDecimal imposta = null;
-        for (Map<String, Object> riga : iva) {
-            imponibile = somma(imponibile, (String) riga.get("imponibile"));
-            imposta = somma(imposta, (String) riga.get("imposta"));
-        }
+        BigDecimal imponibile = sommaRiepiloghiCompleti(iva, "imponibile");
+        BigDecimal imposta = sommaRiepiloghiCompleti(iva, "imposta");
         if (imponibile != null) documento.put("imponibile", imponibile.toPlainString());
+        else if (!iva.isEmpty()) avvisi.add("I riepiloghi IVA non contengono tutti gli imponibili validi: il totale imponibile resta non disponibile.");
         if (imposta != null) documento.put("imposta", imposta.toPlainString());
+        else if (!iva.isEmpty()) avvisi.add("I riepiloghi IVA non contengono tutte le imposte valide: il totale IVA resta non disponibile.");
 
-        BigDecimal calcolato = imponibile == null ? null : imponibile.add(imposta == null ? BigDecimal.ZERO : imposta);
-        BigDecimal dichiarato = somma(null, value(general, "ImportoTotaleDocumento"));
+        String valoreDichiarato = value(general, "ImportoTotaleDocumento");
+        BigDecimal dichiarato = decimaleEstratto(valoreDichiarato);
         if (dichiarato == null) {
-            if (calcolato != null) {
-                documento.put("totale", calcolato.toPlainString());
-                avvisi.add("Il totale documento non è indicato nell'XML: proposto imponibile + imposta dei riepiloghi IVA.");
-            }
+            avvisi.add(valoreDichiarato == null || valoreDichiarato.isBlank()
+                ? "Il totale documento non è indicato nell'XML: resta non disponibile e non viene ricostruito dai riepiloghi IVA."
+                : "Il totale documento indicato nell'XML non è numerico: resta non disponibile e deve essere verificato.");
             return;
         }
         documento.put("totale", dichiarato.toPlainString());
-        if (calcolato != null && calcolato.subtract(dichiarato).abs().compareTo(new BigDecimal("0.02")) > 0) {
-            avvisi.add("Il totale documento (" + dichiarato.toPlainString() + ") è diverso da imponibile + imposta ("
-                + calcolato.toPlainString() + "): controlla bollo, arrotondamenti o altri oneri.");
+        if (imponibile != null && imposta != null) {
+            BigDecimal calcolato = imponibile.add(imposta);
+            if (calcolato.subtract(dichiarato).abs().compareTo(new BigDecimal("0.02")) > 0) {
+                avvisi.add("Il totale documento (" + dichiarato.toPlainString() + ") è diverso da imponibile + imposta ("
+                    + calcolato.toPlainString() + "): controlla bollo, arrotondamenti o altri oneri.");
+            }
+        }
+    }
+
+    private BigDecimal sommaRiepiloghiCompleti(List<Map<String, Object>> righe, String campo) {
+        if (righe.isEmpty()) return null;
+        List<String> valori = righe.stream().map(riga -> (String) riga.get(campo)).toList();
+        return sommaValoriCompleti(valori);
+    }
+
+    private BigDecimal sommaValoriCompleti(List<String> valori) {
+        if (valori.isEmpty()) return null;
+        BigDecimal totale = BigDecimal.ZERO;
+        for (String valore : valori) {
+            BigDecimal numero = decimaleEstratto(valore);
+            if (numero == null) return null;
+            totale = totale.add(numero);
+        }
+        return totale;
+    }
+
+    private BigDecimal decimaleEstratto(String valore) {
+        if (valore == null || valore.isBlank()) return null;
+        try {
+            return new BigDecimal(valore.trim());
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 
