@@ -371,8 +371,11 @@ public class ImportazioneZipService {
         @Override public String getName() { return "file"; }
         @Override public String getOriginalFilename() { return filename; }
         @Override public String getContentType() { return "application/xml"; }
-        @Override public boolean isEmpty() throws IOException { return getSize() == 0; }
-        @Override public long getSize() throws IOException { return Files.size(path); }
+        @Override public boolean isEmpty() { return getSize() == 0; }
+        @Override public long getSize() {
+            try { return Files.size(path); }
+            catch (IOException e) { throw new IllegalStateException("File temporaneo ZIP non disponibile", e); }
+        }
         @Override public byte[] getBytes() throws IOException { return Files.readAllBytes(path); }
         @Override public InputStream getInputStream() throws IOException { return Files.newInputStream(path); }
         @Override public void transferTo(File dest) throws IOException { Files.copy(path, dest.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
