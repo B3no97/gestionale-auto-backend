@@ -106,7 +106,7 @@ class RevisioneIvaServiceTest {
         Map<?, ?> fifth = (Map<?, ?>) rows.get(4);
         Map<?, ?> sixth = (Map<?, ?>) rows.get(5);
         assertEquals(22.00, ((Number) first.get("impostaAttesa")).doubleValue(), 0.001);
-        assertEquals("ESENTE", second.get("classificazioneSuggerita"));
+        assertEquals("SCELTA_SIMONE_OBBLIGATORIA", second.get("classificazioneSuggerita"));
         assertEquals(2.50, ((Number) second.get("speseAccessorieXml")).doubleValue(), 0.001);
         assertEquals(0.01, ((Number) second.get("arrotondamentoXml")).doubleValue(), 0.001);
         assertEquals("art. 10", second.get("riferimentoNormativo"));
