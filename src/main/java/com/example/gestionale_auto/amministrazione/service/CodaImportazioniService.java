@@ -39,7 +39,7 @@ public class CodaImportazioniService {
     @Transactional
     public ImportazioneCodaView acquisisci(MultipartFile file) throws IOException {
         ImportazionePreview preview = parser.analizza(file);
-        return salva(file, preview, null);
+        return salva(file, preview, null, true);
     }
 
     /**
@@ -54,7 +54,7 @@ public class CodaImportazioniService {
                 if (voce.preview() == null || voce.file() == null) {
                     risultati.add(salvaErrore(voce.nomeFile(), voce.errore()));
                 } else {
-                    risultati.add(salva(voce.file(), voce.preview(), null));
+                    risultati.add(salva(voce.file(), voce.preview(), null, false));
                 }
             } catch (RuntimeException e) {
                 Throwable causa = e;
@@ -127,11 +127,11 @@ public class CodaImportazioniService {
         ));
     }
 
-    private ImportazioneCodaView salva(MultipartFile file, ImportazionePreview preview, String errore) {
+    private ImportazioneCodaView salva(MultipartFile file, ImportazionePreview preview, String errore, boolean includiPreview) {
         try {
             String hash = sha256(file);
             var duplicato = repository.findFirstBySha256OrderByCreatoIlDesc(hash);
-            if (duplicato.isPresent()) return vista(duplicato.get());
+            if (duplicato.isPresent()) return vista(duplicato.get(), includiPreview);
 
             String percorso = storage.salva(file);
             try {
@@ -144,7 +144,7 @@ public class CodaImportazioniService {
                 elemento.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
                 elemento.setAnteprimaJson(objectMapper.writeValueAsString(preview));
                 elemento.setErrore(errore);
-                return vista(repository.save(elemento));
+                return vista(repository.save(elemento), includiPreview);
             } catch (IOException | RuntimeException e) {
                 storage.elimina(percorso);
                 throw e;
@@ -165,8 +165,12 @@ public class CodaImportazioniService {
     }
 
     private ImportazioneCodaView vista(ImportazioneDocumentale elemento) {
+        return vista(elemento, true);
+    }
+
+    private ImportazioneCodaView vista(ImportazioneDocumentale elemento, boolean includiPreview) {
         ImportazionePreview preview = null;
-        if (elemento.getAnteprimaJson() != null && !elemento.getAnteprimaJson().isBlank()) {
+        if (includiPreview && elemento.getAnteprimaJson() != null && !elemento.getAnteprimaJson().isBlank()) {
             try {
                 preview = objectMapper.readValue(elemento.getAnteprimaJson(), ImportazionePreview.class);
             } catch (IOException e) {
