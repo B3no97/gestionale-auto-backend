@@ -978,13 +978,26 @@ public class RevisioneIvaService {
         BigDecimal totalDelta = declared == null ? null : calculated.subtract(declared);
         boolean totalOk = totalDelta != null && totalDelta.abs().compareTo(tolerance) <= 0;
         if (!totalOk) anomalies.add("ImportoTotaleDocumento non riconciliato con imponibili, imposte, arrotondamenti, bollo e cassa espliciti.");
-        return Map.of("versione", 2, "numeroRiepiloghi", summaries.size(), "numeroRigheDettaglio", lines.size(),
-            "imponibileRiepiloghi", taxable, "impostaRiepiloghi", tax, "arrotondamentoRiepiloghi", rounding,
-            "bolloEsplicito", bollo, "cassaEsplicita", cassa, "totaleCalcolato", calculated,
-            "totaleDichiarato", declared == null ? ZERO : declared, "differenzaTotale", totalDelta == null ? ZERO : totalDelta,
-            "gruppi", groups, "tolleranza", tolerance, "coerenteRigheRiepiloghi", linesOk,
-            "coerenteTotaleDocumento", totalOk, "coerente", linesOk && totalOk,
-            "anomalie", anomalies, "motivo", anomalies.isEmpty() ? "Quadratura XML coerente entro 0,02 EUR." : String.join(" ", anomalies));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("versione", 2);
+        result.put("numeroRiepiloghi", summaries.size());
+        result.put("numeroRigheDettaglio", lines.size());
+        result.put("imponibileRiepiloghi", taxable);
+        result.put("impostaRiepiloghi", tax);
+        result.put("arrotondamentoRiepiloghi", rounding);
+        result.put("bolloEsplicito", bollo);
+        result.put("cassaEsplicita", cassa);
+        result.put("totaleCalcolato", calculated);
+        result.put("totaleDichiarato", declared == null ? ZERO : declared);
+        result.put("differenzaTotale", totalDelta == null ? ZERO : totalDelta);
+        result.put("gruppi", groups);
+        result.put("tolleranza", tolerance);
+        result.put("coerenteRigheRiepiloghi", linesOk);
+        result.put("coerenteTotaleDocumento", totalOk);
+        result.put("coerente", linesOk && totalOk);
+        result.put("anomalie", anomalies);
+        result.put("motivo", anomalies.isEmpty() ? "Quadratura XML coerente entro 0,02 EUR." : String.join(" ", anomalies));
+        return result;
     }
 
     private BigDecimal sommaJsonComponent(JsonNode parent, String amountField) {
