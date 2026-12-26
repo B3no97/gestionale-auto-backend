@@ -238,4 +238,76 @@ class ImportazioneDocumentoServiceTest {
         MockMultipartFile file = new MockMultipartFile("file", "malevolo.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
         assertThrows(ResponseStatusException.class, () -> service.analizza(file));
     }
+
+    @Test
+    void riconciliaOgniDatiRiepilogoConDettaglioLineeEComponentiEsplicite() throws Exception {
+        String xml = """
+            <FatturaElettronica>
+              <FatturaElettronicaHeader/>
+              <FatturaElettronicaBody>
+                <DatiGenerali><DatiGeneraliDocumento>
+                  <TipoDocumento>TD01</TipoDocumento><Divisa>EUR</Divisa><Data>2026-07-03</Data>
+                  <Numero>SYN-001</Numero><ImportoTotaleDocumento>246.00</ImportoTotaleDocumento>
+                </DatiGeneraliDocumento></DatiGenerali>
+                <DatiBeniServizi>
+                  <DettaglioLinee><NumeroLinea>1</NumeroLinea><Quantita>1.00</Quantita><PrezzoUnitario>100.00</PrezzoUnitario><PrezzoTotale>100.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
+                  <DettaglioLinee><NumeroLinea>2</NumeroLinea><Quantita>1.00</Quantita><PrezzoUnitario>15.00</PrezzoUnitario><PrezzoTotale>15.00</PrezzoTotale><AliquotaIVA>0.00</AliquotaIVA><Natura>N1</Natura></DettaglioLinee>
+                  <DettaglioLinee><NumeroLinea>3</NumeroLinea><Quantita>1.00</Quantita><PrezzoUnitario>10.40</PrezzoUnitario><PrezzoTotale>10.40</PrezzoTotale><AliquotaIVA>0.00</AliquotaIVA><Natura>N4</Natura></DettaglioLinee>
+                  <DettaglioLinee><NumeroLinea>4</NumeroLinea><Quantita>1.00</Quantita><PrezzoUnitario>50.00</PrezzoUnitario><PrezzoTotale>50.00</PrezzoTotale><AliquotaIVA>0.00</AliquotaIVA><Natura>N5</Natura></DettaglioLinee>
+                  <DettaglioLinee><NumeroLinea>5</NumeroLinea><Quantita>1.00</Quantita><PrezzoUnitario>39.64</PrezzoUnitario><PrezzoTotale>39.64</PrezzoTotale><AliquotaIVA>10.00</AliquotaIVA></DettaglioLinee>
+                  <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
+                  <DatiRiepilogo><AliquotaIVA>0.00</AliquotaIVA><Natura>N1</Natura><ImponibileImporto>20.00</ImponibileImporto><Imposta>0.00</Imposta><SpeseAccessorie>5.00</SpeseAccessorie><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
+                  <DatiRiepilogo><AliquotaIVA>0.00</AliquotaIVA><Natura>N4</Natura><ImponibileImporto>10.40</ImponibileImporto><Imposta>0.00</Imposta><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
+                  <DatiRiepilogo><AliquotaIVA>0.00</AliquotaIVA><Natura>N5</Natura><ImponibileImporto>50.00</ImponibileImporto><Imposta>0.00</Imposta><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
+                  <DatiRiepilogo><AliquotaIVA>10.00</AliquotaIVA><ImponibileImporto>39.64</ImponibileImporto><Imposta>3.96</Imposta><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
+                </DatiBeniServizi>
+              </FatturaElettronicaBody>
+            </FatturaElettronica>
+            """;
+        MockMultipartFile file = new MockMultipartFile("file", "multi-codice.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+        ImportazionePreview preview = service.analizza(file);
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> q = (java.util.Map<String, Object>) preview.campiDocumento().get("quadraturaIva");
+
+        assertEquals(5, preview.riepiloghiIva().size());
+        assertEquals(5, preview.righe().size());
+        assertEquals(2, preview.campiDocumento().get("versioneParserIva"));
+        assertEquals(true, q.get("coerente"));
+        assertEquals(true, q.get("coerenteRigheRiepiloghi"));
+        assertEquals(true, q.get("coerenteTotaleDocumento"));
+        assertEquals(new java.math.BigDecimal("220.04"), q.get("imponibileRiepiloghi"));
+        assertEquals(new java.math.BigDecimal("25.96"), q.get("impostaRiepiloghi"));
+        assertEquals(new java.math.BigDecimal("246.00"), q.get("totaleCalcolato"));
+    }
+
+    @Test
+    void bloccaQuadraturaSePrezzoTotaleRigaNonCoincideESenzaPrezzoTotaleNonRicostruisceDaUnitario() throws Exception {
+        String xml = """
+            <FatturaElettronica><FatturaElettronicaHeader/>
+              <FatturaElettronicaBody>
+                <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2026-07-03</Data><Numero>SYN-002</Numero><ImportoTotaleDocumento>122.00</ImportoTotaleDocumento></DatiGenerali></DatiGenerali>
+                <DatiBeniServizi>
+                  <DettaglioLinee><NumeroLinea>1</NumeroLinea><Quantita>2.00</Quantita><PrezzoUnitario>50.00</PrezzoUnitario><PrezzoTotale>99.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
+                  <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
+                </DatiBeniServizi>
+              </FatturaElettronicaBody>
+            </FatturaElettronica>
+            """;
+        MockMultipartFile file = new MockMultipartFile("file", "non-quadra.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+        ImportazionePreview preview = service.analizza(file);
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> q = (java.util.Map<String, Object>) preview.campiDocumento().get("quadraturaIva");
+        assertEquals(false, q.get("coerente"));
+        assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("QUADRATURA IVA BLOCCANTE")));
+
+        String senzaPrezzoTotale = xml.replace("<PrezzoTotale>99.00</PrezzoTotale>", "");
+        MockMultipartFile incomplete = new MockMultipartFile("file", "senza-prezzo-totale.xml", "application/xml",
+            senzaPrezzoTotale.getBytes(StandardCharsets.UTF_8));
+        ImportazionePreview incompletePreview = service.analizza(incomplete);
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> incompleteQ = (java.util.Map<String, Object>) incompletePreview.campiDocumento().get("quadraturaIva");
+        assertEquals(false, incompleteQ.get("coerente"));
+        assertTrue(incompleteQ.toString().contains("PrezzoTotale"));
+    }
+
 }
