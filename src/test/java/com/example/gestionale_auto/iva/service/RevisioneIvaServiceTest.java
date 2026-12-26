@@ -3,6 +3,7 @@ package com.example.gestionale_auto.iva.service;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.simulazione.MargineGlobaleSimulator;
+import com.example.gestionale_auto.repository.AutoRepository;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest.RigaRevisioneIvaRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaMassivaRequest;
@@ -35,14 +36,18 @@ class RevisioneIvaServiceTest {
 
     private RevisioneIvaService service(DocumentoAmministrativoRepository documents,
             LiquidazionePeriodicaIvaRepository vatPeriods, LiquidazioneMargineGlobaleRepository marginPeriods) {
+        AutoRepository autoRepository = mock(AutoRepository.class);
+        when(autoRepository.existsById(anyLong())).thenReturn(true);
         return new RevisioneIvaService(documents, vatPeriods, marginPeriods,
-            new ObjectMapper(), mock(MargineGlobaleSimulator.class));
+            new ObjectMapper(), mock(MargineGlobaleSimulator.class), autoRepository);
     }
 
     private RevisioneIvaService service(DocumentoAmministrativoRepository documents,
             LiquidazionePeriodicaIvaRepository vatPeriods, LiquidazioneMargineGlobaleRepository marginPeriods,
             MargineGlobaleSimulator simulator) {
-        return new RevisioneIvaService(documents, vatPeriods, marginPeriods, new ObjectMapper(), simulator);
+        AutoRepository autoRepository = mock(AutoRepository.class);
+        when(autoRepository.existsById(anyLong())).thenReturn(true);
+        return new RevisioneIvaService(documents, vatPeriods, marginPeriods, new ObjectMapper(), simulator, autoRepository);
     }
 
     private DocumentoAmministrativo document() {
@@ -265,7 +270,7 @@ class RevisioneIvaServiceTest {
         periodoAperto(vatPeriods, marginPeriods);
         var margin = new RevisioneIvaDocumentoRequest("ACQUISTO", "Tentativo di margine su TD18", List.of(
             new RigaRevisioneIvaRequest(1, "REGIME_MARGINE", new BigDecimal("100.00"), BigDecimal.ZERO,
-                BigDecimal.ZERO, null, "ACQUISTO_VEICOLO_MARGINE", true, null, "VEH-1",
+                BigDecimal.ZERO, null, "ACQUISTO_VEICOLO_MARGINE", true, null, "41",
                 new BigDecimal("22"), null)));
         assertThrows(ResponseStatusException.class, () -> service(documents, vatPeriods, marginPeriods).conferma(41L, margin));
         verify(documents, never()).save(any());
@@ -284,7 +289,7 @@ class RevisioneIvaServiceTest {
         var request = new RevisioneIvaDocumentoRequest("ACQUISTO", "Riparazione inerente al veicolo nel regime margine", List.of(
             new RigaRevisioneIvaRequest(1, "ORDINARIO", new BigDecimal("100.00"),
                 new BigDecimal("22.00"), BigDecimal.ZERO, null, "SPESA_RIPARAZIONE_MARGINE",
-                true, "RIPARAZIONE", "VEICOLO-1", null, null)));
+                true, "RIPARAZIONE", "41", null, null)));
 
         service(documents, vatPeriods, marginPeriods).conferma(41L, request);
 
@@ -308,7 +313,7 @@ class RevisioneIvaServiceTest {
         var request = new RevisioneIvaDocumentoRequest("ACQUISTO", null, List.of(
             new RigaRevisioneIvaRequest(1, "ORDINARIO", new BigDecimal("100.00"),
                 new BigDecimal("22.00"), new BigDecimal("50"), null, "SPESA_RIPARAZIONE_MARGINE",
-                true, "RIPARAZIONE", "VEICOLO-1", null, null)));
+                true, "RIPARAZIONE", "41", null, null)));
 
         assertThrows(ResponseStatusException.class, () -> service(documents, vatPeriods, marginPeriods).conferma(41L, request));
         verify(documents, never()).save(any());
@@ -342,7 +347,7 @@ class RevisioneIvaServiceTest {
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"ACQUISTO","righe":[
                {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"SPESA_RIPARAZIONE_MARGINE",
                 "imponibileConfermato":"100.00","impostaConfermata":"22.00","percentualeDetraibilita":"0",
-                "ammessaAlMargine":true,"tipoSpesa":"RIPARAZIONE","veicoloId":"VEICOLO-1",
+                "ammessaAlMargine":true,"tipoSpesa":"RIPARAZIONE","veicoloId":"41",
                 "xmlOriginale":{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I","speseAccessorie":"10.00","arrotondamento":"0.01"}}]}}
             """);
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
@@ -417,11 +422,11 @@ class RevisioneIvaServiceTest {
         Map<String, Object> result = service(documents,
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
             .prevalidaN5(41L, new com.example.gestionale_auto.iva.dto.PrevalidazioneMargineN5Request(
-                "VEH-41", new BigDecimal("22.00"), "Fattura N5 e provenienza veicolo controllate"));
+                "41", new BigDecimal("22.00"), "Fattura N5 e provenienza veicolo controllate"));
 
         JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
         assertEquals(true, result.get("prevalidata"));
-        assertEquals("VEH-41", saved.path("prevalidazioneMargineN5").path("veicoloId").asText());
+        assertEquals("41", saved.path("prevalidazioneMargineN5").path("veicoloId").asText());
         assertEquals(1, saved.path("auditRevisioneIva").size());
         assertTrue(saved.path("revisioneIva").isMissingNode());
         verify(documents).save(d);
@@ -434,8 +439,8 @@ class RevisioneIvaServiceTest {
         LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo d = document();
         d.setDatiEstratti("""
-            {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"VEH-41","aliquotaMargine":"22.00","ammessaAlMargine":true},
-             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"VEH-41","aliquotaMargine":"22.00","motivo":"Fattura N5 verificata e collegata al VIN"},
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"41","aliquotaMargine":"22.00","ammessaAlMargine":true},
+             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22.00","motivo":"Fattura N5 verificata e collegata al VIN"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00",
              "imposta":"0.00","esigibilitaIva":"I"}]}
             """);
@@ -466,7 +471,7 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativo d = document();
         when(documents.findById(41L)).thenReturn(Optional.of(d));
         d.setDatiEstratti("""
-            {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"VEH-41","aliquotaMargine":"22"},
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"41","aliquotaMargine":"22"},
              "riepiloghiIva":[{"aliquotaIva":"22","natura":null,"imponibile":"100","imposta":"22","esigibilitaIva":"I"}]}
             """);
         Map<String, Object> result = service(documents,
@@ -488,7 +493,7 @@ class RevisioneIvaServiceTest {
              "riepiloghiIva":[{"aliquotaIva":"0","natura":"N5","imponibile":"100","imposta":"0"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
                {"numeroRiga":1,"trattamento":"REGIME_MARGINE","classificazione":"VENDITA_VEICOLO_MARGINE",
-                "imponibileConfermato":"100","impostaConfermata":"0","veicoloId":"VEH-1","aliquotaMargine":"22",
+                "imponibileConfermato":"100","impostaConfermata":"0","veicoloId":"41","aliquotaMargine":"22",
                 "xmlOriginale":{"aliquotaIva":"0","natura":"N5","imponibile":"100","imposta":"0"}}]}}
             """);
         DocumentoAmministrativo second = document();
@@ -498,7 +503,7 @@ class RevisioneIvaServiceTest {
              "riepiloghiIva":[{"aliquotaIva":"0","natura":"N5","imponibile":"100","imposta":"0"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
                {"numeroRiga":1,"trattamento":"REGIME_MARGINE","classificazione":"VENDITA_VEICOLO_MARGINE",
-                "imponibileConfermato":"100","impostaConfermata":"0","veicoloId":"VEH-2","aliquotaMargine":"10",
+                "imponibileConfermato":"100","impostaConfermata":"0","veicoloId":"42","aliquotaMargine":"10",
                 "xmlOriginale":{"aliquotaIva":"0","natura":"N5","imponibile":"100","imposta":"0"}}]}}
             """);
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
