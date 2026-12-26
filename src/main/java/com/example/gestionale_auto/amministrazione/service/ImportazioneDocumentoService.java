@@ -90,8 +90,13 @@ public class ImportazioneDocumentoService {
             }
 
             Element header = first(root, "FatturaElettronicaHeader");
-            Element body = first(root, "FatturaElettronicaBody");
-            if (header == null || body == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tracciato FatturaPA incompleto");
+            List<Element> bodies = elements(root, "FatturaElettronicaBody");
+            if (header == null || bodies.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tracciato FatturaPA incompleto");
+            if (bodies.size() != 1) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Il file contiene " + bodies.size() + " FatturaElettronicaBody: VECTO importa un solo documento per XML. Separare le fatture prima dell'acquisizione per evitare perdita o aggregazione impropria dei dati.");
+            }
+            Element body = bodies.get(0);
 
             Element general = first(body, "DatiGeneraliDocumento");
             Map<String, Object> documento = new LinkedHashMap<>();
@@ -178,13 +183,6 @@ public class ImportazioneDocumentoService {
             if (telaioXml.find()) {
                 veicolo.put("telaio", telaioXml.group().toUpperCase(Locale.ROOT));
                 avvisi.add("Numero di telaio individuato nella descrizione: verificare il dato sul documento originale.");
-            }
-            List<Element> fatture = elements(root, "FatturaElettronicaBody");
-            if (fatture.size() > 1) {
-                List<String> altre = fatture.stream().skip(1)
-                    .map(f -> "n. " + value(f, "Numero") + " del " + value(f, "Data")).toList();
-                avvisi.add("Il file è un lotto di " + fatture.size() + " fatture: qui viene estratta e registrata solo la prima. Da registrare a parte: "
-                    + String.join(", ", altre) + ".");
             }
             if ("DA_VERIFICARE".equals(direzione)) avvisi.add("Direzione non riconosciuta: nessuna delle parti corrisponde alla P.IVA/CF di M&C Auto (02774460204). Selezionare manualmente acquisto o vendita.");
             if ("ANOMALIA".equals(direzione)) avvisi.add("Anomalia: la P.IVA/CF di M&C Auto compare sia nel cedente sia nel cessionario. Verificare il documento.");
