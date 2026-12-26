@@ -7,6 +7,9 @@ import com.example.gestionale_auto.contabilita.dto.PropostaContabileAutomaticaRe
 import com.example.gestionale_auto.contabilita.dto.PrimaNotaResponse;
 import com.example.gestionale_auto.contabilita.service.ContabilitaService;
 import com.example.gestionale_auto.contabilita.service.PropostaContabileService;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -29,16 +32,17 @@ public class ImportazioneTransazioniService {
     private final PropostaContabileService proposte;
     private final ContabilitaService contabilita;
     private final DocumentoAmministrativoRepository documenti;
+    private final ObjectMapper objectMapper;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public DocumentoAmministrativo acquisisci(ImportazioneConfermaRequest request) {
-        return importazione.conferma(request);
+        return marcaAutomazioneInAttesa(importazione.conferma(request));
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public DocumentoAmministrativo acquisisci(MultipartFile file, ImportazioneConfermaRequest request)
             throws IOException {
-        return importazione.conferma(file, request);
+        return marcaAutomazioneInAttesa(importazione.conferma(file, request));
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -49,6 +53,29 @@ public class ImportazioneTransazioniService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public PrimaNotaResponse contabilizza(Long primaNotaId) {
         return contabilita.contabilizza(primaNotaId);
+    }
+
+    private DocumentoAmministrativo marcaAutomazioneInAttesa(DocumentoAmministrativo documento) {
+        ObjectNode snapshot = objectMapper.createObjectNode();
+        if (documento.getDatiEstratti() != null && !documento.getDatiEstratti().isBlank()) {
+            try {
+                JsonNode root = objectMapper.readTree(documento.getDatiEstratti());
+                if (root instanceof ObjectNode objectNode) snapshot = objectNode;
+                else snapshot.put("datiEstrattiOriginaliNonJson", documento.getDatiEstratti());
+            } catch (Exception e) {
+                snapshot.put("datiEstrattiOriginaliNonJson", documento.getDatiEstratti());
+            }
+        }
+        ObjectNode esito = objectMapper.createObjectNode();
+        esito.put("stato", "DA_VERIFICARE");
+        esito.put("motivazione", "Documento acquisito; automazione contabile in attesa di completamento.");
+        snapshot.set("automazioneContabile", esito);
+        try {
+            documento.setDatiEstratti(objectMapper.writeValueAsString(snapshot));
+        } catch (Exception e) {
+            throw new IllegalStateException("Impossibile inizializzare lo stato dell'automazione contabile.", e);
+        }
+        return documenti.save(documento);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
