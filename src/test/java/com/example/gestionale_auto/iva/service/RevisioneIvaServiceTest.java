@@ -441,7 +441,6 @@ class RevisioneIvaServiceTest {
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00","imposta":"0.00","esigibilitaIva":"I"}]}
             """);
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
-        when(autoRepository.existsById(41L)).thenReturn(true);
 
         assertThrows(ResponseStatusException.class, () -> service(documents,
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
