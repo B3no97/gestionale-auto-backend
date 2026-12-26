@@ -122,17 +122,21 @@ public class RevisioneIvaService {
                     || "DA_VERIFICARE".equals(row.trattamento()) || row.classificazione() == null
                     || !CLASSIFICAZIONI.contains(row.classificazione()) || "DA_VERIFICARE".equals(row.classificazione())
                     || !coerenteClassificazione(row.classificazione(), row.trattamento(), request.direzione())
-                    || !coerenteNatura(original.path("natura").asText(null), row.trattamento())) {
+                    || !coerenteNatura(original.path("natura").asText(null), row.trattamento())
+                    || !coerenteTipoDocumento(documento.getTipo(), row.classificazione())) {
                 blockers.add("Classificazione IVA non completata alla riga " + expectedNumber + ".");
             }
             BigDecimal aliquota = dec(original.path("aliquotaIva"));
             BigDecimal imponibile = row.imponibileConfermato() == null ? dec(original.path("imponibile")) : row.imponibileConfermato();
             BigDecimal imposta = row.impostaConfermata() == null ? dec(original.path("imposta")) : row.impostaConfermata();
             if (imponibile == null || imposta == null) blockers.add("Imponibile/imposta mancanti alla riga " + expectedNumber + ".");
+            if ((imponibile != null && imponibile.scale() > 2) || (imposta != null && imposta.scale() > 2))
+                blockers.add("Imponibile/imposta devono essere espressi al massimo a due decimali alla riga " + expectedNumber + ".");
             if ("ORDINARIO".equals(row.trattamento()) && (aliquota == null || aliquota.signum() <= 0)) {
                 blockers.add("Aliquota ordinaria non valida alla riga " + expectedNumber + ".");
             }
-            if ("REVERSE_CHARGE".equals(row.trattamento()) && (row.aliquotaConfermata() == null || row.aliquotaConfermata().signum() <= 0)) {
+            if ("REVERSE_CHARGE".equals(row.trattamento()) && (row.aliquotaConfermata() == null || row.aliquotaConfermata().signum() <= 0
+                    || row.aliquotaConfermata().compareTo(new BigDecimal("100")) >= 0 || row.aliquotaConfermata().scale() > 2)) {
                 blockers.add("Aliquota di integrazione reverse charge da indicare alla riga " + expectedNumber + ".");
             }
             if (("ORDINARIO".equals(row.trattamento()) || "REVERSE_CHARGE".equals(row.trattamento())) && request.direzione().equals("ACQUISTO")) {
@@ -153,7 +157,8 @@ public class RevisioneIvaService {
                 if ((row.classificazione().startsWith("VENDITA_VEICOLO")
                         || row.classificazione().startsWith("NOTA_CREDITO_VENDITA")
                         || row.classificazione().startsWith("NOTA_DEBITO_VENDITA"))
-                        && (row.aliquotaMargine() == null || row.aliquotaMargine().signum() <= 0))
+                        && (row.aliquotaMargine() == null || row.aliquotaMargine().signum() <= 0
+                            || row.aliquotaMargine().compareTo(new BigDecimal("100")) >= 0 || row.aliquotaMargine().scale() > 2))
                     blockers.add("Aliquota di ripartizione margine mancante alla riga " + expectedNumber + ".");
                 if (row.classificazione().startsWith("NOTA_") && (row.documentoOrigineId() == null || row.documentoOrigineId().isBlank()))
                     blockers.add("Documento origine mancante per la nota alla riga " + expectedNumber + ".");
@@ -161,7 +166,8 @@ public class RevisioneIvaService {
                     blockers.add("La spesa richiede tipo e ammissibilità al margine espliciti alla riga " + expectedNumber + ".");
             }
             if (row.percentualeDetraibilita() != null &&
-                    (row.percentualeDetraibilita().signum() < 0 || row.percentualeDetraibilita().compareTo(new BigDecimal("100")) > 0)) {
+                    (row.percentualeDetraibilita().signum() < 0 || row.percentualeDetraibilita().compareTo(new BigDecimal("100")) > 0
+                        || row.percentualeDetraibilita().scale() > 2)) {
                 blockers.add("Percentuale detraibilità fuori dall'intervallo 0-100 alla riga " + expectedNumber + ".");
             }
             ObjectNode saved = mapper.createObjectNode();
@@ -243,8 +249,10 @@ public class RevisioneIvaService {
                         BigDecimal taxable = dec(original.path("imponibile"));
                         BigDecimal tax = dec(original.path("imposta"));
                         BigDecimal expected = calcolaImposta(taxable, rate, original.path("natura").asText(null));
+                        String esigibilita = original.path("esigibilitaIva").asText("I");
                         if (rate == null || rate.signum() <= 0 || !original.path("natura").asText("").isBlank()
-                                || expected == null || tax == null || expected.subtract(tax).abs().compareTo(TOLLERANZA) > 0) {
+                                || !("I".equalsIgnoreCase(esigibilita)) || expected == null || tax == null
+                                || expected.subtract(tax).abs().compareTo(TOLLERANZA) > 0) {
                             candidate = false;
                             break;
                         }
@@ -549,6 +557,12 @@ public class RevisioneIvaService {
         if ("ALTRO".equals(classification)) return "ALTRO".equals(treatment);
         return "ORDINARIO".equals(treatment) && Set.of("VENDITA_ORDINARIA", "SPESA_DETRAIBILE",
             "SPESA_INDETRAIBILE", "SPESA_PARZIALE").contains(classification);
+    }
+
+    private boolean coerenteTipoDocumento(DocumentoAmministrativo.Tipo tipo, String classification) {
+        if (classification.startsWith("NOTA_CREDITO_")) return tipo == DocumentoAmministrativo.Tipo.NOTA_CREDITO;
+        if (classification.startsWith("NOTA_DEBITO_")) return tipo == DocumentoAmministrativo.Tipo.NOTA_DEBITO;
+        return true;
     }
 
     private boolean coerenteNatura(String natura, String trattamento) {
