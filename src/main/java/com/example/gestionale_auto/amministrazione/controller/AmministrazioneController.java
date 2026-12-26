@@ -93,6 +93,11 @@ public class AmministrazioneController {
         return ResponseEntity.status(201).body(codaImportazioni.conferma(id, request));
     }
 
+    @PostMapping("/documenti/{id}/riprova-autocontabilizzazione")
+    public ResponseEntity<DocumentoAmministrativo> riprovaAutocontabilizzazione(@PathVariable Long id) {
+        return ResponseEntity.ok(importazioneAutomatica.riprova(id));
+    }
+
     @PostMapping(value = "/importazioni/{id}/verifica-pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<ByteArrayResource> pdfVerificaImportazionePersistente(@PathVariable Long id) throws IOException {
         byte[] pdf = codaImportazioni.pdfVerifica(id);
