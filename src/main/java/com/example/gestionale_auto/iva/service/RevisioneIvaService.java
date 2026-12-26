@@ -302,8 +302,7 @@ public class RevisioneIvaService {
         verificaPeriodoAperto(documento.getDataDocumento());
         ObjectNode root = snapshot(documento.getDatiEstratti());
         JsonNode rows = righeIvaDocumento(root);
-        String direction = root.path("direzioneConfermata").asText(
-            root.path("campiDocumento").path("direzioneSuggerita").asText(root.path("direzioneManuale").asText("")));
+        String direction = direzioneDocumento(documento, root);
         String tipoDocumentoXml = root.path("campiDocumento").path("tipoDocumento").asText(
             root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText(""))).toUpperCase();
         Long veicoloId;
@@ -383,8 +382,7 @@ public class RevisioneIvaService {
                     continue;
                 }
                 JsonNode riepiloghi = righeIvaDocumento(root);
-                String direction = root.path("direzioneConfermata").asText(
-                    root.path("campiDocumento").path("direzioneSuggerita").asText(root.path("direzioneManuale").asText("")));
+                String direction = direzioneDocumento(d, root);
                 boolean candidate = "ACQUISTO".equals(direction) || "VENDITA".equals(direction);
                 candidate = candidate && riepiloghi.isArray() && !riepiloghi.isEmpty()
                     && (d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
@@ -521,8 +519,7 @@ public class RevisioneIvaService {
             JsonNode xmlRows = righeIvaDocumento(root);
             if (!xmlRows.isArray() || xmlRows.isEmpty()) continue;
             documentiAnalizzati++;
-            String xmlDirection = root.path("direzioneConfermata").asText(
-                root.path("direzioneManuale").asText(root.path("campiDocumento").path("direzioneSuggerita").asText("DA_VERIFICARE")));
+            String xmlDirection = direzioneDocumento(d, root);
             boolean revisioneConfermata = "CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText());
             accumulaScenari(scenarioMargine, scenarioOrdinario, d, root, xmlRows, xmlDirection, revisioneConfermata);
             BigDecimal documentSign = "NOTA_CREDITO".equals(d.getTipo().name()) ? new BigDecimal("-1") : BigDecimal.ONE;
@@ -936,6 +933,25 @@ public class RevisioneIvaService {
         return manual.isArray() ? manual : mapper.createArrayNode();
     }
 
+    private String direzioneDocumento(DocumentoAmministrativo documento, JsonNode root) {
+        for (String value : List.of(
+                root.path("direzioneConfermata").asText(""),
+                root.path("direzioneManuale").asText(""),
+                root.path("campiDocumento").path("direzioneSuggerita").asText(""))) {
+            if ("ACQUISTO".equalsIgnoreCase(value) || "VENDITA".equalsIgnoreCase(value)) {
+                return value.toUpperCase(Locale.ROOT);
+            }
+        }
+        // Per le fatture ordinarie la tipologia già riconosciuta in importazione
+        // è una fonte certa della direzione. Le note credito/debito restano ambigue
+        // se non esiste una direzione esplicita, perché possono riferirsi a entrambi i lati.
+        return switch (documento.getTipo()) {
+            case FATTURA_ACQUISTO -> "ACQUISTO";
+            case FATTURA_VENDITA -> "VENDITA";
+            default -> "DA_VERIFICARE";
+        };
+    }
+
     private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d) {
         ObjectNode root = snapshot(d.getDatiEstratti());
         JsonNode riepiloghi = righeIvaDocumento(root);
@@ -967,8 +983,7 @@ public class RevisioneIvaService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("documentoId", d.getId()); result.put("tipo", d.getTipo()); result.put("numeroDocumento", d.getNumeroDocumento());
         result.put("dataDocumento", d.getDataDocumento()); result.put("imponibileDocumento", d.getImponibile()); result.put("impostaDocumento", d.getImposta()); result.put("totaleDocumento", d.getTotale());
-        result.put("direzioneSuggerita", root.path("direzioneConfermata").asText(
-            root.path("campiDocumento").path("direzioneSuggerita").asText(root.path("direzioneManuale").asText(null))));
+        result.put("direzioneSuggerita", direzioneDocumento(d, root));
         result.put("tipoDocumentoXml", root.path("campiDocumento").path("tipoDocumento").asText(
             root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText(""))));
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
