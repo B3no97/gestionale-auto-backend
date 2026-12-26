@@ -36,6 +36,9 @@ public class StorageDocumentiService {
         String storageKey = config.getSupabaseKey();
         if (storageUrl == null || storageUrl.isBlank() || storageKey == null || storageKey.isBlank()
             || bucket == null || bucket.isBlank()) {
+            log.error("Configurazione Storage documenti incompleta: urlPresente={}, chiavePresente={}, bucketPresente={}",
+                storageUrl != null && !storageUrl.isBlank(), storageKey != null && !storageKey.isBlank(),
+                bucket != null && !bucket.isBlank());
             throw new IOException("Configurazione Supabase Storage documenti incompleta (URL, chiave o bucket assente)");
         }
         String nome = nomeSicuro(file.getOriginalFilename());
