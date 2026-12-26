@@ -548,6 +548,7 @@ public class RevisioneIvaService {
                 accumulaScenari(scenarioMargine, scenarioOrdinario, d, root, xmlRows, xmlDirection, revisioneConfermata);
             }
             BigDecimal documentSign = "NOTA_CREDITO".equals(d.getTipo().name()) ? new BigDecimal("-1") : BigDecimal.ONE;
+            Set<String> detailGroupsCountedForDocument = new HashSet<>();
             for (JsonNode xmlRow : xmlRows) {
                 String key = xmlDirection + "|Aliquota " + Objects.toString(xmlRow.path("aliquotaIva").asText(null), "—")
                     + "|Natura " + Objects.toString(xmlRow.path("natura").asText(null), "—")
@@ -558,7 +559,9 @@ public class RevisioneIvaService {
                 else if ("VENDITA".equals(xmlDirection)) imponibileVenditeXmlTotale = imponibileVenditeXmlTotale.add(nvl(xmlBase).multiply(documentSign));
                 documentiPerGruppo.computeIfAbsent(key, ignored -> new HashSet<>()).add(d.getId());
                 riepiloghiPerGruppo.merge(key, 1, Integer::sum);
-                righePerGruppo.merge(key, contaDettagliPerGruppo(root, xmlRow.path("aliquotaIva"), xmlRow.path("natura")), Integer::sum);
+                if (detailGroupsCountedForDocument.add(key)) {
+                    righePerGruppo.merge(key, contaDettagliPerGruppo(root, xmlRow.path("aliquotaIva"), xmlRow.path("natura")), Integer::sum);
+                }
                 BigDecimal xmlTax = dec(xmlRow.path("imposta"));
                 String nature = xmlRow.path("natura").asText("");
                 BigDecimal rate = dec(xmlRow.path("aliquotaIva"));
