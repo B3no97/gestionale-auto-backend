@@ -96,6 +96,16 @@ public class AmministrazioneController {
         return ResponseEntity.status(201).body(importazioneAutomatica.conferma(file, request));
     }
 
+
+    @PostMapping(value = "/importazioni/conferma-zip", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<DocumentoAmministrativo> confermaImportazioneZip(
+            @RequestPart("file") MultipartFile archivio,
+            @RequestPart("percorsoEntry") String percorsoEntry,
+            @Valid @RequestPart("dati") ImportazioneConfermaRequest request) throws IOException {
+        MultipartFile xmlOriginale = importazioneZip.estrai(archivio, percorsoEntry);
+        return ResponseEntity.status(201).body(importazioneAutomatica.conferma(xmlOriginale, request));
+    }
+
     @GetMapping(value = "/documenti/{id}/dati-estratti", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<String> datiEstratti(@PathVariable Long id) {
         String dati = service.datiEstratti(id);
