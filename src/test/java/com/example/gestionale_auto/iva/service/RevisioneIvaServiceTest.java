@@ -194,6 +194,31 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void spesaRiparazionePuoRidurreMargineEConservareDetraibilitaSeparata() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vatPeriods, marginPeriods);
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        var request = new RevisioneIvaDocumentoRequest("ACQUISTO", null, List.of(
+            new RigaRevisioneIvaRequest(1, "ORDINARIO", new BigDecimal("100.00"),
+                new BigDecimal("22.00"), new BigDecimal("50"), null, "SPESA_RIPARAZIONE_MARGINE",
+                true, "RIPARAZIONE", "VEICOLO-1", null, null)));
+
+        service(documents, vatPeriods, marginPeriods).conferma(41L, request);
+
+        JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
+        JsonNode row = saved.path("revisioneIva").path("righe").get(0);
+        assertEquals("ORDINARIO", row.path("trattamento").asText());
+        assertEquals("SPESA_RIPARAZIONE_MARGINE", row.path("classificazione").asText());
+        assertEquals(50, row.path("percentualeDetraibilita").asInt());
+        assertTrue(row.path("ammessaAlMargine").asBoolean());
+    }
+
+    @Test
     void periodoChiusoBloccaConferma() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
