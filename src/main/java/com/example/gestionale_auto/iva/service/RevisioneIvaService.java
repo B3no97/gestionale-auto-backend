@@ -1003,19 +1003,40 @@ public class RevisioneIvaService {
             BigDecimal detail = lineTotals.getOrDefault(key, ZERO);
             BigDecimal extra = expenses.getOrDefault(key, ZERO);
             BigDecimal summary = summaryTotals.getOrDefault(key, ZERO);
-            BigDecimal delta = detail.add(extra).subtract(summary);
+            BigDecimal deltaWithout = detail.subtract(summary);
+            BigDecimal deltaWith = detail.add(extra).subtract(summary);
+            boolean expenseIncluded = deltaWithout.abs().compareTo(tolerance) <= 0;
+            boolean groupOk = expenseIncluded || deltaWith.abs().compareTo(tolerance) <= 0;
+            BigDecimal delta = expenseIncluded ? deltaWithout : deltaWith;
             groups.add(Map.of("chiave", key, "dettaglioLinee", detail, "speseAccessorie", extra,
-                "imponibileRiepilogo", summary, "differenza", delta, "coerente", delta.abs().compareTo(tolerance) <= 0));
-            if (delta.abs().compareTo(tolerance) > 0) linesOk = false;
+                "speseAccessorieGiaIncluseNelleRighe", expenseIncluded,
+                "imponibileRiepilogo", summary, "differenza", delta, "coerente", groupOk));
+            if (!groupOk) linesOk = false;
         }
         JsonNode general = fields.path("datiGeneraliCompleti").path("DatiGeneraliDocumento");
         BigDecimal bollo = sommaJsonComponent(general.path("DatiBollo"), "ImportoBollo");
         BigDecimal cassa = sommaJsonComponent(general.path("DatiCassaPrevidenziale"), "ImportoContributoCassa");
+        boolean explicitComponentsOk = bollo != null && cassa != null;
+        if (bollo == null) bollo = ZERO;
+        if (cassa == null) cassa = ZERO;
         BigDecimal declared = dec(fields.path("importoTotaleDocumento"));
-        BigDecimal calculated = taxable.add(tax).add(rounding).add(bollo).add(cassa);
+        BigDecimal baseTotal = taxable.add(tax).add(rounding);
+        List<Map<String, Object>> candidates = new ArrayList<>();
+        if (declared != null && explicitComponentsOk) {
+            boolean[] bolloOptions = bollo.signum() == 0 ? new boolean[]{false} : new boolean[]{false, true};
+            boolean[] cassaOptions = cassa.signum() == 0 ? new boolean[]{false} : new boolean[]{false, true};
+            for (boolean addBollo : bolloOptions) for (boolean addCassa : cassaOptions) {
+                BigDecimal candidate = baseTotal.add(addBollo ? bollo : ZERO).add(addCassa ? cassa : ZERO);
+                if (candidate.subtract(declared).abs().compareTo(tolerance) <= 0)
+                    candidates.add(Map.of("totale", candidate, "bolloAggiunto", addBollo, "cassaAggiunta", addCassa));
+            }
+        }
+        boolean totalOk = candidates.size() == 1;
+        BigDecimal calculated = candidates.size() == 1 ? (BigDecimal) candidates.get(0).get("totale") : baseTotal;
         BigDecimal totalDelta = declared == null ? null : calculated.subtract(declared);
-        boolean totalOk = totalDelta != null && totalDelta.abs().compareTo(tolerance) <= 0;
-        if (!totalOk) anomalies.add("ImportoTotaleDocumento non riconciliato con imponibili, imposte, arrotondamenti, bollo e cassa espliciti.");
+        if (!totalOk) anomalies.add(candidates.size() > 1
+            ? "Quadratura totale ambigua sulle componenti bollo/cassa."
+            : "ImportoTotaleDocumento non riconciliato con imponibili, imposte, arrotondamenti, bollo e cassa espliciti.");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("versione", 2);
         result.put("numeroRiepiloghi", summaries.size());
@@ -1044,13 +1065,13 @@ public class RevisioneIvaService {
             BigDecimal sum = ZERO;
             for (JsonNode item : parent) {
                 BigDecimal value = dec(item.path(amountField));
-                if (value == null) return ZERO;
+                if (value == null) return null;
                 sum = sum.add(value);
             }
             return sum;
         }
         BigDecimal value = dec(parent.path(amountField));
-        return value == null ? ZERO : value;
+        return value == null ? null : value;
     }
 
     private String chiaveIvaSnapshot(String rate, String nature) {
