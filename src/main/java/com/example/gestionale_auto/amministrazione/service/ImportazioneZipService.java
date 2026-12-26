@@ -175,6 +175,7 @@ public class ImportazioneZipService {
         String richiesto = normalizzaEValidaPercorso(percorsoEntry);
         byte[] contenuto = null;
         int entries = 0;
+        int xmlFiles = 0;
         long totale = 0;
         try (InputStream source = new BufferedInputStream(archivio.getInputStream(), BUFFER_SIZE);
              ZipInputStream zip = new ZipInputStream(source)) {
@@ -184,7 +185,10 @@ public class ImportazioneZipService {
                 if (entry.isDirectory()) { zip.closeEntry(); continue; }
                 String percorso = normalizzaEValidaPercorso(entry.getName());
                 if (!percorso.equals(richiesto)) {
+                    long primaEntry = totale;
                     totale = drena(zip, totale);
+                    verificaRapportoEntry(entry, totale - primaEntry);
+                    verificaRapportoTotale(archivio.getSize(), totale);
                     zip.closeEntry();
                     continue;
                 }
@@ -192,16 +196,21 @@ public class ImportazioneZipService {
                 if (isMetadata(nomeEntry)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "I file di metadati AdE non sono fatture importabili");
                 boolean firmato = nomeEntry.endsWith(".xml.p7m");
                 if (!firmato && !nomeEntry.endsWith(".xml")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'elemento selezionato non è un XML FatturaPA");
+                if (++xmlFiles > MAX_XML_FILES) throw troppoGrande("Puoi importare al massimo 100 fatture per archivio ZIP");
                 if (contenuto != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Il percorso XML è duplicato nell'archivio");
                 byte[] originale = leggiSingolaEntry(zip, MAX_ENTRY_BYTES);
                 totale += originale.length;
-                if (totale > MAX_TOTAL_DECOMPRESSED_BYTES) throw troppoGrande("I contenuti decompressi superano 50 MB");
+                verificaRapportoEntry(entry, originale.length);
+                verificaRapportoTotale(archivio.getSize(), totale);
                 try {
                     contenuto = firmato ? estraiXmlFirmatoInMemoria(originale) : originale;
                 } catch (CMSException | IllegalArgumentException e) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File XML.p7m firmato non estraibile");
                 }
                 if (contenuto.length == 0 || contenuto.length > MAX_ENTRY_BYTES) throw troppoGrande("Il contenuto XML selezionato è vuoto o supera 5 MB");
+                if (firmato) totale += contenuto.length;
+                verificaRapportoTotale(archivio.getSize(), totale);
+                if (totale > MAX_TOTAL_DECOMPRESSED_BYTES) throw troppoGrande("I contenuti decompressi superano 25 MB");
                 zip.closeEntry();
             }
         } catch (ResponseStatusException e) {
@@ -303,17 +312,25 @@ public class ImportazioneZipService {
     private void verificaRapporto(ZipEntry entry, Contatori contatori) {
         long compressed = entry.getCompressedSize();
         long expanded = entry.getSize();
-        if (compressed > 0 && expanded > 0 && expanded / Math.max(1, compressed) > MAX_COMPRESSION_RATIO) {
-            throw troppoGrande("Rapporto di compressione ZIP non consentito");
-        }
+        verificaRapportoEntry(entry, expanded);
         verificaRapportoGlobale(contatori);
     }
 
-    private void verificaRapportoGlobale(Contatori contatori) {
-        if (contatori.archiveBytes > 0
-            && contatori.decompressi > contatori.archiveBytes * (long) MAX_COMPRESSION_RATIO) {
+    private void verificaRapportoEntry(ZipEntry entry, long expandedBytes) {
+        long compressed = entry.getCompressedSize();
+        if (compressed > 0 && expandedBytes > compressed * (long) MAX_COMPRESSION_RATIO) {
+            throw troppoGrande("Rapporto di compressione ZIP non consentito");
+        }
+    }
+
+    private void verificaRapportoTotale(long archiveBytes, long expandedBytes) {
+        if (archiveBytes > 0 && expandedBytes > archiveBytes * (long) MAX_COMPRESSION_RATIO) {
             throw troppoGrande("Rapporto di compressione complessivo ZIP non consentito");
         }
+    }
+
+    private void verificaRapportoGlobale(Contatori contatori) {
+        verificaRapportoTotale(contatori.archiveBytes, contatori.decompressi);
     }
 
     private void validaArchivio(MultipartFile archivio) {
