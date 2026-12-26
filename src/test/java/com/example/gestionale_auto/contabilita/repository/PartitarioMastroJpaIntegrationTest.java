@@ -66,6 +66,23 @@ class PartitarioMastroJpaIntegrationTest {
         salvaRegistrazione(LocalDate.of(2026, 6, 20), "Fattura cliente B",
             clienteB, new BigDecimal("30.00"), BigDecimal.ZERO);
 
+        // Una scrittura stornata resta nel libro; la sua scrittura inversa
+        // contabilizzata la neutralizza dalla data effettiva dello storno.
+        PrimaNota originaleStornata = salvaRegistrazione(LocalDate.of(2026, 5, 20),
+            "Fattura poi stornata", clienteA, new BigDecimal("40.00"), BigDecimal.ZERO,
+            StatoPrimaNota.STORNATA, null);
+        PrimaNota scritturaStorno = salvaRegistrazione(LocalDate.of(2026, 6, 10),
+            "Storno fattura", clienteA, BigDecimal.ZERO, new BigDecimal("40.00"),
+            StatoPrimaNota.CONTABILIZZATA, originaleStornata);
+        originaleStornata.setStorno(scritturaStorno);
+
+        // Bozze e registrazioni annullate non devono concorrere a mastro,
+        // partitario e bilancio di verifica.
+        salvaRegistrazione(LocalDate.of(2026, 6, 12), "Bozza esclusa",
+            clienteA, new BigDecimal("900.00"), BigDecimal.ZERO, StatoPrimaNota.BOZZA, null);
+        salvaRegistrazione(LocalDate.of(2026, 6, 13), "Annullata esclusa",
+            clienteA, new BigDecimal("800.00"), BigDecimal.ZERO, StatoPrimaNota.ANNULLATA, null);
+
         primaNote.flush();
     }
 
@@ -90,8 +107,8 @@ class PartitarioMastroJpaIntegrationTest {
 
         assertEquals(0, aperturaMastro.compareTo(new BigDecimal("170.00")));
         assertEquals(0, aperturaPartitari.compareTo(aperturaMastro));
-        assertEquals(3, movimentiMastro.size());
-        assertEquals(2, movimentiPartitarioA.size());
+        assertEquals(4, movimentiMastro.size());
+        assertEquals(3, movimentiPartitarioA.size());
         assertEquals(1, movimentiPartitarioB.size());
         assertEquals(0, movimentiPartitariNetti.compareTo(movimentiMastroNetti));
         assertEquals(0, aperturaMastro.add(movimentiMastroNetti)
@@ -109,6 +126,14 @@ class PartitarioMastroJpaIntegrationTest {
         assertEquals(0, saldoFinaleB.compareTo(new BigDecimal("100.00")));
         assertEquals(0, saldoFinaleA.add(saldoFinaleB)
             .compareTo(aperturaMastro.add(movimentiMastroNetti)));
+
+        var bilancio = righe.bilancioVerificaCompleto(DAL, AL).stream()
+            .filter(r -> r.getContoId().equals(creditiClienti.getId()))
+            .findFirst().orElseThrow();
+        assertEquals(0, bilancio.getAperturaDare().compareTo(new BigDecimal("210.00")));
+        assertEquals(0, bilancio.getMovimentiDare().compareTo(new BigDecimal("80.00")));
+        assertEquals(0, bilancio.getMovimentiAvere().compareTo(new BigDecimal("60.00")));
+        assertEquals(0, bilancio.getSaldoFinaleDare().compareTo(new BigDecimal("230.00")));
     }
 
     private BigDecimal netto(List<RigaPrimaNota> righe) {
@@ -140,14 +165,22 @@ class PartitarioMastroJpaIntegrationTest {
         return anagrafiche.saveAndFlush(anagrafica);
     }
 
-    private void salvaRegistrazione(
+    private PrimaNota salvaRegistrazione(
             LocalDate data, String descrizione, AnagraficaAmministrativa anagrafica,
             BigDecimal dareCliente, BigDecimal avereCliente) {
+        return salvaRegistrazione(data, descrizione, anagrafica, dareCliente, avereCliente,
+            StatoPrimaNota.CONTABILIZZATA, null);
+    }
+
+    private PrimaNota salvaRegistrazione(
+            LocalDate data, String descrizione, AnagraficaAmministrativa anagrafica,
+            BigDecimal dareCliente, BigDecimal avereCliente, StatoPrimaNota stato, PrimaNota stornoDi) {
         PrimaNota primaNota = new PrimaNota();
         primaNota.setDataRegistrazione(data);
         primaNota.setDescrizione(descrizione);
         primaNota.setOrigine(OriginePrimaNota.MANUALE);
-        primaNota.setStato(StatoPrimaNota.CONTABILIZZATA);
+        primaNota.setStato(stato);
+        primaNota.setStornoDi(stornoDi);
         primaNota.setUtenteCreazione("integration-test");
 
         RigaPrimaNota rigaCliente = new RigaPrimaNota();
@@ -171,6 +204,6 @@ class PartitarioMastroJpaIntegrationTest {
         rigaContropartita.setAvere(dareCliente);
         primaNota.aggiungiRiga(rigaContropartita);
 
-        primaNote.save(primaNota);
+        return primaNote.save(primaNota);
     }
 }
