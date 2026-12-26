@@ -516,6 +516,7 @@ public class RevisioneIvaService {
         ScenarioAccumulator scenarioMargine = new ScenarioAccumulator();
         ScenarioAccumulator scenarioOrdinario = new ScenarioAccumulator();
         int confermati = 0, nonConfermati = 0, documentiAnalizzati = 0;
+        int riepiloghiAnalizzati = 0, righeDettaglioAnalizzate = 0, documentiConQuadraturaOk = 0, documentiConQuadraturaKo = 0;
         Pageable pageRequest = PageRequest.of(0, 5);
         Page<DocumentoAmministrativo> page;
         do {
@@ -526,12 +527,16 @@ public class RevisioneIvaService {
             JsonNode xmlRows = righeIvaDocumento(root);
             if (!xmlRows.isArray() || xmlRows.isEmpty()) continue;
             documentiAnalizzati++;
+            riepiloghiAnalizzati += xmlRows.size();
+            righeDettaglioAnalizzate += root.path("campiDocumento").path("conteggioRigheDettaglio").asInt(0);
             String xmlDirection = direzioneDocumento(d, root);
             boolean revisioneConfermata = "CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText());
             if (!quadraturaSnapshotOk(root)) {
                 quadraturaAggregataOk = false;
+                documentiConQuadraturaKo++;
                 anomalie.add("Documento #" + d.getId() + ": quadratura XML assente, non valida o parser obsoleto; rianalisi obbligatoria. Escluso dagli scenari.");
             } else {
+                documentiConQuadraturaOk++;
                 accumulaScenari(scenarioMargine, scenarioOrdinario, d, root, xmlRows, xmlDirection, revisioneConfermata);
             }
             BigDecimal documentSign = "NOTA_CREDITO".equals(d.getTipo().name()) ? new BigDecimal("-1") : BigDecimal.ONE;
@@ -648,6 +653,10 @@ public class RevisioneIvaService {
         result.put("dal", dal); result.put("al", al);
         result.put("documentiAnalizzati", documentiAnalizzati);
         result.put("totaleDocumenti", documentiAnalizzati);
+        result.put("riepiloghiAnalizzati", riepiloghiAnalizzati);
+        result.put("righeDettaglioAnalizzate", righeDettaglioAnalizzate);
+        result.put("documentiConQuadraturaOk", documentiConQuadraturaOk);
+        result.put("documentiConQuadraturaKo", documentiConQuadraturaKo);
         result.put("documentiConfermati", confermati);
         result.put("documentiDaConfermare", nonConfermati);
         result.put("gruppiIva", gruppi);
@@ -705,6 +714,12 @@ public class RevisioneIvaService {
             String treatment = saved.path("trattamento").asText("");
             String classification = saved.path("classificazione").asText("");
             boolean pending = !confirmed;
+            if (confirmed && ((classification.contains("MARGINE") && !"REGIME_MARGINE".equals(treatment))
+                    || ("REGIME_MARGINE".equals(treatment) && !classification.contains("MARGINE")))) {
+                margine.righeEscluse++;
+                ordinario.righeEscluse++;
+                continue;
+            }
             boolean manualNature = nature.toUpperCase(Locale.ROOT).startsWith("N1")
                 || nature.toUpperCase(Locale.ROOT).startsWith("N4")
                 || nature.toUpperCase(Locale.ROOT).startsWith("N2")
