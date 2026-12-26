@@ -49,7 +49,7 @@ public class AutoVetrinaService {
     public List<AutoVetrinaDTO> getAllPubblicate() {
         return vetrinaRepository.findAllPubblicateAmmissibili(RegoleVetrina.dataLimiteVenditeRecenti())
             .stream()
-            .map(AutoVetrinaDTO::fromEntity)
+            .map(this::toPublicDto)
             .collect(Collectors.toList());
     }
 
@@ -82,7 +82,17 @@ public class AutoVetrinaService {
     public Optional<AutoVetrinaDTO> getByIdPubblicabile(Long autoId) {
         return vetrinaRepository.findPubblicataAmmissibileByAutoId(
                 autoId, RegoleVetrina.dataLimiteVenditeRecenti())
-            .map(AutoVetrinaDTO::fromEntity);
+            .map(this::toPublicDto);
+    }
+
+    private AutoVetrinaDTO toPublicDto(AutoVetrina entity) {
+        AutoVetrinaDTO dto = AutoVetrinaDTO.fromEntity(entity);
+        dto.setImmaginePrincipale(storageService.getDisplayPublicUrl(dto.getImmaginePrincipale()));
+        if (dto.getImmagini() != null) {
+            dto.getImmagini().forEach(immagine ->
+                immagine.setUrlImmagine(storageService.getDisplayPublicUrl(immagine.getUrlImmagine())));
+        }
+        return dto;
     }
 
     /**

@@ -142,8 +142,18 @@ public class SupabaseStorageService {
             log.warn("URL non appartenente alla cartella vetrina gestita, non eliminato");
             return false;
         }
-        // Estrai il path relativo dall'URL pubblico se necessario
+        // Le copie migrate vengono rimosse da R2; il riferimento originale resta legacy
+        // e continua a essere cancellato dal bucket Supabase con il percorso autenticato.
         String relativePath = extractRelativePath(filePath);
+        if (r2 != null) {
+            String migratedUrl = r2.publicImageUrl(relativePath);
+            try {
+                r2.deletePublicImage(migratedUrl);
+            } catch (RuntimeException e) {
+                log.warn("Eliminazione della copia migrata R2 non riuscita: tipo={}", e.getClass().getSimpleName());
+                throw new IOException("Impossibile eliminare la copia immagine R2", e);
+            }
+        }
 
         String deleteUrl = supabaseConfig.getStorageUrl() + 
             "/object/" + supabaseConfig.getStorageBucket() + "/" + relativePath;
@@ -162,6 +172,17 @@ public class SupabaseStorageService {
             }
             return true;
         }
+    }
+
+    /**
+     * URL da restituire ai visitatori: gli URL Supabase legacy restano invariati nel DB,
+     * ma puntano alla copia già migrata sul dominio pubblico R2 quando l'adapter è attivo.
+     */
+    public String getDisplayPublicUrl(String url) {
+        if (url == null || url.isBlank()) return url;
+        R2StorageService r2 = r2Storage.getIfAvailable();
+        if (r2 == null || !isLegacyManagedPublicUrl(url)) return url;
+        return r2.publicImageUrl(extractRelativePath(url));
     }
 
     /** Verifica che l'URL appartenga esattamente al bucket e alla cartella gestita. */
@@ -210,6 +231,10 @@ public class SupabaseStorageService {
         R2StorageService r2 = r2Storage.getIfAvailable();
         if (r2 != null && r2.isPublicImageUrl(filePath)) {
             return r2.publicImageExists(filePath);
+        }
+        if (r2 != null && isLegacyManagedPublicUrl(filePath)) {
+            String migratedUrl = r2.publicImageUrl("auto-vetrina/" + extractRelativePath(filePath));
+            if (r2.publicImageExists(migratedUrl)) return true;
         }
         String relativePath = extractRelativePath(filePath);
         
