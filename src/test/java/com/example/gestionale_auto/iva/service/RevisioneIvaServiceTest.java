@@ -1,0 +1,275 @@
+package com.example.gestionale_auto.iva.service;
+
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
+import com.example.gestionale_auto.contabilita.simulazione.MargineGlobaleSimulator;
+import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
+import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest.RigaRevisioneIvaRequest;
+import com.example.gestionale_auto.iva.dto.RevisioneIvaMassivaRequest;
+import com.example.gestionale_auto.iva.model.StatoLiquidazioneMargineGlobale;
+import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
+import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
+import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class RevisioneIvaServiceTest {
+    private static final LocalDate DAL = LocalDate.of(2026, 10, 1);
+    private static final LocalDate AL = LocalDate.of(2026, 12, 31);
+
+    private RevisioneIvaService service(DocumentoAmministrativoRepository documents,
+            LiquidazionePeriodicaIvaRepository vatPeriods, LiquidazioneMargineGlobaleRepository marginPeriods) {
+        return new RevisioneIvaService(documents, vatPeriods, marginPeriods,
+            new ObjectMapper(), mock(MargineGlobaleSimulator.class));
+    }
+
+    private RevisioneIvaService service(DocumentoAmministrativoRepository documents,
+            LiquidazionePeriodicaIvaRepository vatPeriods, LiquidazioneMargineGlobaleRepository marginPeriods,
+            MargineGlobaleSimulator simulator) {
+        return new RevisioneIvaService(documents, vatPeriods, marginPeriods, new ObjectMapper(), simulator);
+    }
+
+    private DocumentoAmministrativo document() {
+        DocumentoAmministrativo d = new DocumentoAmministrativo();
+        d.setId(41L);
+        d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        d.setDataDocumento(LocalDate.of(2026, 10, 15));
+        d.setNumeroDocumento("FT-41");
+        d.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00",
+             "imposta":"22.00","esigibilitaIva":"I","riferimentoNormativo":null,
+             "speseAccessorie":"0.00","arrotondamento":"0.00"}]}
+            """);
+        d.setImponibile(new BigDecimal("100.00"));
+        d.setImposta(new BigDecimal("22.00"));
+        d.setTotale(new BigDecimal("122.00"));
+        return d;
+    }
+
+    private RevisioneIvaDocumentoRequest venditaOrdinaria() {
+        return new RevisioneIvaDocumentoRequest("VENDITA", null, List.of(
+            new RigaRevisioneIvaRequest(1, "ORDINARIO", new BigDecimal("100.00"),
+                new BigDecimal("22.00"), null, null, "VENDITA_ORDINARIA",
+                false, null, null, null, null)));
+    }
+
+    private void periodoAperto(LiquidazionePeriodicaIvaRepository vat, LiquidazioneMargineGlobaleRepository margin) {
+        when(vat.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+            eq(StatoLiquidazionePeriodicaIva.CONFERMATA), any(), any())).thenReturn(false);
+        when(margin.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+            eq(StatoLiquidazioneMargineGlobale.CONFERMATA), any(), any())).thenReturn(false);
+    }
+
+    @Test
+    void dettaglioConservaValoriXmlCalcoloAttesoSpeseEArrotondamento() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+             "riepiloghiIva":[
+               {"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"},
+               {"aliquotaIva":"0.00","natura":"N4","imponibile":"20.00","imposta":"0.00","speseAccessorie":"2.50","arrotondamento":"0.01","riferimentoNormativo":"art. 10"},
+               {"aliquotaIva":"0.00","natura":"N6.7","imponibile":"10.00","imposta":"0.00"}
+             ]}
+            """);
+        when(documents.findById(41L)).thenReturn(Optional.of(d));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+
+        var result = service.dettaglio(41L);
+        List<?> rows = (List<?>) result.get("righe");
+        assertEquals(3, rows.size());
+        Map<?, ?> first = (Map<?, ?>) rows.get(0);
+        Map<?, ?> second = (Map<?, ?>) rows.get(1);
+        Map<?, ?> third = (Map<?, ?>) rows.get(2);
+        assertEquals(22.00, ((Number) first.get("impostaAttesa")).doubleValue(), 0.001);
+        assertEquals("ESENTE", second.get("classificazioneSuggerita"));
+        assertEquals(2.50, ((Number) second.get("speseAccessorieXml")).doubleValue(), 0.001);
+        assertEquals(0.01, ((Number) second.get("arrotondamentoXml")).doubleValue(), 0.001);
+        assertEquals("art. 10", second.get("riferimentoNormativo"));
+        assertEquals("REVERSE_CHARGE", third.get("classificazioneSuggerita"));
+    }
+
+    @Test
+    void confermaSalvaSoloRevisioneStagingEAuditNelloSnapshot() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vatPeriods, marginPeriods);
+        when(documents.save(any())).thenAnswer(invocation -> (DocumentoAmministrativo) invocation.getArgument(0));
+
+        service(documents, vatPeriods, marginPeriods).conferma(41L, venditaOrdinaria());
+
+        JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals("CONFERMATA_STAGING", saved.path("revisioneIva").path("stato").asText());
+        assertEquals(1, saved.path("auditRevisioneIva").size());
+        assertTrue(saved.path("revisioneIva").path("righe").get(0).has("xmlOriginale"));
+        verify(documents, times(1)).save(d);
+        verify(vatPeriods, never()).save(any());
+        verify(marginPeriods, never()).save(any());
+    }
+
+    @Test
+    void rettificaRichiedeMotivoEConservaPrimaEDopo() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vatPeriods, marginPeriods);
+        when(documents.save(any())).thenAnswer(invocation -> (DocumentoAmministrativo) invocation.getArgument(0));
+        RevisioneIvaService service = service(documents, vatPeriods, marginPeriods);
+
+        service.conferma(41L, venditaOrdinaria());
+        assertThrows(ResponseStatusException.class, () -> service.conferma(41L, venditaOrdinaria()));
+        service.conferma(41L, new RevisioneIvaDocumentoRequest("VENDITA", "rettifica aliquota verificata",
+            List.of(new RigaRevisioneIvaRequest(1, "ORDINARIO", new BigDecimal("100.00"),
+                new BigDecimal("22.00"), null, null, "VENDITA_ORDINARIA",
+                false, null, null, null, null))));
+
+        JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals(2, saved.path("auditRevisioneIva").size());
+        assertTrue(saved.path("auditRevisioneIva").get(1).has("prima"));
+        assertTrue(saved.path("auditRevisioneIva").get(1).has("dopo"));
+    }
+
+    @Test
+    void acquistoOrdinarioSenzaDetraibilitaVieneBloccato() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vatPeriods, marginPeriods);
+
+        var request = new RevisioneIvaDocumentoRequest("ACQUISTO", null, List.of(
+            new RigaRevisioneIvaRequest(1, "ORDINARIO", new BigDecimal("100.00"),
+                new BigDecimal("22.00"), null, null, "SPESA_DETRAIBILE",
+                false, null, null, null, null)));
+
+        assertThrows(ResponseStatusException.class, () -> service(documents, vatPeriods, marginPeriods).conferma(41L, request));
+        verify(documents, never()).save(any());
+    }
+
+    @Test
+    void reverseChargeRichiedeAliquotaEPercentualeEsplicite() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti("""
+            {"riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N6.7","imponibile":"100.00","imposta":"0.00"}]}
+            """);
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vatPeriods, marginPeriods);
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        var request = new RevisioneIvaDocumentoRequest("ACQUISTO", null, List.of(
+            new RigaRevisioneIvaRequest(1, "REVERSE_CHARGE", new BigDecimal("100.00"),
+                new BigDecimal("22.00"), new BigDecimal("100"), new BigDecimal("22"),
+                "REVERSE_CHARGE", false, null, null, null, null)));
+
+        service(documents, vatPeriods, marginPeriods).conferma(41L, request);
+
+        JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals(22.00, saved.path("revisioneIva").path("righe").get(0).path("impostaAttesa").asDouble(), 0.001);
+    }
+
+    @Test
+    void periodoChiusoBloccaConferma() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(document()));
+        when(vatPeriods.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+            eq(StatoLiquidazionePeriodicaIva.CONFERMATA), any(), any())).thenReturn(true);
+
+        assertThrows(ResponseStatusException.class, () ->
+            service(documents, vatPeriods, marginPeriods).conferma(41L, venditaOrdinaria()));
+        verify(documents, never()).save(any());
+    }
+
+    @Test
+    void confermaMassivaLimitaOgniBloccoA5Documenti() {
+        RevisioneIvaService service = service(mock(DocumentoAmministrativoRepository.class),
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        assertThrows(ResponseStatusException.class, () -> service.confermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(1L, 2L, 3L, 4L, 5L, 6L))));
+    }
+
+    @Test
+    void confermaMassivaAccettaSoloVenditeOrdinarieCoerenti() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        when(documents.findById(41L)).thenReturn(Optional.of(d));
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vatPeriods, marginPeriods);
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Map<String, Object> result = service(documents, vatPeriods, marginPeriods)
+            .confermaMassiva(new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+
+        assertEquals(1, result.get("confermatiStaging"));
+        JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals("CONFERMATA_STAGING", saved.path("revisioneIva").path("stato").asText());
+        assertEquals("VENDITA_ORDINARIA", saved.path("revisioneIva").path("righe").get(0).path("classificazione").asText());
+    }
+
+    @Test
+    void anteprimaAggregataEsponeXmlDaConfermareMaNonProponeSaldoParziale() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
+        DocumentoAmministrativo confirmed = document();
+        confirmed.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}],
+             "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
+               {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"VENDITA_ORDINARIA",
+                "imponibileConfermato":"100.00","impostaConfermata":"22.00","xmlOriginale":
+                {"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}}]}}
+            """);
+        DocumentoAmministrativo pending = document();
+        pending.setId(42L);
+        pending.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},"riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"50.00","imposta":"11.00","esigibilitaIva":"I"}]}
+            """);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(DAL, AL))
+            .thenReturn(List.of(confirmed, pending));
+        MargineGlobaleSimulator.Risultato noMargin = new MargineGlobaleSimulator.Risultato(false, "ANTEPRIMA_NON_PERSISTENTE",
+            2026, 4, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of(), List.of(), List.of(), "test");
+        when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(noMargin);
+
+        Map<String, Object> result = service(documents, vatPeriods, marginPeriods, simulator)
+            .anteprimaAggregata(DAL, AL, new BigDecimal("0.00"));
+
+        assertEquals(2, result.get("documentiAnalizzati"));
+        assertEquals(1, result.get("documentiConfermati"));
+        assertEquals(1, result.get("documentiDaConfermare"));
+        assertNull(result.get("saldoIvaProposto"));
+        assertEquals(false, result.get("anteprimaCompleta"));
+        assertEquals(new BigDecimal("22.00"), result.get("ivaDebitoOrdinariaEReverse"));
+        assertEquals(1, ((List<?>) result.get("gruppiIva")).size());
+        verify(simulator).simula(any(MargineGlobaleSimulator.Richiesta.class));
+    }
+}
