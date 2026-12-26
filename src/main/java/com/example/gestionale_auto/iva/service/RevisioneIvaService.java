@@ -110,7 +110,8 @@ public class RevisioneIvaService {
             if (row.trattamento() == null || !TRATTAMENTI.contains(row.trattamento())
                     || "DA_VERIFICARE".equals(row.trattamento()) || row.classificazione() == null
                     || !CLASSIFICAZIONI.contains(row.classificazione()) || "DA_VERIFICARE".equals(row.classificazione())
-                    || !coerenteClassificazione(row.classificazione(), row.trattamento(), request.direzione())) {
+                    || !coerenteClassificazione(row.classificazione(), row.trattamento(), request.direzione())
+                    || !coerenteNatura(original.path("natura").asText(null), row.trattamento())) {
                 blockers.add("Classificazione IVA non completata alla riga " + expectedNumber + ".");
             }
             BigDecimal aliquota = dec(original.path("aliquotaIva"));
@@ -522,15 +523,27 @@ public class RevisioneIvaService {
             "SPESA_INDETRAIBILE", "SPESA_PARZIALE").contains(classification);
     }
 
+    private boolean coerenteNatura(String natura, String trattamento) {
+        if (natura == null || natura.isBlank()) return true;
+        if (natura.startsWith("N1") || natura.startsWith("N2")) return "FUORI_CAMPO".equals(trattamento);
+        if (natura.startsWith("N3")) return "NON_IMPONIBILE".equals(trattamento);
+        if (natura.startsWith("N4")) return "ESENTE".equals(trattamento);
+        if (natura.startsWith("N5")) return "REGIME_MARGINE".equals(trattamento);
+        if (natura.startsWith("N6")) return "REVERSE_CHARGE".equals(trattamento);
+        return "ALTRO".equals(trattamento);
+    }
+
     private String classificaNatura(String natura, BigDecimal rate) {
+        if (natura != null && !natura.isBlank()) {
+            if (natura.startsWith("N1") || natura.startsWith("N2")) return "FUORI_CAMPO";
+            if (natura.startsWith("N3")) return "NON_IMPONIBILE";
+            if (natura.startsWith("N4")) return "ESENTE";
+            if (natura.startsWith("N5")) return "REGIME_MARGINE";
+            if (natura.startsWith("N6")) return "REVERSE_CHARGE";
+            return "ALTRO_DA_VERIFICARE";
+        }
         if (rate != null && rate.signum() > 0) return "ORDINARIO_DA_CONFERMARE";
-        if (natura == null) return "DA_VERIFICARE";
-        if (natura.startsWith("N1") || natura.startsWith("N2")) return "FUORI_CAMPO";
-        if (natura.startsWith("N3")) return "NON_IMPONIBILE";
-        if (natura.startsWith("N4")) return "ESENTE";
-        if (natura.startsWith("N5")) return "REGIME_MARGINE";
-        if (natura.startsWith("N6")) return "REVERSE_CHARGE";
-        return "ALTRO_DA_VERIFICARE";
+        return "DA_VERIFICARE";
     }
 
     private BigDecimal calcolaImposta(BigDecimal imponibile, BigDecimal aliquota, String natura) {
