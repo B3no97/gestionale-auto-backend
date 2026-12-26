@@ -67,6 +67,16 @@ class MargineGlobaleSimulatorTest {
         assertTrue(r.bloccato());
         assertTrue(r.anomalie().stream().anyMatch(a->a.codice().equals("DOCUMENTO_ORIGINE_MANCANTE")));
     }
+    @Test void partitarioErratoBlocca() {
+        var q=req(List.of(m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"1000")),"0");
+        var wrong=new MargineGlobaleSimulator.PianoConti(q.pianoConti().stockMargine(),
+            c("FORN",MargineGlobaleSimulator.Partitario.CLIENTE),q.pianoConti().clienti(),q.pianoConti().ricaviMargine(),
+            q.pianoConti().ivaMargine(),q.pianoConti().costiRiparazione(),q.pianoConti().costiAccessori(),q.pianoConti().altriCosti());
+        var bad=new MargineGlobaleSimulator.Richiesta(q.anno(),q.trimestre(),q.dataInizio(),q.dataFine(),q.riportoNegativoIniziale(),true,wrong,q.movimenti());
+        var r=s.simula(bad);
+        assertTrue(r.bloccato());
+        assertTrue(r.anomalie().stream().anyMatch(a->a.codice().equals("PARTITARIO_INCOERENTE")));
+    }
     @Test void periodoChiusoBlocca(){var q=req(List.of(m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"1000")),"0");var closed=new MargineGlobaleSimulator.Richiesta(q.anno(),q.trimestre(),q.dataInizio(),q.dataFine(),q.riportoNegativoIniziale(),false,q.pianoConti(),q.movimenti());assertTrue(s.simula(closed).bloccato());}
     @Test void batch50SinteticoQuadratoESenzaPersistenza(){var ms=new ArrayList<MargineGlobaleSimulator.Movimento>();for(int i=0;i<25;i++)ms.add(m("a"+i,MargineGlobaleSimulator.TipoMovimento.ACQUISTO_AUTO,"100"));for(int i=0;i<25;i++)ms.add(m("v"+i,MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"150"));var r=s.simula(req(ms,"0"));assertFalse(r.bloccato());assertEquals(new BigDecimal("1250.00"),r.marginePeriodo());assertEquals(r.totaleDare(),r.totaleAvere());assertEquals(102,r.righe().size());}
 }
