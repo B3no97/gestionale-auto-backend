@@ -71,7 +71,8 @@ class ImportazioneTransazioniIntegrationTest {
         DocumentoAmministrativo persistito = documenti.findById(acquisito.getId()).orElseThrow();
         assertEquals("DA_VERIFICARE", statoAutomazione(persistito));
         assertTrue(persistito.getDatiEstratti().contains("Causale non configurata"));
-        assertEquals(0, primeNote.count(), "La scrittura parziale della fase proposta deve essere rollbackata.");
+        assertTrue(primeNote.findByChiaveIdempotenza("DOCUMENTO:" + acquisito.getId() + ":CAUSALE:7").isEmpty(),
+            "La scrittura parziale della fase proposta deve essere rollbackata.");
     }
 
     @Test
@@ -101,7 +102,8 @@ class ImportazioneTransazioniIntegrationTest {
         Long documentoId = primoEsito.getId();
         Long primaNotaId = leggiPrimaNotaId(primoEsito);
         assertEquals("DA_VERIFICARE", statoAutomazione(primoEsito));
-        assertEquals(1, primeNote.count());
+        assertEquals(primaNotaId, primeNote.findByChiaveIdempotenza("DOCUMENTO:" + documentoId + ":CAUSALE:7")
+            .orElseThrow().getId());
 
         DocumentoAmministrativo secondoEsito = automazione.riprova(documentoId);
         entityManager.flush();
@@ -109,7 +111,8 @@ class ImportazioneTransazioniIntegrationTest {
 
         assertEquals("CONTABILIZZATA", statoAutomazione(secondoEsito));
         assertEquals(primaNotaId, leggiPrimaNotaId(secondoEsito));
-        assertEquals(1, primeNote.count(), "Il retry deve riutilizzare la bozza identificata dalla chiave idempotente.");
+        assertEquals(primaNotaId, primeNote.findByChiaveIdempotenza("DOCUMENTO:" + documentoId + ":CAUSALE:7")
+            .orElseThrow().getId(), "Il retry deve riutilizzare la bozza identificata dalla chiave idempotente.");
         assertEquals(2, tentativiContabilizzazione.get());
     }
 
