@@ -106,14 +106,15 @@ public class RevisioneIvaService {
             BigDecimal imponibile = row.imponibileConfermato() == null ? dec(original.path("imponibile")) : row.imponibileConfermato();
             BigDecimal imposta = row.impostaConfermata() == null ? dec(original.path("imposta")) : row.impostaConfermata();
             if (imponibile == null || imposta == null) blockers.add("Imponibile/imposta mancanti alla riga " + expectedNumber + ".");
-            if ("ORDINARIO".equals(row.trattamento()) && request.direzione().equals("ACQUISTO")) {
+            if (("ORDINARIO".equals(row.trattamento()) || "REVERSE_CHARGE".equals(row.trattamento())) && request.direzione().equals("ACQUISTO")) {
                 BigDecimal pct = row.percentualeDetraibilita();
                 if (pct == null || pct.signum() < 0 || pct.compareTo(new BigDecimal("100")) > 0) {
                     blockers.add("Detraibilità da determinare alla riga " + expectedNumber + "; non viene dedotta automaticamente.");
                 }
             }
             BigDecimal rateForCalculation = "REVERSE_CHARGE".equals(row.trattamento()) && row.aliquotaConfermata() != null ? row.aliquotaConfermata() : aliquota;
-            BigDecimal expected = calcolaImposta(imponibile, rateForCalculation, original.path("natura").asText(null));
+            BigDecimal expected = calcolaImposta(imponibile, rateForCalculation,
+                "REVERSE_CHARGE".equals(row.trattamento()) ? null : original.path("natura").asText(null));
             BigDecimal delta = expected == null || imposta == null ? null : money(imposta.subtract(expected));
             if (expected != null && delta != null && delta.abs().compareTo(TOLLERANZA) > 0) {
                 blockers.add("Differenza IVA superiore alla tolleranza alla riga " + expectedNumber + ".");
@@ -187,6 +188,7 @@ public class RevisioneIvaService {
             if (!"CONFERMATA_STAGING".equals(rev.path("stato").asText())) { nonConfermati++; continue; }
             confermati++;
             String direction = rev.path("direzione").asText("DA_VERIFICARE");
+            BigDecimal documentSign = "NOTA_CREDITO".equals(d.getTipo().name()) ? new BigDecimal("-1") : BigDecimal.ONE;
             for (JsonNode row : rev.path("righe")) {
                 String treatment = row.path("trattamento").asText("DA_VERIFICARE");
                 BigDecimal taxable = nvl(dec(row.path("imponibileConfermato")));
@@ -195,18 +197,18 @@ public class RevisioneIvaService {
                 String classification = row.path("classificazione").asText("");
                 String key = direction + "|" + treatment + "|" + Objects.toString(row.path("xmlOriginale").path("aliquotaIva").asText(null), "—")
                     + "|" + Objects.toString(row.path("xmlOriginale").path("natura").asText(null), "—");
-                gruppi.merge(key, taxable, BigDecimal::add);
+                gruppi.merge(key, taxable.multiply(documentSign), BigDecimal::add);
 
                 if ("ORDINARIO".equals(treatment)) {
-                    if ("VENDITA".equals(direction)) ivaDebito = ivaDebito.add(tax);
-                    else ivaCredito = ivaCredito.add(tax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
+                    if ("VENDITA".equals(direction)) ivaDebito = ivaDebito.add(tax.multiply(documentSign));
+                    else ivaCredito = ivaCredito.add(tax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
                 } else if ("REVERSE_CHARGE".equals(treatment)) {
                     BigDecimal rate = dec(row.path("aliquotaConfermata"));
                     if (rate == null) rate = dec(row.path("xmlOriginale").path("aliquotaIva"));
                     BigDecimal reverseTax = rate == null ? tax : money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
-                    ivaDebito = ivaDebito.add(reverseTax);
+                    ivaDebito = ivaDebito.add(reverseTax.multiply(documentSign));
                     if ("ACQUISTO".equals(direction)) {
-                        ivaCredito = ivaCredito.add(reverseTax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
+                        ivaCredito = ivaCredito.add(reverseTax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
                     }
                 }
                 creaMovimentoMargine(movimentiMargine, d, row, direction, classification, dal, al);
@@ -311,7 +313,7 @@ public class RevisioneIvaService {
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("documentoId", d.getId()); result.put("tipo", d.getTipo()); result.put("numeroDocumento", d.getNumeroDocumento());
-        result.put("dataDocumento", d.getDataDocumento()); result.put("direzioneSuggerita", root.path("direzioneConfermata").asText(root.path("campiDocumento").path("direzioneSuggerita").asText(null)));
+        result.put("dataDocumento", d.getDataDocumento()); result.put("imponibileDocumento", d.getImponibile()); result.put("impostaDocumento", d.getImposta()); result.put("totaleDocumento", d.getTotale()); result.put("direzioneSuggerita", root.path("direzioneConfermata").asText(root.path("campiDocumento").path("direzioneSuggerita").asText(null)));
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
         result.put("righe", rows); result.put("totaleImpostaXml", money(xmlTax)); result.put("totaleImpostaAttesa", money(expectedTax));
         result.put("speseAccessorieDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("SpeseAccessorie").asText(null));
