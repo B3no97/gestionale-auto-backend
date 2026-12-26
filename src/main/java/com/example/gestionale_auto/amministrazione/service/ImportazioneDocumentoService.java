@@ -70,10 +70,9 @@ public class ImportazioneDocumentoService {
 
     @Transactional
     public DocumentoAmministrativo conferma(MultipartFile file, ImportazioneConfermaRequest request) throws IOException {
+        // Conserva sempre il file sorgente (XML FatturaPA o PDF) insieme ai dati estratti.
+        // Il documento e l'allegato vengono creati nella stessa transazione.
         validaFile(file);
-        if (file.getOriginalFilename() == null || !file.getOriginalFilename().toLowerCase(Locale.ROOT).endsWith(".pdf")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'archiviazione del file originale è prevista solo per gli atti PDF");
-        }
         return amministrazione.creaDocumentoImportato(request.documento(), request.datiEstratti(), file);
     }
 
