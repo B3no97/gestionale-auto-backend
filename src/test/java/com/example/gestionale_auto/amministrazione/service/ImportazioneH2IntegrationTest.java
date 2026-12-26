@@ -3,6 +3,11 @@ package com.example.gestionale_auto.amministrazione.service;
 import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale;
 import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -98,6 +103,43 @@ class ImportazioneH2IntegrationTest {
         assertEquals(1, repository.count());
     }
 
+
+    @Test
+    void pdfTestualeVieneEstrattoConAvvisiDiRevisioneEPersistenzaH2() throws Exception {
+        byte[] pdf;
+        try (PDDocument documento = new PDDocument()) {
+            PDPage pagina = new PDPage();
+            documento.addPage(pagina);
+            try (PDPageContentStream stream = new PDPageContentStream(documento, pagina)) {
+                stream.beginText();
+                stream.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 11);
+                stream.newLineAtOffset(50, 750);
+                stream.showText("Atto di compravendita veicolo - documento di prova sintetico");
+                stream.newLineAtOffset(0, -20);
+                stream.showText("Data: 20/12/2026");
+                stream.newLineAtOffset(0, -20);
+                stream.showText("Prezzo di vendita: 12500,00 EUR");
+                stream.newLineAtOffset(0, -20);
+                stream.showText("Pagamento: bonifico bancario - dati da verificare manualmente");
+                stream.endText();
+            }
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            documento.save(output);
+            pdf = output.toByteArray();
+        }
+
+        MockMultipartFile file = new MockMultipartFile("file", "atto-test.pdf", "application/pdf", pdf);
+        var acquisita = coda.acquisisci(file);
+
+        assertEquals("DA_REVISIONARE", acquisita.stato());
+        assertEquals("PDF_TEXT", acquisita.preview().metodoEstrazione());
+        assertEquals("2026-12-20", acquisita.preview().campiDocumento().get("data"));
+        assertEquals("12500,00", acquisita.preview().campiDocumento().get("prezzo"));
+        assertTrue(acquisita.preview().avvisi().stream()
+            .anyMatch(avviso -> avviso.contains("devono essere verificati")));
+        assertEquals(1, repository.count());
+    }
+
     private MockMultipartFile zip(String... pathAndXml) throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream output = new ZipOutputStream(bytes)) {
@@ -114,7 +156,7 @@ class ImportazioneH2IntegrationTest {
                            String pivaCessionario, String numero) {
         return """
             <?xml version="1.0" encoding="UTF-8"?>
-            <FatturaElettronica versione="FPR12">
+            <FatturaElettronica versione="FPR12" xmlns="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">
               <FatturaElettronicaHeader>
                 <CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>%s</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>%s</Denominazione></Anagrafica></DatiAnagrafici></CedentePrestatore>
                 <CessionarioCommittente><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>%s</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>%s</Denominazione></Anagrafica></DatiAnagrafici></CessionarioCommittente>
@@ -124,7 +166,7 @@ class ImportazioneH2IntegrationTest {
                 <DatiBeniServizi><DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>Servizio di prova</Descrizione><PrezzoTotale>100.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee><DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta></DatiRiepilogo></DatiBeniServizi>
               </FatturaElettronicaBody>
             </FatturaElettronica>
-            """.formatted(pivaCedente, cedente, pivaCessionario, cessionario, numero);
+            """.formatted(pivaCedente, cedente.replace("&", "&amp;"), pivaCessionario, cessionario.replace("&", "&amp;"), numero);
     }
 
     @TestConfiguration
