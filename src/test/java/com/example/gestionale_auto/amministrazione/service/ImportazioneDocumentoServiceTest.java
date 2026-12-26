@@ -303,7 +303,7 @@ class ImportazioneDocumentoServiceTest {
         String xml = """
             <FatturaElettronica><FatturaElettronicaHeader/>
               <FatturaElettronicaBody>
-                <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2026-07-03</Data><Numero>SYN-002</Numero><ImportoTotaleDocumento>122.00</ImportoTotaleDocumento></DatiGenerali></DatiGenerali>
+                <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2026-07-03</Data><Numero>SYN-002</Numero><ImportoTotaleDocumento>122.00</ImportoTotaleDocumento></DatiGeneraliDocumento></DatiGenerali>
                 <DatiBeniServizi>
                   <DettaglioLinee><NumeroLinea>1</NumeroLinea><Quantita>2.00</Quantita><PrezzoUnitario>50.00</PrezzoUnitario><PrezzoTotale>99.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
                   <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
