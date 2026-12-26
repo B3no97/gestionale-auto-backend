@@ -2,6 +2,7 @@ package com.example.gestionale_auto.service;
 
 import com.example.gestionale_auto.config.R2StorageProperties;
 import java.time.Duration;
+import java.nio.file.Path;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -71,6 +72,12 @@ public class R2StorageService {
         requirePrefix(key, PRIVATE_PREFIX);
         client.putObject(PutObjectRequest.builder().bucket(properties.getDocumentsBucket()).key(key)
             .contentType(contentType).build(), RequestBody.fromBytes(bytes));
+    }
+    public void uploadPrivateDocument(String key, Path file, String contentType) {
+        requireUploadEnabled();
+        requirePrefix(key, PRIVATE_PREFIX);
+        client.putObject(PutObjectRequest.builder().bucket(properties.getDocumentsBucket()).key(key)
+            .contentType(contentType).build(), RequestBody.fromFile(file));
     }
     public byte[] readPrivateDocument(String key) {
         requirePrefix(key, PRIVATE_PREFIX);
