@@ -38,6 +38,7 @@ class ImportazioneZipServiceTest {
 
         assertEquals(1, result.size());
         assertEquals("IT01234567890_00001.xml", result.get(0).nomeFile());
+        assertEquals("Fatture/IT01234567890_00001.xml", result.get(0).percorsoEntry());
         assertSame(preview, result.get(0).preview());
         assertNull(result.get(0).errore());
     }
@@ -48,6 +49,29 @@ class ImportazioneZipServiceTest {
         MockMultipartFile archivio = zip("../fattura.xml", "<FatturaElettronica/>");
 
         assertThrows(ResponseStatusException.class, () -> service.analizza(archivio));
+    }
+
+
+    @Test
+    void estraeIlFileXmlSelezionatoPerLaConfermaEConservaIlNomeOriginale() throws Exception {
+        ImportazioneZipService service = new ImportazioneZipService(mock(ImportazioneDocumentoService.class));
+        MockMultipartFile archivio = zip(
+            "Fatture/A/fattura.xml", "<FatturaElettronica><Numero>A</Numero></FatturaElettronica>",
+            "Fatture/B/fattura.xml", "<FatturaElettronica><Numero>B</Numero></FatturaElettronica>"
+        );
+
+        MultipartFile estratto = service.estrai(archivio, "Fatture/B/fattura.xml");
+
+        assertEquals("fattura.xml", estratto.getOriginalFilename());
+        assertTrue(new String(estratto.getBytes(), StandardCharsets.UTF_8).contains("<Numero>B</Numero>"));
+    }
+
+    @Test
+    void rifiutaPercorsoEntryNonSicuroDuranteEstrazione() throws Exception {
+        ImportazioneZipService service = new ImportazioneZipService(mock(ImportazioneDocumentoService.class));
+        MockMultipartFile archivio = zip("fattura.xml", "<FatturaElettronica/>");
+
+        assertThrows(ResponseStatusException.class, () -> service.estrai(archivio, "../fattura.xml"));
     }
 
     private MockMultipartFile zip(String... nomeContenuto) throws Exception {
