@@ -89,6 +89,8 @@ public class RevisioneIvaService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
         verificaPeriodoAperto(documento.getDataDocumento());
         ObjectNode root = snapshot(documento.getDatiEstratti());
+        String tipoDocumentoXml = root.path("campiDocumento").path("tipoDocumento").asText(
+            root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText(""))).toUpperCase();
         JsonNode riepiloghi = righeIvaDocumento(root);
         if (!riepiloghi.isArray() || riepiloghi.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Il documento non contiene riepiloghi IVA XML.");
@@ -116,6 +118,27 @@ public class RevisioneIvaService {
             String natureCode = original.path("natura").asText("");
             if (!"N5".equalsIgnoreCase(natureCode) && (request.motivo() == null || request.motivo().isBlank())) {
                 blockers.add("Riga " + expectedNumber + ": per ogni aliquota o Natura diversa da N5 è obbligatorio motivare la scelta di Simone.");
+            }
+            if ("DOGANA".equals(tipoDocumentoXml)) {
+                blockers.add("Importazione extra-UE: allegare e riconciliare la bolletta doganale in un flusso dedicato prima della liquidazione.");
+            }
+            if ("PERMUTA".equals(tipoDocumentoXml)) {
+                blockers.add("Permuta: separare le due cessioni (veicolo ricevuto e veicolo ceduto) con distinti documenti e veicoli prima di liquidare.");
+            }
+            if (Set.of("TD02", "TD03").contains(tipoDocumentoXml)) {
+                blockers.add("Acconto/anticipo: collegare e riconciliare la fattura finale prima di liquidare per evitare doppio conteggio.");
+            }
+            if (Set.of("TD17", "TD18", "TD19").contains(tipoDocumentoXml)) {
+                if (!"REVERSE_CHARGE".equals(row.trattamento())) {
+                    blockers.add(tipoDocumentoXml + ": operazione estero/integrazione richiede trattamento reverse charge esplicito.");
+                }
+                if (row.classificazione() != null && row.classificazione().contains("MARGINE")) {
+                    blockers.add(tipoDocumentoXml + ": acquisti/servizi esteri non possono entrare automaticamente nel registro margine.");
+                }
+            }
+            if ("REVERSE_CHARGE".equals(row.trattamento()) && natureCode.isBlank()
+                    && !Set.of("TD16", "TD17", "TD18", "TD19").contains(tipoDocumentoXml)) {
+                blockers.add("Reverse charge senza Natura N6: indicare un tipo documento integrativo coerente (TD16-TD19).");
             }
             if (row == null || (row.numeroRiga() != null && row.numeroRiga() != expectedNumber)) {
                 blockers.add("Numerazione non coerente alla riga " + expectedNumber + ".");
@@ -260,12 +283,15 @@ public class RevisioneIvaService {
         ObjectNode root = snapshot(documento.getDatiEstratti());
         JsonNode rows = righeIvaDocumento(root);
         String direction = root.path("direzioneConfermata").asText(
-            root.path("campiDocumento").path("direzioneSuggerita").asText(""));
+            root.path("campiDocumento").path("direzioneSuggerita").asText(root.path("direzioneManuale").asText("")));
+        String tipoDocumentoXml = root.path("campiDocumento").path("tipoDocumento").asText(
+            root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText(""))).toUpperCase();
         if (request == null || request.veicoloId() == null || request.veicoloId().isBlank()
                 || request.aliquotaMargine() == null || request.aliquotaMargine().signum() <= 0
                 || request.aliquotaMargine().compareTo(new BigDecimal("100")) >= 0
                 || request.motivo() == null || request.motivo().isBlank()
                 || !Set.of("ACQUISTO", "VENDITA").contains(direction)
+                || (!tipoDocumentoXml.isBlank() && !Set.of("TD01", "TD24", "TD25").contains(tipoDocumentoXml))
                 || (documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
                     && documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_VENDITA)
                 || !rows.isArray() || rows.isEmpty()) {
