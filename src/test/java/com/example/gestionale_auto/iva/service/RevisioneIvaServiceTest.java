@@ -387,7 +387,7 @@ class RevisioneIvaServiceTest {
         LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo d = document();
         d.setDatiEstratti("""
-            {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"VEH-41","aliquotaMargine":"22.00"},
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"VEH-41","aliquotaMargine":"22.00","ammessaAlMargine":true},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00",
              "imposta":"0.00","esigibilitaIva":"I"}]}
             """);
