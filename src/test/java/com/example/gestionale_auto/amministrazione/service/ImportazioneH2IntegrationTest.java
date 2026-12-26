@@ -1,6 +1,8 @@
 package com.example.gestionale_auto.amministrazione.service;
 
 import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale;
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.dto.*;
 import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.bouncycastle.cms.CMSProcessableByteArray;
@@ -43,10 +45,11 @@ import static org.mockito.Mockito.*;
     "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({CodaImportazioniService.class, ImportazioneDocumentoService.class,
+@Import({CodaImportazioniService.class, ConfermaMassivaImportazioniService.class, ImportazioneDocumentoService.class,
     ImportazioneZipService.class, ImportazioneH2IntegrationTest.Config.class})
 class ImportazioneH2IntegrationTest {
     @Autowired private CodaImportazioniService coda;
+    @Autowired private ConfermaMassivaImportazioniService massiva;
     @Autowired private ImportazioneDocumentaleRepository repository;
 
     @MockBean private StorageDocumentiService storage;
@@ -154,6 +157,71 @@ class ImportazioneH2IntegrationTest {
         assertEquals(prima.stream().map(r -> r.sha256()).sorted().toList(),
             retry.stream().map(r -> r.sha256()).sorted().toList());
         verify(storage, times(50)).salva(any());
+    }
+
+
+    @Test
+    void confermaMassivaH2SuCinquantaDocumentiIsolaErroreERetryIdempotente() throws Exception {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        CMSSignedDataGenerator generator = new CMSSignedDataGenerator();
+        for (int i = 1; i <= 31; i++) {
+            String nome = "IT01234567890_" + String.format("%05d", i) + ".xml";
+            entries.put(nome, fattura("FORNITORE TEST", "01234567890", "M&C AUTO SNC",
+                "02774460204", "M-" + i).getBytes(StandardCharsets.UTF_8));
+            entries.put(nome.substring(0, nome.length() - 4) + "_metaDato.xml", "<m/>".getBytes(StandardCharsets.UTF_8));
+        }
+        for (int i = 32; i <= 50; i++) {
+            String nome = "IT01234567890_" + String.format("%05d", i) + ".xml.p7m";
+            byte[] xml = fattura("FORNITORE TEST", "01234567890", "M&C AUTO SNC",
+                "02774460204", "M-" + i).getBytes(StandardCharsets.UTF_8);
+            entries.put(nome, generator.generate(new CMSProcessableByteArray(xml), true).getEncoded());
+            entries.put(nome + "_metaDato.xml", "<m/>".getBytes(StandardCharsets.UTF_8));
+        }
+        var acquisiti = coda.acquisisciZip(zipBytes(entries));
+        assertEquals(50, acquisiti.size());
+        assertEquals(50, repository.count());
+
+        when(storage.leggi(anyString())).thenReturn("<fattura sintetica/>".getBytes(StandardCharsets.UTF_8));
+        java.util.concurrent.atomic.AtomicBoolean erroreUnaVolta = new java.util.concurrent.atomic.AtomicBoolean(true);
+        java.util.concurrent.atomic.AtomicLong documentoIds = new java.util.concurrent.atomic.AtomicLong(1000);
+        when(automazione.conferma(any(org.springframework.web.multipart.MultipartFile.class), any(ImportazioneConfermaRequest.class)))
+            .thenAnswer(invocation -> {
+                var file = invocation.getArgument(0, org.springframework.web.multipart.MultipartFile.class);
+                if (file.getOriginalFilename().contains("00017") && erroreUnaVolta.getAndSet(false))
+                    throw new IllegalStateException("errore sintetico isolato");
+                DocumentoAmministrativo documento = new DocumentoAmministrativo();
+                documento.setId(documentoIds.incrementAndGet());
+                return documento;
+            });
+
+        List<ImportazioneConfermaMassivaItemRequest> richieste = new java.util.ArrayList<>();
+        for (var item : acquisiti) {
+            var preview = item.preview();
+            var fields = preview.campiDocumento();
+            var data = java.time.LocalDate.parse(fields.get("data").toString());
+            var tipo = DocumentoAmministrativo.Tipo.valueOf(preview.tipoSuggerito());
+            var documento = new DocumentoRequest(tipo, DocumentoAmministrativo.Stato.BOZZA,
+                fields.get("numero").toString(), data, null, null, new java.math.BigDecimal("100.00"),
+                new java.math.BigDecimal("22.00"), new java.math.BigDecimal("122.00"), "EUR", "Test H2");
+            richieste.add(new ImportazioneConfermaMassivaItemRequest(item.id(),
+                new ImportazioneConfermaRequest(documento, null)));
+        }
+
+        var primo = massiva.conferma(new ImportazioneConfermaMassivaRequest(richieste));
+        assertEquals(49, primo.registrati());
+        assertEquals(1, primo.errori());
+        assertEquals(50, repository.count());
+        assertEquals(49, repository.findAll().stream()
+            .filter(x -> x.getStato() == ImportazioneDocumentale.Stato.REGISTRATA).count());
+        assertEquals(1, repository.findAll().stream()
+            .filter(x -> x.getStato() == ImportazioneDocumentale.Stato.DA_REVISIONARE).count());
+
+        var retry = massiva.conferma(new ImportazioneConfermaMassivaRequest(richieste));
+        assertEquals(1, retry.registrati());
+        assertEquals(49, retry.giaRegistrati());
+        assertEquals(0, retry.errori());
+        assertEquals(50, repository.count());
+        verify(automazione, times(51)).conferma(any(org.springframework.web.multipart.MultipartFile.class), any(ImportazioneConfermaRequest.class));
     }
 
     @Test
