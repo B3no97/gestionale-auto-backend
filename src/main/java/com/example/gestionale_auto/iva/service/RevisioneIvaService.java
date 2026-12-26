@@ -309,7 +309,7 @@ public class RevisioneIvaService {
                 || request.aliquotaMargine().compareTo(new BigDecimal("100")) >= 0
                 || request.motivo() == null || request.motivo().isBlank()
                 || !Set.of("ACQUISTO", "VENDITA").contains(direction)
-                || (!tipoDocumentoXml.isBlank() && !Set.of("TD01", "TD24", "TD25").contains(tipoDocumentoXml))
+                || !Set.of("TD01", "TD24", "TD25").contains(tipoDocumentoXml)
                 || (documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
                     && documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_VENDITA)
                 || !rows.isArray() || rows.isEmpty()) {
@@ -375,7 +375,7 @@ public class RevisioneIvaService {
                 }
                 JsonNode riepiloghi = righeIvaDocumento(root);
                 String direction = root.path("direzioneConfermata").asText(
-                    root.path("campiDocumento").path("direzioneSuggerita").asText(""));
+                    root.path("campiDocumento").path("direzioneSuggerita").asText(root.path("direzioneManuale").asText("")));
                 boolean candidate = "ACQUISTO".equals(direction) || "VENDITA".equals(direction);
                 candidate = candidate && riepiloghi.isArray() && !riepiloghi.isEmpty()
                     && (d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
