@@ -108,9 +108,9 @@ class RevisioneIvaServiceTest {
         assertEquals(2.50, ((Number) second.get("speseAccessorieXml")).doubleValue(), 0.001);
         assertEquals(0.01, ((Number) second.get("arrotondamentoXml")).doubleValue(), 0.001);
         assertEquals("art. 10", second.get("riferimentoNormativo"));
-        assertEquals("REVERSE_CHARGE", third.get("classificazioneSuggerita"));
+        assertEquals("SCELTA_SIMONE_OBBLIGATORIA", third.get("classificazioneSuggerita"));
         assertEquals(5.00, ((Number) fourth.get("impostaAttesa")).doubleValue(), 0.001);
-        assertEquals("NON_IMPONIBILE", fifth.get("classificazioneSuggerita"));
+        assertEquals("SCELTA_SIMONE_OBBLIGATORIA", fifth.get("classificazioneSuggerita"));
     }
 
     @Test
@@ -335,11 +335,16 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
-    void confermaMassivaAccettaSoloVenditeOrdinarieCoerenti() throws Exception {
+    void confermaMassivaAccettaSoloN5ConVeicoloEAliquotaMargineDocumentati() throws Exception {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
         LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo d = document();
+        d.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"VEH-41","aliquotaMargine":"22.00"},
+             "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00",
+             "imposta":"0.00","esigibilitaIva":"I"}]}
+            """);
         when(documents.findById(41L)).thenReturn(Optional.of(d));
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
         periodoAperto(vatPeriods, marginPeriods);
@@ -350,9 +355,28 @@ class RevisioneIvaServiceTest {
 
         assertEquals(1, result.get("confermatiStaging"));
         JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
-        assertEquals("CONFERMATA_STAGING", saved.path("revisioneIva").path("stato").asText());
-        assertEquals("VENDITA_ORDINARIA", saved.path("revisioneIva").path("righe").get(0).path("classificazione").asText());
+        JsonNode row = saved.path("revisioneIva").path("righe").get(0);
+        assertEquals("REGIME_MARGINE", row.path("trattamento").asText());
+        assertEquals("VENDITA_VEICOLO_MARGINE", row.path("classificazione").asText());
     }
+
+    @Test
+    void confermaMassivaBloccaAliquoteOrdinarieEQualsiasiNaturaDiversaDaN5() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        when(documents.findById(41L)).thenReturn(Optional.of(d));
+        d.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"VEH-41","aliquotaMargine":"22"},
+             "riepiloghiIva":[{"aliquotaIva":"22","natura":null,"imponibile":"100","imposta":"22","esigibilitaIva":"I"}]}
+            """);
+        Map<String, Object> result = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
+            .confermaMassiva(new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        assertEquals(0, result.get("confermatiStaging"));
+        assertEquals(1, result.get("bloccati"));
+        verify(documents, never()).save(any());
+    }
+
 
     @Test
     void notaCreditoRiduceImponibileEImpostaNellAnteprimaAggregata() {
