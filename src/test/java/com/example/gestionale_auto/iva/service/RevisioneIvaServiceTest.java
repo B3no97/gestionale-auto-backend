@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.mockito.ArgumentCaptor;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -230,6 +231,41 @@ class RevisioneIvaServiceTest {
         assertThrows(ResponseStatusException.class, () ->
             service(documents, vatPeriods, marginPeriods).conferma(41L, venditaOrdinaria()));
         verify(documents, never()).save(any());
+    }
+
+    @Test
+    void anteprimaMargineUsaCostoNettoPiuIvaIndetraibile() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
+        DocumentoAmministrativo d = document();
+        d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        d.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"ACQUISTO"},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}],
+             "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"ACQUISTO","righe":[
+               {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"SPESA_RIPARAZIONE_MARGINE",
+                "imponibileConfermato":"100.00","impostaConfermata":"22.00","percentualeDetraibilita":"50",
+                "ammessaAlMargine":true,"tipoSpesa":"RIPARAZIONE","veicoloId":"VEICOLO-1",
+                "xmlOriginale":{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}}]}}
+            """);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(d), PageRequest.of(0, 5), 1));
+        MargineGlobaleSimulator.Risultato noMargin = new MargineGlobaleSimulator.Risultato(false, "ANTEPRIMA_NON_PERSISTENTE",
+            2026, 4, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of(), List.of(), List.of(), "test");
+        when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(noMargin);
+
+        Map<String, Object> result = service(documents, vatPeriods, marginPeriods, simulator)
+            .anteprimaAggregata(DAL, AL, new BigDecimal("0.00"));
+
+        ArgumentCaptor<MargineGlobaleSimulator.Richiesta> captor = ArgumentCaptor.forClass(MargineGlobaleSimulator.Richiesta.class);
+        verify(simulator).simula(captor.capture());
+        assertEquals(new BigDecimal("111.00"), captor.getValue().movimenti().get(0).importoLordo());
+        assertEquals(new BigDecimal("11.00"), result.get("ivaCreditoDetraibile"));
     }
 
     @Test
