@@ -552,10 +552,12 @@ public class RevisioneIvaService {
                 BigDecimal xmlTax = dec(xmlRow.path("imposta"));
                 String nature = xmlRow.path("natura").asText("");
                 BigDecimal rate = dec(xmlRow.path("aliquotaIva"));
-                if (nature.toUpperCase(Locale.ROOT).startsWith("N1") && rate != null && rate.signum() > 0) {
-                    anomalie.add("Documento #" + d.getId() + ": Natura N1 con aliquota positiva; classificazione manuale obbligatoria e riga esclusa dagli scenari.");
-                } else if (nature.toUpperCase(Locale.ROOT).startsWith("N4")) {
-                    anomalie.add("Documento #" + d.getId() + ": Natura N4 richiede scelta manuale e riferimento normativo; riga esclusa dagli scenari.");
+                String natureCode = nature.toUpperCase(Locale.ROOT);
+                if (natureCode.startsWith("N1") && rate != null && rate.signum() > 0) {
+                    anomalie.add("Documento #" + d.getId() + ": Natura N1 con aliquota positiva; codice Natura e aliquota incompatibili, documento da correggere prima di conferma e scenari.");
+                } else if (!revisioneConfermata && (natureCode.startsWith("N1") || natureCode.startsWith("N4"))) {
+                    anomalie.add("Documento #" + d.getId() + ": Natura " + natureCode
+                        + " richiede classificazione manuale e riferimento normativo verificato; riga esclusa dagli scenari automatici finché non confermata.");
                 }
                 if (xmlTax != null) imposteXml.merge(key, xmlTax.multiply(documentSign), BigDecimal::add);
                 BigDecimal expectedTax = calcolaImposta(dec(xmlRow.path("imponibile")), dec(xmlRow.path("aliquotaIva")), xmlRow.path("natura").asText(null));
@@ -741,6 +743,20 @@ public class RevisioneIvaService {
             BigDecimal tax = pending ? dec(xml.path("imposta")) : dec(saved.path("impostaConfermata"));
             BigDecimal rate = dec(xml.path("aliquotaIva"));
             if (taxable == null) { margine.righeEscluse++; ordinario.righeEscluse++; continue; }
+            if (confirmed && (nature.toUpperCase(Locale.ROOT).startsWith("N1")
+                    || nature.toUpperCase(Locale.ROOT).startsWith("N4"))
+                    && Set.of("ESENTE", "FUORI_CAMPO", "NON_IMPONIBILE").contains(treatment)) {
+                // Le nature manuali, una volta verificate, restano fisse e non vengono
+                // riclassificate automaticamente né come margine né come IVA ordinaria.
+                BigDecimal signedBase = taxable.multiply(sign);
+                aggiungiBaseScenario(margine, direction, signedBase);
+                aggiungiBaseScenario(ordinario, direction, signedBase);
+                margine.righeIncluse++;
+                ordinario.righeIncluse++;
+                documentIncludedMargin = true;
+                documentIncludedOrdinary = true;
+                continue;
+            }
             BigDecimal gross = taxable.add(nvl(tax)).multiply(sign);
             if (marginSelected) {
                 aggiungiBaseScenario(margine, direction, taxable.multiply(sign));
