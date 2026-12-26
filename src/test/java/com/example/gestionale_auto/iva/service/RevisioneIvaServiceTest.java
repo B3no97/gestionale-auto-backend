@@ -857,6 +857,14 @@ class RevisioneIvaServiceTest {
         assertEquals("N5", recovered.get(1).path("natura").asText());
         assertEquals("Regime del margine", recovered.get(1).path("riferimentoNormativo").asText());
         assertEquals(1, first.get("corretti"));
+        Map<?, ?> before = (Map<?, ?>) first.get("anteprimaPrima");
+        Map<?, ?> after = (Map<?, ?>) first.get("anteprimaDopo");
+        assertEquals(1, before.get("numeroRiepiloghi"));
+        assertEquals(2, after.get("numeroRiepiloghi"));
+        assertEquals(new BigDecimal("100.00"), before.get("totaleImponibile"));
+        assertEquals(new BigDecimal("22.00"), before.get("totaleImposta"));
+        assertEquals(new BigDecimal("150.00"), after.get("totaleImponibile"));
+        assertEquals(new BigDecimal("22.00"), after.get("totaleImposta"));
 
         Map<String, Object> second = service.rianalizzaSnapshot(DAL, AL);
         assertEquals(1, second.get("invariati"));
