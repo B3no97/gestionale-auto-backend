@@ -31,6 +31,7 @@ class SupabaseStorageServiceR2CompatibilityTest {
             "https://project.supabase.co/storage/v1/object/public/auto-images/auto-vetrina/");
         when(provider.getIfAvailable()).thenReturn(r2);
         when(r2.publicImageUrl("auto-vetrina/12-fiat-panda-2018/12345_0.jpg")).thenReturn(R2_URL);
+        when(r2.publicImageExists(R2_URL)).thenReturn(true);
         service = new SupabaseStorageService(config, provider);
     }
 
@@ -38,6 +39,18 @@ class SupabaseStorageServiceR2CompatibilityTest {
     void mappaUrlLegacySullaCopiaR2SenzaCambiareIlRiferimentoPersistito() {
         assertEquals(R2_URL, service.getDisplayPublicUrl(LEGACY_URL));
         verify(r2).publicImageUrl("auto-vetrina/12-fiat-panda-2018/12345_0.jpg");
+    }
+
+    @Test
+    void mantieneSupabasePerLeFotoCaricateDopoLaMigrazioneQuandoLaCopiaR2NonEsiste() {
+        when(r2.publicImageExists(R2_URL)).thenReturn(false);
+        assertEquals(LEGACY_URL, service.getDisplayPublicUrl(LEGACY_URL));
+    }
+
+    @Test
+    void mantieneSupabaseSeLaVerificaR2Fallisce() {
+        when(r2.publicImageExists(R2_URL)).thenThrow(new IllegalStateException("R2 unavailable"));
+        assertEquals(LEGACY_URL, service.getDisplayPublicUrl(LEGACY_URL));
     }
 
     @Test
