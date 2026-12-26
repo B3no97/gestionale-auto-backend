@@ -114,6 +114,55 @@ class ImportazionePipelineH2IntegrationTest {
         assertEquals(1, primeNote.count());
     }
 
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void fatturaVenditaConfigurataGeneraEContabilizzaScritturaQuadrata() throws Exception {
+        AnagraficaAmministrativa cliente = new AnagraficaAmministrativa();
+        cliente.setDenominazione("Cliente sintetico");
+        cliente.setRuolo(AnagraficaAmministrativa.Ruolo.CLIENTE);
+        cliente.setPartitaIva("09876543210");
+        cliente = anagrafiche.saveAndFlush(cliente);
+
+        ContoContabile crediti = conto("1200", "Crediti clienti", ClasseConto.ATTIVITA, TipoPartitarioConto.CLIENTE);
+        ContoContabile ricavi = conto("7000", "Ricavi vendite", ClasseConto.RICAVO, TipoPartitarioConto.NESSUNO);
+        ContoContabile ivaDebito = conto("2200", "IVA a debito", ClasseConto.PASSIVITA, TipoPartitarioConto.NESSUNO);
+        CausaleContabile causale = new CausaleContabile();
+        causale.setCodice("VEND-TEST");
+        causale.setDescrizione("Vendita sintetica");
+        causale.setTipoDocumento(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        causale.setAttiva(true);
+        causale.setAutocontabilizza(true);
+        causale.setAnagrafica(cliente);
+        causale.sostituisciRighe(List.of(
+            regola(1, crediti, FonteImportoContabile.TOTALE_DOCUMENTO, VersoContabile.DARE, true),
+            regola(2, ricavi, FonteImportoContabile.IMPONIBILE_DOCUMENTO, VersoContabile.AVERE, false),
+            regola(3, ivaDebito, FonteImportoContabile.IMPOSTA_DOCUMENTO, VersoContabile.AVERE, false)
+        ));
+        causali.saveAndFlush(causale);
+        creaPeriodoAperto();
+
+        ImportazionePreview preview = parser.analizza(xmlVendita());
+        ObjectNode snapshot = mapper.valueToTree(preview);
+        snapshot.put("direzioneConfermata", "VENDITA");
+        DocumentoRequest documento = new DocumentoRequest(
+            DocumentoAmministrativo.Tipo.FATTURA_VENDITA, DocumentoAmministrativo.Stato.REGISTRATO,
+            "V-TEST-1", LocalDate.of(2026, 12, 20), null, cliente.getId(),
+            new BigDecimal("100.00"), new BigDecimal("22.00"), new BigDecimal("122.00"),
+            "EUR", "Fattura sintetica vendita");
+        DocumentoAmministrativo acquisito = automazione.conferma(
+            new ImportazioneConfermaRequest(documento, mapper.writeValueAsString(snapshot)));
+
+        assertEquals("CONTABILIZZATA", stato(acquisito));
+        PrimaNota nota = primeNote.findById(primaNotaId(acquisito)).orElseThrow();
+        assertEquals(StatoPrimaNota.CONTABILIZZATA, nota.getStato());
+        assertEquals(new BigDecimal("122.00"), nota.getRighe().stream()
+            .map(RigaPrimaNota::getDare).reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertEquals(new BigDecimal("122.00"), nota.getRighe().stream()
+            .map(RigaPrimaNota::getAvere).reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertEquals(3, nota.getRighe().size());
+    }
+
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void configurazioneAssenteBloccaAutomazioneConMotivazioneSenzaCrearePrimaNota() throws Exception {
@@ -244,6 +293,24 @@ class ImportazionePipelineH2IntegrationTest {
             </FatturaElettronica>
             """;
         return new MockMultipartFile("file", "acquisto.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+    }
+
+
+    private MockMultipartFile xmlVendita() {
+        String xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <FatturaElettronica versione="FPR12" xmlns="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">
+              <FatturaElettronicaHeader>
+                <CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>02774460204</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>M&amp;C AUTO SNC</Denominazione></Anagrafica></DatiAnagrafici></CedentePrestatore>
+                <CessionarioCommittente><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>09876543210</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>Cliente sintetico</Denominazione></Anagrafica></DatiAnagrafici></CessionarioCommittente>
+              </FatturaElettronicaHeader>
+              <FatturaElettronicaBody>
+                <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Divisa>EUR</Divisa><Data>2026-12-20</Data><Numero>V-TEST-1</Numero><ImportoTotaleDocumento>122.00</ImportoTotaleDocumento></DatiGeneraliDocumento></DatiGenerali>
+                <DatiBeniServizi><DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>Vendita sintetica</Descrizione><PrezzoTotale>100.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee><DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta></DatiRiepilogo></DatiBeniServizi>
+              </FatturaElettronicaBody>
+            </FatturaElettronica>
+            """;
+        return new MockMultipartFile("file", "vendita.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
     }
 
     private String stato(DocumentoAmministrativo documento) throws Exception {
