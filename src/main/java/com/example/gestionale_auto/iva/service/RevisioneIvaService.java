@@ -223,9 +223,6 @@ public class RevisioneIvaService {
                 if (nature.startsWith("N1") || nature.startsWith("N3") || nature.startsWith("N6")) {
                     blockers.add("Natura " + nature + " non è inclusa nel margine globale automatico: fuori campo, esportazioni e reverse charge richiedono un flusso fiscale dedicato e verifica del commercialista.");
                 }
-                if (nature.startsWith("N4") && !original.path("riferimentoNormativo").asText("").toLowerCase().contains("27-quinquies")) {
-                    blockers.add("Natura N4: per l'acquisto veicolo nel margine serve evidenza dell'esenzione ex art. 10, n. 27-quinquies; altrimenti non è ammesso il passaggio automatico al registro margine.");
-                }
                 if (row.classificazione().startsWith("SPESA_ACCESSORIA_MARGINE")
                         && !"ACCESSORIA_ACQUISTO".equals(row.tipoSpesa())) {
                     blockers.add("La spesa accessoria può entrare nel margine solo se documentata come costo della fase di acquisto/riattazione, non come costo di vendita.");
@@ -544,12 +541,14 @@ public class RevisioneIvaService {
                 if ("ORDINARIO".equals(treatment) && !classification.contains("MARGINE")) {
                     if ("VENDITA".equals(direction)) ivaDebito = ivaDebito.add(tax.multiply(documentSign));
                     else ivaCredito = ivaCredito.add(tax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
-                } else if ("REVERSE_CHARGE".equals(treatment) && !classification.contains("MARGINE")) {
+                } else if ("REVERSE_CHARGE".equals(treatment)) {
                     BigDecimal rate = dec(row.path("aliquotaConfermata"));
                     if (rate == null) rate = dec(original.path("aliquotaIva"));
                     BigDecimal reverseTax = rate == null ? tax : money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
+                    // Il reverse charge genera sempre IVA a debito; sulle riparazioni/accessorie
+                    // inerenti a beni in margine la detrazione è esclusa (art. 36, c. 4).
                     ivaDebito = ivaDebito.add(reverseTax.multiply(documentSign));
-                    if ("ACQUISTO".equals(direction)) {
+                    if ("ACQUISTO".equals(direction) && !classification.contains("MARGINE")) {
                         ivaCredito = ivaCredito.add(reverseTax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
                     }
                 }
@@ -750,7 +749,10 @@ public class RevisioneIvaService {
             if ("REGIME_MARGINE".equals(trattamento) && classificazione != null && classificazione.contains("MARGINE")) {
                 String reference = Objects.toString(riferimentoNormativo, "").toLowerCase(Locale.ROOT)
                     .replaceAll("\\s+", " ");
-                return reference.contains("art. 10") && reference.contains("27") && reference.contains("quinquies");
+                boolean legacy2026 = reference.contains("art. 10") && reference.contains("27") && reference.contains("quinquies");
+                boolean testoUnico2027 = reference.contains("art. 37")
+                    && (reference.contains("lettera gg") || reference.contains("lett. gg") || reference.contains("gg)"));
+                return legacy2026 || testoUnico2027;
             }
             return false;
         }
