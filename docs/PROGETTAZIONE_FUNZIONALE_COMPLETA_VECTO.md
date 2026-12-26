@@ -70,7 +70,7 @@ Sono presenti:
 | Prefisso tabelle | Esistono tabelle `admin_*` già in uso | Non rinominarle ora. Per nuove tabelle usare nomi italiani coerenti senza prefisso `admin_`. |
 | Confini domini | Servizi economici e movimenti sono nel package applicativo generale | Introdurre confini applicativi e policy di scrittura per evitare dipendenze trasversali incontrollate. |
 | Multi-azienda | Configurazione IVA descritta come singleton; modelli non uniformemente tenant-aware | Non dichiarare multi-azienda pronta. Progettare `azienda_id` e isolamento prima di commercializzare a più imprese. |
-| Storage | La coda conserva originale nello storage configurato e lo rimuove dopo conferma | Definire conservazione documentale a lungo termine: il file originale deve restare associato al documento definitivo, non scomparire quando la coda viene confermata. Verificare anche backup, retention e accesso. |
+| Storage | La conferma crea un allegato definitivo collegato al documento e poi rimuove il temporaneo | Conservazione ordinaria presente; completare controlli di atomicità DB/storage, riconciliazione oggetti, backup, retention e ripristino. |
 
 ### 1.4 Conservazione dell'originale: stato verificato nel codice
 
