@@ -469,7 +469,7 @@ class RevisioneIvaServiceTest {
             {"campiDocumento":{"direzioneSuggerita":"ACQUISTO"},
              "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"ACQUISTO","righe":[
-               {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"SPESA_RIPARAZIONE_MARGINE",
+               {"numeroRiga":1,"trattamento":"REGIME_MARGINE","classificazione":"SPESA_RIPARAZIONE_MARGINE",
                 "imponibileConfermato":"100.00","impostaConfermata":"22.00","percentualeDetraibilita":"0",
                 "ammessaAlMargine":true,"tipoSpesa":"RIPARAZIONE","veicoloId":"41",
                 "xmlOriginale":{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I","speseAccessorie":"10.00","arrotondamento":"0.01"}}]}}
