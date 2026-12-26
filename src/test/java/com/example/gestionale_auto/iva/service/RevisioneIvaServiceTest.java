@@ -305,6 +305,35 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void acquistoN4PuòUsareRiferimentoTestoUnico2027Art37LetteraGg() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        d.setDataDocumento(LocalDate.of(2027, 1, 15));
+        d.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"ACQUISTO","tipoDocumento":"TD01"},
+             "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N4","imponibile":"100.00","imposta":"0.00",
+             "esigibilitaIva":"I","riferimentoNormativo":"art. 37, comma 1, lettera gg), D.Lgs. 10/2026"}]}
+            """);
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vatPeriods, marginPeriods);
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        var request = new RevisioneIvaDocumentoRequest("ACQUISTO",
+            "Verificata esenzione ex art. 37, comma 1, lettera gg) del Testo unico IVA 2027", List.of(
+                new RigaRevisioneIvaRequest(1, "REGIME_MARGINE", new BigDecimal("100.00"), BigDecimal.ZERO,
+                    BigDecimal.ZERO, null, "ACQUISTO_VEICOLO_MARGINE", true, null, "41",
+                    new BigDecimal("22.00"), null)));
+
+        service(documents, vatPeriods, marginPeriods).conferma(41L, request);
+
+        JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals("REGIME_MARGINE", saved.path("revisioneIva").path("righe").get(0).path("trattamento").asText());
+        verify(documents).save(d);
+    }
+
+    @Test
     void reverseChargeSuRiparazioneInMargineGeneraDebitoMaNonCredito() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
