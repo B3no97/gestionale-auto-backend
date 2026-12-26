@@ -830,7 +830,8 @@ public class RevisioneIvaService {
     @Transactional
     public Map<String, Object> rianalizzaSnapshot(LocalDate dal, LocalDate al) {
         validaPeriodo(dal, al);
-        int analizzati = 0, recuperati = 0, invariati = 0;
+        int analizzati = 0, corretti = 0, invariati = 0, nonRianalizzabili = 0;
+        Map<String, BigDecimal> prima = new TreeMap<>(), dopo = new TreeMap<>();
         Pageable pageable = PageRequest.of(0, 25);
         Page<DocumentoAmministrativo> page;
         do {
@@ -839,66 +840,187 @@ public class RevisioneIvaService {
                 if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) continue;
                 analizzati++;
                 ObjectNode root = snapshot(documento.getDatiEstratti());
-                JsonNode current = root.path("riepiloghiIva");
-                JsonNode source = root.path("campiDocumento").path("datiBeniServiziCompleti").path("DatiRiepilogo");
-                if (source.isMissingNode() || source.isNull()) {
-                    source = root.path("xmlCompleto").path("FatturaElettronicaBody").path("DatiBeniServizi").path("DatiRiepilogo");
+                JsonNode fieldsNode = root.path("campiDocumento");
+                if (!(fieldsNode instanceof ObjectNode fields)) { nonRianalizzabili++; continue; }
+
+                JsonNode beni = fields.path("datiBeniServiziCompleti");
+                JsonNode sourceSummaries = beni.path("DatiRiepilogo");
+                if (sourceSummaries.isMissingNode() || sourceSummaries.isNull()) {
+                    JsonNode originalXml = fields.path("xmlCompleto");
+                    JsonNode body = originalXml.path("FatturaElettronicaBody");
+                    if (body.isArray() && body.size() == 1) body = body.get(0);
+                    sourceSummaries = body.path("DatiBeniServizi").path("DatiRiepilogo");
                 }
-                if (source.isMissingNode() || source.isNull()) { invariati++; continue; }
-                if (current.isArray() && !current.isEmpty() && !riepiloghiIncompleti(current, source)) {
-                    invariati++;
+                JsonNode sourceLines = beni.path("DettaglioLinee");
+                if (sourceLines.isMissingNode() || sourceLines.isNull()) {
+                    JsonNode originalXml = fields.path("xmlCompleto");
+                    JsonNode body = originalXml.path("FatturaElettronicaBody");
+                    if (body.isArray() && body.size() == 1) body = body.get(0);
+                    sourceLines = body.path("DatiBeniServizi").path("DettaglioLinee");
+                }
+                if (sourceSummaries.isMissingNode() || sourceSummaries.isNull()
+                        || sourceLines.isMissingNode() || sourceLines.isNull()) {
+                    nonRianalizzabili++;
                     continue;
                 }
+
+                JsonNode current = root.path("riepiloghiIva");
+                accumulaRiepiloghi(prima, current);
                 ArrayNode recovered = mapper.createArrayNode();
-                if (source.isArray()) source.forEach(node -> recovered.add(normalizzaRiepilogo(node)));
-                else recovered.add(normalizzaRiepilogo(source));
-                if (recovered.isEmpty()) { invariati++; continue; }
-                root.set("riepiloghiIva", recovered);
-                root.put("rianalisiSnapshotVersione", 1);
-                root.put("rianalisiSnapshotIl", Instant.now().toString());
-                documento.setDatiEstratti(serializza(root));
-                documenti.save(documento);
-                recuperati++;
+                if (sourceSummaries.isArray()) sourceSummaries.forEach(node -> recovered.add(normalizzaRiepilogo(node)));
+                else recovered.add(normalizzaRiepilogo(sourceSummaries));
+                ArrayNode normalizedLines = mapper.createArrayNode();
+                if (sourceLines.isArray()) sourceLines.forEach(node -> normalizedLines.add(normalizzaDettaglioLinea(node)));
+                else normalizedLines.add(normalizzaDettaglioLinea(sourceLines));
+                if (recovered.isEmpty() || normalizedLines.isEmpty()) { nonRianalizzabili++; continue; }
+
+                boolean valuesChanged = !riepiloghiUguali(current, recovered);
+                Map<String, Object> quadratura = quadraturaSnapshot(fields, recovered, normalizedLines);
+                boolean versionChanged = fields.path("versioneParserIva").asInt(0) < 2;
+                boolean qChanged = !fields.path("quadraturaIva").equals(mapper.valueToTree(quadratura));
+                if (valuesChanged || versionChanged || qChanged) {
+                    root.set("riepiloghiIva", recovered);
+                    fields.put("versioneParserIva", 2);
+                    fields.put("conteggioRiepiloghiIva", recovered.size());
+                    fields.put("conteggioRigheDettaglio", normalizedLines.size());
+                    fields.set("quadraturaIva", mapper.valueToTree(quadratura));
+                    root.put("rianalisiSnapshotVersione", 2);
+                    root.put("rianalisiSnapshotIl", Instant.now().toString());
+                    documento.setDatiEstratti(serializza(root));
+                    documenti.save(documento);
+                    corretti++;
+                } else invariati++;
+                accumulaRiepiloghi(dopo, recovered);
             }
             if (page.hasNext()) pageable = page.nextPageable();
         } while (page.hasNext());
-        return Map.of("analizzati", analizzati, "riepiloghiRecuperati", recuperati, "invariati", invariati,
+        return Map.of("analizzati", analizzati, "corretti", corretti, "invariati", invariati,
+            "nonRianalizzabili", nonRianalizzabili, "anteprimaPrima", prima, "anteprimaDopo", dopo,
             "idempotente", true, "soloSnapshot", true, "nessunaDuplicazione", true,
-            "nota", "Recupera solo DatiRiepilogo mancanti dal blocco XML completo già archiviato. Se riepiloghiIva è già presente non modifica né duplica righe.");
+            "nota", "Riconcilia lo snapshot strutturato archiviato con DatiBeniServiziCompleti/XMLCompleto. Non legge né modifica registrazioni, liquidazioni o dati contabili reali.");
     }
 
-    private boolean riepiloghiIncompleti(JsonNode current, JsonNode source) {
-        int sourceSize = source.isArray() ? source.size() : 1;
-        if (current.size() != sourceSize) return true;
-        String[][] fields = {
-            {"AliquotaIVA", "aliquotaIva"}, {"Natura", "natura"},
-            {"ImponibileImporto", "imponibile"}, {"Imposta", "imposta"},
-            {"SpeseAccessorie", "speseAccessorie"}, {"Arrotondamento", "arrotondamento"},
-            {"EsigibilitaIVA", "esigibilitaIva"}, {"RiferimentoNormativo", "riferimentoNormativo"}
-        };
-        for (int i = 0; i < sourceSize; i++) {
-            JsonNode original = source.isArray() ? source.get(i) : source;
-            JsonNode saved = current.get(i);
-            for (String[] field : fields) {
-                JsonNode sourceValue = original.path(field[0]);
-                if (!sourceValue.isMissingNode() && !sourceValue.isNull()
-                        && (saved == null || saved.path(field[1]).isMissingNode() || saved.path(field[1]).isNull())) return true;
+    private boolean riepiloghiUguali(JsonNode current, JsonNode recovered) {
+        if (!current.isArray() || current.size() != recovered.size()) return false;
+        String[] fields = {"aliquotaIva", "natura", "imponibile", "imposta", "speseAccessorie",
+            "arrotondamento", "esigibilitaIva", "riferimentoNormativo"};
+        for (int i = 0; i < recovered.size(); i++) {
+            JsonNode a = current.get(i), b = recovered.get(i);
+            for (String field : fields) {
+                String av = a.path(field).isMissingNode() || a.path(field).isNull() ? "" : a.path(field).asText();
+                String bv = b.path(field).isMissingNode() || b.path(field).isNull() ? "" : b.path(field).asText();
+                BigDecimal an = decTesto(av), bn = decTesto(bv);
+                if (an != null && bn != null) {
+                    if (an.compareTo(bn) != 0) return false;
+                } else if (!av.trim().equalsIgnoreCase(bv.trim())) return false;
             }
         }
-        return false;
+        return true;
     }
 
-    private ObjectNode normalizzaRiepilogo(JsonNode source) {
+    private BigDecimal decTesto(String value) {
+        if (value == null || value.isBlank()) return null;
+        try { return new BigDecimal(value.trim().replace(',', '.')); }
+        catch (NumberFormatException ignored) { return null; }
+    }
+
+    private ObjectNode normalizzaDettaglioLinea(JsonNode source) {
         ObjectNode row = mapper.createObjectNode();
+        copiaTesto(source, row, "NumeroLinea", "numero");
+        copiaTesto(source, row, "Quantita", "quantita");
+        copiaTesto(source, row, "PrezzoUnitario", "prezzoUnitario");
+        copiaTesto(source, row, "PrezzoTotale", "prezzoTotale");
         copiaTesto(source, row, "AliquotaIVA", "aliquotaIva");
         copiaTesto(source, row, "Natura", "natura");
-        copiaTesto(source, row, "ImponibileImporto", "imponibile");
-        copiaTesto(source, row, "Imposta", "imposta");
-        copiaTesto(source, row, "SpeseAccessorie", "speseAccessorie");
-        copiaTesto(source, row, "Arrotondamento", "arrotondamento");
-        copiaTesto(source, row, "EsigibilitaIVA", "esigibilitaIva");
-        copiaTesto(source, row, "RiferimentoNormativo", "riferimentoNormativo");
         return row;
+    }
+
+    private Map<String, Object> quadraturaSnapshot(JsonNode fields, JsonNode summaries, JsonNode lines) {
+        BigDecimal tolerance = new BigDecimal("0.02");
+        Map<String, BigDecimal> lineTotals = new TreeMap<>(), summaryTotals = new TreeMap<>(), expenses = new TreeMap<>();
+        List<String> anomalies = new ArrayList<>();
+        boolean linesComplete = lines.isArray() && !lines.isEmpty();
+        for (JsonNode line : lines) {
+            String key = chiaveIvaSnapshot(line.path("aliquotaIva").asText(null), line.path("natura").asText(null));
+            BigDecimal amount = dec(line.path("prezzoTotale"));
+            if (amount == null) { linesComplete = false; anomalies.add("DettaglioLinee senza PrezzoTotale: nessuna ricostruzione da PrezzoUnitario × Quantita."); }
+            else lineTotals.merge(key, amount, BigDecimal::add);
+        }
+        BigDecimal taxable = ZERO, tax = ZERO, rounding = ZERO;
+        for (JsonNode row : summaries) {
+            String key = chiaveIvaSnapshot(row.path("aliquotaIva").asText(null), row.path("natura").asText(null));
+            BigDecimal base = dec(row.path("imponibile")), vat = dec(row.path("imposta"));
+            if (base == null || vat == null) { linesComplete = false; anomalies.add("DatiRiepilogo incompleto."); continue; }
+            taxable = taxable.add(base); tax = tax.add(vat);
+            BigDecimal expense = dec(row.path("speseAccessorie"));
+            BigDecimal roundingRow = dec(row.path("arrotondamento"));
+            if (expense != null) expenses.merge(key, expense, BigDecimal::add);
+            if (roundingRow != null) rounding = rounding.add(roundingRow);
+            summaryTotals.merge(key, base, BigDecimal::add);
+        }
+        Set<String> keys = new TreeSet<>(); keys.addAll(lineTotals.keySet()); keys.addAll(summaryTotals.keySet());
+        List<Map<String, Object>> groups = new ArrayList<>();
+        boolean linesOk = linesComplete;
+        for (String key : keys) {
+            BigDecimal detail = lineTotals.getOrDefault(key, ZERO);
+            BigDecimal extra = expenses.getOrDefault(key, ZERO);
+            BigDecimal summary = summaryTotals.getOrDefault(key, ZERO);
+            BigDecimal delta = detail.add(extra).subtract(summary);
+            groups.add(Map.of("chiave", key, "dettaglioLinee", detail, "speseAccessorie", extra,
+                "imponibileRiepilogo", summary, "differenza", delta, "coerente", delta.abs().compareTo(tolerance) <= 0));
+            if (delta.abs().compareTo(tolerance) > 0) linesOk = false;
+        }
+        JsonNode general = fields.path("datiGeneraliCompleti").path("DatiGeneraliDocumento");
+        BigDecimal bollo = sommaJsonComponent(general.path("DatiBollo"), "ImportoBollo");
+        BigDecimal cassa = sommaJsonComponent(general.path("DatiCassaPrevidenziale"), "ImportoContributoCassa");
+        BigDecimal declared = dec(fields.path("importoTotaleDocumento"));
+        BigDecimal calculated = taxable.add(tax).add(rounding).add(bollo).add(cassa);
+        BigDecimal totalDelta = declared == null ? null : calculated.subtract(declared);
+        boolean totalOk = totalDelta != null && totalDelta.abs().compareTo(tolerance) <= 0;
+        if (!totalOk) anomalies.add("ImportoTotaleDocumento non riconciliato con imponibili, imposte, arrotondamenti, bollo e cassa espliciti.");
+        return Map.of("versione", 2, "numeroRiepiloghi", summaries.size(), "numeroRigheDettaglio", lines.size(),
+            "imponibileRiepiloghi", taxable, "impostaRiepiloghi", tax, "arrotondamentoRiepiloghi", rounding,
+            "bolloEsplicito", bollo, "cassaEsplicita", cassa, "totaleCalcolato", calculated,
+            "totaleDichiarato", declared == null ? ZERO : declared, "differenzaTotale", totalDelta == null ? ZERO : totalDelta,
+            "gruppi", groups, "tolleranza", tolerance, "coerenteRigheRiepiloghi", linesOk,
+            "coerenteTotaleDocumento", totalOk, "coerente", linesOk && totalOk,
+            "anomalie", anomalies, "motivo", anomalies.isEmpty() ? "Quadratura XML coerente entro 0,02 EUR." : String.join(" ", anomalies));
+    }
+
+    private BigDecimal sommaJsonComponent(JsonNode parent, String amountField) {
+        if (parent == null || parent.isMissingNode() || parent.isNull()) return ZERO;
+        if (parent.isArray()) {
+            BigDecimal sum = ZERO;
+            for (JsonNode item : parent) {
+                BigDecimal value = dec(item.path(amountField));
+                if (value == null) return ZERO;
+                sum = sum.add(value);
+            }
+            return sum;
+        }
+        BigDecimal value = dec(parent.path(amountField));
+        return value == null ? ZERO : value;
+    }
+
+    private String chiaveIvaSnapshot(String rate, String nature) {
+        BigDecimal parsed = decTesto(rate);
+        return (parsed == null ? "ALIQUOTA_ASSENTE" : parsed.stripTrailingZeros().toPlainString()) + "|"
+            + (nature == null || nature.isBlank() ? "NATURA_ASSENTE" : nature.trim().toUpperCase(Locale.ROOT));
+    }
+
+    private void accumulaRiepiloghi(Map<String, BigDecimal> totals, JsonNode rows) {
+        if (!rows.isArray()) return;
+        for (JsonNode row : rows) {
+            String key = chiaveIvaSnapshot(row.path("aliquotaIva").asText(null), row.path("natura").asText(null));
+            BigDecimal base = dec(row.path("imponibile"));
+            if (base != null) totals.merge(key, base, BigDecimal::add);
+        }
+    }
+
+    private boolean quadraturaSnapshotOk(JsonNode root) {
+        JsonNode fields = root.path("campiDocumento");
+        return fields.path("versioneParserIva").asInt(0) >= 2
+            && fields.path("quadraturaIva").path("coerente").asBoolean(false);
     }
 
     private void copiaTesto(JsonNode source, ObjectNode target, String from, String to) {
