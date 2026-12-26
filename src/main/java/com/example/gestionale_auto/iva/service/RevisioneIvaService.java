@@ -196,7 +196,7 @@ public class RevisioneIvaService {
                 if ((row.classificazione().startsWith("ACQUISTO_VEICOLO_MARGINE")
                         || row.classificazione().startsWith("NOTA_CREDITO_ACQUISTO_MARGINE")
                         || row.classificazione().startsWith("NOTA_DEBITO_ACQUISTO_MARGINE"))
-                        && row.percentualeDetraibilita() != null && row.percentualeDetraibilita().signum() != 0) {
+                        && (row.percentualeDetraibilita() == null || row.percentualeDetraibilita().signum() != 0)) {
                     blockers.add("L'IVA sull'acquisto del bene in regime del margine non è detraibile: indicare 0%.");
                 }
             }
