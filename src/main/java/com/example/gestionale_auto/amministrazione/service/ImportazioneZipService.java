@@ -201,7 +201,7 @@ public class ImportazioneZipService {
                 } catch (CMSException | IllegalArgumentException e) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File XML.p7m firmato non estraibile");
                 }
-                if (contenuto.length == 0 || contenuto.length > MAX_ENTRY_BYTES) throw troppoGrande("Il contenuto XML selezionato è vuoto o supera 15 MB");
+                if (contenuto.length == 0 || contenuto.length > MAX_ENTRY_BYTES) throw troppoGrande("Il contenuto XML selezionato è vuoto o supera 5 MB");
                 zip.closeEntry();
             }
         } catch (ResponseStatusException e) {
@@ -245,7 +245,7 @@ public class ImportazioneZipService {
         while ((letti = input.read(buffer)) != -1) {
             entryBytes += letti;
             contatori.decompressi += letti;
-            if (entryBytes > MAX_ENTRY_BYTES) throw troppoGrande("Un elemento ZIP supera il limite di 15 MB");
+            if (entryBytes > MAX_ENTRY_BYTES) throw troppoGrande("Un elemento ZIP supera il limite di 5 MB");
             if (contatori.decompressi > MAX_TOTAL_DECOMPRESSED_BYTES) throw troppoGrande("I contenuti decompressi superano 50 MB");
             output.write(buffer, 0, letti);
         }
