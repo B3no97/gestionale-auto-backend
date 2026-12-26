@@ -89,6 +89,7 @@ class ImportazionePipelineH2IntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void fatturaAcquistoConfigurataGeneraEContabilizzaScritturaQuadrata() throws Exception {
         Configurazione cfg = configuraContabilita(true);
+        creaPeriodoAperto();
         ImportazionePreview preview = parser.analizza(xmlAcquisto());
         ImportazioneConfermaRequest request = richiesta(preview, cfg.fornitore().getId());
 
@@ -155,6 +156,16 @@ class ImportazionePipelineH2IntegrationTest {
         assertThrows(ResponseStatusException.class, () -> automazione.riprova(acquisito.getId()));
         assertEquals(1, primeNote.count());
         assertEquals(StatoPrimaNota.CONTABILIZZATA, primeNote.findById(idNota).orElseThrow().getStato());
+    }
+
+
+    private void creaPeriodoAperto() {
+        PeriodoContabile periodo = new PeriodoContabile();
+        periodo.setAnno(2026);
+        periodo.setDataInizio(LocalDate.of(2026, 1, 1));
+        periodo.setDataFine(LocalDate.of(2026, 12, 31));
+        periodo.setStato(StatoPeriodoContabile.APERTO);
+        periodi.saveAndFlush(periodo);
     }
 
     private Configurazione configuraContabilita(boolean autocontabilizza) {
