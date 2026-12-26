@@ -22,6 +22,7 @@ class R2StorageServiceTest {
         client = mock(S3Client.class);
         properties = new R2StorageProperties();
         properties.setImagesBucket("auto-images");
+        properties.setUploadEnabled(true);
         properties.setDocumentsBucket("admin-documents");
         properties.setPublicBaseUrl("https://images.example.test");
         properties.setPresignedUrlTtlSeconds(300);
@@ -40,6 +41,15 @@ class R2StorageServiceTest {
         assertEquals(key, request.getValue().key());
         assertEquals("image/jpeg", request.getValue().contentType());
         assertEquals("public, max-age=31536000, immutable", request.getValue().cacheControl());
+    }
+
+    @Test
+    void rifiutaNuoviUploadQuandoDisabilitatiMaMantieneIlRiconoscimentoDegliUrl() {
+        properties.setUploadEnabled(false);
+        String key = "auto-vetrina/12-fiat-panda-2018/12345_0.jpg";
+        assertThrows(IllegalStateException.class,
+            () -> service.uploadPublicImage(key, new byte[]{1}, "image/jpeg"));
+        assertTrue(service.isPublicImageUrl("https://images.example.test/" + key));
     }
 
     @Test

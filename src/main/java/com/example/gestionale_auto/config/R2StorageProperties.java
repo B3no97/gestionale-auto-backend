@@ -5,6 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "storage.r2")
 public class R2StorageProperties {
     private boolean enabled;
+    private boolean uploadEnabled = true;
     private String endpoint = "";
     private String region = "auto";
     private String accessKeyId = "";
@@ -16,6 +17,8 @@ public class R2StorageProperties {
 
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public boolean isUploadEnabled() { return uploadEnabled; }
+    public void setUploadEnabled(boolean uploadEnabled) { this.uploadEnabled = uploadEnabled; }
     public String getEndpoint() { return endpoint; }
     public void setEndpoint(String endpoint) { this.endpoint = endpoint; }
     public String getRegion() { return region; }

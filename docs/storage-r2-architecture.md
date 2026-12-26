@@ -13,7 +13,7 @@ Introdurre Cloudflare R2 tramite API S3-compatible senza interrompere gli oggett
 
 | Variabile | Scopo |
 |---|---|
-| R2_STORAGE_ENABLED | abilita il provider R2; default false |
+| R2_STORAGE_ENABLED | abilita l'adapter R2 per lettura, download e cancellazione; default false |\n| R2_UPLOAD_ENABLED | abilita i nuovi upload su R2; default true quando l'adapter è abilitato |
 | R2_ENDPOINT | endpoint S3 dell'account R2 |
 | R2_REGION | regione S3, normalmente auto |
 | R2_ACCESS_KEY_ID | access key dedicata con permessi minimi |

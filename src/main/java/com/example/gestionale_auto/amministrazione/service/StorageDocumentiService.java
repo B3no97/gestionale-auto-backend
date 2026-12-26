@@ -48,7 +48,7 @@ public class StorageDocumentiService {
         String path = "amministrazione/" + UUID.randomUUID() + "/" + nome;
         String contentType = file.getContentType() == null ? "application/octet-stream" : file.getContentType().toLowerCase(Locale.ROOT);
         R2StorageService r2 = r2Storage.getIfAvailable();
-        if (r2 != null) {
+        if (r2 != null && r2.isUploadEnabled()) {
             r2.uploadPrivateDocument(path, file.getBytes(), contentType);
             return "r2:" + path;
         }

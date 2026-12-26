@@ -76,7 +76,7 @@ public class SupabaseStorageService {
         String fileName = String.format("auto-vetrina/%s/%s_%d%s", cartella, timestamp, index, extension);
 
         R2StorageService r2 = r2Storage.getIfAvailable();
-        if (r2 != null) {
+        if (r2 != null && r2.isUploadEnabled()) {
             return r2.uploadPublicImage(fileName, file.getBytes(), contentType);
         }
 
@@ -200,7 +200,7 @@ public class SupabaseStorageService {
      */
     public String getPublicUrl(String filePath) {
         R2StorageService r2 = r2Storage.getIfAvailable();
-        return r2 == null ? supabaseConfig.getPublicUrl(filePath) : r2.publicImageUrl(filePath);
+        return r2 == null || !r2.isUploadEnabled() ? supabaseConfig.getPublicUrl(filePath) : r2.publicImageUrl(filePath);
     }
 
     /**

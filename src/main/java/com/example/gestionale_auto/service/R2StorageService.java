@@ -27,6 +27,7 @@ public class R2StorageService {
     private final R2StorageProperties properties;
 
     public String uploadPublicImage(String key, byte[] bytes, String contentType) {
+        requireUploadEnabled();
         requirePrefix(key, IMAGE_PREFIX);
         client.putObject(PutObjectRequest.builder().bucket(properties.getImagesBucket()).key(key)
             .contentType(contentType).cacheControl("public, max-age=31536000, immutable").build(),
@@ -66,6 +67,7 @@ public class R2StorageService {
         }
     }
     public void uploadPrivateDocument(String key, byte[] bytes, String contentType) {
+        requireUploadEnabled();
         requirePrefix(key, PRIVATE_PREFIX);
         client.putObject(PutObjectRequest.builder().bucket(properties.getDocumentsBucket()).key(key)
             .contentType(contentType).build(), RequestBody.fromBytes(bytes));
@@ -93,6 +95,12 @@ public class R2StorageService {
         String key = storedPath.substring(3);
         return key.matches("amministrazione/[0-9a-fA-F-]{36}/[A-Za-z0-9._ -]{1,180}") ? key : null;
     }
+    public boolean isUploadEnabled() { return properties.isUploadEnabled(); }
+
+    private void requireUploadEnabled() {
+        if (!properties.isUploadEnabled()) throw new IllegalStateException("R2 uploads are disabled");
+    }
+
     private void requirePrefix(String key, String prefix) {
         if (key == null || !key.startsWith(prefix) || key.contains("..") || key.startsWith("/"))
             throw new IllegalArgumentException("Percorso storage non valido");
