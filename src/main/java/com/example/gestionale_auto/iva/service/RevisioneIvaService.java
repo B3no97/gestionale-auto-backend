@@ -174,6 +174,12 @@ public class RevisioneIvaService {
                         || row.percentualeDetraibilita().scale() > 2)) {
                 blockers.add("Percentuale detraibilità fuori dall'intervallo 0-100 alla riga " + expectedNumber + ".");
             }
+            if (row.classificazione() != null && row.classificazione().contains("MARGINE") && !row.ammessaAlMargine()) {
+                blockers.add("Riga " + expectedNumber + ": la scelta margine richiede conferma esplicita dell'ammissibilità documentale del veicolo/spesa.");
+            }
+            if (row.classificazione() != null && !row.classificazione().contains("MARGINE") && row.ammessaAlMargine()) {
+                blockers.add("Riga " + expectedNumber + ": il bene risulta dichiarato ammissibile al margine; il metodo globale non consente l'opzione ordinaria per singola cessione. Verificare e correggere la valutazione di ammissibilità.");
+            }
             if (row.classificazione() != null && row.classificazione().contains("MARGINE")) {
                 String nature = original.path("natura").asText("");
                 if (nature.startsWith("N1") || nature.startsWith("N3") || nature.startsWith("N6")) {
@@ -278,8 +284,9 @@ public class RevisioneIvaService {
                         BigDecimal tax = dec(original.path("imposta"));
                         String exigibility = original.path("esigibilitaIva").asText("I");
                         boolean n5 = "N5".equalsIgnoreCase(nature);
-                        // Massiva esclusivamente per N5: mai aliquote ordinarie o altre Nature.
-                        if (!n5 || taxable == null || tax == null || tax.signum() != 0
+                        boolean eligibilityDocumented = root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false);
+                        // Massiva esclusivamente per N5 già documentati come ammissibili: mai inferire l'ammissibilità dal solo codice.
+                        if (!n5 || !eligibilityDocumented || taxable == null || tax == null || tax.signum() != 0
                                 || !("I".equalsIgnoreCase(exigibility)) || vehicleId.isBlank()
                                 || marginRate == null || marginRate.signum() <= 0 || marginRate.compareTo(new BigDecimal("100")) >= 0) {
                             candidate = false;
@@ -288,7 +295,7 @@ public class RevisioneIvaService {
                         String classification = "VENDITA".equals(direction)
                             ? "VENDITA_VEICOLO_MARGINE" : "ACQUISTO_VEICOLO_MARGINE";
                         rows.add(new RigaRevisioneIvaRequest(n, "REGIME_MARGINE", taxable, tax, null,
-                            null, classification, false, null, vehicleId, marginRate, null));
+                            null, classification, true, null, vehicleId, marginRate, null));
                     }
                 }
                 if (!candidate) {
