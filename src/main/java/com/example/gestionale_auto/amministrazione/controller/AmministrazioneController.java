@@ -1,6 +1,7 @@
 package com.example.gestionale_auto.amministrazione.controller;
 
 import com.example.gestionale_auto.amministrazione.dto.AnagraficaRequest;
+import com.example.gestionale_auto.amministrazione.dto.AutomazioneContabileView;
 import com.example.gestionale_auto.amministrazione.dto.DocumentoRequest;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneCodaView;
@@ -91,6 +92,11 @@ public class AmministrazioneController {
     public ResponseEntity<DocumentoAmministrativo> confermaImportazionePersistente(
             @PathVariable Long id, @Valid @RequestBody ImportazioneConfermaRequest request) throws IOException {
         return ResponseEntity.status(201).body(codaImportazioni.conferma(id, request));
+    }
+
+    @GetMapping("/documenti/{id}/automazione-contabile")
+    public ResponseEntity<AutomazioneContabileView> statoAutomazioneContabile(@PathVariable Long id) {
+        return ResponseEntity.ok(importazioneAutomatica.statoAutomazione(id));
     }
 
     @PostMapping("/documenti/{id}/riprova-autocontabilizzazione")
