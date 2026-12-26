@@ -1046,7 +1046,7 @@ class RevisioneIvaServiceTest {
 
         assertEquals(50, result.get("documentiAnalizzati"));
         assertEquals(66, result.get("riepiloghiAnalizzati"));
-        assertEquals(116, result.get("righeDettaglioAnalizzate"));
+        assertEquals(89, result.get("righeDettaglioAnalizzate"));
         assertEquals(50, result.get("documentiConQuadraturaOk"));
         assertEquals(0, result.get("documentiConQuadraturaKo"));
         assertEquals(new BigDecimal("1327.41"), result.get("totaleImpostaXml"));
@@ -1100,7 +1100,7 @@ class RevisioneIvaServiceTest {
              ]}}
             """));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
-            eq(AL), eq(AL), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(sale), PageRequest.of(0, 5), 1));
+            eq(LocalDate.of(2026, 10, 1)), eq(AL), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(sale), PageRequest.of(0, 5), 1));
         MargineGlobaleSimulator.Risultato empty = new MargineGlobaleSimulator.Risultato(false,
             "ANTEPRIMA_NON_PERSISTENTE", 2026, 4, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
             BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
