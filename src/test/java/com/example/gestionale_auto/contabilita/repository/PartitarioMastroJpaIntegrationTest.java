@@ -59,8 +59,12 @@ class PartitarioMastroJpaIntegrationTest {
             clienteA, new BigDecimal("100.00"), BigDecimal.ZERO);
         salvaRegistrazione(LocalDate.of(2026, 5, 15), "Apertura cliente B",
             clienteB, new BigDecimal("70.00"), BigDecimal.ZERO);
-        salvaRegistrazione(LocalDate.of(2026, 6, 3), "Fattura cliente A",
+        PrimaNota fatturaClienteA = salvaRegistrazione(LocalDate.of(2026, 6, 3), "Fattura cliente A",
             clienteA, new BigDecimal("50.00"), BigDecimal.ZERO);
+        // Snapshot storici diversi non devono frammentare lo stesso conto nel bilancio.
+        fatturaClienteA.getRighe().get(0).setContoCodiceSnapshot("110-LEGACY");
+        fatturaClienteA.getRighe().get(0).setContoDescrizioneSnapshot("Crediti clienti (descrizione storica)");
+        primaNote.save(fatturaClienteA);
         salvaRegistrazione(LocalDate.of(2026, 6, 15), "Nota credito cliente A",
             clienteA, BigDecimal.ZERO, new BigDecimal("20.00"));
         salvaRegistrazione(LocalDate.of(2026, 6, 20), "Fattura cliente B",
@@ -127,7 +131,11 @@ class PartitarioMastroJpaIntegrationTest {
         assertEquals(0, saldoFinaleA.add(saldoFinaleB)
             .compareTo(aperturaMastro.add(movimentiMastroNetti)));
 
-        var bilancio = righe.bilancioVerificaCompleto(DAL, AL).stream()
+        List<BilancioVerificaAggregatoProjection> righeBilancioCompleto =
+            righe.bilancioVerificaCompleto(DAL, AL);
+        assertEquals(1, righeBilancioCompleto.stream()
+            .filter(r -> r.getContoId().equals(creditiClienti.getId())).count());
+        var bilancio = righeBilancioCompleto.stream()
             .filter(r -> r.getContoId().equals(creditiClienti.getId()))
             .findFirst().orElseThrow();
         assertEquals(0, bilancio.getAperturaDare().compareTo(new BigDecimal("210.00")));
@@ -154,7 +162,9 @@ class PartitarioMastroJpaIntegrationTest {
 
         assertEquals(0, totaleDare.compareTo(totaleAvere));
         assertEquals(0, totaleDare.compareTo(new BigDecimal("140.00")));
-        assertEquals(0, totaleAvere.compareTo(new BigDecimal("200.00")));
+        assertEquals(0, totaleAvere.compareTo(new BigDecimal("140.00")));
+        assertEquals(1, bilancio.stream()
+            .filter(r -> r.contoId().equals(creditiClienti.getId())).count());
     }
 
     @Test
