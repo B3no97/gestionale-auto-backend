@@ -1,5 +1,6 @@
 import io
 import unittest
+from argparse import Namespace
 from unittest.mock import patch
 
 from scripts.report_foto_orfane import percorso_da_url
@@ -10,6 +11,7 @@ from scripts.migrate_supabase_to_r2 import (
     validate_object_key,
     validate_mode_and_confirmation,
     BUCKETS,
+    run,
 )
 
 
@@ -57,6 +59,14 @@ class StorageMigrationHelpersTest(unittest.TestCase):
             "images": ("auto-images", "auto-images"),
             "documents": ("admin-documents", "admin-documents"),
         })
+
+    def test_dry_run_is_local_and_does_not_require_credentials_or_network(self):
+        with patch("scripts.migrate_supabase_to_r2.required_environment",
+                   side_effect=AssertionError("dry_run must not read configuration")):
+            self.assertEqual(
+                run(Namespace(mode="dry_run", confirmation="", bucket="all", limit=None, report="unused.json")),
+                0,
+            )
 
     def test_public_image_reference_uses_configured_domain(self):
         self.assertEqual(
