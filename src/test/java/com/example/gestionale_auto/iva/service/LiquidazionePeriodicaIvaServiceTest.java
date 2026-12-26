@@ -44,8 +44,6 @@ class LiquidazionePeriodicaIvaServiceTest {
     void setUp() {
         service = new LiquidazionePeriodicaIvaService(documenti, liquidazioni, liquidazioniMargine,
             registrazioni, operazioniMargine, configurazioni, registroIvaService, new ObjectMapper());
-        when(documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
-            any(LocalDate.class), any(LocalDate.class), any(Pageable.class))).thenReturn(Page.empty());
         ConfigurazioneIva config = new ConfigurazioneIva();
         config.setId(1L);
         config.setRegimeFiscale(ConfigurazioneIva.RegimeFiscale.MARGINE);
