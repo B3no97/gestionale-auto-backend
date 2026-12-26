@@ -268,7 +268,7 @@ class ImportazioneDocumentoServiceTest {
                   <Numero>SYN-001</Numero><ImportoTotaleDocumento>246.00</ImportoTotaleDocumento>
                 </DatiGeneraliDocumento></DatiGenerali>
                 <DatiBeniServizi>
-                  <DettaglioLinee><NumeroLinea>1</NumeroLinea><Quantita>1.00</Quantita><PrezzoUnitario>100.00</PrezzoUnitario><PrezzoTotale>100.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
+                  <DettaglioLinee><NumeroLinea>1</NumeroLinea><Quantita>2.00</Quantita><PrezzoUnitario>55.00</PrezzoUnitario><ScontoMaggiorazione><Tipo>SC</Tipo><Importo>10.00</Importo></ScontoMaggiorazione><PrezzoTotale>100.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
                   <DettaglioLinee><NumeroLinea>2</NumeroLinea><Quantita>1.00</Quantita><PrezzoUnitario>15.00</PrezzoUnitario><PrezzoTotale>15.00</PrezzoTotale><AliquotaIVA>0.00</AliquotaIVA><Natura>N1</Natura></DettaglioLinee>
                   <DettaglioLinee><NumeroLinea>3</NumeroLinea><Quantita>1.00</Quantita><PrezzoUnitario>10.40</PrezzoUnitario><PrezzoTotale>10.40</PrezzoTotale><AliquotaIVA>0.00</AliquotaIVA><Natura>N4</Natura></DettaglioLinee>
                   <DettaglioLinee><NumeroLinea>4</NumeroLinea><Quantita>1.00</Quantita><PrezzoUnitario>50.00</PrezzoUnitario><PrezzoTotale>50.00</PrezzoTotale><AliquotaIVA>0.00</AliquotaIVA><Natura>N5</Natura></DettaglioLinee>
@@ -326,6 +326,18 @@ class ImportazioneDocumentoServiceTest {
         java.util.Map<String, Object> incompleteQ = (java.util.Map<String, Object>) incompletePreview.campiDocumento().get("quadraturaIva");
         assertEquals(false, incompleteQ.get("coerente"));
         assertTrue(incompleteQ.toString().contains("PrezzoTotale"));
+
+        String wrongDocumentTotal = xml
+            .replace("<PrezzoTotale>99.00</PrezzoTotale>", "<PrezzoTotale>100.00</PrezzoTotale>")
+            .replace("<ImportoTotaleDocumento>122.00</ImportoTotaleDocumento>", "<ImportoTotaleDocumento>123.00</ImportoTotaleDocumento>");
+        MockMultipartFile totalMismatch = new MockMultipartFile("file", "totale-non-quadra.xml", "application/xml",
+            wrongDocumentTotal.getBytes(StandardCharsets.UTF_8));
+        ImportazionePreview totalMismatchPreview = service.analizza(totalMismatch);
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> totalMismatchQ = (java.util.Map<String, Object>) totalMismatchPreview.campiDocumento().get("quadraturaIva");
+        assertEquals(false, totalMismatchQ.get("coerente"));
+        assertEquals(true, totalMismatchQ.get("coerenteRigheRiepiloghi"));
+        assertEquals(false, totalMismatchQ.get("coerenteTotaleDocumento"));
     }
 
 }
