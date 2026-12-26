@@ -429,6 +429,12 @@ class RevisioneIvaServiceTest {
         JsonNode row = saved.path("revisioneIva").path("righe").get(0);
         assertEquals("REGIME_MARGINE", row.path("trattamento").asText());
         assertEquals("VENDITA_VEICOLO_MARGINE", row.path("classificazione").asText());
+
+        Map<String, Object> retry = service(documents, vatPeriods, marginPeriods)
+            .confermaMassiva(new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        assertEquals(0, retry.get("confermatiStaging"));
+        assertEquals("GIA_CONFERMATO", ((Map<?, ?>) ((List<?>) retry.get("elementi")).get(0)).get("esito"));
+        assertEquals(1, saved.path("auditRevisioneIva").size());
     }
 
     @Test
