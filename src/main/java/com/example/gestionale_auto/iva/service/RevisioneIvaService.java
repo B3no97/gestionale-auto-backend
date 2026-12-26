@@ -265,6 +265,10 @@ public class RevisioneIvaService {
         ObjectNode revision = mapper.createObjectNode();
         revision.put("stato", "CONFERMATA_STAGING");
         revision.put("direzione", request.direzione());
+        // Propaga la direzione validata nello snapshot: le viste annuali e trimestrali
+        // non devono riproporre come ambigua una direzione già confermata.
+        root.put("direzioneConfermata", request.direzione());
+        root.put("direzioneManuale", request.direzione());
         revision.put("utente", utenteCorrente());
         revision.put("confermataIl", Instant.now().toString());
         revision.put("motivo", request.motivo() == null ? "" : request.motivo());
@@ -485,10 +489,18 @@ public class RevisioneIvaService {
                                                    BigDecimal creditoIvaPrecedente) {
         validaPeriodo(dal, al);
         if (!trimestreValido(dal, al)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La liquidazione margine richiede un trimestre solare completo.");
+            boolean annoIntero = dal.getDayOfYear() == 1 && al.equals(LocalDate.of(dal.getYear(), 12, 31));
+            String message = annoIntero
+                ? "L'intervallo selezionato è annuale. La revisione annuale è solo informativa: selezionare un trimestre solare per la simulazione della liquidazione margine."
+                : "La simulazione della liquidazione margine richiede un trimestre solare completo; per la revisione informativa selezionare l'intero anno.";
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
         }
         Map<String, BigDecimal> imponibiliXml = new TreeMap<>();
+        Map<String, BigDecimal> imposteXml = new TreeMap<>();
+        Map<String, BigDecimal> imposteAttese = new TreeMap<>();
         Map<String, BigDecimal> imponibiliConfermati = new TreeMap<>();
+        Map<String, BigDecimal> imposteConfermate = new TreeMap<>();
+        Map<String, BigDecimal> differenzeConfermate = new TreeMap<>();
         BigDecimal ivaDebito = ZERO, ivaCredito = ZERO;
         List<MargineGlobaleSimulator.Movimento> movimentiMargine = new ArrayList<>();
         List<String> anomalie = new ArrayList<>();
@@ -510,6 +522,10 @@ public class RevisioneIvaService {
                     + "|Natura " + Objects.toString(xmlRow.path("natura").asText(null), "—")
                     + "|Esigibilità " + Objects.toString(xmlRow.path("esigibilitaIva").asText(null), "I");
                 imponibiliXml.merge(key, nvl(dec(xmlRow.path("imponibile"))).multiply(documentSign), BigDecimal::add);
+                BigDecimal xmlTax = dec(xmlRow.path("imposta"));
+                if (xmlTax != null) imposteXml.merge(key, xmlTax.multiply(documentSign), BigDecimal::add);
+                BigDecimal expectedTax = calcolaImposta(dec(xmlRow.path("imponibile")), dec(xmlRow.path("aliquotaIva")), xmlRow.path("natura").asText(null));
+                if (expectedTax != null) imposteAttese.merge(key, expectedTax.multiply(documentSign), BigDecimal::add);
             }
 
             JsonNode rev = root.path("revisioneIva");
@@ -527,6 +543,9 @@ public class RevisioneIvaService {
                     + "|Natura " + Objects.toString(original.path("natura").asText(null), "—")
                     + "|Esigibilità " + Objects.toString(original.path("esigibilitaIva").asText(null), "I");
                 imponibiliConfermati.merge(key, taxable.multiply(documentSign), BigDecimal::add);
+                imposteConfermate.merge(key, tax.multiply(documentSign), BigDecimal::add);
+                BigDecimal expectedConfirmed = dec(row.path("impostaAttesa"));
+                if (expectedConfirmed != null) differenzeConfermate.merge(key, dec(row.path("differenzaImposta")).multiply(documentSign), BigDecimal::add);
 
                 String esigibilita = original.path("esigibilitaIva").asText("");
                 if ("D".equalsIgnoreCase(esigibilita) || "S".equalsIgnoreCase(esigibilita)) {
@@ -580,6 +599,11 @@ public class RevisioneIvaService {
             group.put("chiave", key);
             group.put("imponibileXml", money(imponibiliXml.getOrDefault(key, ZERO)));
             group.put("imponibileConfermato", money(imponibiliConfermati.getOrDefault(key, ZERO)));
+            group.put("impostaXml", money(imposteXml.getOrDefault(key, ZERO)));
+            group.put("impostaCalcolata", money(imposteAttese.getOrDefault(key, ZERO)));
+            group.put("differenzaImpostaXmlCalcolata", money(imposteXml.getOrDefault(key, ZERO).subtract(imposteAttese.getOrDefault(key, ZERO))));
+            group.put("impostaConfermata", money(imposteConfermate.getOrDefault(key, ZERO)));
+            group.put("differenzaImpostaConfermata", money(differenzeConfermate.getOrDefault(key, ZERO)));
             gruppi.add(group);
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -588,6 +612,9 @@ public class RevisioneIvaService {
         result.put("documentiConfermati", confermati);
         result.put("documentiDaConfermare", nonConfermati);
         result.put("gruppiIva", gruppi);
+        result.put("totaleImpostaXml", money(imposteXml.values().stream().reduce(ZERO, BigDecimal::add)));
+        result.put("totaleImpostaCalcolata", money(imposteAttese.values().stream().reduce(ZERO, BigDecimal::add)));
+        result.put("differenzaImpostaXmlCalcolata", money(imposteXml.values().stream().reduce(ZERO, BigDecimal::add).subtract(imposteAttese.values().stream().reduce(ZERO, BigDecimal::add))));
         result.put("ivaDebitoOrdinariaEReverse", money(ivaDebito));
         result.put("ivaCreditoDetraibile", money(ivaCredito));
         result.put("creditoIvaPrecedente", money(creditoIvaPrecedente));
