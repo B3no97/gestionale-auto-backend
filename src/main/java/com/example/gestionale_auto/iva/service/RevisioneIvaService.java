@@ -119,6 +119,10 @@ public class RevisioneIvaService {
             if (!"N5".equalsIgnoreCase(natureCode) && (request.motivo() == null || request.motivo().isBlank())) {
                 blockers.add("Riga " + expectedNumber + ": per ogni aliquota o Natura diversa da N5 è obbligatorio motivare la scelta di Simone.");
             }
+            if (Set.of("N1", "N2", "N3", "N4").stream().anyMatch(natureCode::startsWith)
+                    && original.path("riferimentoNormativo").asText("").isBlank()) {
+                blockers.add("Riga " + expectedNumber + ": per Natura " + natureCode + " indicare il riferimento normativo e la prova documentale prima della conferma.");
+            }
             if ("DOGANA".equals(tipoDocumentoXml)) {
                 blockers.add("Importazione extra-UE: allegare e riconciliare la bolletta doganale in un flusso dedicato prima della liquidazione.");
             }
