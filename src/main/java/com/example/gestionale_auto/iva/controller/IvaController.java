@@ -86,6 +86,12 @@ public class IvaController {
         return movimentoF24Service.annulla(id, request.motivo());
     }
 
+    @PostMapping("/f24/{id}/annulla-test")
+    public MovimentoF24Response annullaMovimentoF24Test(
+            @PathVariable Long id, @Valid @RequestBody MotivoIvaRequest request) {
+        return movimentoF24Service.annullaSoloTest(id, request.motivo());
+    }
+
     @GetMapping("/liquidazioni-periodiche")
     public List<LiquidazionePeriodicaIvaSalvataResponse> liquidazioniPeriodiche() {
         return liquidazionePeriodicaIvaService.elenco();
