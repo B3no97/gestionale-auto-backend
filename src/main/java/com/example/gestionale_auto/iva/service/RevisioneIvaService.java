@@ -125,6 +125,9 @@ public class RevisioneIvaService {
                     && original.path("riferimentoNormativo").asText("").isBlank()) {
                 blockers.add("Riga " + expectedNumber + ": per Natura " + natureCode + " indicare il riferimento normativo e la prova documentale prima della conferma.");
             }
+            if ("N3.1".equalsIgnoreCase(natureCode) && "VENDITA".equals(request.direzione())) {
+                blockers.add("Esportazione N3.1: il costo del veicolo deve essere escluso dal margine globale e rettificato nel periodo; flusso export dedicato non ancora disponibile.");
+            }
             if ("DOGANA".equals(tipoDocumentoXml)) {
                 blockers.add("Importazione extra-UE: allegare e riconciliare la bolletta doganale in un flusso dedicato prima della liquidazione.");
             }
@@ -155,7 +158,8 @@ public class RevisioneIvaService {
                     || "DA_VERIFICARE".equals(row.trattamento()) || row.classificazione() == null
                     || !CLASSIFICAZIONI.contains(row.classificazione()) || "DA_VERIFICARE".equals(row.classificazione())
                     || !coerenteClassificazione(row.classificazione(), row.trattamento(), request.direzione())
-                    || !coerenteNatura(original.path("natura").asText(null), row.trattamento())
+                    || !coerenteNatura(original.path("natura").asText(null), row.trattamento(),
+                    original.path("riferimentoNormativo").asText(null), row.classificazione())
                     || !coerenteTipoDocumento(documento.getTipo(), row.classificazione())) {
                 blockers.add("Classificazione IVA non completata alla riga " + expectedNumber + ".");
             }
@@ -735,11 +739,21 @@ public class RevisioneIvaService {
         return true;
     }
 
-    private boolean coerenteNatura(String natura, String trattamento) {
+    private boolean coerenteNatura(String natura, String trattamento, String riferimentoNormativo, String classificazione) {
         if (natura == null || natura.isBlank()) return true;
         if (natura.startsWith("N1") || natura.startsWith("N2")) return "FUORI_CAMPO".equals(trattamento);
         if (natura.startsWith("N3")) return "NON_IMPONIBILE".equals(trattamento);
-        if (natura.startsWith("N4")) return "ESENTE".equals(trattamento);
+        if (natura.startsWith("N4")) {
+            if ("ESENTE".equals(trattamento)) return true;
+            // Eccezione stretta: un acquisto esente ex art. 10, n. 27-quinquies
+            // può rientrare nel margine solo con scelta esplicita, veicolo e prova.
+            if ("REGIME_MARGINE".equals(trattamento) && classificazione != null && classificazione.contains("MARGINE")) {
+                String reference = Objects.toString(riferimentoNormativo, "").toLowerCase(Locale.ROOT)
+                    .replaceAll("\\s+", " ");
+                return reference.contains("art. 10") && reference.contains("27") && reference.contains("quinquies");
+            }
+            return false;
+        }
         if (natura.startsWith("N5")) return "REGIME_MARGINE".equals(trattamento);
         if (natura.startsWith("N6")) return "REVERSE_CHARGE".equals(trattamento);
         return "ALTRO".equals(trattamento);
