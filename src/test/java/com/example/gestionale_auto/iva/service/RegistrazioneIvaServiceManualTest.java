@@ -5,6 +5,7 @@ import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministr
 import com.example.gestionale_auto.iva.dto.CreaRegistrazioneIvaManualeRequest;
 import com.example.gestionale_auto.iva.dto.RigaRegistrazioneIvaRequest;
 import com.example.gestionale_auto.iva.model.RegistrazioneIva;
+import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
 import com.example.gestionale_auto.iva.model.TrattamentoRigaIva;
 import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
 import com.example.gestionale_auto.iva.repository.EventoRegistrazioneIvaRepository;
@@ -62,6 +63,31 @@ class RegistrazioneIvaServiceManualTest {
             assertEquals(1, snapshot.path("riepiloghiIvaManuali").size());
             assertEquals("INSERIMENTO_MANUALE", snapshot.path("origineRiepiloghiIva").asText());
         } catch (Exception e) { fail(e); }
+    }
+
+    @Test
+    void bloccaValidazioneRegistrazioneManualePrimaApprovazioneAnteprimaAggregata() {
+        var documents = mock(DocumentoAmministrativoRepository.class);
+        var registrations = mock(RegistrazioneIvaRepository.class);
+        var events = mock(EventoRegistrazioneIvaRepository.class);
+        var periods = mock(LiquidazionePeriodicaIvaRepository.class);
+        DocumentoAmministrativo doc = new DocumentoAmministrativo();
+        doc.setDatiEstratti("""
+            {"origineRiepiloghiIva":"INSERIMENTO_MANUALE",
+             "riepiloghiIvaManuali":[{"numeroRiga":1,"aliquotaIva":"22","imponibile":"100","imposta":"22"}]}
+            """);
+        RegistrazioneIva registration = new RegistrazioneIva();
+        registration.setId(99L);
+        registration.setDocumento(doc);
+        registration.setDataRegistrazione(LocalDate.of(2026, 12, 1));
+        registration.setDirezione(RegistrazioneIva.Direzione.ACQUISTO);
+        registration.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
+        when(registrations.findById(99L)).thenReturn(Optional.of(registration));
+
+        var service = new RegistrazioneIvaService(documents, registrations, new ObjectMapper(), events, periods);
+
+        assertThrows(ResponseStatusException.class, () -> service.valida(99L, "Test"));
+        verify(registrations, never()).save(any());
     }
 
     @Test
