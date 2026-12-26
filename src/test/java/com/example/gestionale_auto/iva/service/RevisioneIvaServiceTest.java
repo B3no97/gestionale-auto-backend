@@ -1103,9 +1103,9 @@ class RevisioneIvaServiceTest {
         assertEquals(new BigDecimal("1327.41"), ordinary.get("ivaCreditoStimata100"));
         assertEquals(new BigDecimal("0.00"), ordinary.get("ivaCreditoStimata0"));
         assertEquals(true, margin.get("scenarioStimato"));
-        assertEquals(true, scenarios.get("saldoUfficialeDisponibile"));
-        assertEquals(new BigDecimal("0.00"), ordinary.get("saldoScenarioOrdinarioStimato0"));
-        assertEquals(new BigDecimal("0.00"), ordinary.get("saldoScenarioOrdinarioStimato100"));
+        assertEquals(false, scenarios.get("saldoUfficialeDisponibile"));
+        assertEquals(new BigDecimal("-200.00"), ordinary.get("saldoScenarioOrdinarioStimato0"));
+        assertEquals(new BigDecimal("-1527.41"), ordinary.get("saldoScenarioOrdinarioStimato100"));
         assertNull(result.get("saldoIvaProposto"));
         assertEquals(false, result.get("anteprimaCompleta"));
     }
@@ -1143,7 +1143,7 @@ class RevisioneIvaServiceTest {
         assertNull(result.get("saldoIvaProposto"));
         Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
         assertEquals(true, scenarios.get("soloStima"));
-        assertEquals(true, scenarios.get("saldoUfficialeDisponibile"));
+        assertEquals(false, scenarios.get("saldoUfficialeDisponibile"));
         assertEquals(new BigDecimal("0.00"), ((Map<?, ?>) scenarios.get("margine")).get("saldoScenarioMargineStimato"));
         assertEquals(new BigDecimal("0.00"), ((Map<?, ?>) scenarios.get("ordinario")).get("saldoScenarioOrdinarioStimato0"));
         assertEquals(new BigDecimal("0.00"), ((Map<?, ?>) scenarios.get("ordinario")).get("saldoScenarioOrdinarioStimato100"));
