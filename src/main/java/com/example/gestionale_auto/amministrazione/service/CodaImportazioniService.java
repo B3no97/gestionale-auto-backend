@@ -7,6 +7,7 @@ import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipElemento;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale;
 import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
+import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -35,6 +36,7 @@ public class CodaImportazioniService {
     private final ImportazioneZipService zip;
     private final ImportazioneAutomaticaService automazione;
     private final ImportazioneDocumentaleRepository repository;
+    private final DocumentoAmministrativoRepository documenti;
     private final StorageDocumentiService storage;
     private final ObjectMapper objectMapper;
 
@@ -88,17 +90,21 @@ public class CodaImportazioniService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Il file originale non è disponibile");
         }
 
+        String marker = "\"importazioneCodaId\":" + elemento.getId();
+        DocumentoAmministrativo giaCreato = documenti.findFirstByDatiEstrattiContaining(marker).orElse(null);
+        if (giaCreato != null) {
+            collegaDocumentoRegistrato(elemento, giaCreato);
+            return giaCreato;
+        }
+
         byte[] contenuto = storage.leggi(elemento.getPercorsoStorage());
         MultipartFile file = new FileMemoriaMultipartFile(
             elemento.getNomeOriginale(), elemento.getTipoContenuto(), contenuto
         );
-        DocumentoAmministrativo documento = automazione.conferma(file, completaDatiEstratti(elemento, request));
-        String percorsoTemporaneo = elemento.getPercorsoStorage();
-        elemento.setPercorsoStorage(null);
-        elemento.setStato(ImportazioneDocumentale.Stato.REGISTRATA);
-        elemento.setDocumentoId(documento.getId());
-        repository.save(elemento);
-        storage.elimina(percorsoTemporaneo);
+        ImportazioneConfermaRequest richiestaConMarker = aggiungiMarkerIdempotenza(
+            elemento, completaDatiEstratti(elemento, request));
+        DocumentoAmministrativo documento = automazione.conferma(file, richiestaConMarker);
+        collegaDocumentoRegistrato(elemento, documento);
         return documento;
     }
 
@@ -171,6 +177,30 @@ public class CodaImportazioniService {
      * ripristina dal record persistito i blocchi XML completi e conserva gli
      * eventuali metadati aggiunti dal client (direzione confermata, timestamp).
      */
+    private void collegaDocumentoRegistrato(ImportazioneDocumentale elemento, DocumentoAmministrativo documento) {
+        String percorsoTemporaneo = elemento.getPercorsoStorage();
+        elemento.setPercorsoStorage(null);
+        elemento.setStato(ImportazioneDocumentale.Stato.REGISTRATA);
+        elemento.setDocumentoId(documento.getId());
+        repository.save(elemento);
+        storage.elimina(percorsoTemporaneo);
+    }
+
+    private ImportazioneConfermaRequest aggiungiMarkerIdempotenza(
+            ImportazioneDocumentale elemento, ImportazioneConfermaRequest request) {
+        try {
+            JsonNode root = request.datiEstratti() == null || request.datiEstratti().isBlank()
+                ? objectMapper.createObjectNode() : objectMapper.readTree(request.datiEstratti());
+            ObjectNode snapshot = root instanceof ObjectNode objectNode
+                ? objectNode : objectMapper.createObjectNode();
+            snapshot.put("importazioneCodaId", elemento.getId());
+            if (elemento.getSha256() != null) snapshot.put("importazioneCodaSha256", elemento.getSha256());
+            return new ImportazioneConfermaRequest(request.documento(), objectMapper.writeValueAsString(snapshot));
+        } catch (IOException e) {
+            throw new IllegalStateException("Impossibile aggiungere la chiave idempotente alla conferma.", e);
+        }
+    }
+
     private ImportazioneConfermaRequest completaDatiEstratti(
             ImportazioneDocumentale elemento, ImportazioneConfermaRequest request) {
         String originale = elemento.getAnteprimaJson();
