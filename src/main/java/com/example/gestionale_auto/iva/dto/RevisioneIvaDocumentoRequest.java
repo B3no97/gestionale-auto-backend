@@ -14,6 +14,7 @@ public record RevisioneIvaDocumentoRequest(
         BigDecimal imponibileConfermato,
         BigDecimal impostaConfermata,
         BigDecimal percentualeDetraibilita,
+        BigDecimal aliquotaConfermata,
         String classificazione,
         boolean ammessaAlMargine,
         String tipoSpesa,
