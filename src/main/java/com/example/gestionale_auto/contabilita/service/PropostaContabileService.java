@@ -281,6 +281,10 @@ public class PropostaContabileService {
                         "Il documento non contiene il totale necessario per calcolare il netto ritenute.");
                 }
                 BigDecimal ritenute = decimale(campi.path("ritenute"));
+                if (ritenute == null && campi.path("ritenutePresenti").asBoolean(false)) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Il documento contiene dati di ritenuta ma il relativo importo manca o non è valido.");
+                }
                 BigDecimal netto = totale.subtract(ritenute == null ? ZERO : ritenute);
                 if (netto.signum() < 0) {
                     throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
