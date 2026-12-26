@@ -260,6 +260,50 @@ public class RevisioneIvaService {
             "nota", "Blocco massimo 5 documenti. Le conferme restano isolate e non alimentano registri o liquidazioni.");
     }
 
+    @Transactional
+    public Map<String, Object> riapri(Long documentoId, String motivo) {
+        return cambiaStatoRevisione(documentoId, motivo, "DA_CONFERMARE", "RIAPERTURA_STAGING");
+    }
+
+    @Transactional
+    public Map<String, Object> storna(Long documentoId, String motivo) {
+        return cambiaStatoRevisione(documentoId, motivo, "STORNATA_STAGING", "STORNO_STAGING");
+    }
+
+    private Map<String, Object> cambiaStatoRevisione(Long documentoId, String motivo, String stato, String azione) {
+        if (motivo == null || motivo.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Indicare il motivo dell'operazione.");
+        }
+        DocumentoAmministrativo documento = documenti.findByIdForUpdate(documentoId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
+        verificaPeriodoAperto(documento.getDataDocumento());
+        ObjectNode root = snapshot(documento.getDatiEstratti());
+        JsonNode precedente = root.path("revisioneIva");
+        if (precedente.isMissingNode() || precedente.isNull()
+                || !"CONFERMATA_STAGING".equals(precedente.path("stato").asText())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo una revisione confermata in staging può essere riaperta o stornata.");
+        }
+        ObjectNode dopo = (ObjectNode) precedente.deepCopy();
+        dopo.put("stato", stato);
+        dopo.put("motivoOperazione", motivo);
+        dopo.put("operazioneDa", utenteCorrente());
+        dopo.put("operazioneIl", Instant.now().toString());
+        ArrayNode audit = root.withArray("auditRevisioneIva");
+        ObjectNode event = mapper.createObjectNode();
+        event.put("utente", utenteCorrente());
+        event.put("data", Instant.now().toString());
+        event.put("azione", azione);
+        event.put("motivo", motivo);
+        event.set("prima", precedente.deepCopy());
+        event.set("dopo", dopo.deepCopy());
+        audit.add(event);
+        dopo.put("numeroVersione", audit.size());
+        root.set("revisioneIva", dopo);
+        documento.setDatiEstratti(serializza(root));
+        documenti.save(documento);
+        return anteprimaDocumento(documento);
+    }
+
     @Transactional(readOnly = true)
     public Map<String, Object> anteprimaAggregata(LocalDate dal, LocalDate al, BigDecimal riportoNegativoIniziale) {
         validaPeriodo(dal, al);
