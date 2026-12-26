@@ -171,6 +171,8 @@ public class RegistrazioneIvaService {
                 }
                 snapshot.set("riepiloghiIvaManuali", manualRows);
                 snapshot.put("origineRiepiloghiIva", "INSERIMENTO_MANUALE");
+                snapshot.put("tipoDocumentoXmlManuale", tipo);
+                snapshot.put("direzioneManuale", request.direzione().name());
                 documento.setDatiEstratti(objectMapper.writeValueAsString(snapshot));
                 documenti.save(documento);
             } catch (JsonProcessingException e) {
