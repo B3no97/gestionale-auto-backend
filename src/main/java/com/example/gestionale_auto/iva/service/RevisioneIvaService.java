@@ -112,7 +112,8 @@ public class RevisioneIvaService {
                     blockers.add("Detraibilità da determinare alla riga " + expectedNumber + "; non viene dedotta automaticamente.");
                 }
             }
-            BigDecimal expected = calcolaImposta(imponibile, aliquota, original.path("natura").asText(null));
+            BigDecimal rateForCalculation = "REVERSE_CHARGE".equals(row.trattamento()) && row.aliquotaConfermata() != null ? row.aliquotaConfermata() : aliquota;
+            BigDecimal expected = calcolaImposta(imponibile, rateForCalculation, original.path("natura").asText(null));
             BigDecimal delta = expected == null || imposta == null ? null : money(imposta.subtract(expected));
             if (expected != null && delta != null && delta.abs().compareTo(TOLLERANZA) > 0) {
                 blockers.add("Differenza IVA superiore alla tolleranza alla riga " + expectedNumber + ".");
@@ -130,6 +131,7 @@ public class RevisioneIvaService {
             if (expected != null) saved.put("impostaAttesa", expected);
             if (delta != null) saved.put("differenzaImposta", delta);
             if (row.percentualeDetraibilita() != null) saved.put("percentualeDetraibilita", row.percentualeDetraibilita());
+            if (row.aliquotaConfermata() != null) saved.put("aliquotaConfermata", row.aliquotaConfermata());
             saved.put("ammessaAlMargine", row.ammessaAlMargine());
             if (row.tipoSpesa() != null) saved.put("tipoSpesa", row.tipoSpesa());
             if (row.veicoloId() != null) saved.put("veicoloId", row.veicoloId());
@@ -199,7 +201,8 @@ public class RevisioneIvaService {
                     if ("VENDITA".equals(direction)) ivaDebito = ivaDebito.add(tax);
                     else ivaCredito = ivaCredito.add(tax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
                 } else if ("REVERSE_CHARGE".equals(treatment)) {
-                    BigDecimal rate = dec(row.path("xmlOriginale").path("aliquotaIva"));
+                    BigDecimal rate = dec(row.path("aliquotaConfermata"));
+                    if (rate == null) rate = dec(row.path("xmlOriginale").path("aliquotaIva"));
                     BigDecimal reverseTax = rate == null ? tax : money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
                     ivaDebito = ivaDebito.add(reverseTax);
                     if ("ACQUISTO".equals(direction)) {
