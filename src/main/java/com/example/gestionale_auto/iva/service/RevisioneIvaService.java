@@ -27,6 +27,8 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 
 @Service
 @RequiredArgsConstructor
@@ -52,9 +54,17 @@ public class RevisioneIvaService {
     @Transactional(readOnly = true)
     public Map<String, Object> elenco(LocalDate dal, LocalDate al) {
         validaPeriodo(dal, al);
-        List<Map<String, Object>> items = documenti
-            .findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al)
-            .stream().map(this::anteprimaDocumento).toList();
+        List<Map<String, Object>> items = new ArrayList<>();
+        PageRequest pageRequest = PageRequest.of(0, 5);
+        Page<DocumentoAmministrativo> page;
+        do {
+            page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
+            for (DocumentoAmministrativo documento : page.getContent()) {
+                JsonNode riepiloghi = snapshot(documento.getDatiEstratti()).path("riepiloghiIva");
+                if (riepiloghi.isArray() && !riepiloghi.isEmpty()) items.add(anteprimaDocumento(documento));
+            }
+            if (page.hasNext()) pageRequest = page.nextPageable();
+        } while (page.hasNext());
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal);
         result.put("al", al);
@@ -315,21 +325,21 @@ public class RevisioneIvaService {
         if (!trimestreValido(dal, al)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La liquidazione margine richiede un trimestre solare completo.");
         }
-        List<DocumentoAmministrativo> docs = documenti
-            .findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al)
-            .stream().filter(d -> {
-                JsonNode rows = snapshot(d.getDatiEstratti()).path("riepiloghiIva");
-                return rows.isArray() && !rows.isEmpty();
-            }).toList();
         Map<String, BigDecimal> imponibiliXml = new TreeMap<>();
         Map<String, BigDecimal> imponibiliConfermati = new TreeMap<>();
         BigDecimal ivaDebito = ZERO, ivaCredito = ZERO;
         List<MargineGlobaleSimulator.Movimento> movimentiMargine = new ArrayList<>();
         List<String> anomalie = new ArrayList<>();
-        int confermati = 0, nonConfermati = 0;
-        for (DocumentoAmministrativo d : docs) {
+        int confermati = 0, nonConfermati = 0, documentiAnalizzati = 0;
+        PageRequest pageRequest = PageRequest.of(0, 5);
+        Page<DocumentoAmministrativo> page;
+        do {
+          page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
+          for (DocumentoAmministrativo d : page.getContent()) {
             ObjectNode root = snapshot(d.getDatiEstratti());
             JsonNode xmlRows = root.path("riepiloghiIva");
+            if (!xmlRows.isArray() || xmlRows.isEmpty()) continue;
+            documentiAnalizzati++;
             String xmlDirection = root.path("direzioneConfermata").asText(
                 root.path("campiDocumento").path("direzioneSuggerita").asText("DA_VERIFICARE"));
             BigDecimal documentSign = "NOTA_CREDITO".equals(d.getTipo().name()) ? new BigDecimal("-1") : BigDecimal.ONE;
@@ -378,7 +388,9 @@ public class RevisioneIvaService {
                 }
                 creaMovimentoMargine(movimentiMargine, d, row, direction, classification, dal, al);
             }
-        }
+          }
+          if (page.hasNext()) pageRequest = page.nextPageable();
+        } while (page.hasNext());
         if (riportoNegativoIniziale == null || riportoNegativoIniziale.signum() < 0 || riportoNegativoIniziale.scale() > 2) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Indicare il riporto negativo iniziale verificato; non viene assunto automaticamente pari a zero.");
@@ -400,7 +412,7 @@ public class RevisioneIvaService {
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal); result.put("al", al);
-        result.put("documentiAnalizzati", docs.size());
+        result.put("documentiAnalizzati", documentiAnalizzati);
         result.put("documentiConfermati", confermati);
         result.put("documentiDaConfermare", nonConfermati);
         result.put("gruppiIva", gruppi);
