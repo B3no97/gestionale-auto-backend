@@ -8,6 +8,8 @@ import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo
 import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale;
 import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -72,7 +74,7 @@ public class CodaImportazioniService {
 
     @Transactional(readOnly = true)
     public List<ImportazioneCodaView> coda() {
-        return repository.findTop100ByOrderByCreatoIlDesc().stream().map(this::vista).toList();
+        return repository.findTop100ByOrderByCreatoIlDesc().stream().map(elemento -> vista(elemento, true, true)).toList();
     }
 
     @Transactional
@@ -90,7 +92,7 @@ public class CodaImportazioniService {
         MultipartFile file = new FileMemoriaMultipartFile(
             elemento.getNomeOriginale(), elemento.getTipoContenuto(), contenuto
         );
-        DocumentoAmministrativo documento = automazione.conferma(file, request);
+        DocumentoAmministrativo documento = automazione.conferma(file, completaDatiEstratti(elemento, request));
         String percorsoTemporaneo = elemento.getPercorsoStorage();
         elemento.setPercorsoStorage(null);
         elemento.setStato(ImportazioneDocumentale.Stato.REGISTRATA);
@@ -162,6 +164,41 @@ public class CodaImportazioniService {
         elemento.setStato(ImportazioneDocumentale.Stato.ERRORE);
         elemento.setErrore(errore == null ? "File XML non leggibile." : errore);
         return vista(repository.save(elemento));
+    }
+
+    /**
+     * Il client riceve anteprime compatte per ridurre la memoria. In conferma,
+     * ripristina dal record persistito i blocchi XML completi e conserva gli
+     * eventuali metadati aggiunti dal client (direzione confermata, timestamp).
+     */
+    private ImportazioneConfermaRequest completaDatiEstratti(
+            ImportazioneDocumentale elemento, ImportazioneConfermaRequest request) {
+        String originale = elemento.getAnteprimaJson();
+        if (originale == null || originale.isBlank()) return request;
+        try {
+            JsonNode stored = objectMapper.readTree(originale);
+            if (!(stored instanceof ObjectNode completo)) return request;
+            if (request.datiEstratti() != null && !request.datiEstratti().isBlank()) {
+                JsonNode submitted = objectMapper.readTree(request.datiEstratti());
+                if (submitted instanceof ObjectNode aggiuntivi) unisciCampiMancanti(completo, aggiuntivi);
+            }
+            return new ImportazioneConfermaRequest(request.documento(), objectMapper.writeValueAsString(completo));
+        } catch (IOException e) {
+            throw new IllegalStateException("Impossibile ricostruire i dati estratti completi dalla coda.", e);
+        }
+    }
+
+    private void unisciCampiMancanti(ObjectNode destinazione, ObjectNode sorgente) {
+        var fields = sorgente.fields();
+        while (fields.hasNext()) {
+            var field = fields.next();
+            JsonNode esistente = destinazione.get(field.getKey());
+            if (esistente == null) {
+                destinazione.set(field.getKey(), field.getValue().deepCopy());
+            } else if (esistente instanceof ObjectNode targetObject && field.getValue() instanceof ObjectNode sourceObject) {
+                unisciCampiMancanti(targetObject, sourceObject);
+            }
+        }
     }
 
     private ImportazioneCodaView vista(ImportazioneDocumentale elemento) {
