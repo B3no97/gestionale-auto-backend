@@ -545,7 +545,7 @@ public class RevisioneIvaService {
                 imponibiliConfermati.merge(key, taxable.multiply(documentSign), BigDecimal::add);
                 imposteConfermate.merge(key, tax.multiply(documentSign), BigDecimal::add);
                 BigDecimal expectedConfirmed = dec(row.path("impostaAttesa"));
-                if (expectedConfirmed != null) differenzeConfermate.merge(key, dec(row.path("differenzaImposta")).multiply(documentSign), BigDecimal::add);
+                if (expectedConfirmed != null) differenzeConfermate.merge(key, nvl(dec(row.path("differenzaImposta"))).multiply(documentSign), BigDecimal::add);
 
                 String esigibilita = original.path("esigibilitaIva").asText("");
                 if ("D".equalsIgnoreCase(esigibilita) || "S".equalsIgnoreCase(esigibilita)) {
