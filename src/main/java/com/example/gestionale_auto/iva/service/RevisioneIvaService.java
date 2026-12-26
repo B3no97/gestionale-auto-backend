@@ -252,7 +252,7 @@ public class RevisioneIvaService {
                     throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Documento fuori dal periodo selezionato.");
                 }
                 ObjectNode root = snapshot(d.getDatiEstratti());
-                JsonNode riepiloghi = root.path("riepiloghiIva");
+                JsonNode riepiloghi = righeIvaDocumento(root);
                 String direction = root.path("direzioneConfermata").asText(
                     root.path("campiDocumento").path("direzioneSuggerita").asText(""));
                 boolean candidate = "ACQUISTO".equals(direction) || "VENDITA".equals(direction);
@@ -542,7 +542,7 @@ public class RevisioneIvaService {
 
     private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d) {
         ObjectNode root = snapshot(d.getDatiEstratti());
-        JsonNode riepiloghi = root.path("riepiloghiIva");
+        JsonNode riepiloghi = righeIvaDocumento(root);
         JsonNode revision = root.path("revisioneIva");
         List<Map<String, Object>> rows = new ArrayList<>();
         BigDecimal xmlTax = ZERO, expectedTax = ZERO;
