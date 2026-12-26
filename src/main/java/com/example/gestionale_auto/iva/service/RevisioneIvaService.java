@@ -76,6 +76,9 @@ public class RevisioneIvaService {
         result.put("totaleDocumenti", items.size());
         result.put("confermatiStaging", items.stream().filter(x -> "CONFERMATA_STAGING".equals(x.get("statoRevisione"))).count());
         result.put("daConfermare", items.stream().filter(x -> !"CONFERMATA_STAGING".equals(x.get("statoRevisione"))).count());
+        result.put("documentiAnalizzati", items.size());
+        result.put("quadraturaDocumenti", Map.of("totale", items.size(), "confermati", result.get("confermatiStaging"),
+            "daConfermare", result.get("daConfermare"), "coerente", items.size() == ((Number) result.get("confermatiStaging")).intValue() + ((Number) result.get("daConfermare")).intValue()));
         result.put("nota", "Revisione isolata: i dati non sono registrazioni IVA e non alimentano registri o liquidazioni persistenti.");
         return result;
     }
@@ -683,14 +686,16 @@ public class RevisioneIvaService {
             if (taxable == null) { margine.righeEscluse++; ordinario.righeEscluse++; continue; }
             BigDecimal gross = taxable.add(nvl(tax)).multiply(sign);
             if (marginSelected) {
-                ScenarioAccumulator target = margine;
-                if ("ACQUISTO".equals(direction)) target.acquistiMargine = target.acquistiMargine.add(gross);
-                else {
-                    target.venditeMargine = target.venditeMargine.add(gross);
-                    if (rate != null && rate.signum() > 0) target.venditeMarginePerAliquota.merge(rate, gross, BigDecimal::add);
-                }
-                target.righeIncluse++;
+                aggiungiMovimentoScenario(margine, direction, gross, rate);
+                margine.righeIncluse++;
                 documentIncludedMargin = true;
+                // N5 e classificazioni margine già confermate restano nel metodo globale
+                // anche nello scenario alternativo dei non-N5 ordinari.
+                if (!pending || "N5".equalsIgnoreCase(nature)) {
+                    aggiungiMovimentoScenario(ordinario, direction, gross, rate);
+                    ordinario.righeIncluse++;
+                    documentIncludedOrdinary = true;
+                }
             }
             if (ordinarySelected) {
                 ScenarioAccumulator target = ordinario;
@@ -717,28 +722,42 @@ public class RevisioneIvaService {
         if (documentIncludedOrdinary) ordinario.documentiInclusi++;
     }
 
+    private void aggiungiMovimentoScenario(ScenarioAccumulator target, String direction, BigDecimal gross, BigDecimal rate) {
+        if ("ACQUISTO".equals(direction)) target.acquistiMargine = target.acquistiMargine.add(gross);
+        else {
+            target.venditeMargine = target.venditeMargine.add(gross);
+            if (rate != null && rate.signum() > 0) target.venditeMarginePerAliquota.merge(rate, gross, BigDecimal::add);
+        }
+    }
+
+    private BigDecimal calcolaIvaMargineScenario(ScenarioAccumulator scenario, BigDecimal riporto) {
+        BigDecimal netto = scenario.venditeMargine.subtract(scenario.acquistiMargine).subtract(riporto);
+        if (netto.signum() <= 0 || scenario.venditeMarginePerAliquota.isEmpty()) return ZERO;
+        BigDecimal total = scenario.venditeMarginePerAliquota.values().stream().reduce(ZERO, BigDecimal::add);
+        if (total.signum() <= 0) return ZERO;
+        BigDecimal allocated = ZERO, iva = ZERO;
+        List<Map.Entry<BigDecimal, BigDecimal>> entries = new ArrayList<>(scenario.venditeMarginePerAliquota.entrySet());
+        for (int i = 0; i < entries.size(); i++) {
+            Map.Entry<BigDecimal, BigDecimal> entry = entries.get(i);
+            BigDecimal quota = i == entries.size() - 1 ? netto.subtract(allocated)
+                : netto.multiply(entry.getValue()).divide(total, 2, RoundingMode.HALF_UP);
+            if (i < entries.size() - 1) allocated = allocated.add(quota);
+            iva = iva.add(money(quota.multiply(entry.getKey())
+                .divide(new BigDecimal("100").add(entry.getKey()), 2, RoundingMode.HALF_UP)));
+        }
+        return money(iva);
+    }
+
     private Map<String, Object> creaScenariStimati(ScenarioAccumulator margine, ScenarioAccumulator ordinario,
             BigDecimal riporto, BigDecimal creditoPrecedente) {
         BigDecimal margineLordo = money(margine.venditeMargine.subtract(margine.acquistiMargine));
         BigDecimal margineCompensato = money(margineLordo.subtract(riporto));
-        BigDecimal ivaMargine = ZERO;
-        if (margineCompensato.signum() > 0 && !margine.venditeMarginePerAliquota.isEmpty()) {
-            BigDecimal corrispettivi = margine.venditeMarginePerAliquota.values().stream().reduce(ZERO, BigDecimal::add);
-            BigDecimal allocato = ZERO;
-            List<Map.Entry<BigDecimal, BigDecimal>> entries = new ArrayList<>(margine.venditeMarginePerAliquota.entrySet());
-            for (int i = 0; i < entries.size(); i++) {
-                Map.Entry<BigDecimal, BigDecimal> entry = entries.get(i);
-                BigDecimal quota = i == entries.size() - 1 ? margineCompensato.subtract(allocato)
-                    : margineCompensato.multiply(entry.getValue()).divide(corrispettivi, 2, RoundingMode.HALF_UP);
-                if (i < entries.size() - 1) allocato = allocato.add(quota);
-                ivaMargine = ivaMargine.add(money(quota.multiply(entry.getKey())
-                    .divide(new BigDecimal("100").add(entry.getKey()), 2, RoundingMode.HALF_UP)));
-            }
-        }
+        BigDecimal ivaMargine = calcolaIvaMargineScenario(margine, riporto);
+        BigDecimal ivaMargineOrdinario = calcolaIvaMargineScenario(ordinario, riporto);
         BigDecimal saldoMargine = money(ordinario.ivaDebitoOrdinaria.subtract(ordinario.ivaCreditoMassimo)
             .add(ivaMargine).subtract(creditoPrecedente));
         BigDecimal saldoOrdinario = money(ordinario.ivaDebitoOrdinaria.subtract(ordinario.ivaCreditoMassimo)
-            .subtract(creditoPrecedente));
+            .add(ivaMargineOrdinario).subtract(creditoPrecedente));
         Map<String, Object> margin = new LinkedHashMap<>();
         margin.put("documentiInclusi", margine.documentiInclusi);
         margin.put("righeIncluse", margine.righeIncluse);
@@ -758,6 +777,7 @@ public class RevisioneIvaService {
         ordinary.put("righeEscluse", ordinario.righeEscluse);
         ordinary.put("ivaDebitoStimata", money(ordinario.ivaDebitoOrdinaria));
         ordinary.put("ivaCreditoMassimaStimata", money(ordinario.ivaCreditoMassimo));
+        ordinary.put("ivaMargineN5EConfermati", ivaMargineOrdinario);
         ordinary.put("detraibilitaAcquistiAssunta", "100% massimo teorico, da confermare; non è una detrazione autorizzata");
         ordinary.put("creditoIvaPrecedente", money(creditoPrecedente));
         ordinary.put("saldoStimatoDopoCredito", saldoOrdinario);
