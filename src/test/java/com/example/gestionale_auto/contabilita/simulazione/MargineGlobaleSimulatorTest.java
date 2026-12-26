@@ -67,6 +67,13 @@ class MargineGlobaleSimulatorTest {
         assertTrue(r.bloccato());
         assertTrue(r.anomalie().stream().anyMatch(a->a.codice().equals("DOCUMENTO_ORIGINE_MANCANTE")));
     }
+    @Test void importoConTreDecimaliBlocca() {
+        var bad=new MargineGlobaleSimulator.Movimento("v",LocalDate.of(2026,2,1),MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,
+            MargineGlobaleSimulator.FonteImporto.TOTALE_DOCUMENTO_LORDO,new BigDecimal("1000.001"),new BigDecimal("22"),"AUTO-v",null,"CLI-v",null,false);
+        var r=s.simula(req(List.of(bad),"0"));
+        assertTrue(r.bloccato());
+        assertTrue(r.anomalie().stream().anyMatch(a->a.codice().equals("IMPORTO_NON_VALIDO")));
+    }
     @Test void partitarioErratoBlocca() {
         var q=req(List.of(m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"1000")),"0");
         var wrong=new MargineGlobaleSimulator.PianoConti(q.pianoConti().stockMargine(),
