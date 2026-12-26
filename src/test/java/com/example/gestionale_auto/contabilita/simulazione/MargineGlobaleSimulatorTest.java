@@ -1,0 +1,27 @@
+package com.example.gestionale_auto.contabilita.simulazione;
+
+import org.junit.jupiter.api.Test;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class MargineGlobaleSimulatorTest {
+    private final MargineGlobaleSimulator s=new MargineGlobaleSimulator();
+    private MargineGlobaleSimulator.Conto c(String code,MargineGlobaleSimulator.Partitario p){return new MargineGlobaleSimulator.Conto(code,true,true,p);}
+    private MargineGlobaleSimulator.Richiesta req(List<MargineGlobaleSimulator.Movimento> ms,String carry){
+        var p=new MargineGlobaleSimulator.PianoConti(c("STOCK",MargineGlobaleSimulator.Partitario.NESSUNO),c("FORN",MargineGlobaleSimulator.Partitario.FORNITORE),c("CLI",MargineGlobaleSimulator.Partitario.CLIENTE),c("RIC",MargineGlobaleSimulator.Partitario.NESSUNO),c("IVA",MargineGlobaleSimulator.Partitario.NESSUNO),c("RIP",MargineGlobaleSimulator.Partitario.NESSUNO),c("ACC",MargineGlobaleSimulator.Partitario.NESSUNO),c("COSTI",MargineGlobaleSimulator.Partitario.NESSUNO));
+        return new MargineGlobaleSimulator.Richiesta(2026,1,LocalDate.of(2026,1,1),LocalDate.of(2026,3,31),new BigDecimal("22"),new BigDecimal(carry),true,p,ms);
+    }
+    private MargineGlobaleSimulator.Movimento m(String id,MargineGlobaleSimulator.TipoMovimento t,String amount){return new MargineGlobaleSimulator.Movimento(id,LocalDate.of(2026,2,1),t,new BigDecimal(amount),"AUTO-"+id,"PART-"+id,null,false);}
+    @Test void trimestrePositivo(){var r=s.simula(req(List.of(m("a",MargineGlobaleSimulator.TipoMovimento.ACQUISTO_AUTO,"10000"),m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"15000")),"0"));assertFalse(r.bloccato());assertEquals(new BigDecimal("5000.00"),r.marginePeriodo());assertEquals(new BigDecimal("901.64"),r.ivaSuMargine());assertEquals(new BigDecimal("4098.36"),r.imponibileMargine());assertEquals(r.totaleDare(),r.totaleAvere());assertTrue(r.causaliProposte().stream().noneMatch(MargineGlobaleSimulator.CausaleBozza::autocontabilizza));}
+    @Test void margineNegativoRiportato(){var r=s.simula(req(List.of(m("a",MargineGlobaleSimulator.TipoMovimento.ACQUISTO_AUTO,"12000"),m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"10000")),"0"));assertEquals(new BigDecimal("2000.00"),r.riportoNegativoFinale());assertEquals(new BigDecimal("0.00"),r.ivaSuMargine());}
+    @Test void riportoCompensaTrimestrePositivo(){var r=s.simula(req(List.of(m("a",MargineGlobaleSimulator.TipoMovimento.ACQUISTO_AUTO,"10000"),m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"15000")),"3000"));assertEquals(new BigDecimal("2000.00"),r.margineCompensato());assertEquals(new BigDecimal("360.66"),r.ivaSuMargine());}
+    @Test void acquistiSenzaVendite(){var r=s.simula(req(List.of(m("a",MargineGlobaleSimulator.TipoMovimento.ACQUISTO_AUTO,"9000")),"0"));assertEquals(new BigDecimal("9000.00"),r.riportoNegativoFinale());}
+    @Test void venditeSenzaAcquisti(){var r=s.simula(req(List.of(m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"12200")),"0"));assertEquals(new BigDecimal("2200.00"),r.ivaSuMargine());}
+    @Test void speseAmmesseEEscluse(){var ms=new ArrayList<MargineGlobaleSimulator.Movimento>();ms.add(m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"15000"));ms.add(new MargineGlobaleSimulator.Movimento("r",LocalDate.of(2026,2,2),MargineGlobaleSimulator.TipoMovimento.SPESA_VEICOLO,new BigDecimal("1000"),"AUTO-r","SUP-r",MargineGlobaleSimulator.TipoSpesa.RIPARAZIONE,true));ms.add(new MargineGlobaleSimulator.Movimento("x",LocalDate.of(2026,2,3),MargineGlobaleSimulator.TipoMovimento.SPESA_VEICOLO,new BigDecimal("500"),"AUTO-x","SUP-x",MargineGlobaleSimulator.TipoSpesa.ALTRA,false));var r=s.simula(req(ms,"0"));assertEquals(new BigDecimal("14000.00"),r.marginePeriodo());assertEquals(new BigDecimal("1000.00"),r.speseAmmesse());assertEquals(new BigDecimal("500.00"),r.speseEscluse());}
+    @Test void notaCreditoVenditaRiduceMargine(){var r=s.simula(req(List.of(m("a",MargineGlobaleSimulator.TipoMovimento.ACQUISTO_AUTO,"10000"),m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"15000"),m("nc",MargineGlobaleSimulator.TipoMovimento.NOTA_CREDITO_VENDITA,"1000")),"0"));assertEquals(new BigDecimal("4000.00"),r.marginePeriodo());}
+    @Test void duplicatiBloccanoESvuotanoScritture(){var x=m("a",MargineGlobaleSimulator.TipoMovimento.ACQUISTO_AUTO,"1000");var r=s.simula(req(List.of(x,x),"0"));assertTrue(r.bloccato());assertTrue(r.righe().isEmpty());assertTrue(r.anomalie().stream().anyMatch(a->a.codice().equals("DUPLICATO")));}
+    @Test void periodoChiusoBlocca(){var q=req(List.of(m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"1000")),"0");var closed=new MargineGlobaleSimulator.Richiesta(q.anno(),q.trimestre(),q.dataInizio(),q.dataFine(),q.aliquotaIva(),q.riportoNegativoIniziale(),false,q.pianoConti(),q.movimenti());assertTrue(s.simula(closed).bloccato());}
+    @Test void batch50SinteticoQuadratoESenzaPersistenza(){var ms=new ArrayList<MargineGlobaleSimulator.Movimento>();for(int i=0;i<25;i++)ms.add(m("a"+i,MargineGlobaleSimulator.TipoMovimento.ACQUISTO_AUTO,"100"));for(int i=0;i<25;i++)ms.add(m("v"+i,MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"150"));var r=s.simula(req(ms,"0"));assertFalse(r.bloccato());assertEquals(new BigDecimal("1250.00"),r.marginePeriodo());assertEquals(r.totaleDare(),r.totaleAvere());assertEquals(100,r.righe().size());}
+}
