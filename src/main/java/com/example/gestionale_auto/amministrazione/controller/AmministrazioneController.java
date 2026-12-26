@@ -1,0 +1,189 @@
+package com.example.gestionale_auto.amministrazione.controller;
+
+import com.example.gestionale_auto.amministrazione.dto.AnagraficaRequest;
+import com.example.gestionale_auto.amministrazione.dto.DocumentoRequest;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneCodaView;
+import com.example.gestionale_auto.amministrazione.service.CodaImportazioniService;
+import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipElemento;
+import com.example.gestionale_auto.amministrazione.service.ImportazioneDocumentoService;
+import com.example.gestionale_auto.amministrazione.service.ImportazioneAutomaticaService;
+import com.example.gestionale_auto.amministrazione.service.ImportazioneZipService;
+import com.example.gestionale_auto.amministrazione.model.AllegatoAmministrativo;
+import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.service.AmministrazioneService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/amministrazione")
+@RequiredArgsConstructor
+public class AmministrazioneController {
+    private final AmministrazioneService service;
+    private final ImportazioneDocumentoService importazione;
+    private final ImportazioneAutomaticaService importazioneAutomatica;
+    private final ImportazioneZipService importazioneZip;
+    private final CodaImportazioniService codaImportazioni;
+
+    @GetMapping("/anagrafiche")
+    public List<AnagraficaAmministrativa> anagrafiche() {
+        return service.anagrafiche();
+    }
+
+    @PostMapping("/anagrafiche")
+    public ResponseEntity<AnagraficaAmministrativa> creaAnagrafica(@Valid @RequestBody AnagraficaRequest request) {
+        return ResponseEntity.status(201).body(service.creaAnagrafica(request));
+    }
+
+    @PutMapping("/anagrafiche/{id}")
+    public AnagraficaAmministrativa aggiornaAnagrafica(@PathVariable Long id, @Valid @RequestBody AnagraficaRequest request) {
+        return service.aggiornaAnagrafica(id, request);
+    }
+
+    @GetMapping("/documenti")
+    public List<DocumentoAmministrativo> documenti() {
+        return service.documenti();
+    }
+
+    @PostMapping("/documenti")
+    public ResponseEntity<DocumentoAmministrativo> creaDocumento(@Valid @RequestBody DocumentoRequest request) {
+        return ResponseEntity.status(201).body(service.creaDocumento(request));
+    }
+
+
+    @GetMapping("/importazioni/coda")
+    public List<ImportazioneCodaView> codaImportazioni() {
+        return codaImportazioni.coda();
+    }
+
+    @PostMapping(value = "/importazioni/acquisisci", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ImportazioneCodaView> acquisisciImportazione(
+            @RequestPart("file") MultipartFile file) throws IOException {
+        return ResponseEntity.status(201).body(codaImportazioni.acquisisci(file));
+    }
+
+    @PostMapping(value = "/importazioni/acquisisci-zip", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<List<ImportazioneCodaView>> acquisisciImportazioneZip(
+            @RequestPart("file") MultipartFile archivio) throws IOException {
+        return ResponseEntity.status(201).body(codaImportazioni.acquisisciZip(archivio));
+    }
+
+    @PostMapping("/importazioni/{id}/ignora")
+    public ResponseEntity<Void> ignoraImportazionePersistente(@PathVariable Long id) {
+        codaImportazioni.ignora(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/importazioni/{id}/conferma")
+    public ResponseEntity<DocumentoAmministrativo> confermaImportazionePersistente(
+            @PathVariable Long id, @Valid @RequestBody ImportazioneConfermaRequest request) throws IOException {
+        return ResponseEntity.status(201).body(codaImportazioni.conferma(id, request));
+    }
+
+    @PostMapping(value = "/importazioni/{id}/verifica-pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<ByteArrayResource> pdfVerificaImportazionePersistente(@PathVariable Long id) throws IOException {
+        byte[] pdf = codaImportazioni.pdfVerifica(id);
+        return ResponseEntity.ok()
+            .contentType(MediaType.APPLICATION_PDF)
+            .contentLength(pdf.length)
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .filename("documento-verifica.pdf", StandardCharsets.UTF_8).build().toString())
+            .body(new ByteArrayResource(pdf));
+    }
+
+    @PostMapping(value = "/importazioni/anteprima", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ImportazionePreview anteprimaImportazione(@RequestPart("file") MultipartFile file) throws IOException {
+        return importazione.analizza(file);
+    }
+
+    @PostMapping(value = "/importazioni/anteprima-zip", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public List<ImportazioneZipElemento> anteprimaImportazioneZip(@RequestPart("file") MultipartFile file) throws IOException {
+        return importazioneZip.analizza(file);
+    }
+
+    @PostMapping(value = "/importazioni/verifica-pdf", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<ByteArrayResource> pdfVerificaXml(@RequestPart("file") MultipartFile file) throws IOException {
+        byte[] pdf = importazione.generaPdfVerificaXml(file);
+        String nome = file.getOriginalFilename() == null ? "fattura.xml" : file.getOriginalFilename();
+        String nomePdf = nome.replaceAll("(?i)\\.xml$", "") + "-verifica.pdf";
+        return ResponseEntity.ok()
+            .contentType(MediaType.APPLICATION_PDF)
+            .contentLength(pdf.length)
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .filename(nomePdf, StandardCharsets.UTF_8).build().toString())
+            .body(new ByteArrayResource(pdf));
+    }
+
+    @PostMapping(value = "/importazioni/conferma", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<DocumentoAmministrativo> confermaImportazione(
+            @Valid @RequestBody ImportazioneConfermaRequest request) {
+        return ResponseEntity.status(201).body(importazioneAutomatica.conferma(request));
+    }
+
+    @PostMapping(value = "/importazioni/conferma", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<DocumentoAmministrativo> confermaImportazionePdf(
+            @RequestPart("file") MultipartFile file,
+            @Valid @RequestPart("dati") ImportazioneConfermaRequest request) throws IOException {
+        return ResponseEntity.status(201).body(importazioneAutomatica.conferma(file, request));
+    }
+
+
+    @PostMapping(value = "/importazioni/conferma-zip", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<DocumentoAmministrativo> confermaImportazioneZip(
+            @RequestPart("file") MultipartFile archivio,
+            @RequestPart("percorsoEntry") String percorsoEntry,
+            @Valid @RequestPart("dati") ImportazioneConfermaRequest request) throws IOException {
+        MultipartFile xmlOriginale = importazioneZip.estrai(archivio, percorsoEntry);
+        return ResponseEntity.status(201).body(importazioneAutomatica.conferma(xmlOriginale, request));
+    }
+
+    @GetMapping(value = "/documenti/{id}/dati-estratti", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<String> datiEstratti(@PathVariable Long id) {
+        String dati = service.datiEstratti(id);
+        return dati == null || dati.isBlank()
+            ? ResponseEntity.status(org.springframework.http.HttpStatus.NO_CONTENT).<String>build()
+            : ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(dati);
+    }
+
+    @GetMapping("/documenti/{id}/allegati")
+    public List<AllegatoView> allegati(@PathVariable Long id) {
+        return service.allegatiDocumento(id).stream().map(AllegatoView::from).toList();
+    }
+
+    @PostMapping(value = "/documenti/{id}/allegati", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<AllegatoView> aggiungiAllegato(@PathVariable Long id, @RequestPart("file") MultipartFile file) throws IOException {
+        return ResponseEntity.status(201).body(AllegatoView.from(service.aggiungiAllegato(id, file)));
+    }
+
+    @GetMapping("/allegati/{id}/download")
+    public ResponseEntity<ByteArrayResource> scarica(@PathVariable Long id) throws IOException {
+        AllegatoAmministrativo a = service.allegato(id);
+        byte[] bytes = service.scarica(a);
+        String tipo = "application/octet-stream".equals(a.getTipoContenuto()) ? "application/xml" : a.getTipoContenuto();
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(tipo))
+            .contentLength(bytes.length)
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .filename(a.getNomeOriginale(), StandardCharsets.UTF_8).build().toString())
+            .body(new ByteArrayResource(bytes));
+    }
+
+    public record AllegatoView(Long id, String nomeOriginale, String tipoContenuto, long dimensioneBytes, String sha256, java.time.Instant caricatoIl) {
+        static AllegatoView from(AllegatoAmministrativo a) {
+            return new AllegatoView(a.getId(), a.getNomeOriginale(), a.getTipoContenuto(), a.getDimensioneBytes(), a.getSha256(), a.getCaricatoIl());
+        }
+    }
+}

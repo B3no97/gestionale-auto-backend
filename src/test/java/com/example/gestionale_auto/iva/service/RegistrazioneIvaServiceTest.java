@@ -1,0 +1,187 @@
+package com.example.gestionale_auto.iva.service;
+
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
+import com.example.gestionale_auto.iva.model.RegistrazioneIva;
+import com.example.gestionale_auto.iva.model.RigaRegistrazioneIva;
+import com.example.gestionale_auto.iva.dto.AggiornaRegistrazioneIvaRequest;
+import com.example.gestionale_auto.iva.dto.RigaRegistrazioneIvaRequest;
+import com.example.gestionale_auto.iva.repository.EventoRegistrazioneIvaRepository;
+import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
+import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
+import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
+import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDate;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class RegistrazioneIvaServiceTest {
+    private DocumentoAmministrativoRepository documenti;
+    private RegistrazioneIvaRepository registrazioni;
+    private EventoRegistrazioneIvaRepository eventi;
+    private LiquidazionePeriodicaIvaRepository liquidazioniPeriodiche;
+    private RegistrazioneIvaService service;
+
+    @BeforeEach
+    void setUp() {
+        documenti = mock(DocumentoAmministrativoRepository.class);
+        registrazioni = mock(RegistrazioneIvaRepository.class);
+        eventi = mock(EventoRegistrazioneIvaRepository.class);
+        liquidazioniPeriodiche = mock(LiquidazionePeriodicaIvaRepository.class);
+        service = new RegistrazioneIvaService(documenti, registrazioni, new ObjectMapper(), eventi, liquidazioniPeriodiche);
+    }
+
+    @Test
+    void creaBozzaConservandoIValoriDeiRiepiloghiSenzaCalcolareImposte() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(41L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setNumeroDocumento("FT-15");
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {
+              "campiDocumento": {
+                "tipoDocumento": "TD01",
+                "direzioneSuggerita": "VENDITA"
+              },
+              "direzioneConfermata": "ACQUISTO",
+              "riepiloghiIva": [
+                {
+                  "aliquotaIva": "22.00",
+                  "imponibile": "1000.00",
+                  "imposta": "220.00",
+                  "esigibilitaIva": "I"
+                },
+                {
+                  "aliquotaIva": "0.00",
+                  "natura": "N5",
+                  "imponibile": "300.00",
+                  "imposta": "0.00"
+                }
+              ]
+            }
+            """);
+        when(documenti.findById(41L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(41L)).thenReturn(Optional.empty());
+        when(registrazioni.save(any(RegistrazioneIva.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.creaBozzaDaDocumento(41L);
+
+        assertEquals(RegistrazioneIva.Direzione.ACQUISTO, response.direzione());
+        assertEquals("TD01", response.tipoDocumentoXml());
+        assertEquals(StatoRegistrazioneIva.DA_VERIFICARE, response.stato());
+        assertEquals(2, response.righe().size());
+        assertEquals("1000.00", response.righe().get(0).imponibile().toPlainString());
+        assertEquals("220.00", response.righe().get(0).imposta().toPlainString());
+        assertEquals("N5", response.righe().get(1).natura());
+        assertNotNull(response.righe().get(1).datiOriginali());
+        verify(registrazioni).save(any(RegistrazioneIva.class));
+    }
+
+    @Test
+    void validaSoloDopoCheTuttiIDatiSonoCompleti() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(70L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setNumeroDocumento("FT-70");
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setDocumento(documento);
+        registrazione.setId(7L);
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 12, 10));
+        registrazione.setDirezione(RegistrazioneIva.Direzione.ACQUISTO);
+        registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
+        RigaRegistrazioneIva riga = new RigaRegistrazioneIva();
+        riga.setId(11L);
+        riga.setNumeroRiga(1);
+        riga.setAliquotaIva(new java.math.BigDecimal("22.00"));
+        riga.setTrattamento(com.example.gestionale_auto.iva.model.TrattamentoRigaIva.ORDINARIO);
+        riga.setPercentualeDetraibilita(new java.math.BigDecimal("100.00"));
+        riga.setImponibile(new java.math.BigDecimal("100.00"));
+        riga.setImposta(new java.math.BigDecimal("22.00"));
+        registrazione.aggiungiRiga(riga);
+        when(registrazioni.findById(7L)).thenReturn(Optional.of(registrazione));
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.valida(7L, "Controllo fattura originale");
+
+        assertEquals(StatoRegistrazioneIva.VALIDATA, response.stato());
+        verify(eventi).save(any());
+    }
+
+    @Test
+    void nonValidaUnaRegistrazioneConAliquotaONaturaMancante() {
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setId(8L);
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 12, 10));
+        registrazione.setDirezione(RegistrazioneIva.Direzione.VENDITA);
+        registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
+        RigaRegistrazioneIva riga = new RigaRegistrazioneIva();
+        riga.setNumeroRiga(1);
+        riga.setImponibile(new java.math.BigDecimal("100.00"));
+        riga.setImposta(java.math.BigDecimal.ZERO);
+        registrazione.aggiungiRiga(riga);
+        when(registrazioni.findById(8L)).thenReturn(Optional.of(registrazione));
+
+        assertThrows(ResponseStatusException.class, () -> service.valida(8L, null));
+        verify(registrazioni, never()).save(any());
+    }
+
+
+    @Test
+    void impedisceLaRiaperturaDiUnaRegistrazioneInPeriodoConfermato() {
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setId(99L);
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 12, 10));
+        registrazione.setStato(StatoRegistrazioneIva.VALIDATA);
+        when(registrazioni.findById(99L)).thenReturn(Optional.of(registrazione));
+        when(liquidazioniPeriodiche.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+            StatoLiquidazionePeriodicaIva.CONFERMATA, LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 10)))
+            .thenReturn(true);
+
+        assertThrows(ResponseStatusException.class, () -> service.riapri(99L, "Correzione"));
+        verify(registrazioni, never()).save(any());
+    }
+
+    @Test
+    void rifiutaDocumentoSenzaRiepiloghiIva() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(42L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {"campiDocumento": {}, "riepiloghiIva": []}
+            """);
+        when(documenti.findById(42L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(42L)).thenReturn(Optional.empty());
+
+        assertThrows(ResponseStatusException.class, () -> service.creaBozzaDaDocumento(42L));
+        verify(registrazioni, never()).save(any());
+    }
+
+    @Test
+    void nonDuplicaLaRegistrazioneGiaEsistente() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(43L);
+        RegistrazioneIva esistente = new RegistrazioneIva();
+        esistente.setId(9L);
+        esistente.setDocumento(documento);
+        esistente.setDataRegistrazione(LocalDate.of(2026, 12, 10));
+        when(documenti.findById(43L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(43L)).thenReturn(Optional.of(esistente));
+
+        var response = service.creaBozzaDaDocumento(43L);
+
+        assertEquals(9L, response.id());
+        verify(registrazioni, never()).save(any());
+    }
+}
