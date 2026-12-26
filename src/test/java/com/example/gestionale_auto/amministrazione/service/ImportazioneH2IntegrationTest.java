@@ -15,6 +15,7 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
@@ -60,6 +61,13 @@ class ImportazioneH2IntegrationTest {
     @MockBean private StorageDocumentiService storage;
     @MockBean private ImportazioneAutomaticaService automazione;
     @MockBean private AmministrazioneService amministrazione;
+
+    @AfterEach
+    void pulisceImportazioniQuandoIlTestNonHaUnaTransazioneEsterna() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            repository.deleteAllInBatch();
+        }
+    }
 
     @BeforeEach
     void configuraStorageSintetico() throws Exception {
