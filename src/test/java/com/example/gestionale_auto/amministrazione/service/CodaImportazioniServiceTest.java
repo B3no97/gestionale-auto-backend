@@ -150,8 +150,8 @@ class CodaImportazioniServiceTest {
         when(repository.findTop100ByOrderByCreatoIlDesc()).thenReturn(List.of(elemento));
         CodaImportazioniService service = new CodaImportazioniService(
             mock(ImportazioneDocumentoService.class), mock(ImportazioneZipService.class),
-            mock(ImportazioneAutomaticaService.class), repository, mock(StorageDocumentiService.class),
-            new ObjectMapper()
+            mock(ImportazioneAutomaticaService.class), repository, mock(DocumentoAmministrativoRepository.class),
+            mock(StorageDocumentiService.class), new ObjectMapper()
         );
 
         var result = service.coda();
@@ -189,7 +189,7 @@ class CodaImportazioniServiceTest {
 
         CodaImportazioniService service = new CodaImportazioniService(
             mock(ImportazioneDocumentoService.class), mock(ImportazioneZipService.class),
-            automazione, repository, storage, new ObjectMapper()
+            automazione, repository, mock(DocumentoAmministrativoRepository.class), storage, new ObjectMapper()
         );
         ImportazioneConfermaRequest request = new ImportazioneConfermaRequest(null, """
             {"formato":"XML_FATTURAPA","campiDocumento":{"numero":"1"},
@@ -220,7 +220,7 @@ class CodaImportazioniServiceTest {
         when(repository.findByIdForUpdate(10L)).thenReturn(Optional.of(elemento));
 
         CodaImportazioniService service = new CodaImportazioniService(
-            parser, zip, automazione, repository, storage, new ObjectMapper()
+            parser, zip, automazione, repository, mock(DocumentoAmministrativoRepository.class), storage, new ObjectMapper()
         );
 
         service.ignora(10L);
@@ -240,6 +240,7 @@ class CodaImportazioniServiceTest {
             mock(ImportazioneZipService.class),
             mock(ImportazioneAutomaticaService.class),
             repository,
+            mock(DocumentoAmministrativoRepository.class),
             mock(StorageDocumentiService.class),
             new ObjectMapper()
         );
