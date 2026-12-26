@@ -190,6 +190,16 @@ public class ImportazioneDocumentoService {
             if ("ANOMALIA".equals(direzione)) avvisi.add("Anomalia: la P.IVA/CF di M&C Auto compare sia nel cedente sia nel cessionario. Verificare il documento.");
             if (!namespaceCoerente(root)) avvisi.add("Alcuni elementi XML non dichiarano il namespace FatturaPA atteso. Il contenuto è stato letto per nome locale: verificare la conformità del file.");
             if (first(root, "Signature") != null) avvisi.add("Il file contiene una firma XML, ma VECTO non ne verifica la validità crittografica.");
+            documento.put("versioneParserIva", 2);
+            documento.put("conteggioRigheDettaglio", righe.size());
+            documento.put("conteggioRiepiloghiIva", iva.size());
+            Map<String, Object> quadraturaIva = verificaQuadraturaIva(
+                righe, iva, general, first(body, "DatiGenerali"), value(general, "ImportoTotaleDocumento"));
+            documento.put("quadraturaIva", quadraturaIva);
+            if (!Boolean.TRUE.equals(quadraturaIva.get("coerente"))) {
+                avvisi.add("QUADRATURA IVA BLOCCANTE: " + Objects.toString(quadraturaIva.get("motivo"), "verificare XML e riepiloghi.")
+                    + " Documento non idoneo a conferma massiva o simulazioni.");
+            }
             totali(documento, iva, general, avvisi);
             List<Element> blocchiRitenuta = elements(general, "DatiRitenuta");
             if (!blocchiRitenuta.isEmpty()) {
@@ -468,6 +478,138 @@ public class ImportazioneDocumentoService {
             voci.add(voce);
         }
         return String.join("; ", voci);
+    }
+
+    /**
+     * Riconcilia i gruppi IVA con DettaglioLinee usando esclusivamente PrezzoTotale
+     * (già al netto di sconti/maggiorazioni di riga). PrezzoUnitario non è mai sommato.
+     * Le righe non espongono EsigibilitaIVA: il confronto è quindi per aliquota+Natura,
+     * mentre il raggruppamento fiscale completo conserva anche l'esigibilità.
+     */
+    private Map<String, Object> verificaQuadraturaIva(List<Map<String, Object>> righe,
+            List<Map<String, Object>> riepiloghi, Element datiGeneraliDocumento,
+            Element datiGenerali, String totaleDichiarato) {
+        BigDecimal tolleranza = new BigDecimal("0.02");
+        Map<String, BigDecimal> imponibiliRighe = new LinkedHashMap<>();
+        Map<String, BigDecimal> imponibiliRiepiloghi = new LinkedHashMap<>();
+        Map<String, BigDecimal> spesePerGruppo = new LinkedHashMap<>();
+        List<String> anomalie = new ArrayList<>();
+        int righeValide = 0;
+        for (Map<String, Object> line : righe) {
+            String key = chiaveIva(line.get("aliquotaIva"), line.get("natura"));
+            BigDecimal prezzoTotale = decimaleEstratto(Objects.toString(line.get("prezzoTotale"), null));
+            if (prezzoTotale == null) {
+                anomalie.add("DettaglioLinea " + Objects.toString(line.get("numero"), "?")
+                    + " senza PrezzoTotale numerico: non è consentito ricostruirlo da PrezzoUnitario × Quantita.");
+                continue;
+            }
+            imponibiliRighe.merge(key, prezzoTotale, BigDecimal::add);
+            righeValide++;
+        }
+        BigDecimal imponibileRiepiloghi = BigDecimal.ZERO;
+        BigDecimal impostaRiepiloghi = BigDecimal.ZERO;
+        BigDecimal arrotondamenti = BigDecimal.ZERO;
+        BigDecimal speseAccessorie = BigDecimal.ZERO;
+        boolean riepiloghiCompleti = !riepiloghi.isEmpty();
+        for (Map<String, Object> summary : riepiloghi) {
+            String key = chiaveIva(summary.get("aliquotaIva"), summary.get("natura"));
+            BigDecimal base = decimaleEstratto(Objects.toString(summary.get("imponibile"), null));
+            BigDecimal tax = decimaleEstratto(Objects.toString(summary.get("imposta"), null));
+            BigDecimal spese = decimaleEstratto(Objects.toString(summary.get("speseAccessorie"), null));
+            BigDecimal rounding = decimaleEstratto(Objects.toString(summary.get("arrotondamento"), null));
+            if (base == null || tax == null) {
+                riepiloghiCompleti = false;
+                anomalie.add("DatiRiepilogo " + key + " con imponibile o imposta assente/non numerica.");
+                continue;
+            }
+            imponibileRiepiloghi = imponibileRiepiloghi.add(base);
+            impostaRiepiloghi = impostaRiepiloghi.add(tax);
+            if (spese != null) {
+                speseAccessorie = speseAccessorie.add(spese);
+                spesePerGruppo.merge(key, spese, BigDecimal::add);
+            }
+            if (rounding != null) arrotondamenti = arrotondamenti.add(rounding);
+            imponibiliRiepiloghi.merge(key, base, BigDecimal::add);
+        }
+        Set<String> chiavi = new LinkedHashSet<>();
+        chiavi.addAll(imponibiliRighe.keySet());
+        chiavi.addAll(imponibiliRiepiloghi.keySet());
+        List<Map<String, Object>> gruppi = new ArrayList<>();
+        boolean righeCoerenti = righeValide == righe.size() && !righe.isEmpty();
+        for (String key : chiavi) {
+            BigDecimal righeNetto = imponibiliRighe.getOrDefault(key, BigDecimal.ZERO);
+            BigDecimal spese = spesePerGruppo.getOrDefault(key, BigDecimal.ZERO);
+            BigDecimal riepilogo = imponibiliRiepiloghi.getOrDefault(key, BigDecimal.ZERO);
+            BigDecimal atteso = righeNetto.add(spese);
+            BigDecimal delta = atteso.subtract(riepilogo);
+            Map<String, Object> gruppo = new LinkedHashMap<>();
+            gruppo.put("chiaveAliquotaNatura", key);
+            gruppo.put("imponibileDettaglioLinee", righeNetto);
+            gruppo.put("speseAccessorieRiepilogo", spese);
+            gruppo.put("imponibileRiepilogo", riepilogo);
+            gruppo.put("differenza", delta);
+            gruppo.put("coerente", delta.abs().compareTo(tolleranza) <= 0);
+            gruppi.add(gruppo);
+            if (delta.abs().compareTo(tolleranza) > 0) {
+                righeCoerenti = false;
+                anomalie.add("Gruppo " + key + ": DettaglioLinee " + righeNetto.toPlainString()
+                    + " + spese accessorie " + spese.toPlainString() + " != DatiRiepilogo "
+                    + riepilogo.toPlainString() + " (differenza " + delta.toPlainString() + ").");
+            }
+        }
+        if (!riepiloghiCompleti) righeCoerenti = false;
+        BigDecimal bollo = sommaComponenti(datiGeneraliDocumento, "DatiBollo", "ImportoBollo");
+        BigDecimal cassa = sommaComponenti(datiGeneraliDocumento, "DatiCassaPrevidenziale", "ImportoContributoCassa");
+        if (bollo == null) bollo = BigDecimal.ZERO;
+        if (cassa == null) cassa = BigDecimal.ZERO;
+        BigDecimal totale = decimaleEstratto(totaleDichiarato);
+        BigDecimal calcolato = imponibileRiepiloghi.add(impostaRiepiloghi).add(arrotondamenti).add(bollo).add(cassa);
+        BigDecimal deltaTotale = totale == null ? null : calcolato.subtract(totale);
+        boolean totaleCoerente = deltaTotale != null && deltaTotale.abs().compareTo(tolleranza) <= 0;
+        if (!totaleCoerente) anomalie.add(totale == null
+            ? "ImportoTotaleDocumento assente o non numerico."
+            : "ImportoTotaleDocumento " + totale.toPlainString() + " diverso da imponibile+imposta+arrotondamenti+bollo+cassa "
+                + calcolato.toPlainString() + " (differenza " + deltaTotale.toPlainString() + ").");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("versione", 2);
+        result.put("numeroRiepiloghi", riepiloghi.size());
+        result.put("numeroRigheDettaglio", righe.size());
+        result.put("numeroRigheDettaglioConPrezzoTotale", righeValide);
+        result.put("imponibileRiepiloghi", imponibileRiepiloghi);
+        result.put("impostaRiepiloghi", impostaRiepiloghi);
+        result.put("arrotondamentoRiepiloghi", arrotondamenti);
+        result.put("speseAccessorieRiepiloghi", speseAccessorie);
+        result.put("bolloEsplicito", bollo);
+        result.put("cassaEsplicita", cassa);
+        result.put("totaleCalcolato", calcolato);
+        result.put("totaleDichiarato", totale);
+        result.put("differenzaTotale", deltaTotale);
+        result.put("gruppi", gruppi);
+        result.put("tolleranza", tolleranza);
+        result.put("coerenteRigheRiepiloghi", righeCoerenti);
+        result.put("coerenteTotaleDocumento", totaleCoerente);
+        result.put("coerente", righeCoerenti && totaleCoerente);
+        result.put("anomalie", anomalie);
+        result.put("motivo", anomalie.isEmpty() ? "Quadratura XML coerente entro 0,02 EUR." : String.join(" ", anomalie));
+        return result;
+    }
+
+    private BigDecimal sommaComponenti(Element parent, String block, String amount) {
+        BigDecimal sum = BigDecimal.ZERO;
+        List<Element> values = elements(parent, block);
+        for (Element value : values) {
+            BigDecimal parsed = decimaleEstratto(value(value, amount));
+            if (parsed == null) return null;
+            sum = sum.add(parsed);
+        }
+        return sum;
+    }
+
+    private String chiaveIva(Object aliquota, Object natura) {
+        BigDecimal rate = decimaleEstratto(Objects.toString(aliquota, null));
+        String rateKey = rate == null ? "ALIQUOTA_ASSENTE" : rate.stripTrailingZeros().toPlainString();
+        String natureKey = Objects.toString(natura, "").trim().toUpperCase(Locale.ROOT);
+        return rateKey + "|" + (natureKey.isBlank() ? "NATURA_ASSENTE" : natureKey);
     }
 
     /** Conserva soltanto totali estratti completi; non ricostruisce il totale documento. */
