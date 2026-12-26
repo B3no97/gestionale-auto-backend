@@ -661,9 +661,12 @@ public class ImportazioneDocumentoService {
         documento.put("totale", dichiarato.toPlainString());
         if (imponibile != null && imposta != null) {
             BigDecimal calcolato = imponibile.add(imposta);
-            if (calcolato.subtract(dichiarato).abs().compareTo(new BigDecimal("0.02")) > 0) {
-                avvisi.add("Il totale documento (" + dichiarato.toPlainString() + ") è diverso da imponibile + imposta ("
-                    + calcolato.toPlainString() + "): controlla bollo, arrotondamenti o altri oneri.");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> quadratura = (Map<String, Object>) documento.get("quadraturaIva");
+            boolean quadraturaCompleta = quadratura != null && Boolean.TRUE.equals(quadratura.get("coerente"));
+            if (calcolato.subtract(dichiarato).abs().compareTo(new BigDecimal("0.02")) > 0 && !quadraturaCompleta) {
+                avvisi.add("Il totale documento (" + dichiarato.toPlainString() + ") è diverso dalla somma semplice di imponibile + imposta ("
+                    + calcolato.toPlainString() + "): la quadratura dettagliata considera spese, arrotondamenti, bollo e cassa espliciti.");
             }
         }
     }
