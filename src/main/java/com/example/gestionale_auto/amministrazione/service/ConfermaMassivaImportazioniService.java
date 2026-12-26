@@ -35,7 +35,8 @@ public class ConfermaMassivaImportazioniService {
             ImportazioneDocumentale elemento = repository.findById(id).orElse(null);
             if (elemento == null) continue;
             Valutazione v = valuta(elemento);
-            boolean duplicato = elemento.getSha256()!=null && !hashVisti.add(elemento.getSha256());
+            boolean duplicato = elemento.getSha256()!=null && (
+                !hashVisti.add(elemento.getSha256()) || duplicatoGiaRegistrato(elemento));
             List<String> motivi = new ArrayList<>(v.motivi());
             if (duplicato) motivi.add("Hash duplicato in questa selezione.");
             boolean ok = v.valido() && !duplicato;
@@ -84,7 +85,8 @@ public class ConfermaMassivaImportazioniService {
                 continue;
             }
             Valutazione v = valuta(corrente);
-            if (corrente.getSha256()!=null && !hashVisti.add(corrente.getSha256())) {
+            if (corrente.getSha256()!=null && (
+                    !hashVisti.add(corrente.getSha256()) || duplicatoGiaRegistrato(corrente))) {
                 bloccati++;
                 esiti.add(new ImportazioneConfermaMassivaEsito.Elemento(id,"DUPLICATO",null,"Hash già presente tra gli elementi selezionati."));
                 continue;
@@ -104,10 +106,18 @@ public class ConfermaMassivaImportazioniService {
                 esiti.add(new ImportazioneConfermaMassivaEsito.Elemento(id,"REGISTRATO",documento.getId(),
                     "Documento acquisito; stato dell'automazione contabile verificabile nell'archivio."));
             } catch (Exception e) {
-                errori++;
-                log.warn("Conferma massiva importazione fallita: id={}, eccezione={}", id, e.getClass().getSimpleName());
-                esiti.add(new ImportazioneConfermaMassivaEsito.Elemento(id,"ERRORE",null,
-                    "Conferma non completata. L'elemento resta da verificare; gli altri elementi proseguono."));
+                ImportazioneDocumentale dopoErrore = repository.findById(id).orElse(null);
+                if (dopoErrore != null && dopoErrore.getStato() == ImportazioneDocumentale.Stato.REGISTRATA
+                        && dopoErrore.getDocumentoId() != null) {
+                    giaRegistrati++;
+                    esiti.add(new ImportazioneConfermaMassivaEsito.Elemento(id,"GIA_REGISTRATO",
+                        dopoErrore.getDocumentoId(),"Operazione già completata; nessun duplicato creato."));
+                } else {
+                    errori++;
+                    log.warn("Conferma massiva importazione fallita: id={}, eccezione={}", id, e.getClass().getSimpleName());
+                    esiti.add(new ImportazioneConfermaMassivaEsito.Elemento(id,"ERRORE",null,
+                        "Conferma non completata. L'elemento resta da verificare; gli altri elementi proseguono."));
+                }
             }
         }
         return new ImportazioneConfermaMassivaEsito(request.elementi().size(),registrati,giaRegistrati,bloccati,errori,esiti);
@@ -141,6 +151,13 @@ public class ConfermaMassivaImportazioniService {
         if(warning.isArray()) warning.forEach(x -> avvisi.add(x.asText()));
         boolean valido=motivi.isEmpty() && (direzione.equals("ACQUISTO")||direzione.equals("VENDITA"));
         return new Valutazione(direzione,valido?"VALIDO":"BLOCCATO",valido,motivi,avvisi);
+    }
+
+    private boolean duplicatoGiaRegistrato(ImportazioneDocumentale elemento) {
+        if (elemento.getSha256() == null) return false;
+        return repository.findAllBySha256(elemento.getSha256()).stream()
+            .anyMatch(altro -> !altro.getId().equals(elemento.getId())
+                && altro.getStato() == ImportazioneDocumentale.Stato.REGISTRATA);
     }
 
     private boolean sommaIva(JsonNode righe,String campo) {
