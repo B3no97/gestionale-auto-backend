@@ -796,9 +796,11 @@ public class RevisioneIvaService {
         BigDecimal margineCompensato = money(margineLordo.subtract(riporto));
         BigDecimal ivaMargine = calcolaIvaMargineScenario(margine, riporto);
         BigDecimal ivaMargineOrdinario = calcolaIvaMargineScenario(ordinario, riporto);
-        BigDecimal saldoMargine = money(ordinario.ivaDebitoOrdinaria.subtract(ordinario.ivaCreditoMassimo)
+        BigDecimal saldoMargine = money(margine.ivaDebitoOrdinaria.subtract(margine.ivaCreditoMassimo)
             .add(ivaMargine).subtract(creditoPrecedente));
-        BigDecimal saldoOrdinario = money(ordinario.ivaDebitoOrdinaria.subtract(ordinario.ivaCreditoMassimo)
+        BigDecimal creditoOrdinario100 = money(ordinario.ivaCreditoMassimo);
+        BigDecimal saldoOrdinario0 = money(ordinario.ivaDebitoOrdinaria.add(ivaMargineOrdinario).subtract(creditoPrecedente));
+        BigDecimal saldoOrdinario100 = money(ordinario.ivaDebitoOrdinaria.subtract(creditoOrdinario100)
             .add(ivaMargineOrdinario).subtract(creditoPrecedente));
         Map<String, Object> margin = new LinkedHashMap<>();
         margin.put("documentiInclusi", margine.documentiInclusi);
@@ -818,11 +820,15 @@ public class RevisioneIvaService {
         ordinary.put("righeIncluse", ordinario.righeIncluse);
         ordinary.put("righeEscluse", ordinario.righeEscluse);
         ordinary.put("ivaDebitoStimata", money(ordinario.ivaDebitoOrdinaria));
-        ordinary.put("ivaCreditoMassimaStimata", money(ordinario.ivaCreditoMassimo));
+        ordinary.put("ivaCreditoStimata0", ZERO);
+        ordinary.put("ivaCreditoStimata100", creditoOrdinario100);
+        ordinary.put("ivaCreditoMassimaStimata", creditoOrdinario100);
         ordinary.put("ivaMargineN5EConfermati", ivaMargineOrdinario);
-        ordinary.put("detraibilitaAcquistiAssunta", "100% massimo teorico, da confermare; non è una detrazione autorizzata");
+        ordinary.put("detraibilitaAcquistiAssunta", "Sono mostrati due estremi alternativi 0% e 100% teorico; percentuale effettiva da scegliere e documentare per singola riga.");
         ordinary.put("creditoIvaPrecedente", money(creditoPrecedente));
-        ordinary.put("saldoStimatoDopoCredito", saldoOrdinario);
+        ordinary.put("saldoStimatoDopoCredito0", saldoOrdinario0);
+        ordinary.put("saldoStimatoDopoCredito100", saldoOrdinario100);
+        ordinary.put("saldoStimatoDopoCredito", saldoOrdinario100);
         ordinary.put("ipotesi", "Scenario ipotetico: i non-N5 non confermati con aliquota e Natura assente sono trattati come ordinari; acquisti al 100% di detraibilità massima teorica. N5 resta nel metodo globale. Esenzioni, non imponibilità e fuori campo non generano IVA ordinaria.");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("soloStima", true);
