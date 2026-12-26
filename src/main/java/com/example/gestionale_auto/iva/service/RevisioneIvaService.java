@@ -693,6 +693,8 @@ public class RevisioneIvaService {
         BigDecimal venditeMargine = ZERO;
         BigDecimal ivaDebitoOrdinaria = ZERO;
         BigDecimal ivaCreditoMassimo = ZERO;
+        BigDecimal imponibileAcquistiScenario = ZERO;
+        BigDecimal imponibileVenditeScenario = ZERO;
         Map<BigDecimal, BigDecimal> venditeMarginePerAliquota = new TreeMap<>();
         int documentiInclusi = 0;
         int righeIncluse = 0;
@@ -741,12 +743,14 @@ public class RevisioneIvaService {
             if (taxable == null) { margine.righeEscluse++; ordinario.righeEscluse++; continue; }
             BigDecimal gross = taxable.add(nvl(tax)).multiply(sign);
             if (marginSelected) {
+                aggiungiBaseScenario(margine, direction, taxable.multiply(sign));
                 aggiungiMovimentoScenario(margine, direction, gross, rate);
                 margine.righeIncluse++;
                 documentIncludedMargin = true;
                 // N5 e classificazioni margine già confermate restano nel metodo globale
                 // anche nello scenario alternativo dei non-N5 ordinari.
                 if (!pending || "N5".equalsIgnoreCase(nature)) {
+                    aggiungiBaseScenario(ordinario, direction, taxable.multiply(sign));
                     aggiungiMovimentoScenario(ordinario, direction, gross, rate);
                     ordinario.righeIncluse++;
                     documentIncludedOrdinary = true;
@@ -754,6 +758,7 @@ public class RevisioneIvaService {
             }
             if (ordinarySelected) {
                 ScenarioAccumulator target = ordinario;
+                aggiungiBaseScenario(target, direction, taxable.multiply(sign));
                 BigDecimal effectiveTax = tax;
                 if (effectiveTax == null && rate != null && rate.signum() > 0 && nature.isBlank()) {
                     effectiveTax = money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
@@ -770,6 +775,7 @@ public class RevisioneIvaService {
                 target.righeIncluse++;
                 documentIncludedOrdinary = true;
                 if (confirmed) {
+                    aggiungiBaseScenario(margine, direction, taxable.multiply(sign));
                     margine.righeIncluse++;
                     documentIncludedMargin = true;
                 }
@@ -781,6 +787,11 @@ public class RevisioneIvaService {
         }
         if (documentIncludedMargin) margine.documentiInclusi++;
         if (documentIncludedOrdinary) ordinario.documentiInclusi++;
+    }
+
+    private void aggiungiBaseScenario(ScenarioAccumulator target, String direction, BigDecimal taxable) {
+        if ("ACQUISTO".equals(direction)) target.imponibileAcquistiScenario = target.imponibileAcquistiScenario.add(taxable);
+        else target.imponibileVenditeScenario = target.imponibileVenditeScenario.add(taxable);
     }
 
     private void aggiungiMovimentoScenario(ScenarioAccumulator target, String direction, BigDecimal gross, BigDecimal rate) {
@@ -815,6 +826,10 @@ public class RevisioneIvaService {
         BigDecimal margineCompensato = money(margineLordo.subtract(riporto));
         BigDecimal ivaMargine = calcolaIvaMargineScenario(margine, riporto);
         BigDecimal ivaMargineOrdinario = calcolaIvaMargineScenario(ordinario, riporto);
+        BigDecimal margineLordoOrdinario = money(ordinario.venditeMargine.subtract(ordinario.acquistiMargine));
+        BigDecimal margineDopoRiportoOrdinario = money(margineLordoOrdinario.subtract(riporto));
+        BigDecimal riportoFinaleOrdinario = margineDopoRiportoOrdinario.signum() < 0
+            ? margineDopoRiportoOrdinario.abs() : ZERO;
         BigDecimal saldoMargine = money(margine.ivaDebitoOrdinaria.subtract(margine.ivaCreditoMassimo)
             .add(ivaMargine).subtract(creditoPrecedente));
         BigDecimal creditoOrdinario100 = money(ordinario.ivaCreditoMassimo);
@@ -825,19 +840,32 @@ public class RevisioneIvaService {
         margin.put("documentiInclusi", margine.documentiInclusi);
         margin.put("righeIncluse", margine.righeIncluse);
         margin.put("righeEscluse", margine.righeEscluse);
+        margin.put("imponibileAcquistiScenario", money(margine.imponibileAcquistiScenario));
+        margin.put("imponibileVenditeScenario", money(margine.imponibileVenditeScenario));
         margin.put("acquistiLordi", money(margine.acquistiMargine));
         margin.put("venditeLorde", money(margine.venditeMargine));
+        margin.put("ivaDebitoOrdinariaConfermata", money(margine.ivaDebitoOrdinaria));
+        margin.put("ivaCreditoOrdinariaConfermata", money(margine.ivaCreditoMassimo));
         margin.put("marginePrimaDelRiporto", margineLordo);
         margin.put("riportoNegativoIniziale", money(riporto));
         margin.put("margineDopoRiporto", margineCompensato.max(ZERO));
         margin.put("riportoNegativoFinale", margineCompensato.signum() < 0 ? margineCompensato.abs() : ZERO);
         margin.put("ivaStimataSulMargine", money(ivaMargine));
+        margin.put("creditoIvaPrecedente", money(creditoPrecedente));
         margin.put("saldoStimatoDopoCredito", saldoMargine);
         margin.put("ipotesi", "Scenario ipotetico: tutti i documenti non confermati non-N5 sono trattati come potenzialmente ammissibili al margine; N5 resta nel metodo globale. Non sostituisce la verifica di veicolo, provenienza, note, spese e presupposti.");
         Map<String, Object> ordinary = new LinkedHashMap<>();
         ordinary.put("documentiInclusi", ordinario.documentiInclusi);
         ordinary.put("righeIncluse", ordinario.righeIncluse);
         ordinary.put("righeEscluse", ordinario.righeEscluse);
+        ordinary.put("imponibileAcquistiScenario", money(ordinario.imponibileAcquistiScenario));
+        ordinary.put("imponibileVenditeScenario", money(ordinario.imponibileVenditeScenario));
+        ordinary.put("acquistiLordiMargineFisso", money(ordinario.acquistiMargine));
+        ordinary.put("venditeLordeMargineFisso", money(ordinario.venditeMargine));
+        ordinary.put("marginePrimaDelRiporto", margineLordoOrdinario);
+        ordinary.put("riportoNegativoIniziale", money(riporto));
+        ordinary.put("margineDopoRiporto", margineDopoRiportoOrdinario.max(ZERO));
+        ordinary.put("riportoNegativoFinale", money(riportoFinaleOrdinario));
         ordinary.put("ivaDebitoStimata", money(ordinario.ivaDebitoOrdinaria));
         ordinary.put("ivaCreditoStimata0", ZERO);
         ordinary.put("ivaCreditoStimata100", creditoOrdinario100);

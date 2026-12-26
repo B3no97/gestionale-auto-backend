@@ -1050,7 +1050,7 @@ class RevisioneIvaServiceTest {
 
         Map<String, Object> result = service(documents, mock(LiquidazionePeriodicaIvaRepository.class),
             mock(LiquidazioneMargineGlobaleRepository.class), simulator)
-            .anteprimaAggregata(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 9, 30), BigDecimal.ZERO, BigDecimal.ZERO);
+            .anteprimaAggregata(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 9, 30), new BigDecimal("100.00"), new BigDecimal("200.00"));
 
         assertEquals(50, result.get("documentiAnalizzati"));
         assertEquals(66, result.get("riepiloghiAnalizzati"));
@@ -1083,6 +1083,12 @@ class RevisioneIvaServiceTest {
         Map<?, ?> ordinary = (Map<?, ?>) scenarios.get("ordinario");
         Map<?, ?> margin = (Map<?, ?>) scenarios.get("margine");
         assertEquals(new BigDecimal("41772.64"), margin.get("acquistiLordi"));
+        assertEquals(new BigDecimal("40445.23"), margin.get("imponibileAcquistiScenario"));
+        assertEquals(new BigDecimal("40445.23"), ordinary.get("imponibileAcquistiScenario"));
+        assertEquals(new BigDecimal("100.00"), margin.get("riportoNegativoIniziale"));
+        assertEquals(new BigDecimal("200.00"), margin.get("creditoIvaPrecedente"));
+        assertEquals(new BigDecimal("200.00"), ordinary.get("creditoIvaPrecedente"));
+        assertEquals(new BigDecimal("41872.64"), margin.get("riportoNegativoFinale"));
         assertEquals(new BigDecimal("1327.41"), ordinary.get("ivaCreditoStimata100"));
         assertEquals(new BigDecimal("0.00"), ordinary.get("ivaCreditoStimata0"));
         assertNull(result.get("saldoIvaProposto"));
