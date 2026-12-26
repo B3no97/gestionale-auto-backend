@@ -513,6 +513,10 @@ public class RevisioneIvaService {
         Map<String, BigDecimal> imponibiliConfermati = new TreeMap<>();
         Map<String, BigDecimal> imposteConfermate = new TreeMap<>();
         Map<String, BigDecimal> differenzeConfermate = new TreeMap<>();
+        Map<String, Set<Long>> documentiPerGruppo = new TreeMap<>();
+        Map<String, Integer> riepiloghiPerGruppo = new TreeMap<>();
+        Map<String, Integer> righePerGruppo = new TreeMap<>();
+        BigDecimal imponibileAcquistiXmlTotale = ZERO, imponibileVenditeXmlTotale = ZERO;
         BigDecimal ivaDebito = ZERO, ivaCredito = ZERO;
         boolean quadraturaAggregataOk = true;
         List<MargineGlobaleSimulator.Movimento> movimentiMargine = new ArrayList<>();
@@ -548,7 +552,13 @@ public class RevisioneIvaService {
                 String key = xmlDirection + "|Aliquota " + Objects.toString(xmlRow.path("aliquotaIva").asText(null), "—")
                     + "|Natura " + Objects.toString(xmlRow.path("natura").asText(null), "—")
                     + "|Esigibilità " + Objects.toString(xmlRow.path("esigibilitaIva").asText(null), "I");
-                imponibiliXml.merge(key, nvl(dec(xmlRow.path("imponibile"))).multiply(documentSign), BigDecimal::add);
+                BigDecimal xmlBase = dec(xmlRow.path("imponibile"));
+                imponibiliXml.merge(key, nvl(xmlBase).multiply(documentSign), BigDecimal::add);
+                if ("ACQUISTO".equals(xmlDirection)) imponibileAcquistiXmlTotale = imponibileAcquistiXmlTotale.add(nvl(xmlBase).multiply(documentSign));
+                else if ("VENDITA".equals(xmlDirection)) imponibileVenditeXmlTotale = imponibileVenditeXmlTotale.add(nvl(xmlBase).multiply(documentSign));
+                documentiPerGruppo.computeIfAbsent(key, ignored -> new HashSet<>()).add(d.getId());
+                riepiloghiPerGruppo.merge(key, 1, Integer::sum);
+                righePerGruppo.merge(key, contaDettagliPerGruppo(root, xmlRow.path("aliquotaIva"), xmlRow.path("natura")), Integer::sum);
                 BigDecimal xmlTax = dec(xmlRow.path("imposta"));
                 String nature = xmlRow.path("natura").asText("");
                 BigDecimal rate = dec(xmlRow.path("aliquotaIva"));
@@ -646,6 +656,9 @@ public class RevisioneIvaService {
         for (String key : keys) {
             Map<String, Object> group = new LinkedHashMap<>();
             group.put("chiave", key);
+            group.put("documentiDistinti", documentiPerGruppo.getOrDefault(key, Set.of()).size());
+            group.put("numeroRiepiloghi", riepiloghiPerGruppo.getOrDefault(key, 0));
+            group.put("numeroRigheDettaglio", righePerGruppo.getOrDefault(key, 0));
             group.put("imponibileXml", money(imponibiliXml.getOrDefault(key, ZERO)));
             group.put("imponibileConfermato", money(imponibiliConfermati.getOrDefault(key, ZERO)));
             group.put("impostaXml", money(imposteXml.getOrDefault(key, ZERO)));
@@ -659,6 +672,8 @@ public class RevisioneIvaService {
         result.put("dal", dal); result.put("al", al);
         result.put("documentiAnalizzati", documentiAnalizzati);
         result.put("totaleDocumenti", documentiAnalizzati);
+        result.put("totaleDocumentiUnici", documentiAnalizzati);
+        result.put("sommaDocumentiNeiGruppi", documentiPerGruppo.values().stream().mapToInt(Set::size).sum());
         result.put("riepiloghiAnalizzati", riepiloghiAnalizzati);
         result.put("righeDettaglioAnalizzate", righeDettaglioAnalizzate);
         result.put("documentiConQuadraturaOk", documentiConQuadraturaOk);
@@ -669,7 +684,8 @@ public class RevisioneIvaService {
         result.put("quadraturaDocumenti", Map.of("totale", documentiAnalizzati, "confermati", confermati,
             "daConfermare", nonConfermati, "coerente", documentiAnalizzati == confermati + nonConfermati));
         result.put("scenariStimati", quadraturaAggregataOk
-            ? creaScenariStimati(scenarioMargine, scenarioOrdinario, riportoNegativoIniziale, creditoIvaPrecedente)
+            ? creaScenariStimati(scenarioMargine, scenarioOrdinario, riportoNegativoIniziale, creditoIvaPrecedente,
+                imponibileAcquistiXmlTotale, imponibileVenditeXmlTotale)
             : Map.of("soloStima", true, "abilitati", false, "motivo", "Scenari sospesi: almeno un documento non supera la quadratura XML o usa un parser obsoleto.", "alimentazioneLiquidazione", false));
         result.put("totaleImpostaXml", money(imposteXml.values().stream().reduce(ZERO, BigDecimal::add)));
         result.put("totaleImpostaCalcolata", money(imposteAttese.values().stream().reduce(ZERO, BigDecimal::add)));
@@ -690,6 +706,28 @@ public class RevisioneIvaService {
         return result;
     }
 
+    private int contaDettagliPerGruppo(JsonNode root, JsonNode rate, JsonNode nature) {
+        JsonNode fields = root.path("campiDocumento");
+        JsonNode lines = fields.path("datiBeniServiziCompleti").path("DettaglioLinee");
+        if (lines.isMissingNode() || lines.isNull()) {
+            JsonNode body = fields.path("xmlCompleto").path("FatturaElettronicaBody");
+            if (body.isArray() && body.size() == 1) body = body.get(0);
+            lines = body.path("DatiBeniServizi").path("DettaglioLinee");
+        }
+        if (lines.isMissingNode() || lines.isNull()) return 0;
+        int count = 0;
+        if (lines.isArray()) {
+            for (JsonNode line : lines) if (stessaChiaveIva(rate, nature, line.path("AliquotaIVA"), line.path("Natura"))) count++;
+        } else if (stessaChiaveIva(rate, nature, lines.path("AliquotaIVA"), lines.path("Natura"))) count++;
+        return count;
+    }
+
+    private boolean stessaChiaveIva(JsonNode rateA, JsonNode natureA, JsonNode rateB, JsonNode natureB) {
+        BigDecimal a = dec(rateA), b = dec(rateB);
+        boolean sameRate = a == null ? b == null : b != null && a.compareTo(b) == 0;
+        return sameRate && natureA.asText("").equalsIgnoreCase(natureB.asText(""));
+    }
+
     private static final class ScenarioAccumulator {
         BigDecimal acquistiMargine = ZERO;
         BigDecimal venditeMargine = ZERO;
@@ -701,6 +739,8 @@ public class RevisioneIvaService {
         int documentiInclusi = 0;
         int righeIncluse = 0;
         int righeEscluse = 0;
+        BigDecimal baseAcquistiConDetraibilita = ZERO;
+        BigDecimal baseAcquistiDetraibilePonderata = ZERO;
     }
 
     private void accumulaScenari(ScenarioAccumulator margine, ScenarioAccumulator ordinario,
@@ -779,6 +819,12 @@ public class RevisioneIvaService {
                 if (effectiveTax == null && rate != null && rate.signum() > 0 && nature.isBlank()) {
                     effectiveTax = money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
                 }
+                BigDecimal pct = confirmed ? dec(saved.path("percentualeDetraibilita")) : null;
+                if (confirmed && "ACQUISTO".equals(direction) && pct != null) {
+                    target.baseAcquistiConDetraibilita = target.baseAcquistiConDetraibilita.add(taxable.abs());
+                    target.baseAcquistiDetraibilePonderata = target.baseAcquistiDetraibilePonderata
+                        .add(taxable.abs().multiply(pct).divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP));
+                }
                 if ((nature.isBlank() || nature.startsWith("N6")) && effectiveTax != null) {
                     BigDecimal signedTax = effectiveTax.multiply(sign);
                     if ("VENDITA".equals(direction)) target.ivaDebitoOrdinaria = target.ivaDebitoOrdinaria.add(signedTax);
@@ -837,7 +883,8 @@ public class RevisioneIvaService {
     }
 
     private Map<String, Object> creaScenariStimati(ScenarioAccumulator margine, ScenarioAccumulator ordinario,
-            BigDecimal riporto, BigDecimal creditoPrecedente) {
+            BigDecimal riporto, BigDecimal creditoPrecedente,
+            BigDecimal imponibileAcquistiXml, BigDecimal imponibileVenditeXml) {
         BigDecimal margineLordo = money(margine.venditeMargine.subtract(margine.acquistiMargine));
         BigDecimal margineCompensato = money(margineLordo.subtract(riporto));
         BigDecimal ivaMargine = calcolaIvaMargineScenario(margine, riporto);
@@ -853,6 +900,12 @@ public class RevisioneIvaService {
         BigDecimal saldoOrdinario100 = money(ordinario.ivaDebitoOrdinaria.subtract(creditoOrdinario100)
             .add(ivaMargineOrdinario).subtract(creditoPrecedente));
         Map<String, Object> margin = new LinkedHashMap<>();
+        margin.put("scenarioStimato", true);
+        margin.put("saldoScenarioMargineStimato", saldoMargine);
+        margin.put("imponibileAcquistiIncluso", money(margine.imponibileAcquistiScenario));
+        margin.put("imponibileVenditeIncluso", money(margine.imponibileVenditeScenario));
+        margin.put("imponibileAcquistiEscluso", money(imponibileAcquistiXml.subtract(margine.imponibileAcquistiScenario)));
+        margin.put("imponibileVenditeEscluso", money(imponibileVenditeXml.subtract(margine.imponibileVenditeScenario)));
         margin.put("documentiInclusi", margine.documentiInclusi);
         margin.put("righeIncluse", margine.righeIncluse);
         margin.put("righeEscluse", margine.righeEscluse);
@@ -871,6 +924,17 @@ public class RevisioneIvaService {
         margin.put("saldoStimatoDopoCredito", saldoMargine);
         margin.put("ipotesi", "Scenario ipotetico: tutti i documenti non confermati non-N5 sono trattati come potenzialmente ammissibili al margine; N5 resta nel metodo globale. Non sostituisce la verifica di veicolo, provenienza, note, spese e presupposti.");
         Map<String, Object> ordinary = new LinkedHashMap<>();
+        BigDecimal percentualeScelta = ordinario.baseAcquistiConDetraibilita.signum() == 0 ? null
+            : ordinario.baseAcquistiDetraibilePonderata.multiply(new BigDecimal("100"))
+                .divide(ordinario.baseAcquistiConDetraibilita, 2, RoundingMode.HALF_UP);
+        ordinary.put("scenarioStimato", true);
+        ordinary.put("saldoScenarioOrdinarioStimato0", saldoOrdinario0);
+        ordinary.put("saldoScenarioOrdinarioStimato100", saldoOrdinario100);
+        ordinary.put("percentualeDetraibilitaScelta", percentualeScelta);
+        ordinary.put("imponibileAcquistiIncluso", money(ordinario.imponibileAcquistiScenario));
+        ordinary.put("imponibileVenditeIncluso", money(ordinario.imponibileVenditeScenario));
+        ordinary.put("imponibileAcquistiEscluso", money(imponibileAcquistiXml.subtract(ordinario.imponibileAcquistiScenario)));
+        ordinary.put("imponibileVenditeEscluso", money(imponibileVenditeXml.subtract(ordinario.imponibileVenditeScenario)));
         ordinary.put("documentiInclusi", ordinario.documentiInclusi);
         ordinary.put("righeIncluse", ordinario.righeIncluse);
         ordinary.put("righeEscluse", ordinario.righeEscluse);
@@ -885,6 +949,9 @@ public class RevisioneIvaService {
         ordinary.put("ivaDebitoStimata", money(ordinario.ivaDebitoOrdinaria));
         ordinary.put("ivaCreditoStimata0", ZERO);
         ordinary.put("ivaCreditoStimata100", creditoOrdinario100);
+        ordinary.put("ivaDebitoOrdinariaStimata", money(ordinario.ivaDebitoOrdinaria));
+        ordinary.put("acquistiLordiMargine", money(ordinario.acquistiMargine));
+        ordinary.put("venditeLordeMargine", money(ordinario.venditeMargine));
         ordinary.put("ivaCreditoMassimaStimata", creditoOrdinario100);
         ordinary.put("ivaMargineN5EConfermati", ivaMargineOrdinario);
         ordinary.put("detraibilitaAcquistiAssunta", "Sono mostrati due estremi alternativi 0% e 100% teorico; percentuale effettiva da scegliere e documentare per singola riga.");
@@ -895,6 +962,8 @@ public class RevisioneIvaService {
         ordinary.put("ipotesi", "Scenario ipotetico: i non-N5 non confermati con aliquota e Natura assente sono trattati come ordinari; acquisti al 100% di detraibilità massima teorica. N5 resta nel metodo globale. Esenzioni, non imponibilità e fuori campo non generano IVA ordinaria.");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("soloStima", true);
+        result.put("nonVincolante", true);
+        result.put("saldoUfficialeDisponibile", false);
         result.put("alimentazioneLiquidazione", false);
         result.put("margine", margin);
         result.put("ordinario", ordinary);
