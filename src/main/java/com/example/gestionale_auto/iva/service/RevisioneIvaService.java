@@ -128,12 +128,7 @@ public class RevisioneIvaService {
             BigDecimal xmlTax = dec(original.path("imposta"));
             BigDecimal xmlBase = dec(original.path("imponibile"));
             if (natureCode.toUpperCase(Locale.ROOT).startsWith("N1") && xmlRate != null && xmlRate.signum() > 0) {
-                BigDecimal expectedN1Tax = xmlBase == null ? null
-                    : money(xmlBase.multiply(xmlRate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
-                if (xmlTax == null || expectedN1Tax == null
-                        || xmlTax.subtract(expectedN1Tax).abs().compareTo(TOLLERANZA) > 0) {
-                    blockers.add("Riga " + expectedNumber + ": Natura N1 incoerente con aliquota positiva e imposta XML; scelta manuale non sufficiente finché non viene verificato/corretto il documento originale. Conferma singola e massiva bloccate.");
-                }
+                blockers.add("Riga " + expectedNumber + ": Natura N1 incompatibile con AliquotaIVA positiva; verificare il codice Natura e il riepilogo XML originale prima di qualsiasi conferma. Conferma singola e massiva bloccate.");
             }
             if (!"N5".equalsIgnoreCase(natureCode) && (request.motivo() == null || request.motivo().isBlank())) {
                 blockers.add("Riga " + expectedNumber + ": per ogni aliquota o Natura diversa da N5 è obbligatorio motivare la scelta di Simone.");
