@@ -47,7 +47,7 @@ import static org.mockito.Mockito.when;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({ImportazioneDocumentoService.class, ImportazioneTransazioniService.class,
     ImportazioneAutomaticaService.class, PropostaContabileService.class,
-    ContabilitaService.class, ImportazionePipelineH2IntegrationTest.Config.class})
+    ContabilitaService.class, AmministrazioneService.class, RiconoscimentoAnagraficaService.class, ImportazionePipelineH2IntegrationTest.Config.class})
 class ImportazionePipelineH2IntegrationTest {
     @Autowired private ImportazioneDocumentoService parser;
     @Autowired private ImportazioneAutomaticaService automazione;
@@ -59,36 +59,16 @@ class ImportazionePipelineH2IntegrationTest {
     @Autowired private PeriodoContabileRepository periodi;
     @Autowired private PrimaNotaRepository primeNote;
 
-    @MockBean private AmministrazioneService amministrazione;
+    @MockBean private StorageDocumentiService storage;
 
     @BeforeEach
-    void collegaCreazioneDocumentoAlRepositoryH2() {
+    void pulisceArchivioH2() {
         primeNote.deleteAll();
         causali.deleteAll();
         periodi.deleteAll();
         documenti.deleteAll();
         conti.deleteAll();
         anagrafiche.deleteAll();
-        when(amministrazione.creaDocumentoImportato(any(DocumentoRequest.class), anyString()))
-            .thenAnswer(invocation -> {
-                DocumentoRequest request = invocation.getArgument(0);
-                String dati = invocation.getArgument(1);
-                DocumentoAmministrativo documento = new DocumentoAmministrativo();
-                documento.setTipo(request.tipo());
-                documento.setStato(request.stato() == null ? DocumentoAmministrativo.Stato.REGISTRATO : request.stato());
-                documento.setNumeroDocumento(request.numeroDocumento());
-                documento.setDataDocumento(request.dataDocumento());
-                documento.setImponibile(request.imponibile());
-                documento.setImposta(request.imposta());
-                documento.setTotale(request.totale());
-                documento.setValuta(request.valuta() == null ? "EUR" : request.valuta());
-                documento.setDescrizione(request.descrizione());
-                if (request.anagraficaId() != null) {
-                    documento.setAnagrafica(anagrafiche.findById(request.anagraficaId()).orElseThrow());
-                }
-                documento.setDatiEstratti(dati);
-                return documenti.saveAndFlush(documento);
-            });
     }
 
     @Test
@@ -139,7 +119,7 @@ class ImportazionePipelineH2IntegrationTest {
         causale.setTipoDocumento(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
         causale.setAttiva(true);
         causale.setAutocontabilizza(true);
-        causale.setAnagrafica(cliente);
+        causale.setAnagrafica(null);
         causale.sostituisciRighe(List.of(
             regola(1, crediti, FonteImportoContabile.TOTALE_DOCUMENTO, VersoContabile.DARE, true),
             regola(2, ricavi, FonteImportoContabile.IMPONIBILE_DOCUMENTO, VersoContabile.AVERE, false),
@@ -153,7 +133,7 @@ class ImportazionePipelineH2IntegrationTest {
         snapshot.put("direzioneConfermata", "VENDITA");
         DocumentoRequest documento = new DocumentoRequest(
             DocumentoAmministrativo.Tipo.FATTURA_VENDITA, DocumentoAmministrativo.Stato.REGISTRATO,
-            "V-TEST-1", LocalDate.of(2026, 12, 20), null, cliente.getId(),
+            "V-TEST-1", LocalDate.of(2026, 12, 20), null, null,
             new BigDecimal("100.00"), new BigDecimal("22.00"), new BigDecimal("122.00"),
             "EUR", "Fattura sintetica vendita");
         DocumentoAmministrativo acquisito = automazione.conferma(
@@ -167,6 +147,107 @@ class ImportazionePipelineH2IntegrationTest {
         assertEquals(new BigDecimal("122.00"), nota.getRighe().stream()
             .map(RigaPrimaNota::getAvere).reduce(BigDecimal.ZERO, BigDecimal::add));
         assertEquals(3, nota.getRighe().size());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void acquistoRiconosceAutomaticamenteFornitoreEsistenteSenzaIdManuale() throws Exception {
+        Configurazione cfg = configuraContabilita(true);
+        creaPeriodoAperto();
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        DocumentoAmministrativo acquisito = automazione.conferma(richiesta(preview, null));
+        assertEquals("CONTABILIZZATA", stato(acquisito));
+        assertNotNull(acquisito.getAnagrafica());
+        assertEquals(cfg.fornitore().getId(), acquisito.getAnagrafica().getId());
+        assertEquals(1, anagrafiche.count());
+        assertEquals(1, primeNote.count());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void venditaCreaAutomaticamenteControparteDaIdentificativoFiscale() throws Exception {
+        ContoContabile crediti = conto("1200", "Crediti clienti", ClasseConto.ATTIVITA, TipoPartitarioConto.CLIENTE);
+        ContoContabile ricavi = conto("7000", "Ricavi vendite", ClasseConto.RICAVO, TipoPartitarioConto.NESSUNO);
+        ContoContabile ivaDebito = conto("2200", "IVA a debito", ClasseConto.PASSIVITA, TipoPartitarioConto.NESSUNO);
+        CausaleContabile causale = new CausaleContabile();
+        causale.setCodice("VEND-GEN");
+        causale.setDescrizione("Vendita generica");
+        causale.setTipoDocumento(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        causale.setAttiva(true);
+        causale.setAutocontabilizza(true);
+        causale.setAnagrafica(null);
+        causale.sostituisciRighe(List.of(
+            regola(1, crediti, FonteImportoContabile.TOTALE_DOCUMENTO, VersoContabile.DARE, true),
+            regola(2, ricavi, FonteImportoContabile.IMPONIBILE_DOCUMENTO, VersoContabile.AVERE, false),
+            regola(3, ivaDebito, FonteImportoContabile.IMPOSTA_DOCUMENTO, VersoContabile.AVERE, false)
+        ));
+        causali.saveAndFlush(causale);
+        creaPeriodoAperto();
+        ImportazionePreview preview = parser.analizza(xmlVendita());
+        ObjectNode snapshot = mapper.valueToTree(preview);
+        snapshot.put("direzioneConfermata", "VENDITA");
+        DocumentoRequest documento = new DocumentoRequest(
+            DocumentoAmministrativo.Tipo.FATTURA_VENDITA, DocumentoAmministrativo.Stato.REGISTRATO,
+            "V-NEW-1", LocalDate.of(2026, 12, 20), null, null,
+            new BigDecimal("100.00"), new BigDecimal("22.00"), new BigDecimal("122.00"),
+            "EUR", "Vendita con controparte automatica");
+        DocumentoAmministrativo acquisito = automazione.conferma(
+            new ImportazioneConfermaRequest(documento, mapper.writeValueAsString(snapshot)));
+        assertEquals("CONTABILIZZATA", stato(acquisito));
+        assertNotNull(acquisito.getAnagrafica());
+        assertEquals("Cliente sintetico", acquisito.getAnagrafica().getDenominazione());
+        assertEquals("09876543210", acquisito.getAnagrafica().getPartitaIva());
+        assertEquals(AnagraficaAmministrativa.Ruolo.CLIENTE, acquisito.getAnagrafica().getRuolo());
+        assertEquals(1, anagrafiche.count());
+        assertEquals(1, primeNote.count());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void totaleMancanteONonValidoBloccaLaPipelineSenzaBozza() throws Exception {
+        configuraContabilita(true);
+        creaPeriodoAperto();
+        for (String totaleXml : List.of("", "<ImportoTotaleDocumento>NON_NUMERICO</ImportoTotaleDocumento>")) {
+            String xml = new String(xmlAcquisto().getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8)
+                .replace("<ImportoTotaleDocumento>122.00</ImportoTotaleDocumento>", totaleXml);
+            ImportazionePreview preview = parser.analizza(new MockMultipartFile(
+                "file", "totale-incompleto.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8)));
+            ObjectNode snapshot = mapper.valueToTree(preview);
+            snapshot.put("direzioneConfermata", "ACQUISTO");
+            DocumentoRequest documento = new DocumentoRequest(
+                DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO, DocumentoAmministrativo.Stato.REGISTRATO,
+                "TOT-INC", LocalDate.of(2026, 12, 20), null, null,
+                new BigDecimal("100.00"), new BigDecimal("22.00"), null, "EUR", "Totale incompleto");
+            DocumentoAmministrativo acquisito = automazione.conferma(
+                new ImportazioneConfermaRequest(documento, mapper.writeValueAsString(snapshot)));
+            assertEquals("DA_VERIFICARE", stato(acquisito));
+            assertTrue(motivazione(acquisito).contains("totale"));
+            assertEquals(0, primeNote.count());
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void riepilogoIvaIncompletoBloccaLaPipelineSenzaBozza() throws Exception {
+        configuraContabilita(true);
+        creaPeriodoAperto();
+        String xml = new String(xmlAcquisto().getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8)
+            .replace("<Imposta>22.00</Imposta>", "");
+        ImportazionePreview preview = parser.analizza(new MockMultipartFile(
+            "file", "iva-incompleta.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8)));
+        ObjectNode snapshot = mapper.valueToTree(preview);
+        snapshot.put("direzioneConfermata", "ACQUISTO");
+        DocumentoRequest documento = new DocumentoRequest(
+            DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO, DocumentoAmministrativo.Stato.REGISTRATO,
+            "IVA-INC-1", LocalDate.of(2026, 12, 20), null, null,
+            new BigDecimal("100.00"), null, new BigDecimal("122.00"), "EUR", "IVA incompleta");
+        DocumentoAmministrativo acquisito = automazione.conferma(
+            new ImportazioneConfermaRequest(documento, mapper.writeValueAsString(snapshot)));
+        assertEquals("DA_VERIFICARE", stato(acquisito));
+        assertTrue(motivazione(acquisito).contains("imposta"));
+        assertEquals(0, primeNote.count());
+        assertEquals(0, documenti.findAll().stream().filter(d -> d.getDatiEstratti() != null
+            && d.getDatiEstratti().contains("primaNotaId")).count());
     }
 
     @Test
@@ -278,7 +359,7 @@ class ImportazionePipelineH2IntegrationTest {
         snapshot.put("direzioneConfermata", "ACQUISTO");
         DocumentoRequest documento = new DocumentoRequest(
             DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO, DocumentoAmministrativo.Stato.REGISTRATO,
-            "A-TEST-1", LocalDate.of(2026, 12, 20), null, anagraficaId,
+            "A-TEST-1", LocalDate.of(2026, 12, 20), null, null,
             new BigDecimal("100.00"), new BigDecimal("22.00"), new BigDecimal("122.00"),
             "EUR", "Fattura sintetica acquisto");
         return new ImportazioneConfermaRequest(documento, mapper.writeValueAsString(snapshot));
