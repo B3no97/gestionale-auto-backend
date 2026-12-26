@@ -29,6 +29,7 @@ import java.time.LocalDate;
 import java.util.*;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 @Service
 @RequiredArgsConstructor
@@ -55,7 +56,7 @@ public class RevisioneIvaService {
     public Map<String, Object> elenco(LocalDate dal, LocalDate al) {
         validaPeriodo(dal, al);
         List<Map<String, Object>> items = new ArrayList<>();
-        PageRequest pageRequest = PageRequest.of(0, 5);
+        Pageable pageRequest = PageRequest.of(0, 5);
         Page<DocumentoAmministrativo> page;
         do {
             page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
