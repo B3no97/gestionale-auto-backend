@@ -1053,6 +1053,7 @@ class RevisioneIvaServiceTest {
             .anteprimaAggregata(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 9, 30), new BigDecimal("100.00"), new BigDecimal("200.00"));
 
         assertEquals(50, result.get("documentiAnalizzati"));
+        assertEquals(50, result.get("totaleDocumentiUnici"));
         assertEquals(66, result.get("riepiloghiAnalizzati"));
         assertEquals(89, result.get("righeDettaglioAnalizzate"));
         assertEquals(50, result.get("documentiConQuadraturaOk"));
@@ -1069,16 +1070,26 @@ class RevisioneIvaServiceTest {
         assertEquals(new BigDecimal("44754.34"), aggregateGross);
         Map<?, ?> rate22 = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Aliquota 22.00")).findFirst().orElseThrow();
         assertEquals(new BigDecimal("6015.59"), rate22.get("imponibileXml"));
+        assertEquals(39, rate22.get("documentiDistinti"));
+        assertEquals(39, rate22.get("numeroRiepiloghi"));
         assertEquals(new BigDecimal("1323.45"), rate22.get("impostaXml"));
         Map<?, ?> n5 = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Natura N5")).findFirst().orElseThrow();
         assertEquals(new BigDecimal("34390.00"), n5.get("imponibileXml"));
+        assertEquals(10, n5.get("documentiDistinti"));
+        assertEquals(10, n5.get("numeroRiepiloghi"));
         Map<?, ?> n1 = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Natura N1")).findFirst().orElseThrow();
         assertEquals(new BigDecimal("2971.30"), n1.get("imponibileXml"));
+        assertEquals(15, n1.get("documentiDistinti"));
+        assertEquals(15, n1.get("numeroRiepiloghi"));
         Map<?, ?> n4 = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Natura N4")).findFirst().orElseThrow();
         assertEquals(new BigDecimal("10.40"), n4.get("imponibileXml"));
+        assertEquals(1, n4.get("documentiDistinti"));
+        assertEquals(1, n4.get("numeroRiepiloghi"));
         Map<?, ?> ten = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Aliquota 10.00")).findFirst().orElseThrow();
         assertEquals(new BigDecimal("39.64"), ten.get("imponibileXml"));
         assertEquals(new BigDecimal("3.96"), ten.get("impostaXml"));
+        assertEquals(1, ten.get("documentiDistinti"));
+        assertEquals(1, ten.get("numeroRiepiloghi"));
         Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
         Map<?, ?> ordinary = (Map<?, ?>) scenarios.get("ordinario");
         Map<?, ?> margin = (Map<?, ?>) scenarios.get("margine");
@@ -1091,6 +1102,10 @@ class RevisioneIvaServiceTest {
         assertEquals(new BigDecimal("41872.64"), margin.get("riportoNegativoFinale"));
         assertEquals(new BigDecimal("1327.41"), ordinary.get("ivaCreditoStimata100"));
         assertEquals(new BigDecimal("0.00"), ordinary.get("ivaCreditoStimata0"));
+        assertEquals(true, margin.get("scenarioStimato"));
+        assertEquals(true, scenarios.get("saldoUfficialeDisponibile"));
+        assertEquals(new BigDecimal("0.00"), ordinary.get("saldoScenarioOrdinarioStimato0"));
+        assertEquals(new BigDecimal("0.00"), ordinary.get("saldoScenarioOrdinarioStimato100"));
         assertNull(result.get("saldoIvaProposto"));
         assertEquals(false, result.get("anteprimaCompleta"));
     }
@@ -1103,6 +1118,35 @@ class RevisioneIvaServiceTest {
         row.put("imponibile", base.toPlainString());
         row.put("imposta", tax.toPlainString());
         row.put("esigibilitaIva", "I");
+    }
+
+    @Test
+    void periodoQ4VuotoRestituisceScenariNumericiStimatiESaldoUfficialeIndisponibile() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(LocalDate.of(2026, 10, 1)), eq(LocalDate.of(2026, 12, 31)), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 5), 0));
+        MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
+        MargineGlobaleSimulator.Risultato empty = new MargineGlobaleSimulator.Risultato(false,
+            "ANTEPRIMA_NON_PERSISTENTE", 2026, 4, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of(),
+            List.of(), List.of(), "test");
+        when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(empty);
+
+        Map<String, Object> result = service(documents, mock(LiquidazionePeriodicaIvaRepository.class),
+            mock(LiquidazioneMargineGlobaleRepository.class), simulator)
+            .anteprimaAggregata(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31), BigDecimal.ZERO, BigDecimal.ZERO);
+
+        assertEquals(0, result.get("totaleDocumentiUnici"));
+        assertEquals(0, result.get("riepiloghiAnalizzati"));
+        assertNull(result.get("saldoIvaProposto"));
+        Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
+        assertEquals(true, scenarios.get("soloStima"));
+        assertEquals(true, scenarios.get("saldoUfficialeDisponibile"));
+        assertEquals(new BigDecimal("0.00"), ((Map<?, ?>) scenarios.get("margine")).get("saldoScenarioMargineStimato"));
+        assertEquals(new BigDecimal("0.00"), ((Map<?, ?>) scenarios.get("ordinario")).get("saldoScenarioOrdinarioStimato0"));
+        assertEquals(new BigDecimal("0.00"), ((Map<?, ?>) scenarios.get("ordinario")).get("saldoScenarioOrdinarioStimato100"));
     }
 
     @Test
