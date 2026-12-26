@@ -136,7 +136,7 @@ class ImportazioneDocumentoServiceTest {
     }
 
     @Test
-    void estraeScontiTotaliRitenuteESegnalaIlLotto() throws Exception {
+    void estraeScontiTotaliERitenuteDaUnSoloBody() throws Exception {
         String corpo = """
               <FatturaElettronicaBody>
                 <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2026-12-01</Data><Numero>%s</Numero>
@@ -149,7 +149,7 @@ class ImportazioneDocumentoServiceTest {
                 </DatiBeniServizi>
               </FatturaElettronicaBody>
             """;
-        String xml = "<FatturaElettronica><FatturaElettronicaHeader/>" + corpo.formatted("1") + corpo.formatted("2") + "</FatturaElettronica>";
+        String xml = "<FatturaElettronica><FatturaElettronicaHeader/>" + corpo.formatted("1") + "</FatturaElettronica>";
         MockMultipartFile file = new MockMultipartFile("file", "lotto.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
 
         ImportazionePreview preview = service.analizza(file);
@@ -166,7 +166,25 @@ class ImportazioneDocumentoServiceTest {
         assertEquals("Regime del margine", preview.riepiloghiIva().get(1).get("riferimentoNormativo"));
         assertEquals("20.00", preview.campiDocumento().get("ritenute"));
         assertEquals("true", preview.campiDocumento().get("ritenutePresenti"));
-        assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("lotto di 2 fatture") && a.contains("n. 2")));
+        assertFalse(preview.avvisi().stream().anyMatch(a -> a.contains("lotto di")));
+    }
+
+    @Test
+    void rifiutaXmlConPiuFatturaElettronicaBodyPerNonImportareSoloLaPrima() {
+        String body = """
+            <FatturaElettronicaBody>
+              <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2026-07-01</Data><Numero>%s</Numero></DatiGeneraliDocumento></DatiGenerali>
+              <DatiBeniServizi><DettaglioLinee><PrezzoTotale>10.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
+                <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>10.00</ImponibileImporto><Imposta>2.20</Imposta></DatiRiepilogo>
+              </DatiBeniServizi>
+            </FatturaElettronicaBody>
+            """;
+        String xml = "<FatturaElettronica><FatturaElettronicaHeader/>"
+            + body.formatted("1") + body.formatted("2") + "</FatturaElettronica>";
+        MockMultipartFile file = new MockMultipartFile("file", "lotto.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> service.analizza(file));
+        assertEquals(422, error.getStatusCode().value());
+        assertTrue(error.getReason().contains("contiene 2 FatturaElettronicaBody"));
     }
 
     @Test
