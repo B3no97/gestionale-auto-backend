@@ -125,7 +125,7 @@ public class MargineGlobaleSimulator {
         if(p==null){a.add(err("PIANO_CONTI_ASSENTE",null,"Piano conti assente."));return;}
         check(p.stockMargine(),Partitario.NESSUNO,"stock margine",a);check(p.fornitori(),Partitario.FORNITORE,"fornitori",a);check(p.clienti(),Partitario.CLIENTE,"clienti",a);check(p.ricaviMargine(),Partitario.NESSUNO,"ricavi margine",a);check(p.ivaMargine(),Partitario.NESSUNO,"IVA margine",a);
         Set<String> codici=new HashSet<>();
-        for(Conto conto:List.of(p.stockMargine(),p.fornitori(),p.clienti(),p.ricaviMargine(),p.ivaMargine())) {
+        for(Conto conto:Arrays.asList(p.stockMargine(),p.fornitori(),p.clienti(),p.ricaviMargine(),p.ivaMargine())) {
             if(conto!=null && conto.codice()!=null && !conto.codice().isBlank() && !codici.add(conto.codice()))
                 a.add(err("CONTO_DUPLICATO",null,"Lo stesso codice conto è assegnato a più ruoli: "+conto.codice()));
         }
