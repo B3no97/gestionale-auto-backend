@@ -873,6 +873,26 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void rianalisiQ4SenzaDocumentiRitornaEsitoVuotoEsplicitoERetrySicuro() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(LocalDate.of(2026, 10, 1)), eq(LocalDate.of(2026, 12, 31)), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 25), 0));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+
+        Map<String, Object> first = service.rianalizzaSnapshot(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31));
+        Map<String, Object> retry = service.rianalizzaSnapshot(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31));
+
+        assertEquals(true, first.get("periodoVuoto"));
+        assertEquals("Nessun documento con snapshot XML nel periodo selezionato: rianalisi completata senza modifiche.", first.get("messaggio"));
+        assertEquals(0, first.get("analizzati"));
+        assertEquals(0, retry.get("corretti"));
+        assertEquals(0, retry.get("invariati"));
+        verify(documents, never()).save(any());
+    }
+
+    @Test
     void scenariAlternativiIncludonoNonConfermatiSenzaProporreSaldoUfficiale() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
