@@ -781,19 +781,32 @@ class RevisioneIvaServiceTest {
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             any(LocalDate.class), any(LocalDate.class), any(Pageable.class)))
             .thenAnswer(invocation -> new PageImpl<>(List.of(), invocation.getArgument(2), 0));
+        MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
+        MargineGlobaleSimulator.Risultato empty = new MargineGlobaleSimulator.Risultato(false,
+            "ANTEPRIMA_NON_PERSISTENTE", 2026, 3, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of(),
+            List.of(), List.of(), "test");
+        when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(empty);
         RevisioneIvaService service = service(documents,
-            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class), simulator);
 
-        service.elenco(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 9, 30));
-        service.elenco(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31));
+        LocalDate q3Dal = LocalDate.of(2026, 7, 1), q3Al = LocalDate.of(2026, 9, 30);
+        LocalDate q4Dal = LocalDate.of(2026, 10, 1), q4Al = LocalDate.of(2026, 12, 31);
+        service.elenco(q3Dal, q3Al);
+        service.elenco(q4Dal, q4Al);
+        Map<String, Object> q3 = service.anteprimaAggregata(q3Dal, q3Al, BigDecimal.ZERO, BigDecimal.ZERO);
+        Map<String, Object> q4 = service.anteprimaAggregata(q4Dal, q4Al, BigDecimal.ZERO, BigDecimal.ZERO);
         Map<String, Object> annual = service.elenco(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
 
         assertEquals(0, annual.get("totaleDocumenti"));
+        assertEquals(0, q3.get("documentiAnalizzati"));
+        assertEquals(0, q4.get("documentiAnalizzati"));
         ResponseStatusException error = assertThrows(ResponseStatusException.class, () ->
             service.anteprimaAggregata(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31),
                 BigDecimal.ZERO, BigDecimal.ZERO));
         assertTrue(error.getReason().contains("revisione annuale è solo informativa"));
-        verify(documents, times(3)).findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+        verify(documents, times(5)).findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             any(LocalDate.class), any(LocalDate.class), any(Pageable.class));
     }
 
@@ -867,6 +880,7 @@ class RevisioneIvaServiceTest {
             .anteprimaAggregata(DAL, AL, BigDecimal.ZERO, BigDecimal.ZERO);
 
         assertEquals(3, result.get("documentiAnalizzati"));
+        assertEquals(true, ((Map<?, ?>) result.get("quadraturaDocumenti")).get("coerente"));
         assertEquals(0, result.get("documentiConfermati"));
         assertEquals(3, result.get("documentiDaConfermare"));
         assertNull(result.get("saldoIvaProposto"));
