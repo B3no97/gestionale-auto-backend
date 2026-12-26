@@ -537,9 +537,13 @@ public class RevisioneIvaService {
                 BigDecimal xmlRate = dec(xmlRow.path("aliquotaIva"));
                 BigDecimal expectedTax = calcolaImpostaPerQuadratura(dec(xmlRow.path("imponibile")), xmlRate, xmlRow.path("natura").asText(null));
                 if (expectedTax != null) imposteAttese.merge(key, expectedTax.multiply(documentSign), BigDecimal::add);
-                if (isAnomaliaN1(xmlRow.path("natura").asText(null), xmlRate, dec(xmlRow.path("imponibile")), xmlTax)) {
+                String nature = xmlRow.path("natura").asText("");
+                if (isAnomaliaN1(nature, xmlRate, dec(xmlRow.path("imponibile")), xmlTax)) {
                     anomalie.add("Documento #" + d.getId()
                         + ": Natura N1 con aliquota positiva e imposta XML nulla/incompatibile; escluso dagli scenari e dalla conferma massiva. Richiede scelta manuale e verifica XML.");
+                } else if (nature.startsWith("N4") && !"CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
+                    anomalie.add("Documento #" + d.getId()
+                        + ": Natura N4 esclusa dagli scenari automatici; richiede classificazione manuale e riferimento normativo verificato.");
                 }
             }
 
@@ -656,6 +660,10 @@ public class RevisioneIvaService {
         BigDecimal venditeMargine = ZERO;
         BigDecimal ivaDebitoOrdinaria = ZERO;
         BigDecimal ivaCreditoMassimo = ZERO;
+        BigDecimal baseAcquistiMargine = ZERO;
+        BigDecimal baseVenditeMargine = ZERO;
+        BigDecimal baseAcquistiOrdinaria = ZERO;
+        BigDecimal baseVenditeOrdinaria = ZERO;
         Map<BigDecimal, BigDecimal> venditeMarginePerAliquota = new TreeMap<>();
         int documentiInclusi = 0;
         int righeIncluse = 0;
@@ -696,6 +704,8 @@ public class RevisioneIvaService {
             if (taxable == null) { margine.righeEscluse++; ordinario.righeEscluse++; continue; }
             BigDecimal gross = taxable.add(nvl(tax)).multiply(sign);
             if (marginSelected) {
+                if ("ACQUISTO".equals(direction)) margine.baseAcquistiMargine = margine.baseAcquistiMargine.add(taxable.multiply(sign));
+                else margine.baseVenditeMargine = margine.baseVenditeMargine.add(taxable.multiply(sign));
                 aggiungiMovimentoScenario(margine, direction, gross, rate);
                 margine.righeIncluse++;
                 documentIncludedMargin = true;
@@ -709,6 +719,8 @@ public class RevisioneIvaService {
             }
             if (ordinarySelected) {
                 ScenarioAccumulator target = ordinario;
+                if ("ACQUISTO".equals(direction)) target.baseAcquistiOrdinaria = target.baseAcquistiOrdinaria.add(taxable.multiply(sign));
+                else target.baseVenditeOrdinaria = target.baseVenditeOrdinaria.add(taxable.multiply(sign));
                 BigDecimal effectiveTax = tax;
                 if (pending && nature.isBlank() && rate != null && rate.signum() > 0) {
                     // Scenario ordinario: usare l'IVA teorica calcolata, non l'importo XML
@@ -775,6 +787,8 @@ public class RevisioneIvaService {
         margin.put("documentiInclusi", margine.documentiInclusi);
         margin.put("righeIncluse", margine.righeIncluse);
         margin.put("righeEscluse", margine.righeEscluse);
+        margin.put("imponibileAcquisti", money(margine.baseAcquistiMargine));
+        margin.put("imponibileVendite", money(margine.baseVenditeMargine));
         margin.put("acquistiLordi", money(margine.acquistiMargine));
         margin.put("venditeLorde", money(margine.venditeMargine));
         margin.put("marginePrimaDelRiporto", margineLordo);
@@ -782,12 +796,15 @@ public class RevisioneIvaService {
         margin.put("margineDopoRiporto", margineCompensato.max(ZERO));
         margin.put("riportoNegativoFinale", margineCompensato.signum() < 0 ? margineCompensato.abs() : ZERO);
         margin.put("ivaStimataSulMargine", money(ivaMargine));
+        margin.put("creditoIvaPrecedente", money(creditoPrecedente));
         margin.put("saldoStimatoDopoCredito", saldoMargine);
         margin.put("ipotesi", "Scenario ipotetico: tutti i documenti non confermati non-N5 sono trattati come potenzialmente ammissibili al margine; N5 resta nel metodo globale. Non sostituisce la verifica di veicolo, provenienza, note, spese e presupposti.");
         Map<String, Object> ordinary = new LinkedHashMap<>();
         ordinary.put("documentiInclusi", ordinario.documentiInclusi);
         ordinary.put("righeIncluse", ordinario.righeIncluse);
         ordinary.put("righeEscluse", ordinario.righeEscluse);
+        ordinary.put("imponibileAcquistiStimato", money(ordinario.baseAcquistiOrdinaria));
+        ordinary.put("imponibileVenditeStimato", money(ordinario.baseVenditeOrdinaria));
         ordinary.put("ivaDebitoStimata", money(ordinario.ivaDebitoOrdinaria));
         ordinary.put("ivaCreditoStimata0", ZERO);
         ordinary.put("ivaCreditoStimata100", money(ordinario.ivaCreditoMassimo));
