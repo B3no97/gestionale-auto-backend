@@ -4,6 +4,7 @@ import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.simulazione.MargineGlobaleSimulator;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
+import com.example.gestionale_auto.iva.dto.RevisioneIvaMassivaRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest.RigaRevisioneIvaRequest;
 import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
@@ -168,6 +169,63 @@ public class RevisioneIvaService {
         documento.setDatiEstratti(serializza(root));
         documenti.save(documento);
         return anteprimaDocumento(documento);
+    }
+
+    @Transactional
+    public Map<String, Object> confermaMassiva(RevisioneIvaMassivaRequest request) {
+        if (request == null || request.documentoIds() == null || request.documentoIds().isEmpty()
+                || request.documentoIds().size() > 5) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "La conferma massiva accetta da 1 a 5 documenti per blocco.");
+        }
+        List<Map<String, Object>> esiti = new ArrayList<>();
+        int confermati = 0, bloccati = 0;
+        for (Long id : request.documentoIds()) {
+            try {
+                DocumentoAmministrativo d = carica(id);
+                ObjectNode root = snapshot(d.getDatiEstratti());
+                JsonNode riepiloghi = root.path("riepiloghiIva");
+                String direction = root.path("direzioneConfermata").asText(
+                    root.path("campiDocumento").path("direzioneSuggerita").asText(""));
+                boolean candidate = d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA
+                    && "VENDITA".equals(direction) && riepiloghi.isArray() && !riepiloghi.isEmpty();
+                List<RigaRevisioneIvaRequest> rows = new ArrayList<>();
+                if (candidate) {
+                    int n = 0;
+                    for (JsonNode original : riepiloghi) {
+                        n++;
+                        BigDecimal rate = dec(original.path("aliquotaIva"));
+                        BigDecimal taxable = dec(original.path("imponibile"));
+                        BigDecimal tax = dec(original.path("imposta"));
+                        BigDecimal expected = calcolaImposta(taxable, rate, original.path("natura").asText(null));
+                        if (rate == null || rate.signum() <= 0 || !original.path("natura").asText("").isBlank()
+                                || expected == null || tax == null || expected.subtract(tax).abs().compareTo(TOLLERANZA) > 0) {
+                            candidate = false;
+                            break;
+                        }
+                        rows.add(new RigaRevisioneIvaRequest(n, "ORDINARIO", taxable, tax, null,
+                            null, false, null, null, null, null, null));
+                    }
+                }
+                if (!candidate) {
+                    bloccati++;
+                    esiti.add(Map.of("documentoId", id, "esito", "BLOCCATO",
+                        "motivo", "La conferma massiva automatica è riservata a fatture di vendita ordinarie con direzione certa e calcolo IVA coerente. Gestire questa fattura singolarmente."));
+                    continue;
+                }
+                conferma(id, new RevisioneIvaDocumentoRequest("VENDITA", null, rows));
+                confermati++;
+                esiti.add(Map.of("documentoId", id, "esito", "CONFERMATO_STAGING",
+                    "motivo", "Vendita ordinaria: direzione e calcolo coerenti. Nessuna liquidazione alimentata."));
+            } catch (RuntimeException e) {
+                bloccati++;
+                esiti.add(Map.of("documentoId", id, "esito", "BLOCCATO",
+                    "motivo", e.getMessage() == null ? "Errore durante la revisione." : e.getMessage()));
+            }
+        }
+        return Map.of("richiesti", request.documentoIds().size(), "confermatiStaging", confermati,
+            "bloccati", bloccati, "elementi", esiti,
+            "nota", "Blocco massimo 5 documenti. Le conferme restano isolate e non alimentano registri o liquidazioni.");
     }
 
     @Transactional(readOnly = true)
