@@ -676,7 +676,11 @@ public class RevisioneIvaService {
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("documentoId", d.getId()); result.put("tipo", d.getTipo()); result.put("numeroDocumento", d.getNumeroDocumento());
-        result.put("dataDocumento", d.getDataDocumento()); result.put("imponibileDocumento", d.getImponibile()); result.put("impostaDocumento", d.getImposta()); result.put("totaleDocumento", d.getTotale()); result.put("direzioneSuggerita", root.path("direzioneConfermata").asText(root.path("campiDocumento").path("direzioneSuggerita").asText(null)));
+        result.put("dataDocumento", d.getDataDocumento()); result.put("imponibileDocumento", d.getImponibile()); result.put("impostaDocumento", d.getImposta()); result.put("totaleDocumento", d.getTotale());
+        result.put("direzioneSuggerita", root.path("direzioneConfermata").asText(
+            root.path("campiDocumento").path("direzioneSuggerita").asText(root.path("direzioneManuale").asText(null))));
+        result.put("tipoDocumentoXml", root.path("campiDocumento").path("tipoDocumento").asText(
+            root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText(""))));
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
         result.put("ammessaAlMargineDocumentata", root.path("prevalidazioneMargineN5").path("ammessaAlMargine").asBoolean(
             root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false)));
