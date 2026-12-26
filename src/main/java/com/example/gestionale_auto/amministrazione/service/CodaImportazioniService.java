@@ -39,7 +39,7 @@ public class CodaImportazioniService {
     @Transactional
     public ImportazioneCodaView acquisisci(MultipartFile file) throws IOException {
         ImportazionePreview preview = parser.analizza(file);
-        return salva(file, preview, null, true);
+        return salva(file, preview, null, true, false);
     }
 
     /**
@@ -54,7 +54,7 @@ public class CodaImportazioniService {
                 if (voce.preview() == null || voce.file() == null) {
                     risultati.add(salvaErrore(voce.nomeFile(), voce.errore()));
                 } else {
-                    risultati.add(salva(voce.file(), voce.preview(), null, false));
+                    risultati.add(salva(voce.file(), voce.preview(), null, true, true));
                 }
             } catch (RuntimeException e) {
                 Throwable causa = e;
@@ -127,11 +127,11 @@ public class CodaImportazioniService {
         ));
     }
 
-    private ImportazioneCodaView salva(MultipartFile file, ImportazionePreview preview, String errore, boolean includiPreview) {
+    private ImportazioneCodaView salva(MultipartFile file, ImportazionePreview preview, String errore, boolean includiPreview, boolean compattaPreview) {
         try {
             String hash = sha256(file);
             var duplicato = repository.findFirstBySha256OrderByCreatoIlDesc(hash);
-            if (duplicato.isPresent()) return vista(duplicato.get(), includiPreview);
+            if (duplicato.isPresent()) return vista(duplicato.get(), includiPreview, compattaPreview);
 
             String percorso = storage.salva(file);
             try {
@@ -144,7 +144,7 @@ public class CodaImportazioniService {
                 elemento.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
                 elemento.setAnteprimaJson(objectMapper.writeValueAsString(preview));
                 elemento.setErrore(errore);
-                return vista(repository.save(elemento), includiPreview);
+                return vista(repository.save(elemento), includiPreview, compattaPreview);
             } catch (IOException | RuntimeException e) {
                 storage.elimina(percorso);
                 throw e;
@@ -165,10 +165,14 @@ public class CodaImportazioniService {
     }
 
     private ImportazioneCodaView vista(ImportazioneDocumentale elemento) {
-        return vista(elemento, true);
+        return vista(elemento, true, false);
     }
 
     private ImportazioneCodaView vista(ImportazioneDocumentale elemento, boolean includiPreview) {
+        return vista(elemento, includiPreview, false);
+    }
+
+    private ImportazioneCodaView vista(ImportazioneDocumentale elemento, boolean includiPreview, boolean compattaPreview) {
         ImportazionePreview preview = null;
         if (includiPreview && elemento.getAnteprimaJson() != null && !elemento.getAnteprimaJson().isBlank()) {
             try {
@@ -177,10 +181,32 @@ public class CodaImportazioniService {
                 throw new IllegalStateException("Anteprima importazione non leggibile.", e);
             }
         }
+        if (preview != null && compattaPreview) preview = previewCompatta(preview);
         return new ImportazioneCodaView(
             elemento.getId(), elemento.getNomeOriginale(), elemento.getStato().name(),
             preview, elemento.getErrore(), elemento.getDocumentoId(), elemento.getCreatoIl(),
             elemento.getSha256(), elemento.getDimensioneBytes()
+        );
+    }
+
+    /**
+     * La risposta batch contiene i campi operativi necessari alla revisione rapida.
+     * I blocchi XML completi restano persistiti e sono recuperabili dalla coda;
+     * non vengono duplicati 50 volte nella risposta HTTP dell'acquisizione.
+     */
+    private ImportazionePreview previewCompatta(ImportazionePreview preview) {
+        java.util.Map<String, Object> campi = new java.util.LinkedHashMap<>(preview.campiDocumento());
+        campi.remove("xmlCompleto");
+        campi.remove("datiGeneraliCompleti");
+        campi.remove("datiBeniServiziCompleti");
+        campi.remove("datiPagamentoCompleti");
+        campi.remove("datiTrasmissione");
+        campi.remove("datiTerzoIntermediario");
+        return new ImportazionePreview(
+            preview.formato(), preview.metodoEstrazione(), preview.tipoSuggerito(),
+            campi, preview.cedentePrestatore(), preview.cessionarioCommittente(),
+            preview.righe(), preview.riepiloghiIva(), preview.pagamenti(),
+            preview.veicolo(), preview.testoEstratto(), preview.avvisi()
         );
     }
 
