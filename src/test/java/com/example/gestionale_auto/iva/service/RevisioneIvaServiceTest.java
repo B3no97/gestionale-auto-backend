@@ -305,6 +305,34 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void reverseChargeSuRiparazioneInMargineGeneraDebitoMaNonCredito() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        d.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"ACQUISTO","tipoDocumento":"TD17"},
+             "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N6.7","imponibile":"100.00","imposta":"22.00",
+             "esigibilitaIva":"I","riferimentoNormativo":"art. 17, DPR 633/72"}],
+             "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"ACQUISTO","righe":[{
+               "numeroRiga":1,"trattamento":"REVERSE_CHARGE","classificazione":"SPESA_RIPARAZIONE_MARGINE",
+               "imponibileConfermato":"100.00","impostaConfermata":"22.00","percentualeDetraibilita":"0",
+               "aliquotaConfermata":"22","aliquotaMargine":"22","ammessaAlMargine":true,"veicoloId":"41",
+               "xmlOriginale":{"aliquotaIva":"0.00","natura":"N6.7","esigibilitaIva":"I"},
+               "documentoOrigineId":""}]}}
+            """);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(d), PageRequest.of(0, 5), 1));
+
+        Map<String, Object> preview = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class),
+            new MargineGlobaleSimulator()).anteprimaAggregata(DAL, AL, BigDecimal.ZERO, BigDecimal.ZERO);
+
+        assertEquals(new BigDecimal("22.00"), preview.get("ivaDebitoOrdinariaEReverse"));
+        assertEquals(new BigDecimal("0.00"), preview.get("ivaCreditoDetraibile"));
+    }
+
+    @Test
     void esportazioneN31BloccaConfermaFincheNonEsisteRettificaCostoMargine() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
