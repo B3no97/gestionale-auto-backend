@@ -410,6 +410,121 @@ class ContabilitaServiceTest {
         verify(primaNota, never()).save(any(PrimaNota.class));
     }
 
+    @Test
+    void rifiutaBozzeSenzaAnagraficaPerContiClienteEFornitore() {
+        for (TipoPartitarioConto tipo : List.of(TipoPartitarioConto.CLIENTE, TipoPartitarioConto.FORNITORE)) {
+            ContoContabile contoPartitario = conto(1L, "110", true);
+            contoPartitario.setTipoPartitario(tipo);
+            when(conti.findById(1L)).thenReturn(Optional.of(contoPartitario));
+            when(conti.findById(2L)).thenReturn(Optional.of(conto(2L, "400", true)));
+            PrimaNotaRequest request = new PrimaNotaRequest(
+                LocalDate.of(2026, 12, 1), "Controparte mancante", null,
+                OriginePrimaNota.MANUALE, null, null,
+                List.of(
+                    new RigaPrimaNotaRequest(1L, 1, "Partitario", new BigDecimal("100.00"), null, null),
+                    new RigaPrimaNotaRequest(2L, 2, "Contropartita", null, new BigDecimal("100.00"))
+                )
+            );
+            ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.creaBozza(request));
+            assertEquals(422, exception.getStatusCode().value());
+        }
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
+    @Test
+    void accettaAnagraficaConRuoloEntrambiSuContoCliente() {
+        ContoContabile crediti = conto(1L, "110", true);
+        crediti.setTipoPartitario(TipoPartitarioConto.CLIENTE);
+        AnagraficaAmministrativa mista = new AnagraficaAmministrativa();
+        mista.setId(77L);
+        mista.setDenominazione("Controparte mista");
+        mista.setRuolo(AnagraficaAmministrativa.Ruolo.ENTRAMBI);
+        when(conti.findById(1L)).thenReturn(Optional.of(crediti));
+        when(conti.findById(2L)).thenReturn(Optional.of(conto(2L, "400", true)));
+        when(anagrafiche.findById(77L)).thenReturn(Optional.of(mista));
+        when(primaNota.save(any(PrimaNota.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        PrimaNotaRequest request = new PrimaNotaRequest(
+            LocalDate.of(2026, 12, 1), "Controparte mista valida", null,
+            OriginePrimaNota.MANUALE, null, null,
+            List.of(
+                new RigaPrimaNotaRequest(1L, 1, "Cliente", new BigDecimal("100.00"), null, 77L),
+                new RigaPrimaNotaRequest(2L, 2, "Ricavo", null, new BigDecimal("100.00"))
+            )
+        );
+        var response = service.creaBozza(request);
+        assertEquals(77L, response.righe().get(0).anagraficaId());
+    }
+
+    @Test
+    void ricontrollaAnagraficaMancanteSuBozzaPreesistentePrimaDiContabilizzare() {
+        ContoContabile clienti = conto(1L, "110", true);
+        clienti.setTipoPartitario(TipoPartitarioConto.CLIENTE);
+        ContoContabile ricavi = conto(2L, "400", true);
+        PrimaNota entry = entry(clienti, ricavi, "100.00", "100.00");
+        when(primaNota.findWithDetailsByIdForUpdate(70L)).thenReturn(Optional.of(entry));
+        when(periodi.findFirstByDataInizioLessThanEqualAndDataFineGreaterThanEqual(
+            entry.getDataRegistrazione(), entry.getDataRegistrazione())).thenReturn(Optional.of(periodoAperto()));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.contabilizza(70L));
+        assertEquals(422, exception.getStatusCode().value());
+        assertEquals(StatoPrimaNota.BOZZA, entry.getStato());
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
+    @Test
+    void ricontrollaRuoloIncompatibileSuBozzaPreesistentePrimaDiContabilizzare() {
+        ContoContabile clienti = conto(1L, "110", true);
+        clienti.setTipoPartitario(TipoPartitarioConto.CLIENTE);
+        ContoContabile ricavi = conto(2L, "400", true);
+        AnagraficaAmministrativa fornitore = new AnagraficaAmministrativa();
+        fornitore.setId(88L);
+        fornitore.setDenominazione("Fornitore");
+        fornitore.setRuolo(AnagraficaAmministrativa.Ruolo.FORNITORE);
+        PrimaNota entry = entry(clienti, ricavi, "100.00", "100.00");
+        entry.getRighe().get(0).setAnagrafica(fornitore);
+        when(primaNota.findWithDetailsByIdForUpdate(71L)).thenReturn(Optional.of(entry));
+        when(periodi.findFirstByDataInizioLessThanEqualAndDataFineGreaterThanEqual(
+            entry.getDataRegistrazione(), entry.getDataRegistrazione())).thenReturn(Optional.of(periodoAperto()));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.contabilizza(71L));
+        assertEquals(422, exception.getStatusCode().value());
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
+    @Test
+    void contabilizzaBozzaConControparteMistaValida() {
+        ContoContabile clienti = conto(1L, "110", true);
+        clienti.setTipoPartitario(TipoPartitarioConto.CLIENTE);
+        ContoContabile ricavi = conto(2L, "400", true);
+        AnagraficaAmministrativa mista = new AnagraficaAmministrativa();
+        mista.setId(89L);
+        mista.setDenominazione("Cliente e fornitore");
+        mista.setRuolo(AnagraficaAmministrativa.Ruolo.ENTRAMBI);
+        PrimaNota entry = entry(clienti, ricavi, "100.00", "100.00");
+        entry.getRighe().get(0).setAnagrafica(mista);
+        when(primaNota.findWithDetailsByIdForUpdate(72L)).thenReturn(Optional.of(entry));
+        when(periodi.findFirstByDataInizioLessThanEqualAndDataFineGreaterThanEqual(
+            entry.getDataRegistrazione(), entry.getDataRegistrazione())).thenReturn(Optional.of(periodoAperto()));
+        when(primaNota.save(any(PrimaNota.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.contabilizza(72L);
+        assertEquals(StatoPrimaNota.CONTABILIZZATA, response.stato());
+        assertEquals(89L, response.righe().get(0).anagraficaId());
+    }
+
+    private PeriodoContabile periodoAperto() {
+        PeriodoContabile periodo = new PeriodoContabile();
+        periodo.setId(2026L);
+        periodo.setAnno(2026);
+        periodo.setDataInizio(LocalDate.of(2026, 1, 1));
+        periodo.setDataFine(LocalDate.of(2026, 12, 31));
+        periodo.setStato(StatoPeriodoContabile.APERTO);
+        return periodo;
+    }
+
     private ContoContabile conto(Long id, String codice, boolean attivo) {
         ContoContabile conto = new ContoContabile();
         conto.setId(id);

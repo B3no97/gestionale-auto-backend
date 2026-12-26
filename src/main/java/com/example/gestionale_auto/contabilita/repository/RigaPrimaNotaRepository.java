@@ -23,8 +23,8 @@ public interface RigaPrimaNotaRepository extends JpaRepository<RigaPrimaNota, Lo
 
     @Query("""
         SELECT c.id AS contoId,
-               r.contoCodiceSnapshot AS codice,
-               r.contoDescrizioneSnapshot AS descrizione,
+               c.codice AS codice,
+               c.descrizione AS descrizione,
                c.classe AS classe,
                COALESCE(SUM(CASE WHEN p.dataRegistrazione < :dal THEN COALESCE(r.dare, 0) ELSE 0 END), 0) AS aperturaDare,
                COALESCE(SUM(CASE WHEN p.dataRegistrazione < :dal THEN COALESCE(r.avere, 0) ELSE 0 END), 0) AS aperturaAvere,
@@ -35,15 +35,15 @@ public interface RigaPrimaNotaRepository extends JpaRepository<RigaPrimaNota, Lo
         JOIN r.conto c
         WHERE p.stato IN (com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA, com.example.gestionale_auto.contabilita.model.StatoPrimaNota.STORNATA)
           AND p.dataRegistrazione <= :al
-        GROUP BY c.id, r.contoCodiceSnapshot, r.contoDescrizioneSnapshot, c.classe
-        ORDER BY r.contoCodiceSnapshot
+        GROUP BY c.id, c.codice, c.descrizione, c.classe
+        ORDER BY c.codice
     """)
     List<BilancioVerificaAggregatoProjection> bilancioVerificaCompleto(
         @Param("dal") LocalDate dal, @Param("al") LocalDate al);
 
     @Query("""
         SELECT new com.example.gestionale_auto.contabilita.dto.BilancioVerificaRigaResponse(
-            c.id, r.contoCodiceSnapshot, r.contoDescrizioneSnapshot, c.classe,
+            c.id, c.codice, c.descrizione, c.classe,
             COALESCE(SUM(r.dare), 0), COALESCE(SUM(r.avere), 0),
             CASE WHEN COALESCE(SUM(r.dare), 0) > COALESCE(SUM(r.avere), 0)
                  THEN COALESCE(SUM(r.dare), 0) - COALESCE(SUM(r.avere), 0) ELSE 0 END,
@@ -55,8 +55,8 @@ public interface RigaPrimaNotaRepository extends JpaRepository<RigaPrimaNota, Lo
         JOIN r.conto c
         WHERE p.stato IN (com.example.gestionale_auto.contabilita.model.StatoPrimaNota.CONTABILIZZATA, com.example.gestionale_auto.contabilita.model.StatoPrimaNota.STORNATA)
           AND p.dataRegistrazione BETWEEN :dal AND :al
-        GROUP BY c.id, r.contoCodiceSnapshot, r.contoDescrizioneSnapshot, c.classe
-        ORDER BY r.contoCodiceSnapshot
+        GROUP BY c.id, c.codice, c.descrizione, c.classe
+        ORDER BY c.codice
     """)
     List<BilancioVerificaRigaResponse> bilancioVerifica(@Param("dal") LocalDate dal, @Param("al") LocalDate al);
 
