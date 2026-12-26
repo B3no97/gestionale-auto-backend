@@ -234,7 +234,7 @@ class ImportazionePipelineH2IntegrationTest {
     void riepilogoIvaIncompletoBloccaLaPipelineSenzaBozza() throws Exception {
         configuraContabilita(true);
         creaPeriodoAperto();
-        String xml = new String(xmlAcquisto().getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8)
+        String xml = new String(xmlAcquisto().getBytes(), StandardCharsets.UTF_8)
             .replace("<Imposta>22.00</Imposta>", "");
         ImportazionePreview preview = parser.analizza(new MockMultipartFile(
             "file", "iva-incompleta.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8)));
