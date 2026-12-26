@@ -85,8 +85,8 @@ class ImportazioneH2IntegrationTest {
         giaCreato.setImponibile(new java.math.BigDecimal("100.00"));
         giaCreato.setImposta(new java.math.BigDecimal("22.00"));
         giaCreato.setTotale(new java.math.BigDecimal("122.00"));
-        giaCreato.setDatiEstratti("{\\"importazioneCodaId\\":" + codaItem.getId()
-            + ",\\"importazioneCodaSha256\\":\\"sha-retry-unique\\"}");
+        giaCreato.setDatiEstratti("{\"importazioneCodaId\":" + codaItem.getId()
+            + ",\"importazioneCodaSha256\":\"sha-retry-unique\"}");
         giaCreato = documenti.saveAndFlush(giaCreato);
         Long documentoId = giaCreato.getId();
 
