@@ -84,7 +84,8 @@ public class R2StorageService {
     }
     public String presignPrivateDocument(String key) {
         requirePrefix(key, PRIVATE_PREFIX);
-        var get = GetObjectRequest.builder().bucket(properties.getDocumentsBucket()).key(key).build();
+        var get = GetObjectRequest.builder().bucket(properties.getDocumentsBucket()).key(key)
+            .responseContentDisposition("attachment").build();
         var request = GetObjectPresignRequest.builder().signatureDuration(Duration.ofSeconds(properties.getPresignedUrlTtlSeconds()))
             .getObjectRequest(get).build();
         return presigner.presignGetObject(request).url().toString();
