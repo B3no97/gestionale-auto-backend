@@ -238,38 +238,45 @@ public class RevisioneIvaService {
                 JsonNode riepiloghi = root.path("riepiloghiIva");
                 String direction = root.path("direzioneConfermata").asText(
                     root.path("campiDocumento").path("direzioneSuggerita").asText(""));
-                boolean candidate = d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA
-                    && "VENDITA".equals(direction) && riepiloghi.isArray() && !riepiloghi.isEmpty();
+                boolean candidate = "ACQUISTO".equals(direction) || "VENDITA".equals(direction);
+                candidate = candidate && riepiloghi.isArray() && !riepiloghi.isEmpty()
+                    && (d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+                        || d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
                 List<RigaRevisioneIvaRequest> rows = new ArrayList<>();
+                String vehicleId = root.path("campiDocumento").path("veicoloId").asText("");
+                BigDecimal marginRate = dec(root.path("campiDocumento").path("aliquotaMargine"));
                 if (candidate) {
                     int n = 0;
                     for (JsonNode original : riepiloghi) {
                         n++;
-                        BigDecimal rate = dec(original.path("aliquotaIva"));
+                        String nature = original.path("natura").asText("");
                         BigDecimal taxable = dec(original.path("imponibile"));
                         BigDecimal tax = dec(original.path("imposta"));
-                        BigDecimal expected = calcolaImposta(taxable, rate, original.path("natura").asText(null));
-                        String esigibilita = original.path("esigibilitaIva").asText("I");
-                        if (rate == null || rate.signum() <= 0 || !original.path("natura").asText("").isBlank()
-                                || !("I".equalsIgnoreCase(esigibilita)) || expected == null || tax == null
-                                || expected.subtract(tax).abs().compareTo(TOLLERANZA) > 0) {
+                        String exigibility = original.path("esigibilitaIva").asText("I");
+                        boolean n5 = "N5".equalsIgnoreCase(nature);
+                        // Massiva esclusivamente per N5: mai aliquote ordinarie o altre Nature.
+                        if (!n5 || taxable == null || tax == null || tax.signum() != 0
+                                || !("I".equalsIgnoreCase(exigibility)) || vehicleId.isBlank()
+                                || marginRate == null || marginRate.signum() <= 0 || marginRate.compareTo(new BigDecimal("100")) >= 0) {
                             candidate = false;
                             break;
                         }
-                        rows.add(new RigaRevisioneIvaRequest(n, "ORDINARIO", taxable, tax, null,
-                            null, "VENDITA_ORDINARIA", false, null, null, null, null));
+                        String classification = "VENDITA".equals(direction)
+                            ? "VENDITA_VEICOLO_MARGINE" : "ACQUISTO_VEICOLO_MARGINE";
+                        rows.add(new RigaRevisioneIvaRequest(n, "REGIME_MARGINE", taxable, tax, null,
+                            null, classification, false, null, vehicleId, marginRate, null));
                     }
                 }
                 if (!candidate) {
                     bloccati++;
                     esiti.add(Map.of("documentoId", id, "esito", "BLOCCATO",
-                        "motivo", "La conferma massiva automatica è riservata a fatture di vendita ordinarie con direzione certa e calcolo IVA coerente. Gestire questa fattura singolarmente."));
+                        "motivo", "La conferma massiva è riservata a fatture N5 coerenti, con direzione certa, veicolo e aliquota margine già presenti nello snapshot. Tutte le altre fatture richiedono scelta manuale di Simone."));
                     continue;
                 }
                 conferma(id, new RevisioneIvaDocumentoRequest("VENDITA", null, rows));
                 confermati++;
                 esiti.add(Map.of("documentoId", id, "esito", "CONFERMATO_STAGING",
-                    "motivo", "Vendita ordinaria: direzione e calcolo coerenti. Nessuna liquidazione alimentata."));
+                    "motivo", "N5 coerente con veicolo e aliquota margine già documentati. Nessuna liquidazione alimentata."));
             } catch (RuntimeException e) {
                 bloccati++;
                 esiti.add(Map.of("documentoId", id, "esito", "BLOCCATO",
@@ -546,7 +553,8 @@ public class RevisioneIvaService {
             return "ACQUISTO".equals(direction) && TRATTAMENTI.contains(treatment) && !"DA_VERIFICARE".equals(treatment);
         }
         if (classification.contains("MARGINE")) {
-            if (!"REGIME_MARGINE".equals(treatment)) return false;
+            // La scelta del registro (margine/ordinario) è distinta dal codice Natura IVA XML.
+            // La coerenza del trattamento effettivo rispetto alla Natura è verificata separatamente.
             if (classification.startsWith("ACQUISTO_VEICOLO") || classification.startsWith("NOTA_CREDITO_ACQUISTO")
                     || classification.startsWith("NOTA_DEBITO_ACQUISTO")) return "ACQUISTO".equals(direction);
             if (classification.startsWith("VENDITA_VEICOLO") || classification.startsWith("NOTA_CREDITO_VENDITA")
@@ -578,16 +586,11 @@ public class RevisioneIvaService {
     }
 
     private String classificaNatura(String natura, BigDecimal rate) {
-        if (natura != null && !natura.isBlank()) {
-            if (natura.startsWith("N1") || natura.startsWith("N2")) return "FUORI_CAMPO";
-            if (natura.startsWith("N3")) return "NON_IMPONIBILE";
-            if (natura.startsWith("N4")) return "ESENTE";
-            if (natura.startsWith("N5")) return "REGIME_MARGINE";
-            if (natura.startsWith("N6")) return "REVERSE_CHARGE";
-            return "ALTRO_DA_VERIFICARE";
-        }
-        if (rate != null && rate.signum() > 0) return "ORDINARIO_DA_CONFERMARE";
-        return "DA_VERIFICARE";
+        // Unico suggerimento automatico ammesso dal processo: N5 -> registro margine,
+        // comunque subordinato ai controlli documentali e al collegamento del veicolo.
+        if ("N5".equalsIgnoreCase(Objects.toString(natura, "").trim())) return "N5_MARGINE_DA_VERIFICARE";
+        // Aliquote 22/10/4 e tutte le altre Nature richiedono una scelta esplicita di Simone.
+        return "SCELTA_SIMONE_OBBLIGATORIA";
     }
 
     private BigDecimal calcolaImposta(BigDecimal imponibile, BigDecimal aliquota, String natura) {
