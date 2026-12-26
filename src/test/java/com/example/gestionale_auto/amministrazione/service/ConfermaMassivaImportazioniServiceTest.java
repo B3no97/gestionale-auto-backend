@@ -18,7 +18,7 @@ import static org.mockito.Mockito.*;
 
 class ConfermaMassivaImportazioniServiceTest {
     @Test
-    void elabora50ElementiSequenzialmenteIsolandoErroreEDuplicato() {
+    void elabora50ElementiSequenzialmenteIsolandoErroreEDuplicato() throws Exception {
         ImportazioneDocumentaleRepository repository=mock(ImportazioneDocumentaleRepository.class);
         CodaImportazioniService coda=mock(CodaImportazioniService.class);
         var service=new ConfermaMassivaImportazioniService(repository,coda,new com.fasterxml.jackson.databind.ObjectMapper());
@@ -54,7 +54,7 @@ class ConfermaMassivaImportazioniServiceTest {
     }
 
     @Test
-    void retryDiElementoGiaRegistratoNonRicreaIlDocumento() {
+    void retryDiElementoGiaRegistratoNonRicreaIlDocumento() throws Exception {
         ImportazioneDocumentaleRepository repository=mock(ImportazioneDocumentaleRepository.class);
         CodaImportazioniService coda=mock(CodaImportazioniService.class);
         var service=new ConfermaMassivaImportazioniService(repository,coda,new com.fasterxml.jackson.databind.ObjectMapper());
