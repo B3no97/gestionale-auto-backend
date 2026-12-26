@@ -951,17 +951,22 @@ class RevisioneIvaServiceTest {
     void q3ScenariNonVincolantiUsanoLordoMargineEDetraibilitaTeoricaZeroCentopercentoEscludendoN1N4() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         List<DocumentoAmministrativo> items = new java.util.ArrayList<>();
-        BigDecimal[] imponibili = {
-            new BigDecimal("22847.16")
-        };
-        DocumentoAmministrativo purchases = document();
-        purchases.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
-        purchases.setDataDocumento(LocalDate.of(2026, 7, 15));
-        purchases.setDatiEstratti("""
-            {"campiDocumento":{"direzioneSuggerita":"ACQUISTO"},
-             "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"22847.16","imposta":"5026.36","esigibilitaIva":"I"}]}
-            """);
-        items.add(purchases);
+        for (int i = 0; i < 46; i++) {
+            BigDecimal taxable = i < 4 ? new BigDecimal("496.64")
+                : i < 42 ? new BigDecimal("496.68") : new BigDecimal("496.69");
+            BigDecimal expectedTax = taxable.multiply(new BigDecimal("22"))
+                .divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
+            BigDecimal xmlTax = i < 2 ? expectedTax.subtract(new BigDecimal("0.01")) : expectedTax;
+            DocumentoAmministrativo purchase = document();
+            purchase.setId(100L + i);
+            purchase.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+            purchase.setDataDocumento(LocalDate.of(2026, 7, 15));
+            purchase.setDatiEstratti("""
+                {"campiDocumento":{"direzioneSuggerita":"ACQUISTO"},
+                 "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"%s","imposta":"%s","esigibilitaIva":"I"}]}
+                """.formatted(taxable.toPlainString(), xmlTax.toPlainString()));
+            items.add(purchase);
+        }
         for (int i = 0; i < 2; i++) {
             DocumentoAmministrativo n5 = document();
             n5.setId(50L + i); n5.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
@@ -1003,7 +1008,7 @@ class RevisioneIvaServiceTest {
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class), simulator)
             .anteprimaAggregata(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 9, 30), BigDecimal.ZERO, BigDecimal.ZERO);
 
-        assertEquals(5, result.get("documentiAnalizzati"));
+        assertEquals(50, result.get("documentiAnalizzati"));
         assertEquals(new BigDecimal("5026.36"), result.get("totaleImpostaXml"));
         assertEquals(new BigDecimal("5038.81"), result.get("totaleImpostaCalcolata"));
         assertEquals(new BigDecimal("-12.45"), result.get("differenzaImpostaXmlCalcolata"));
