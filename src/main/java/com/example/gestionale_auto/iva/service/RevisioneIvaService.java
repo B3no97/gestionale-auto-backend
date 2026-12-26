@@ -725,7 +725,7 @@ public class RevisioneIvaService {
             String treatment = saved.path("trattamento").asText("");
             String classification = saved.path("classificazione").asText("");
             boolean pending = !confirmed;
-            if (confirmed && ((classification.contains("MARGINE") && !"REGIME_MARGINE".equals(treatment))
+            if (confirmed && ((classification.contains("MARGINE") && !"REGIME_MARGINE".equals(treatment) && !"REVERSE_CHARGE".equals(treatment))
                     || ("REGIME_MARGINE".equals(treatment) && !classification.contains("MARGINE")))) {
                 margine.righeEscluse++;
                 ordinario.righeEscluse++;
@@ -915,7 +915,7 @@ public class RevisioneIvaService {
                 boolean valuesChanged = !riepiloghiUguali(current, recovered);
                 Map<String, Object> quadratura = quadraturaSnapshot(fields, recovered, normalizedLines);
                 boolean versionChanged = fields.path("versioneParserIva").asInt(0) < 2;
-                boolean qChanged = !fields.path("quadraturaIva").equals(mapper.valueToTree(quadratura));
+                boolean qChanged = !quadraturaSnapshotUguale(fields.path("quadraturaIva"), quadratura);
                 if (valuesChanged || versionChanged || qChanged) {
                     root.set("riepiloghiIva", recovered);
                     fields.put("versioneParserIva", 2);
@@ -1066,6 +1066,23 @@ public class RevisioneIvaService {
             BigDecimal base = dec(row.path("imponibile"));
             if (base != null) totals.merge(key, base, BigDecimal::add);
         }
+    }
+
+    private boolean quadraturaSnapshotUguale(JsonNode current, Map<String, Object> expected) {
+        if (current == null || !current.isObject()) return false;
+        String[] numeric = {"numeroRiepiloghi", "numeroRigheDettaglio", "imponibileRiepiloghi",
+            "impostaRiepiloghi", "totaleCalcolato", "totaleDichiarato", "differenzaTotale"};
+        for (String field : numeric) {
+            Object value = expected.get(field);
+            if (value instanceof Number || value instanceof BigDecimal) {
+                BigDecimal a = dec(current.path(field));
+                BigDecimal b = value instanceof BigDecimal bd ? bd : new BigDecimal(value.toString());
+                if (a == null || a.compareTo(b) != 0) return false;
+            }
+        }
+        return current.path("coerente").asBoolean(false) == Boolean.TRUE.equals(expected.get("coerente"))
+            && current.path("coerenteRigheRiepiloghi").asBoolean(false) == Boolean.TRUE.equals(expected.get("coerenteRigheRiepiloghi"))
+            && current.path("coerenteTotaleDocumento").asBoolean(false) == Boolean.TRUE.equals(expected.get("coerenteTotaleDocumento"));
     }
 
     private boolean quadraturaSnapshotOk(JsonNode root) {
