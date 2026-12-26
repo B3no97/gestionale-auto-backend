@@ -62,6 +62,24 @@ class ImportazioneAutomaticaServiceTest {
     }
 
     @Test
+    void nonAutocontabilizzaSeLaDirezioneNonEConfermata() {
+        DocumentoAmministrativo documento = documento();
+        when(importazione.conferma(any(ImportazioneConfermaRequest.class))).thenReturn(documento);
+        when(proposte.generaBozzaAutomatica(42L)).thenThrow(
+            new ResponseStatusException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
+                "Direzione del documento non confermata o anomala"));
+        when(documenti.save(any(DocumentoAmministrativo.class))).thenAnswer(i -> i.getArgument(0));
+
+        DocumentoAmministrativo risultato = service.conferma(new ImportazioneConfermaRequest(null, null));
+
+        verify(proposte).generaBozzaAutomatica(42L);
+        verify(contabilita, never()).contabilizza(any());
+        assertEquals("DA_VERIFICARE", leggi(risultato).path("automazioneContabile").path("stato").asText());
+        assertTrue(leggi(risultato).path("automazioneContabile").path("motivazione").asText()
+            .contains("Direzione del documento non confermata"));
+    }
+
+    @Test
     void contabilizzaAutomaticamenteQuandoLaCausaleSpecificataLoAutorizza() {
         DocumentoAmministrativo documento = documento();
         PrimaNotaResponse bozza = primaNota();

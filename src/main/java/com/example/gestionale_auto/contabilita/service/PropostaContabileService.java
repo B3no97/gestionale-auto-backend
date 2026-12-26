@@ -84,6 +84,7 @@ public class PropostaContabileService {
         }
 
         JsonNode snapshot = leggiSnapshot(documento);
+        verificaDirezioneConfermata(snapshot);
         PrimaNota proposta = new PrimaNota();
         proposta.setDataRegistrazione(data);
         proposta.setDescrizione(descrizioneProposta(documento, causale));
@@ -149,6 +150,7 @@ public class PropostaContabileService {
     public PropostaContabileAutomaticaResponse generaBozzaAutomatica(Long documentoId) {
         DocumentoAmministrativo documento = documenti.findByIdForUpdate(documentoId)
             .orElseThrow(() -> new NotFoundException("Documento amministrativo non trovato: " + documentoId));
+        verificaDirezioneConfermata(leggiSnapshot(documento));
         List<CausaleContabile> candidati = causali
             .findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(documento.getTipo());
 
@@ -247,6 +249,23 @@ public class PropostaContabileService {
         }
     }
 
+    /**
+     * I documenti importati possono generare proposte solo dopo una conferma esplicita
+     * della direzione. La verifica è ripetuta nel backend anche per le chiamate dirette.
+     * I documenti creati manualmente senza metadati di importazione mantengono il flusso attuale.
+     */
+    private void verificaDirezioneConfermata(JsonNode snapshot) {
+        boolean importato = snapshot.has("formato")
+            || snapshot.has("direzioneSuggerita")
+            || snapshot.has("direzioneConfermata");
+        if (!importato) return;
+        String direzione = testo(snapshot.path("direzioneConfermata"));
+        if (!"ACQUISTO".equals(direzione) && !"VENDITA".equals(direzione)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Direzione del documento non confermata o anomala. Selezionare Acquisto o Vendita e verificare la controparte prima di generare la proposta contabile.");
+        }
+    }
+
     private List<ImportoProposto> risolviImporti(
             FonteImportoContabile fonte, DocumentoAmministrativo documento, JsonNode snapshot) {
         JsonNode campi = snapshot.path("campiDocumento");
@@ -262,6 +281,10 @@ public class PropostaContabileService {
                         "Il documento non contiene il totale necessario per calcolare il netto ritenute.");
                 }
                 BigDecimal ritenute = decimale(campi.path("ritenute"));
+                if (ritenute == null && campi.path("ritenutePresenti").asBoolean(false)) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Il documento contiene dati di ritenuta ma il relativo importo manca o non è valido.");
+                }
                 BigDecimal netto = totale.subtract(ritenute == null ? ZERO : ritenute);
                 if (netto.signum() < 0) {
                     throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,

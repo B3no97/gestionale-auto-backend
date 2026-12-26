@@ -157,9 +157,64 @@ class ImportazioneDocumentoServiceTest {
         assertEquals("Sconto 10.00%", preview.righe().get(0).get("scontoMaggiorazione"));
         assertEquals(1, preview.righe().size());
         assertEquals("0.30", preview.campiDocumento().get("imponibile"));
-        assertEquals("0.32", preview.campiDocumento().get("totale"));
+        assertFalse(preview.campiDocumento().containsKey("totale"));
+        assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("non viene ricostruito")));
         assertEquals("20.00", preview.campiDocumento().get("ritenute"));
+        assertEquals("true", preview.campiDocumento().get("ritenutePresenti"));
         assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("lotto di 2 fatture") && a.contains("n. 2")));
+    }
+
+    @Test
+    void nonRicostruisceIlTotaleENonSommaRiepiloghiIvaIncompleti() throws Exception {
+        String xml = """
+            <FatturaElettronica>
+              <FatturaElettronicaHeader/>
+              <FatturaElettronicaBody>
+                <DatiGenerali><DatiGeneraliDocumento>
+                  <TipoDocumento>TD01</TipoDocumento><Data>2026-12-01</Data><Numero>1</Numero>
+                  <ImportoTotaleDocumento>totale-errato</ImportoTotaleDocumento>
+                </DatiGeneraliDocumento></DatiGenerali>
+                <DatiBeniServizi>
+                  <DatiRiepilogo><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta></DatiRiepilogo>
+                  <DatiRiepilogo><ImponibileImporto>non-numerico</ImponibileImporto></DatiRiepilogo>
+                </DatiBeniServizi>
+              </FatturaElettronicaBody>
+            </FatturaElettronica>
+            """;
+        MockMultipartFile file = new MockMultipartFile("file", "incompleta.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+
+        ImportazionePreview preview = service.analizza(file);
+
+        assertFalse(preview.campiDocumento().containsKey("imponibile"));
+        assertFalse(preview.campiDocumento().containsKey("imposta"));
+        assertFalse(preview.campiDocumento().containsKey("totale"));
+        assertEquals("totale-errato", preview.campiDocumento().get("importoTotaleDocumento"));
+        assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("imponibili validi")));
+        assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("non è numerico")));
+    }
+
+    @Test
+    void conservaLaPresenzaDellaRitenutaQuandoIlRelativoImportoNonEValido() throws Exception {
+        String xml = """
+            <FatturaElettronica>
+              <FatturaElettronicaHeader/>
+              <FatturaElettronicaBody>
+                <DatiGenerali><DatiGeneraliDocumento>
+                  <TipoDocumento>TD01</TipoDocumento><Data>2026-12-01</Data><Numero>2</Numero>
+                  <ImportoTotaleDocumento>122.00</ImportoTotaleDocumento>
+                  <DatiRitenuta><ImportoRitenuta>non-numerico</ImportoRitenuta></DatiRitenuta>
+                </DatiGeneraliDocumento></DatiGenerali>
+                <DatiBeniServizi><DatiRiepilogo><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta></DatiRiepilogo></DatiBeniServizi>
+              </FatturaElettronicaBody>
+            </FatturaElettronica>
+            """;
+        MockMultipartFile file = new MockMultipartFile("file", "ritenuta.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+
+        ImportazionePreview preview = service.analizza(file);
+
+        assertEquals("true", preview.campiDocumento().get("ritenutePresenti"));
+        assertFalse(preview.campiDocumento().containsKey("ritenute"));
+        assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("almeno un importo manca o non è valido")));
     }
 
     @Test
