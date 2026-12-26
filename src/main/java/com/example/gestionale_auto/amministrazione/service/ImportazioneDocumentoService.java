@@ -25,6 +25,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -59,7 +60,11 @@ public class ImportazioneDocumentoService {
     public ImportazionePreview analizza(MultipartFile file) throws IOException {
         validaFile(file);
         String nome = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
-        if (nome.endsWith(".xml")) return analizzaXml(file.getBytes());
+        if (nome.endsWith(".xml")) {
+            try (InputStream input = file.getInputStream()) {
+                return analizzaXml(input);
+            }
+        }
         return analizzaPdf(file.getBytes());
     }
 
@@ -76,9 +81,9 @@ public class ImportazioneDocumentoService {
         return amministrazione.creaDocumentoImportato(request.documento(), request.datiEstratti(), file);
     }
 
-    private ImportazionePreview analizzaXml(byte[] bytes) throws IOException {
+    private ImportazionePreview analizzaXml(InputStream input) throws IOException {
         try {
-            Document xml = leggiXml(bytes);
+            Document xml = leggiXml(input);
             Element root = xml.getDocumentElement();
             if (root == null || !"FatturaElettronica".equals(local(root))) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Il file XML non è un tracciato FatturaPA riconosciuto");
@@ -209,7 +214,7 @@ public class ImportazioneDocumentoService {
     }
 
 
-    private Document leggiXml(byte[] bytes) throws Exception {
+    private Document leggiXml(InputStream input) throws Exception {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(true);
         factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
@@ -220,7 +225,7 @@ public class ImportazioneDocumentoService {
         factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
         factory.setXIncludeAware(false);
         factory.setExpandEntityReferences(false);
-        return factory.newDocumentBuilder().parse(new ByteArrayInputStream(bytes));
+        return factory.newDocumentBuilder().parse(input);
     }
 
     /**
@@ -240,7 +245,7 @@ public class ImportazioneDocumentoService {
         }
         Element root;
         try {
-            root = leggiXml(file.getBytes()).getDocumentElement();
+            try (InputStream input = file.getInputStream()) { root = leggiXml(input).getDocumentElement(); }
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "XML non leggibile o non conforme al tracciato FatturaPA");
         }

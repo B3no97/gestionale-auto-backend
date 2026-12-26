@@ -39,30 +39,35 @@ public class CodaImportazioniService {
     @Transactional
     public ImportazioneCodaView acquisisci(MultipartFile file) throws IOException {
         ImportazionePreview preview = parser.analizza(file);
-        return salva(file, preview, null);
+        return salva(file, preview, null, true, false);
     }
 
-    @Transactional
+    /**
+     * Nessuna transazione batch: ogni repository.save apre/chiude la propria
+     * transazione e il DOM/preview della singola fattura può essere rilasciato
+     * prima che venga letta l'entry successiva.
+     */
     public List<ImportazioneCodaView> acquisisciZip(MultipartFile archivio) throws IOException {
-        List<ImportazioneZipElemento> elementi = zip.analizza(archivio);
-        return elementi.stream().map(elemento -> {
+        List<ImportazioneCodaView> risultati = new java.util.ArrayList<>();
+        zip.processa(archivio, voce -> {
             try {
-                if (elemento.preview() == null) {
-                    return salvaErrore(elemento.nomeFile(), elemento.errore());
+                if (voce.preview() == null || voce.file() == null) {
+                    risultati.add(salvaErrore(voce.nomeFile(), voce.errore()));
+                } else {
+                    risultati.add(salva(voce.file(), voce.preview(), null, true, true));
                 }
-                MultipartFile xml = zip.estrai(archivio, elemento.percorsoEntry());
-                return salva(xml, elemento.preview(), null);
-            } catch (IOException | RuntimeException e) {
+            } catch (RuntimeException e) {
                 Throwable causa = e;
                 while (causa.getCause() != null && causa.getCause() != causa) causa = causa.getCause();
-                log.warn("Importazione ZIP non completata: fase=estrazione_o_archiviazione, tipoEccezione={}, causaRadice={}, httpStatus={}",
+                log.warn("Importazione ZIP non completata: fase=archiviazione_entry, eccezione={}, causaRadice={}, httpStatus={}",
                     e.getClass().getSimpleName(), causa.getClass().getSimpleName(),
                     e instanceof ResponseStatusException response ? response.getStatusCode().value() : 0);
                 String messaggio = e instanceof ResponseStatusException response && response.getReason() != null
                     ? response.getReason() : "Impossibile archiviare il file XML estratto: verificare i log tecnici Storage/DB.";
-                return salvaErrore(elemento.nomeFile(), messaggio);
+                risultati.add(salvaErrore(voce.nomeFile(), messaggio));
             }
-        }).toList();
+        });
+        return risultati;
     }
 
     @Transactional(readOnly = true)
@@ -122,12 +127,11 @@ public class CodaImportazioniService {
         ));
     }
 
-    private ImportazioneCodaView salva(MultipartFile file, ImportazionePreview preview, String errore) {
+    private ImportazioneCodaView salva(MultipartFile file, ImportazionePreview preview, String errore, boolean includiPreview, boolean compattaPreview) {
         try {
-            byte[] contenuto = file.getBytes();
-            String hash = sha256(contenuto);
+            String hash = sha256(file);
             var duplicato = repository.findFirstBySha256OrderByCreatoIlDesc(hash);
-            if (duplicato.isPresent()) return vista(duplicato.get());
+            if (duplicato.isPresent()) return vista(duplicato.get(), includiPreview, compattaPreview);
 
             String percorso = storage.salva(file);
             try {
@@ -140,7 +144,7 @@ public class CodaImportazioniService {
                 elemento.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
                 elemento.setAnteprimaJson(objectMapper.writeValueAsString(preview));
                 elemento.setErrore(errore);
-                return vista(repository.save(elemento));
+                return vista(repository.save(elemento), includiPreview, compattaPreview);
             } catch (IOException | RuntimeException e) {
                 storage.elimina(percorso);
                 throw e;
@@ -161,14 +165,23 @@ public class CodaImportazioniService {
     }
 
     private ImportazioneCodaView vista(ImportazioneDocumentale elemento) {
+        return vista(elemento, true, false);
+    }
+
+    private ImportazioneCodaView vista(ImportazioneDocumentale elemento, boolean includiPreview) {
+        return vista(elemento, includiPreview, false);
+    }
+
+    private ImportazioneCodaView vista(ImportazioneDocumentale elemento, boolean includiPreview, boolean compattaPreview) {
         ImportazionePreview preview = null;
-        if (elemento.getAnteprimaJson() != null && !elemento.getAnteprimaJson().isBlank()) {
+        if (includiPreview && elemento.getAnteprimaJson() != null && !elemento.getAnteprimaJson().isBlank()) {
             try {
                 preview = objectMapper.readValue(elemento.getAnteprimaJson(), ImportazionePreview.class);
             } catch (IOException e) {
                 throw new IllegalStateException("Anteprima importazione non leggibile.", e);
             }
         }
+        if (preview != null && compattaPreview) preview = previewCompatta(preview);
         return new ImportazioneCodaView(
             elemento.getId(), elemento.getNomeOriginale(), elemento.getStato().name(),
             preview, elemento.getErrore(), elemento.getDocumentoId(), elemento.getCreatoIl(),
@@ -176,9 +189,36 @@ public class CodaImportazioniService {
         );
     }
 
-    private String sha256(byte[] contenuto) {
+    /**
+     * La risposta batch contiene i campi operativi necessari alla revisione rapida.
+     * I blocchi XML completi restano persistiti e sono recuperabili dalla coda;
+     * non vengono duplicati 50 volte nella risposta HTTP dell'acquisizione.
+     */
+    private ImportazionePreview previewCompatta(ImportazionePreview preview) {
+        java.util.Map<String, Object> campi = new java.util.LinkedHashMap<>(preview.campiDocumento());
+        campi.remove("xmlCompleto");
+        campi.remove("datiGeneraliCompleti");
+        campi.remove("datiBeniServiziCompleti");
+        campi.remove("datiPagamentoCompleti");
+        campi.remove("datiTrasmissione");
+        campi.remove("datiTerzoIntermediario");
+        return new ImportazionePreview(
+            preview.formato(), preview.metodoEstrazione(), preview.tipoSuggerito(),
+            campi, preview.cedentePrestatore(), preview.cessionarioCommittente(),
+            preview.righe(), preview.riepiloghiIva(), preview.pagamenti(),
+            preview.veicolo(), preview.testoEstratto(), preview.avvisi()
+        );
+    }
+
+    private String sha256(MultipartFile file) throws IOException {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(contenuto));
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[32 * 1024];
+            try (InputStream input = file.getInputStream()) {
+                int letti;
+                while ((letti = input.read(buffer)) != -1) digest.update(buffer, 0, letti);
+            }
+            return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 non disponibile", e);
         }
@@ -198,7 +238,7 @@ public class CodaImportazioniService {
         private FileMemoriaMultipartFile(String nome, String tipo, byte[] contenuto) {
             this.nome = nome;
             this.tipo = tipo == null ? "application/octet-stream" : tipo;
-            this.contenuto = contenuto.clone();
+            this.contenuto = contenuto;
         }
 
         @Override public String getName() { return "file"; }
@@ -206,7 +246,7 @@ public class CodaImportazioniService {
         @Override public String getContentType() { return tipo; }
         @Override public boolean isEmpty() { return contenuto.length == 0; }
         @Override public long getSize() { return contenuto.length; }
-        @Override public byte[] getBytes() { return contenuto.clone(); }
+        @Override public byte[] getBytes() { return contenuto; }
         @Override public InputStream getInputStream() { return new java.io.ByteArrayInputStream(contenuto); }
         @Override public void transferTo(File dest) throws IOException { Files.write(dest.toPath(), contenuto); }
     }
