@@ -43,6 +43,12 @@ public class RevisioneIvaController {
         return service.storna(id, request.motivo());
     }
 
+    @PostMapping("/documenti/{documentoId}/prevalidazione-n5")
+    public Map<String, Object> prevalidaN5(@PathVariable Long documentoId,
+            @Valid @RequestBody PrevalidazioneMargineN5Request request) {
+        return service.prevalidaN5(documentoId, request);
+    }
+
     @PostMapping("/conferma-massiva")
     public Map<String, Object> confermaMassiva(@Valid @RequestBody RevisioneIvaMassivaRequest request) {
         return service.confermaMassiva(request);
