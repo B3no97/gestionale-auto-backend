@@ -44,19 +44,48 @@ class ConfermaMassivaImportazioniServiceTest {
             when(repository.findById(id)).thenReturn(Optional.of(e));
         }
         when(coda.conferma(eq(17L),any())).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT,"errore sintetico"));
+        when(repository.findAllBySha256(anyString())).thenAnswer(inv -> righe.values().stream()
+            .filter(e -> Objects.equals(e.getSha256(), inv.getArgument(0, String.class))).toList());
         when(coda.conferma(argThat((Long id)->id!=17L),any())).thenAnswer(inv->{
             Long id=inv.getArgument(0); DocumentoAmministrativo d=new DocumentoAmministrativo(); d.setId(id+1000);
             righe.get(id).setStato(ImportazioneDocumentale.Stato.REGISTRATA); righe.get(id).setDocumentoId(d.getId());
             return d;
         });
-        var result=service.conferma(new ImportazioneConfermaMassivaRequest(richiesti));
-        assertEquals(34,result.registrati());
-        assertEquals(1,result.errori());
-        assertEquals(15,result.bloccati());
-        assertEquals(50,result.richiesti());
+        int registrati=0, giaRegistrati=0, bloccati=0, errori=0, richiestiTotali=0;
+        for (int offset=0; offset<richiesti.size(); offset+=5) {
+            var blocco = richiesti.subList(offset, Math.min(offset+5, richiesti.size()));
+            var parziale = service.conferma(new ImportazioneConfermaMassivaRequest(blocco));
+            assertTrue(parziale.richiesti() <= 5);
+            registrati += parziale.registrati();
+            giaRegistrati += parziale.giaRegistrati();
+            bloccati += parziale.bloccati();
+            errori += parziale.errori();
+            richiestiTotali += parziale.richiesti();
+        }
+        assertEquals(34,registrati);
+        assertEquals(0,giaRegistrati);
+        assertEquals(1,errori);
+        assertEquals(15,bloccati);
+        assertEquals(50,richiestiTotali);
         verify(coda,times(35)).conferma(anyLong(),any());
     }
 
+
+
+    @Test
+    void rifiutaRichiestaMassivaOltreCinqueElementi() {
+        ImportazioneDocumentaleRepository repository=mock(ImportazioneDocumentaleRepository.class);
+        CodaImportazioniService coda=mock(CodaImportazioniService.class);
+        var service=new ConfermaMassivaImportazioniService(repository,coda,new com.fasterxml.jackson.databind.ObjectMapper());
+        var doc=new DocumentoRequest(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,null,"A",
+            LocalDate.of(2026,12,1),null,null,BigDecimal.ONE,BigDecimal.ZERO,BigDecimal.ONE,"EUR","test");
+        var item=new ImportazioneConfermaMassivaItemRequest(1L,new ImportazioneConfermaRequest(doc,null));
+        var request=new ImportazioneConfermaMassivaRequest(List.of(item,item,item,item,item,item));
+        ResponseStatusException errore=assertThrows(ResponseStatusException.class,()->service.conferma(request));
+        assertEquals(HttpStatus.BAD_REQUEST,errore.getStatusCode());
+        assertTrue(errore.getReason().contains("5 elementi"));
+        verifyNoInteractions(coda);
+    }
 
     @Test
     void tipologiaNonSupportataRestaBloccataAncheConDirezioneRiconosciuta() {
