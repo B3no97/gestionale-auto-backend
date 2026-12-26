@@ -93,6 +93,7 @@ Blocchi obbligatori:
 - BLOCCATO_NORMA / BLOCCATO_DOCUMENTI / BLOCCATO_PERIODO: non alimenta anteprima completa né registri.
 - Audit: utente, timestamp, documento/riga, XML originale, scelta precedente/nuova, aliquota, imponibile/imposta, detraibilità, motivo e riferimenti.
 - Periodo chiuso: nessuna modifica; rettifica solo con documento e periodo aperto, tramite storno/riapertura controllata.
+- Pulizia collaudi: archiviazione soft solo per documenti con numero o descrizione che iniziano esattamente con TEST-; blocco se esistono registrazioni IVA o operazioni margine attive; motivo e audit obbligatori. F24 e operazioni margine di test si annullano/stornano con modale in-app, mai con eliminazione.
 - Conferma massiva limitata a N5 coerenti e già corredati di veicolo e aliquota; batch piccolo, idempotente. Nessuna massiva per aliquote ordinarie o Natura diversa da N5.
 - L'anteprima dry-run non crea registrazioni, bozze, liquidazioni o F24. Una liquidazione precedente in bozza deve essere mostrata e gestita esplicitamente, mai ignorata o sovrascritta.
 
