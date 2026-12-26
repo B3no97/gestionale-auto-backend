@@ -63,6 +63,12 @@ class ImportazionePipelineH2IntegrationTest {
 
     @BeforeEach
     void collegaCreazioneDocumentoAlRepositoryH2() {
+        primeNote.deleteAll();
+        causali.deleteAll();
+        periodi.deleteAll();
+        documenti.deleteAll();
+        conti.deleteAll();
+        anagrafiche.deleteAll();
         when(amministrazione.creaDocumentoImportato(any(DocumentoRequest.class), anyString()))
             .thenAnswer(invocation -> {
                 DocumentoRequest request = invocation.getArgument(0);
@@ -98,7 +104,7 @@ class ImportazionePipelineH2IntegrationTest {
         assertEquals(1, documenti.count());
         assertEquals("CONTABILIZZATA", stato(acquisito));
         Long primaNotaId = primaNotaId(acquisito);
-        PrimaNota nota = primeNote.findById(primaNotaId).orElseThrow();
+        PrimaNota nota = primeNote.findWithDetailsById(primaNotaId).orElseThrow();
         assertEquals(StatoPrimaNota.CONTABILIZZATA, nota.getStato());
         assertEquals(3, nota.getRighe().size());
         assertEquals(new BigDecimal("122.00"), nota.getRighe().stream()
@@ -154,7 +160,7 @@ class ImportazionePipelineH2IntegrationTest {
             new ImportazioneConfermaRequest(documento, mapper.writeValueAsString(snapshot)));
 
         assertEquals("CONTABILIZZATA", stato(acquisito));
-        PrimaNota nota = primeNote.findById(primaNotaId(acquisito)).orElseThrow();
+        PrimaNota nota = primeNote.findWithDetailsById(primaNotaId(acquisito)).orElseThrow();
         assertEquals(StatoPrimaNota.CONTABILIZZATA, nota.getStato());
         assertEquals(new BigDecimal("122.00"), nota.getRighe().stream()
             .map(RigaPrimaNota::getDare).reduce(BigDecimal.ZERO, BigDecimal::add));
