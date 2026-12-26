@@ -77,7 +77,7 @@ public class DocumentoAmministrativo {
     /** Snapshot JSON dei dati strutturati estratti dal file originale (righe, IVA, pagamenti, veicolo, testo OCR). */
     @JsonIgnore
     @Lob
-    @Column(name = "dati_estratti")
+    @Column(name = "dati_estratti", columnDefinition = "LONGTEXT")
     private String datiEstratti;
 
     @Column(nullable = false, updatable = false)
