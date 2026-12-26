@@ -332,7 +332,7 @@ public class RevisioneIvaService {
         List<MargineGlobaleSimulator.Movimento> movimentiMargine = new ArrayList<>();
         List<String> anomalie = new ArrayList<>();
         int confermati = 0, nonConfermati = 0, documentiAnalizzati = 0;
-        PageRequest pageRequest = PageRequest.of(0, 5);
+        Pageable pageRequest = PageRequest.of(0, 5);
         Page<DocumentoAmministrativo> page;
         do {
           page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
