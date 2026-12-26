@@ -223,9 +223,6 @@ public class RevisioneIvaService {
                 if (nature.startsWith("N1") || nature.startsWith("N3") || nature.startsWith("N6")) {
                     blockers.add("Natura " + nature + " non è inclusa nel margine globale automatico: fuori campo, esportazioni e reverse charge richiedono un flusso fiscale dedicato e verifica del commercialista.");
                 }
-                if (nature.startsWith("N4") && !original.path("riferimentoNormativo").asText("").toLowerCase().contains("27-quinquies")) {
-                    blockers.add("Natura N4: per l'acquisto veicolo nel margine serve evidenza dell'esenzione ex art. 10, n. 27-quinquies; altrimenti non è ammesso il passaggio automatico al registro margine.");
-                }
                 if (row.classificazione().startsWith("SPESA_ACCESSORIA_MARGINE")
                         && !"ACCESSORIA_ACQUISTO".equals(row.tipoSpesa())) {
                     blockers.add("La spesa accessoria può entrare nel margine solo se documentata come costo della fase di acquisto/riattazione, non come costo di vendita.");
