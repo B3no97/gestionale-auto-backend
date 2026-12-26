@@ -862,7 +862,10 @@ public class RevisioneIvaService {
     public Map<String, Object> rianalizzaSnapshot(LocalDate dal, LocalDate al) {
         validaPeriodo(dal, al);
         int analizzati = 0, corretti = 0, invariati = 0, nonRianalizzabili = 0;
-        Map<String, BigDecimal> prima = new TreeMap<>(), dopo = new TreeMap<>();
+        Map<String, BigDecimal> primaImponibili = new TreeMap<>(), primaImposte = new TreeMap<>();
+        Map<String, Integer> primaConteggi = new TreeMap<>();
+        Map<String, BigDecimal> dopoImponibili = new TreeMap<>(), dopoImposte = new TreeMap<>();
+        Map<String, Integer> dopoConteggi = new TreeMap<>();
         Pageable pageable = PageRequest.of(0, 25);
         Page<DocumentoAmministrativo> page;
         do {
@@ -896,7 +899,7 @@ public class RevisioneIvaService {
                 }
 
                 JsonNode current = root.path("riepiloghiIva");
-                accumulaRiepiloghi(prima, current);
+                accumulaRiepiloghi(primaImponibili, primaImposte, primaConteggi, current);
                 ArrayNode recovered = mapper.createArrayNode();
                 if (sourceSummaries.isArray()) sourceSummaries.forEach(node -> recovered.add(normalizzaRiepilogo(node)));
                 else recovered.add(normalizzaRiepilogo(sourceSummaries));
@@ -921,12 +924,14 @@ public class RevisioneIvaService {
                     documenti.save(documento);
                     corretti++;
                 } else invariati++;
-                accumulaRiepiloghi(dopo, recovered);
+                accumulaRiepiloghi(dopoImponibili, dopoImposte, dopoConteggi, recovered);
             }
             if (page.hasNext()) pageable = page.nextPageable();
         } while (page.hasNext());
         return Map.of("analizzati", analizzati, "corretti", corretti, "invariati", invariati,
-            "nonRianalizzabili", nonRianalizzabili, "anteprimaPrima", prima, "anteprimaDopo", dopo,
+            "nonRianalizzabili", nonRianalizzabili,
+            "anteprimaPrima", riepilogoRianalisi(primaImponibili, primaImposte, primaConteggi),
+            "anteprimaDopo", riepilogoRianalisi(dopoImponibili, dopoImposte, dopoConteggi),
             "idempotente", true, "soloSnapshot", true, "nessunaDuplicazione", true,
             "nota", "Riconcilia lo snapshot strutturato archiviato con DatiBeniServiziCompleti/XMLCompleto. Non legge né modifica registrazioni, liquidazioni o dati contabili reali.");
     }
@@ -1079,13 +1084,33 @@ public class RevisioneIvaService {
             + (nature == null || nature.isBlank() ? "NATURA_ASSENTE" : nature.trim().toUpperCase(Locale.ROOT));
     }
 
-    private void accumulaRiepiloghi(Map<String, BigDecimal> totals, JsonNode rows) {
+    private void accumulaRiepiloghi(Map<String, BigDecimal> imponibili, Map<String, BigDecimal> imposte,
+            Map<String, Integer> conteggi, JsonNode rows) {
         if (!rows.isArray()) return;
         for (JsonNode row : rows) {
-            String key = chiaveIvaSnapshot(row.path("aliquotaIva").asText(null), row.path("natura").asText(null));
+            String key = chiaveRiepilogoSnapshot(row);
             BigDecimal base = dec(row.path("imponibile"));
-            if (base != null) totals.merge(key, base, BigDecimal::add);
+            BigDecimal tax = dec(row.path("imposta"));
+            if (base != null) imponibili.merge(key, base, BigDecimal::add);
+            if (tax != null) imposte.merge(key, tax, BigDecimal::add);
+            conteggi.merge(key, 1, Integer::sum);
         }
+    }
+
+    private String chiaveRiepilogoSnapshot(JsonNode row) {
+        return chiaveIvaSnapshot(row.path("aliquotaIva").asText(null), row.path("natura").asText(null))
+            + "|ESIGIBILITA_" + (row.path("esigibilitaIva").asText("").isBlank()
+                ? "ASSENTE" : row.path("esigibilitaIva").asText(""));
+    }
+
+    private Map<String, Object> riepilogoRianalisi(Map<String, BigDecimal> imponibili,
+            Map<String, BigDecimal> imposte, Map<String, Integer> conteggi) {
+        BigDecimal totalBase = imponibili.values().stream().reduce(ZERO, BigDecimal::add);
+        BigDecimal totalTax = imposte.values().stream().reduce(ZERO, BigDecimal::add);
+        return Map.of("imponibiliPerGruppo", imponibili, "impostePerGruppo", imposte,
+            "riepiloghiPerGruppo", conteggi, "numeroRiepiloghi", conteggi.values().stream().mapToInt(Integer::intValue).sum(),
+            "totaleImponibile", money(totalBase), "totaleImposta", money(totalTax),
+            "totaleImponibilePiuImposta", money(totalBase.add(totalTax)));
     }
 
     private boolean quadraturaSnapshotUguale(JsonNode current, Map<String, Object> expected) {
