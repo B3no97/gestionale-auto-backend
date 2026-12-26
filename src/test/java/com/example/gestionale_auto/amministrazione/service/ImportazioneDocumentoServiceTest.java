@@ -265,7 +265,7 @@ class ImportazioneDocumentoServiceTest {
               <FatturaElettronicaBody>
                 <DatiGenerali><DatiGeneraliDocumento>
                   <TipoDocumento>TD01</TipoDocumento><Divisa>EUR</Divisa><Data>2026-07-03</Data>
-                  <Numero>SYN-001</Numero><ImportoTotaleDocumento>246.00</ImportoTotaleDocumento>
+                  <Numero>SYN-001</Numero><DatiBollo><BolloVirtuale>SI</BolloVirtuale><ImportoBollo>2.00</ImportoBollo></DatiBollo><ImportoTotaleDocumento>248.01</ImportoTotaleDocumento>
                 </DatiGeneraliDocumento></DatiGenerali>
                 <DatiBeniServizi>
                   <DettaglioLinee><NumeroLinea>1</NumeroLinea><Quantita>2.00</Quantita><PrezzoUnitario>55.00</PrezzoUnitario><ScontoMaggiorazione><Tipo>SC</Tipo><Importo>10.00</Importo></ScontoMaggiorazione><PrezzoTotale>100.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
@@ -273,7 +273,7 @@ class ImportazioneDocumentoServiceTest {
                   <DettaglioLinee><NumeroLinea>3</NumeroLinea><Quantita>1.00</Quantita><PrezzoUnitario>10.40</PrezzoUnitario><PrezzoTotale>10.40</PrezzoTotale><AliquotaIVA>0.00</AliquotaIVA><Natura>N4</Natura></DettaglioLinee>
                   <DettaglioLinee><NumeroLinea>4</NumeroLinea><Quantita>1.00</Quantita><PrezzoUnitario>50.00</PrezzoUnitario><PrezzoTotale>50.00</PrezzoTotale><AliquotaIVA>0.00</AliquotaIVA><Natura>N5</Natura></DettaglioLinee>
                   <DettaglioLinee><NumeroLinea>5</NumeroLinea><Quantita>1.00</Quantita><PrezzoUnitario>39.64</PrezzoUnitario><PrezzoTotale>39.64</PrezzoTotale><AliquotaIVA>10.00</AliquotaIVA></DettaglioLinee>
-                  <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
+                  <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta><Arrotondamento>0.01</Arrotondamento><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
                   <DatiRiepilogo><AliquotaIVA>0.00</AliquotaIVA><Natura>N1</Natura><ImponibileImporto>20.00</ImponibileImporto><Imposta>0.00</Imposta><SpeseAccessorie>5.00</SpeseAccessorie><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
                   <DatiRiepilogo><AliquotaIVA>0.00</AliquotaIVA><Natura>N4</Natura><ImponibileImporto>10.40</ImponibileImporto><Imposta>0.00</Imposta><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
                   <DatiRiepilogo><AliquotaIVA>0.00</AliquotaIVA><Natura>N5</Natura><ImponibileImporto>50.00</ImponibileImporto><Imposta>0.00</Imposta><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
@@ -295,7 +295,10 @@ class ImportazioneDocumentoServiceTest {
         assertEquals(true, q.get("coerenteTotaleDocumento"));
         assertEquals(new java.math.BigDecimal("220.04"), q.get("imponibileRiepiloghi"));
         assertEquals(new java.math.BigDecimal("25.96"), q.get("impostaRiepiloghi"));
-        assertEquals(new java.math.BigDecimal("246.00"), q.get("totaleCalcolato"));
+        assertEquals(new java.math.BigDecimal("248.01"), q.get("totaleCalcolato"));
+        assertEquals(new java.math.BigDecimal("0.01"), q.get("arrotondamentoRiepiloghi"));
+        assertEquals(new java.math.BigDecimal("2.00"), q.get("bolloEsplicito"));
+        assertTrue(preview.avvisi().stream().noneMatch(a -> a.contains("diverso da imponibile + imposta")));
     }
 
     @Test
