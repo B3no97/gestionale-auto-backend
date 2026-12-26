@@ -112,8 +112,8 @@ public class StorageDocumentiService {
                 R2StorageService r2 = r2Storage.getIfAvailable();
                 String key = r2 == null ? null : r2.privateDocumentKey(path);
                 if (key != null) r2.deletePrivateDocument(key);
-            } catch (Exception ignored) {
-                // L'eventuale oggetto orfano viene segnalato nei log dal chiamante.
+            } catch (Exception e) {
+                log.warn("Eliminazione allegato R2 non riuscita: eccezione={}", e.getClass().getSimpleName());
             }
             return;
         }
@@ -130,8 +130,8 @@ public class StorageDocumentiService {
                     throw new IOException("Storage delete HTTP " + response.code());
                 }
             }
-        } catch (Exception ignored) {
-            // L'eventuale oggetto orfano viene segnalato nei log dal chiamante.
+        } catch (Exception e) {
+            log.warn("Eliminazione allegato Supabase legacy non riuscita: eccezione={}", e.getClass().getSimpleName());
         }
     }
 
