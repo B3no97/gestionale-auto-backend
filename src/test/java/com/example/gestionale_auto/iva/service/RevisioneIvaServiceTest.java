@@ -1193,6 +1193,41 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void rianalisiQ4VenditaSingolaSuSnapshotLegacyEIdempotente() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo sale = document();
+        sale.setId(97L);
+        sale.setTipo(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        sale.setDataDocumento(LocalDate.of(2026, 11, 12));
+        ObjectMapper mapper = new ObjectMapper();
+        var root = mapper.readTree(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","importoTotaleDocumento":"190.32",
+              "datiBeniServiziCompleti":{
+                "DettaglioLinee":[{"NumeroLinea":"1","AliquotaIVA":"22.00","PrezzoTotale":"156.00"}],
+                "DatiRiepilogo":[{"AliquotaIVA":"22.00","ImponibileImporto":"156.00","Imposta":"34.32","EsigibilitaIVA":"I"}]}},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"156.00","imposta":"34.32","esigibilitaIva":"I"}]}
+            """));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) root.path("campiDocumento")).put("versioneParserIva", 1);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) root.path("campiDocumento")).remove("quadraturaIva");
+        sale.setDatiEstratti(mapper.writeValueAsString(root));
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(LocalDate.of(2026, 10, 1)), eq(LocalDate.of(2026, 12, 31)), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(sale), PageRequest.of(0, 25), 1));
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+
+        Map<String, Object> first = service.rianalizzaSnapshot(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31));
+        Map<String, Object> retry = service.rianalizzaSnapshot(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 12, 31));
+
+        assertEquals(1, first.get("analizzati"));
+        assertEquals(1, first.get("corretti"));
+        assertEquals(1, retry.get("invariati"));
+        assertEquals(0, retry.get("corretti"));
+        verify(documents, times(1)).save(sale);
+    }
+
+    @Test
     void q4VenditaSingolaNonConfermataProduceDueScenariNumericiAlternativiSenzaDoppioConteggio() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo sale = document();
