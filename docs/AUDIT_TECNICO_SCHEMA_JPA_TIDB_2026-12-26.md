@@ -30,6 +30,42 @@ Nel codice sono presenti 27 entità JPA corrispondenti a 27 tabelle dell'inventa
 | Contabilità | `ContoContabile`, `CausaleContabile`, `RigaCausaleContabile`, `PrimaNota`, `RigaPrimaNota`, `PeriodoContabile`, `EventoPeriodoContabile` |
 | IVA | `ConfigurazioneIva`, `RegimeIvaVeicolo`, `OperazioneMargineIva`, `EventoOperazioneMargineIva`, `RegistrazioneIva`, `RigaRegistrazioneIva`, `EventoRegistrazioneIva`, `LiquidazionePeriodicaIva`, `LiquidazioneMargineGlobale`, `MovimentoF24` |
 
+### 2.2 Matrice entità → tabella
+
+La colonna `schema` riporta il valore dichiarato nell'annotazione `@Table`; `—` significa che l'entità usa il catalogo/database predefinito della connessione.
+
+| Entità Java | Tabella TiDB | `schema` dichiarato |
+|---|---|---|
+| `AnagraficaAmministrativa` | `admin_anagrafiche` | `gestionale_auto` |
+| `DocumentoAmministrativo` | `admin_documenti` | `gestionale_auto` |
+| `AllegatoAmministrativo` | `admin_documenti_allegati` | `gestionale_auto` |
+| `ImportazioneDocumentale` | `importazioni_documentali` | `gestionale_auto` |
+| `ContoContabile` | `conti_contabili` | `gestionale_auto` |
+| `CausaleContabile` | `causali_contabili` | `gestionale_auto` |
+| `RigaCausaleContabile` | `causali_contabili_righe` | `gestionale_auto` |
+| `PrimaNota` | `prima_nota` | `gestionale_auto` |
+| `RigaPrimaNota` | `prima_nota_righe` | `gestionale_auto` |
+| `PeriodoContabile` | `periodi_contabili` | `gestionale_auto` |
+| `EventoPeriodoContabile` | `periodi_contabili_eventi` | `gestionale_auto` |
+| `ConfigurazioneIva` | `iva_configurazioni` | `gestionale_auto` |
+| `RegimeIvaVeicolo` | `iva_regimi_veicoli` | `gestionale_auto` |
+| `OperazioneMargineIva` | `iva_operazioni_margine` | `gestionale_auto` |
+| `EventoOperazioneMargineIva` | `iva_operazioni_margine_eventi` | `gestionale_auto` |
+| `RegistrazioneIva` | `iva_registrazioni` | `gestionale_auto` |
+| `RigaRegistrazioneIva` | `iva_registrazioni_righe` | `gestionale_auto` |
+| `EventoRegistrazioneIva` | `iva_registrazioni_eventi` | `gestionale_auto` |
+| `LiquidazionePeriodicaIva` | `iva_liquidazioni_periodiche` | `gestionale_auto` |
+| `LiquidazioneMargineGlobale` | `iva_liquidazioni_margine_globale` | `gestionale_auto` |
+| `MovimentoF24` | `iva_movimenti_f24` | `gestionale_auto` |
+| `Auto` | `auto` | `gestionale_auto` |
+| `User` | `users` | `gestionale_auto` |
+| `AutoVetrina` | `auto_vetrina` | — |
+| `AutoVetrinaImmagine` | `auto_vetrina_immagini` | — |
+| `Movimento` | `movimenti_veicolo` | — |
+| `TransazionePermuta` | `transazioni_permuta` | — |
+
+Quindi 23 entità dichiarano `schema = "gestionale_auto"` e 4 non dichiarano schema. Questa matrice descrive il mapping sorgente, non prova il namespace effettivamente usato dalle query SQL a runtime.
+
 ## 3. Discrepanza schema/catalogo
 
 Il database verificato è `gestionale-auto-prod`. Nel codice 23 entità dichiarano `@Table(schema = "gestionale_auto")`; quattro entità operative non dichiarano schema e dipendono dal database/catalogo selezionato dalla connessione.
