@@ -980,6 +980,12 @@ public class RevisioneIvaService {
         BigDecimal taxable = ZERO, tax = ZERO, rounding = ZERO;
         for (JsonNode row : summaries) {
             String key = chiaveIvaSnapshot(row.path("aliquotaIva").asText(null), row.path("natura").asText(null));
+            BigDecimal summaryRate = dec(row.path("aliquotaIva"));
+            if (row.path("natura").asText("").toUpperCase(Locale.ROOT).startsWith("N1")
+                    && summaryRate != null && summaryRate.signum() > 0) {
+                linesComplete = false;
+                anomalies.add("Natura N1 con AliquotaIVA positiva: codice Natura e aliquota incompatibili.");
+            }
             BigDecimal base = dec(row.path("imponibile")), vat = dec(row.path("imposta"));
             if (base == null || vat == null) { linesComplete = false; anomalies.add("DatiRiepilogo incompleto."); continue; }
             taxable = taxable.add(base); tax = tax.add(vat);
