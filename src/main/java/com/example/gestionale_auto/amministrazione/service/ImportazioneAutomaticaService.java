@@ -1,6 +1,7 @@
 package com.example.gestionale_auto.amministrazione.service;
 
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
+import com.example.gestionale_auto.amministrazione.dto.AutomazioneContabileView;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.contabilita.dto.PropostaContabileAutomaticaResponse;
 import com.example.gestionale_auto.contabilita.dto.PrimaNotaResponse;
@@ -49,6 +50,21 @@ public class ImportazioneAutomaticaService {
                 "È possibile riprovare soltanto un documento con automazione contabile DA_VERIFICARE.");
         }
         return automatizzaContabilita(documentoId);
+    }
+
+    /** Restituisce uno snapshot stabile e tipizzato dello stato di automazione. */
+    public AutomazioneContabileView statoAutomazione(Long documentoId) {
+        DocumentoAmministrativo documento = transazioni.caricaDocumento(documentoId);
+        JsonNode esito = leggiSnapshot(documento.getDatiEstratti()).path("automazioneContabile");
+        String stato = esito.path("stato").asText("IN_ATTESA");
+        Long primaNotaId = esito.hasNonNull("primaNotaId") ? esito.path("primaNotaId").asLong() : null;
+        Long causaleId = esito.hasNonNull("causaleId") ? esito.path("causaleId").asLong() : null;
+        String codiceCausale = esito.hasNonNull("codiceCausale") ? esito.path("codiceCausale").asText() : null;
+        String motivazione = esito.hasNonNull("motivazione") ? esito.path("motivazione").asText() : null;
+        boolean richiesta = esito.path("autocontabilizzazioneRichiesta").asBoolean(false);
+        boolean contabilizzata = "CONTABILIZZATA".equals(stato);
+        return new AutomazioneContabileView(stato, motivazione, primaNotaId, causaleId,
+            codiceCausale, richiesta, contabilizzata, "DA_VERIFICARE".equals(stato));
     }
 
     private DocumentoAmministrativo automatizzaContabilita(Long documentoId) {
