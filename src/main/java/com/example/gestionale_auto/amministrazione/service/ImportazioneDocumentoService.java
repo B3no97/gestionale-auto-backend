@@ -539,21 +539,27 @@ public class ImportazioneDocumentoService {
             BigDecimal righeNetto = imponibiliRighe.getOrDefault(key, BigDecimal.ZERO);
             BigDecimal spese = spesePerGruppo.getOrDefault(key, BigDecimal.ZERO);
             BigDecimal riepilogo = imponibiliRiepiloghi.getOrDefault(key, BigDecimal.ZERO);
-            BigDecimal atteso = righeNetto.add(spese);
-            BigDecimal delta = atteso.subtract(riepilogo);
+            BigDecimal deltaSenzaSpese = righeNetto.subtract(riepilogo);
+            BigDecimal deltaConSpese = righeNetto.add(spese).subtract(riepilogo);
+            boolean speseGiaNelleRighe = deltaSenzaSpese.abs().compareTo(tolleranza) <= 0;
+            boolean speseDaAggiungere = deltaConSpese.abs().compareTo(tolleranza) <= 0;
+            boolean gruppoCoerente = speseGiaNelleRighe || speseDaAggiungere;
+            BigDecimal delta = speseGiaNelleRighe ? deltaSenzaSpese : deltaConSpese;
             Map<String, Object> gruppo = new LinkedHashMap<>();
             gruppo.put("chiaveAliquotaNatura", key);
             gruppo.put("imponibileDettaglioLinee", righeNetto);
             gruppo.put("speseAccessorieRiepilogo", spese);
+            gruppo.put("speseAccessorieGiaIncluseNelleRighe", speseGiaNelleRighe);
             gruppo.put("imponibileRiepilogo", riepilogo);
             gruppo.put("differenza", delta);
-            gruppo.put("coerente", delta.abs().compareTo(tolleranza) <= 0);
+            gruppo.put("coerente", gruppoCoerente);
             gruppi.add(gruppo);
-            if (delta.abs().compareTo(tolleranza) > 0) {
+            if (!gruppoCoerente) {
                 righeCoerenti = false;
                 anomalie.add("Gruppo " + key + ": DettaglioLinee " + righeNetto.toPlainString()
-                    + " + spese accessorie " + spese.toPlainString() + " != DatiRiepilogo "
-                    + riepilogo.toPlainString() + " (differenza " + delta.toPlainString() + ").");
+                    + " con o senza spese accessorie " + spese.toPlainString() + " non quadra con DatiRiepilogo "
+                    + riepilogo.toPlainString() + " (delta senza spese " + deltaSenzaSpese.toPlainString()
+                    + ", con spese " + deltaConSpese.toPlainString() + ").");
             }
         }
         if (!riepiloghiCompleti) righeCoerenti = false;
@@ -563,13 +569,29 @@ public class ImportazioneDocumentoService {
         if (bollo == null) { componentiEspliciteComplete = false; anomalie.add("ImportoBollo presente ma non numerico."); bollo = BigDecimal.ZERO; }
         if (cassa == null) { componentiEspliciteComplete = false; anomalie.add("ImportoContributoCassa presente ma non numerico."); cassa = BigDecimal.ZERO; }
         BigDecimal totale = decimaleEstratto(totaleDichiarato);
-        BigDecimal calcolato = imponibileRiepiloghi.add(impostaRiepiloghi).add(arrotondamenti).add(bollo).add(cassa);
+        BigDecimal baseTotale = imponibileRiepiloghi.add(impostaRiepiloghi).add(arrotondamenti);
+        List<Map<String, Object>> candidatiTotale = new ArrayList<>();
+        if (totale != null && componentiEspliciteComplete) {
+            boolean[] bolloOpzioni = bollo.signum() == 0 ? new boolean[]{false} : new boolean[]{false, true};
+            boolean[] cassaOpzioni = cassa.signum() == 0 ? new boolean[]{false} : new boolean[]{false, true};
+            for (boolean aggiungiBollo : bolloOpzioni) for (boolean aggiungiCassa : cassaOpzioni) {
+                BigDecimal candidate = baseTotale.add(aggiungiBollo ? bollo : BigDecimal.ZERO)
+                    .add(aggiungiCassa ? cassa : BigDecimal.ZERO);
+                if (candidate.subtract(totale).abs().compareTo(tolleranza) <= 0) {
+                    candidatiTotale.add(Map.of("totale", candidate, "bolloAggiunto", aggiungiBollo, "cassaAggiunta", aggiungiCassa));
+                }
+            }
+        }
+        boolean totaleCoerente = candidatiTotale.size() == 1;
+        BigDecimal calcolato = candidatiTotale.size() == 1
+            ? (BigDecimal) candidatiTotale.get(0).get("totale") : baseTotale;
         BigDecimal deltaTotale = totale == null ? null : calcolato.subtract(totale);
-        boolean totaleCoerente = componentiEspliciteComplete && deltaTotale != null && deltaTotale.abs().compareTo(tolleranza) <= 0;
         if (!totaleCoerente) anomalie.add(totale == null
             ? "ImportoTotaleDocumento assente o non numerico."
-            : "ImportoTotaleDocumento " + totale.toPlainString() + " diverso da imponibile+imposta+arrotondamenti+bollo+cassa "
-                + calcolato.toPlainString() + " (differenza " + deltaTotale.toPlainString() + ").");
+            : candidatiTotale.size() > 1
+                ? "Quadratura totale ambigua: più combinazioni di bollo/cassa coincidono con ImportoTotaleDocumento."
+                : "ImportoTotaleDocumento non coincide con imponibili+imposte+arrotondamenti e componenti esplicite; differenza "
+                    + deltaTotale.toPlainString() + ".");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("versione", 2);
         result.put("numeroRiepiloghi", riepiloghi.size());
@@ -584,6 +606,7 @@ public class ImportazioneDocumentoService {
         result.put("totaleCalcolato", calcolato);
         result.put("totaleDichiarato", totale);
         result.put("differenzaTotale", deltaTotale);
+        result.put("componentiTotale", candidatiTotale.size() == 1 ? candidatiTotale.get(0) : Map.of("esito", "NON_RICONCILIATO_O_AMBIGUO"));
         result.put("gruppi", gruppi);
         result.put("tolleranza", tolleranza);
         result.put("coerenteRigheRiepiloghi", righeCoerenti);
