@@ -5,6 +5,7 @@ Endpoint stateless `POST /api/contabilita/simulazioni/margine-globale-trimestral
 
 ## Ipotesi tecniche
 - Tutte le vetture incluse sono già state classificate come ammissibili al regime del margine globale.
+- La scrittura acquisto propone provvisoriamente Dare stock veicoli; questa scelta presuppone inventario permanente ed è solo un modello di anteprima finché il commercialista non decide tra inventario permanente/periodico e criterio di valutazione.
 - Trimestre solare; importi lordi a centesimi; aliquota passata esplicitamente, senza default.
 - Margine = vendite lorde - acquisti lordi ammessi - spese di riparazione/accessorie ammesse nel trimestre.
 - Le spese ammesse richiedono tipo RIPARAZIONE/ACCESSORIA, flag esplicito e veicolo collegato. Altre spese escluse dal calcolo e segnalate.
