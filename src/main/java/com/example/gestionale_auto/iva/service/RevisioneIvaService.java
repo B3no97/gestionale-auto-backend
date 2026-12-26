@@ -7,7 +7,9 @@ import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaMassivaRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest.RigaRevisioneIvaRequest;
 import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
+import com.example.gestionale_auto.iva.model.StatoLiquidazioneMargineGlobale;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
+import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -38,6 +40,7 @@ public class RevisioneIvaService {
 
     private final DocumentoAmministrativoRepository documenti;
     private final LiquidazionePeriodicaIvaRepository liquidazioni;
+    private final LiquidazioneMargineGlobaleRepository liquidazioniMargine;
     private final ObjectMapper mapper;
     private final MargineGlobaleSimulator simulatoreMargine;
 
@@ -404,8 +407,10 @@ public class RevisioneIvaService {
     }
 
     private void verificaPeriodoAperto(LocalDate data) {
-        if (data != null && liquidazioni.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
-                StatoLiquidazionePeriodicaIva.CONFERMATA, data, data)) {
+        if (data != null && (liquidazioni.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+                StatoLiquidazionePeriodicaIva.CONFERMATA, data, data)
+            || liquidazioniMargine.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+                StatoLiquidazioneMargineGlobale.CONFERMATA, data, data))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Il periodo IVA è chiuso: la revisione è bloccata.");
         }
     }
