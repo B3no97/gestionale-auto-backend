@@ -833,10 +833,16 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativo d = document();
         d.setDatiEstratti(snapshotConQuadratura("""
             {"riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00"}],
-             "campiDocumento":{"datiBeniServiziCompleti":{"DatiRiepilogo":[
-              {"AliquotaIVA":"22.00","ImponibileImporto":"100.00","Imposta":"22.00","EsigibilitaIVA":"I"},
-              {"AliquotaIVA":"0.00","Natura":"N5","ImponibileImporto":"50.00","Imposta":"0.00","EsigibilitaIVA":"I","RiferimentoNormativo":"Regime del margine"}
-            ]}}}
+             "campiDocumento":{"importoTotaleDocumento":"172.00",
+              "datiBeniServiziCompleti":{
+               "DettaglioLinee":[
+                {"NumeroLinea":"1","AliquotaIVA":"22.00","PrezzoTotale":"100.00"},
+                {"NumeroLinea":"2","AliquotaIVA":"0.00","Natura":"N5","PrezzoTotale":"50.00"}
+               ],
+               "DatiRiepilogo":[
+                {"AliquotaIVA":"22.00","ImponibileImporto":"100.00","Imposta":"22.00","EsigibilitaIVA":"I"},
+                {"AliquotaIVA":"0.00","Natura":"N5","ImponibileImporto":"50.00","Imposta":"0.00","EsigibilitaIVA":"I","RiferimentoNormativo":"Regime del margine"}
+               ]}}}
             """));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
@@ -850,11 +856,11 @@ class RevisioneIvaServiceTest {
         assertEquals(2, recovered.size());
         assertEquals("N5", recovered.get(1).path("natura").asText());
         assertEquals("Regime del margine", recovered.get(1).path("riferimentoNormativo").asText());
-        assertEquals(1, first.get("riepiloghiRecuperati"));
+        assertEquals(1, first.get("corretti"));
 
         Map<String, Object> second = service.rianalizzaSnapshot(DAL, AL);
         assertEquals(1, second.get("invariati"));
-        assertEquals(0, second.get("riepiloghiRecuperati"));
+        assertEquals(0, second.get("corretti"));
         verify(documents, times(1)).save(d);
     }
 
