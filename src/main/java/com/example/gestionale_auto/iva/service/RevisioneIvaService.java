@@ -518,8 +518,7 @@ public class RevisioneIvaService {
 
     private boolean coerenteClassificazione(String classification, String treatment, String direction) {
         if ("SPESA_RIPARAZIONE_MARGINE".equals(classification) || "SPESA_ACCESSORIA_MARGINE".equals(classification)) {
-            return "ACQUISTO".equals(direction)
-                && ("ORDINARIO".equals(treatment) || "REGIME_MARGINE".equals(treatment));
+            return "ACQUISTO".equals(direction) && TRATTAMENTI.contains(treatment) && !"DA_VERIFICARE".equals(treatment);
         }
         if (classification.contains("MARGINE")) {
             if (!"REGIME_MARGINE".equals(treatment)) return false;
