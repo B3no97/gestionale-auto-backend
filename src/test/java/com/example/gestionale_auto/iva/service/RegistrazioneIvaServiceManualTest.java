@@ -55,7 +55,13 @@ class RegistrazioneIvaServiceManualTest {
         assertEquals(new BigDecimal("-100.00"), result.righe().get(0).imponibile());
         assertEquals(new BigDecimal("-22.00"), result.righe().get(0).imposta());
         verify(registrations).save(any());
+        verify(documents).save(doc);
         verify(events).save(any());
+        try {
+            var snapshot = new ObjectMapper().readTree(doc.getDatiEstratti());
+            assertEquals(1, snapshot.path("riepiloghiIvaManuali").size());
+            assertEquals("INSERIMENTO_MANUALE", snapshot.path("origineRiepiloghiIva").asText());
+        } catch (Exception e) { fail(e); }
     }
 
     @Test
