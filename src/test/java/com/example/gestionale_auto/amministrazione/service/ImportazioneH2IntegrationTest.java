@@ -130,7 +130,10 @@ class ImportazioneH2IntegrationTest {
         assertEquals(31, entries.keySet().stream().filter(n -> n.endsWith(".xml")
             && !n.endsWith("_metaDato.xml") && !n.endsWith(".xml.p7m_metaDato.xml")).count());
         assertEquals(19, entries.keySet().stream().filter(n -> n.endsWith(".xml.p7m")).count());
-        assertEquals(50, entries.keySet().stream().filter(n -> n.endsWith("_metaDato.xml")).count());
+        assertEquals(31, entries.keySet().stream()
+            .filter(n -> n.endsWith("_metaDato.xml") && !n.endsWith(".xml.p7m_metaDato.xml")).count());
+        assertEquals(19, entries.keySet().stream()
+            .filter(n -> n.endsWith(".xml.p7m_metaDato.xml")).count());
 
         MockMultipartFile archivio = zipBytes(entries);
         var prima = coda.acquisisciZip(archivio);
