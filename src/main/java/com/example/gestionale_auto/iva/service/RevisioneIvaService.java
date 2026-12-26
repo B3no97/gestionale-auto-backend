@@ -252,6 +252,60 @@ public class RevisioneIvaService {
     }
 
     @Transactional
+    public Map<String, Object> prevalidaN5(Long documentoId,
+            com.example.gestionale_auto.iva.dto.PrevalidazioneMargineN5Request request) {
+        DocumentoAmministrativo documento = documenti.findByIdForUpdate(documentoId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
+        verificaPeriodoAperto(documento.getDataDocumento());
+        ObjectNode root = snapshot(documento.getDatiEstratti());
+        JsonNode rows = righeIvaDocumento(root);
+        String direction = root.path("direzioneConfermata").asText(
+            root.path("campiDocumento").path("direzioneSuggerita").asText(""));
+        if (request == null || request.veicoloId() == null || request.veicoloId().isBlank()
+                || request.aliquotaMargine() == null || request.aliquotaMargine().signum() <= 0
+                || request.aliquotaMargine().compareTo(new BigDecimal("100")) >= 0
+                || request.motivo() == null || request.motivo().isBlank()
+                || !Set.of("ACQUISTO", "VENDITA").contains(direction)
+                || (documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+                    && documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_VENDITA)
+                || !rows.isArray() || rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Prevalidazione N5 richiede fattura acquisto/vendita, direzione certa, veicolo, aliquota e motivo.");
+        }
+        for (JsonNode row : rows) {
+            if (!"N5".equalsIgnoreCase(row.path("natura").asText(""))
+                    || dec(row.path("imposta")) == null || dec(row.path("imposta")).signum() != 0
+                    || !"I".equalsIgnoreCase(row.path("esigibilitaIva").asText("I"))) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Prevalidazione massiva consentita solo per documenti composti esclusivamente da righe N5 con imposta zero ed esigibilità immediata.");
+            }
+        }
+        JsonNode previous = root.path("prevalidazioneMargineN5");
+        ObjectNode validated = mapper.createObjectNode();
+        validated.put("ammessaAlMargine", true);
+        validated.put("veicoloId", request.veicoloId());
+        validated.put("aliquotaMargine", request.aliquotaMargine());
+        validated.put("direzione", direction);
+        validated.put("utente", utenteCorrente());
+        validated.put("data", Instant.now().toString());
+        validated.put("motivo", request.motivo());
+        root.set("prevalidazioneMargineN5", validated);
+        ArrayNode audit = root.withArray("auditRevisioneIva");
+        ObjectNode event = mapper.createObjectNode();
+        event.put("utente", utenteCorrente());
+        event.put("data", Instant.now().toString());
+        event.put("azione", "PREVALIDAZIONE_N5_MARGINE");
+        event.put("motivo", request.motivo());
+        if (!previous.isMissingNode() && !previous.isNull()) event.set("prima", previous.deepCopy());
+        event.set("dopo", validated.deepCopy());
+        audit.add(event);
+        documenti.save(documento.toBuilder().datiEstratti(serializza(root)).build());
+        return Map.of("documentoId", documentoId, "prevalidata", true,
+            "veicoloId", request.veicoloId(), "aliquotaMargine", request.aliquotaMargine(),
+            "nota", "Prevalidazione N5 salvata con audit; non è una conferma IVA e non alimenta registri o liquidazioni.");
+    }
+
+    @Transactional
     public Map<String, Object> confermaMassiva(RevisioneIvaMassivaRequest request) {
         if (request == null || request.dal() == null || request.al() == null || request.dal().isAfter(request.al())
                 || request.documentoIds() == null || request.documentoIds().isEmpty()
@@ -277,8 +331,13 @@ public class RevisioneIvaService {
                     && (d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
                         || d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
                 List<RigaRevisioneIvaRequest> rows = new ArrayList<>();
-                String vehicleId = root.path("campiDocumento").path("veicoloId").asText("");
-                BigDecimal marginRate = dec(root.path("campiDocumento").path("aliquotaMargine"));
+                JsonNode prevalidation = root.path("prevalidazioneMargineN5");
+                String vehicleId = prevalidation.path("veicoloId").asText(root.path("campiDocumento").path("veicoloId").asText(""));
+                BigDecimal marginRate = dec(prevalidation.path("aliquotaMargine"));
+                if (marginRate == null) marginRate = dec(root.path("campiDocumento").path("aliquotaMargine"));
+                boolean eligibilityDocumented = prevalidation.path("ammessaAlMargine").asBoolean(
+                    root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false));
+                String reason = prevalidation.path("motivo").asText("");
                 if (candidate) {
                     int n = 0;
                     for (JsonNode original : riepiloghi) {
@@ -288,9 +347,8 @@ public class RevisioneIvaService {
                         BigDecimal tax = dec(original.path("imposta"));
                         String exigibility = original.path("esigibilitaIva").asText("I");
                         boolean n5 = "N5".equalsIgnoreCase(nature);
-                        boolean eligibilityDocumented = root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false);
-                        // Massiva esclusivamente per N5 già documentati come ammissibili: mai inferire l'ammissibilità dal solo codice.
-                        if (!n5 || !eligibilityDocumented || taxable == null || tax == null || tax.signum() != 0
+                        // Massiva esclusivamente per N5 già prevalidati da Simone: mai inferire l'ammissibilità dal solo codice.
+                        if (!n5 || !eligibilityDocumented || reason.isBlank() || taxable == null || tax == null || tax.signum() != 0
                                 || !("I".equalsIgnoreCase(exigibility)) || vehicleId.isBlank()
                                 || marginRate == null || marginRate.signum() <= 0 || marginRate.compareTo(new BigDecimal("100")) >= 0) {
                             candidate = false;
@@ -309,7 +367,7 @@ public class RevisioneIvaService {
                         "motivo", "La conferma massiva è riservata a fatture N5 coerenti, con direzione certa, veicolo e aliquota margine già presenti nello snapshot. Tutte le altre fatture richiedono scelta manuale di Simone."));
                     continue;
                 }
-                conferma(id, new RevisioneIvaDocumentoRequest(direction, null, rows));
+                conferma(id, new RevisioneIvaDocumentoRequest(direction, "Prevalidazione N5: " + reason, rows));
                 confermati++;
                 esiti.add(Map.of("documentoId", id, "esito", "CONFERMATO_STAGING",
                     "motivo", "N5 coerente con veicolo e aliquota margine già documentati. Nessuna liquidazione alimentata."));
@@ -584,7 +642,11 @@ public class RevisioneIvaService {
         result.put("documentoId", d.getId()); result.put("tipo", d.getTipo()); result.put("numeroDocumento", d.getNumeroDocumento());
         result.put("dataDocumento", d.getDataDocumento()); result.put("imponibileDocumento", d.getImponibile()); result.put("impostaDocumento", d.getImposta()); result.put("totaleDocumento", d.getTotale()); result.put("direzioneSuggerita", root.path("direzioneConfermata").asText(root.path("campiDocumento").path("direzioneSuggerita").asText(null)));
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
-        result.put("ammessaAlMargineDocumentata", root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false));
+        result.put("ammessaAlMargineDocumentata", root.path("prevalidazioneMargineN5").path("ammessaAlMargine").asBoolean(
+            root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false)));
+        result.put("veicoloMarginePrevalidatoId", root.path("prevalidazioneMargineN5").path("veicoloId").asText(null));
+        result.put("aliquotaMarginePrevalidata", dec(root.path("prevalidazioneMargineN5").path("aliquotaMargine")));
+        result.put("motivoPrevalidazioneMargine", root.path("prevalidazioneMargineN5").path("motivo").asText(null));
         result.put("righe", rows); result.put("totaleImpostaXml", money(xmlTax)); result.put("totaleImpostaAttesa", money(expectedTax));
         result.put("speseAccessorieDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("SpeseAccessorie").asText(null));
         result.put("arrotondamentoDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("Arrotondamento").asText(null));
