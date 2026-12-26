@@ -1,0 +1,256 @@
+package com.example.gestionale_auto.amministrazione.service;
+
+import com.example.gestionale_auto.amministrazione.dto.DocumentoRequest;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
+import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
+import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.repository.AnagraficaAmministrativaRepository;
+import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
+import com.example.gestionale_auto.contabilita.model.*;
+import com.example.gestionale_auto.contabilita.repository.*;
+import com.example.gestionale_auto.contabilita.service.ContabilitaService;
+import com.example.gestionale_auto.contabilita.service.PropostaContabileService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.when;
+
+@DataJpaTest(properties = {
+    "spring.datasource.url=jdbc:h2:mem:importazione-pipeline-e2e;MODE=MySQL;DB_CLOSE_DELAY=-1;INIT=CREATE SCHEMA IF NOT EXISTS gestionale_auto",
+    "spring.datasource.username=sa",
+    "spring.datasource.password=",
+    "spring.datasource.driver-class-name=org.h2.Driver",
+    "spring.jpa.hibernate.ddl-auto=create-drop",
+    "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
+})
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import({ImportazioneDocumentoService.class, ImportazioneTransazioniService.class,
+    ImportazioneAutomaticaService.class, PropostaContabileService.class,
+    ContabilitaService.class, ImportazionePipelineH2IntegrationTest.Config.class})
+class ImportazionePipelineH2IntegrationTest {
+    @Autowired private ImportazioneDocumentoService parser;
+    @Autowired private ImportazioneAutomaticaService automazione;
+    @Autowired private ObjectMapper mapper;
+    @Autowired private DocumentoAmministrativoRepository documenti;
+    @Autowired private AnagraficaAmministrativaRepository anagrafiche;
+    @Autowired private ContoContabileRepository conti;
+    @Autowired private CausaleContabileRepository causali;
+    @Autowired private PeriodoContabileRepository periodi;
+    @Autowired private PrimaNotaRepository primeNote;
+
+    @MockBean private AmministrazioneService amministrazione;
+
+    @BeforeEach
+    void collegaCreazioneDocumentoAlRepositoryH2() {
+        when(amministrazione.creaDocumentoImportato(any(DocumentoRequest.class), anyString()))
+            .thenAnswer(invocation -> {
+                DocumentoRequest request = invocation.getArgument(0);
+                String dati = invocation.getArgument(1);
+                DocumentoAmministrativo documento = new DocumentoAmministrativo();
+                documento.setTipo(request.tipo());
+                documento.setStato(request.stato() == null ? DocumentoAmministrativo.Stato.REGISTRATO : request.stato());
+                documento.setNumeroDocumento(request.numeroDocumento());
+                documento.setDataDocumento(request.dataDocumento());
+                documento.setImponibile(request.imponibile());
+                documento.setImposta(request.imposta());
+                documento.setTotale(request.totale());
+                documento.setValuta(request.valuta() == null ? "EUR" : request.valuta());
+                documento.setDescrizione(request.descrizione());
+                if (request.anagraficaId() != null) {
+                    documento.setAnagrafica(anagrafiche.findById(request.anagraficaId()).orElseThrow());
+                }
+                documento.setDatiEstratti(dati);
+                return documenti.saveAndFlush(documento);
+            });
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void fatturaAcquistoConfigurataGeneraEContabilizzaScritturaQuadrata() throws Exception {
+        Configurazione cfg = configuraContabilita(true);
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        ImportazioneConfermaRequest request = richiesta(preview, cfg.fornitore().getId());
+
+        DocumentoAmministrativo acquisito = automazione.conferma(request);
+
+        assertEquals(1, documenti.count());
+        assertEquals("CONTABILIZZATA", stato(acquisito));
+        Long primaNotaId = primaNotaId(acquisito);
+        PrimaNota nota = primeNote.findById(primaNotaId).orElseThrow();
+        assertEquals(StatoPrimaNota.CONTABILIZZATA, nota.getStato());
+        assertEquals(3, nota.getRighe().size());
+        assertEquals(new BigDecimal("122.00"), nota.getRighe().stream()
+            .map(RigaPrimaNota::getDare).reduce(BigDecimal.ZERO, BigDecimal::add)
+            .add(nota.getRighe().stream().map(RigaPrimaNota::getAvere)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)).subtract(new BigDecimal("122.00")));
+        assertEquals(new BigDecimal("122.00"), nota.getRighe().stream()
+            .map(RigaPrimaNota::getDare).reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertEquals(new BigDecimal("122.00"), nota.getRighe().stream()
+            .map(RigaPrimaNota::getAvere).reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertTrue(nota.getRighe().stream().anyMatch(r -> new BigDecimal("100.00").compareTo(r.getDare()) == 0));
+        assertTrue(nota.getRighe().stream().anyMatch(r -> new BigDecimal("22.00").compareTo(r.getDare()) == 0));
+        assertEquals(1, primeNote.count());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void configurazioneAssenteBloccaAutomazioneConMotivazioneSenzaCrearePrimaNota() throws Exception {
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        ImportazioneConfermaRequest request = richiesta(preview, null);
+
+        DocumentoAmministrativo acquisito = automazione.conferma(request);
+
+        assertEquals("DA_VERIFICARE", stato(acquisito));
+        assertNotNull(motivazione(acquisito));
+        assertTrue(motivazione(acquisito).contains("causale"));
+        assertEquals(0, primeNote.count());
+        assertEquals(0, conti.count());
+        assertEquals(0, causali.count());
+        assertEquals(0, anagrafiche.count());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void retryDopoErroreContabilizzaUnaSolaVoltaEBocciaRetrySuccessivo() throws Exception {
+        Configurazione cfg = configuraContabilita(true);
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        DocumentoAmministrativo acquisito = automazione.conferma(richiesta(preview, cfg.fornitore().getId()));
+
+        assertEquals("DA_VERIFICARE", stato(acquisito));
+        assertTrue(motivazione(acquisito).contains("periodo contabile"));
+        assertEquals(0, primeNote.count());
+
+        PeriodoContabile periodo = new PeriodoContabile();
+        periodo.setAnno(2026);
+        periodo.setDataInizio(LocalDate.of(2026, 1, 1));
+        periodo.setDataFine(LocalDate.of(2026, 12, 31));
+        periodo.setStato(StatoPeriodoContabile.APERTO);
+        periodi.saveAndFlush(periodo);
+
+        DocumentoAmministrativo riprovato = automazione.riprova(acquisito.getId());
+        Long idNota = primaNotaId(riprovato);
+        assertEquals("CONTABILIZZATA", stato(riprovato));
+        assertEquals(1, primeNote.count());
+        assertThrows(ResponseStatusException.class, () -> automazione.riprova(acquisito.getId()));
+        assertEquals(1, primeNote.count());
+        assertEquals(StatoPrimaNota.CONTABILIZZATA, primeNote.findById(idNota).orElseThrow().getStato());
+    }
+
+    private Configurazione configuraContabilita(boolean autocontabilizza) {
+        AnagraficaAmministrativa fornitore = new AnagraficaAmministrativa();
+        fornitore.setDenominazione("Fornitore sintetico");
+        fornitore.setRuolo(AnagraficaAmministrativa.Ruolo.FORNITORE);
+        fornitore.setPartitaIva("01234567890");
+        fornitore = anagrafiche.saveAndFlush(fornitore);
+
+        ContoContabile costi = conto("6000", "Costi acquisto", ClasseConto.COSTO, TipoPartitarioConto.NESSUNO);
+        ContoContabile iva = conto("1400", "IVA a credito", ClasseConto.ATTIVITA, TipoPartitarioConto.NESSUNO);
+        ContoContabile fornitori = conto("4000", "Debiti fornitori", ClasseConto.PASSIVITA, TipoPartitarioConto.FORNITORE);
+
+        CausaleContabile causale = new CausaleContabile();
+        causale.setCodice("ACQ-TEST");
+        causale.setDescrizione("Acquisto sintetico");
+        causale.setTipoDocumento(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        causale.setAttiva(true);
+        causale.setAutocontabilizza(autocontabilizza);
+        causale.setAnagrafica(fornitore);
+        causale.sostituisciRighe(List.of(
+            regola(1, costi, FonteImportoContabile.IMPONIBILE_DOCUMENTO, VersoContabile.DARE, false),
+            regola(2, iva, FonteImportoContabile.IMPOSTA_DOCUMENTO, VersoContabile.DARE, false),
+            regola(3, fornitori, FonteImportoContabile.TOTALE_DOCUMENTO, VersoContabile.AVERE, true)
+        ));
+        causali.saveAndFlush(causale);
+        return new Configurazione(fornitore);
+    }
+
+    private ContoContabile conto(String codice, String descrizione, ClasseConto classe, TipoPartitarioConto partitario) {
+        ContoContabile conto = new ContoContabile();
+        conto.setCodice(codice);
+        conto.setDescrizione(descrizione);
+        conto.setClasse(classe);
+        conto.setTipoPartitario(partitario);
+        conto.setMovimentabile(true);
+        conto.setAttivo(true);
+        return conti.saveAndFlush(conto);
+    }
+
+    private RigaCausaleContabile regola(int numero, ContoContabile conto, FonteImportoContabile fonte,
+                                         VersoContabile verso, boolean associaAnagrafica) {
+        RigaCausaleContabile riga = new RigaCausaleContabile();
+        riga.setNumeroRiga(numero);
+        riga.setConto(conto);
+        riga.setFonteImporto(fonte);
+        riga.setVerso(verso);
+        riga.setDescrizione("Riga sintetica " + numero);
+        riga.setAssociaAnagraficaDocumento(associaAnagrafica);
+        return riga;
+    }
+
+    private ImportazioneConfermaRequest richiesta(ImportazionePreview preview, Long anagraficaId) throws Exception {
+        ObjectNode snapshot = mapper.valueToTree(preview);
+        snapshot.put("direzioneConfermata", "ACQUISTO");
+        DocumentoRequest documento = new DocumentoRequest(
+            DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO, DocumentoAmministrativo.Stato.REGISTRATO,
+            "A-TEST-1", LocalDate.of(2026, 12, 20), null, anagraficaId,
+            new BigDecimal("100.00"), new BigDecimal("22.00"), new BigDecimal("122.00"),
+            "EUR", "Fattura sintetica acquisto");
+        return new ImportazioneConfermaRequest(documento, mapper.writeValueAsString(snapshot));
+    }
+
+    private MockMultipartFile xmlAcquisto() {
+        String xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <FatturaElettronica versione="FPR12" xmlns="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">
+              <FatturaElettronicaHeader>
+                <CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>Fornitore sintetico</Denominazione></Anagrafica></DatiAnagrafici></CedentePrestatore>
+                <CessionarioCommittente><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>02774460204</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>M&amp;C AUTO SNC</Denominazione></Anagrafica></DatiAnagrafici></CessionarioCommittente>
+              </FatturaElettronicaHeader>
+              <FatturaElettronicaBody>
+                <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Divisa>EUR</Divisa><Data>2026-12-20</Data><Numero>A-TEST-1</Numero><ImportoTotaleDocumento>122.00</ImportoTotaleDocumento></DatiGeneraliDocumento></DatiGenerali>
+                <DatiBeniServizi><DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>Ricambio sintetico</Descrizione><PrezzoTotale>100.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee><DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta></DatiRiepilogo></DatiBeniServizi>
+              </FatturaElettronicaBody>
+            </FatturaElettronica>
+            """;
+        return new MockMultipartFile("file", "acquisto.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String stato(DocumentoAmministrativo documento) throws Exception {
+        return mapper.readTree(documento.getDatiEstratti()).path("automazioneContabile").path("stato").asText();
+    }
+
+    private String motivazione(DocumentoAmministrativo documento) throws Exception {
+        return mapper.readTree(documento.getDatiEstratti()).path("automazioneContabile").path("motivazione").asText();
+    }
+
+    private Long primaNotaId(DocumentoAmministrativo documento) throws Exception {
+        return mapper.readTree(documento.getDatiEstratti()).path("automazioneContabile").path("primaNotaId").asLong();
+    }
+
+    private record Configurazione(AnagraficaAmministrativa fornitore) {}
+
+    @TestConfiguration
+    static class Config {
+        @Bean ObjectMapper objectMapper() { return new ObjectMapper(); }
+    }
+}
