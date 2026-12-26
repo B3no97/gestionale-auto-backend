@@ -190,7 +190,7 @@ public class RevisioneIvaService {
                 }
                 if ((row.classificazione().startsWith("SPESA_RIPARAZIONE_MARGINE")
                         || row.classificazione().startsWith("SPESA_ACCESSORIA_MARGINE"))
-                        && row.percentualeDetraibilita() != null && row.percentualeDetraibilita().signum() != 0) {
+                        && (row.percentualeDetraibilita() == null || row.percentualeDetraibilita().signum() != 0)) {
                     blockers.add("Per riparazioni e spese accessorie direttamente riferibili al veicolo in regime del margine l'IVA è indetraibile: indicare 0% e includere il lordo nel costo.");
                 }
                 if ((row.classificazione().startsWith("ACQUISTO_VEICOLO_MARGINE")
@@ -294,7 +294,8 @@ public class RevisioneIvaService {
                         }
                         String classification = "VENDITA".equals(direction)
                             ? "VENDITA_VEICOLO_MARGINE" : "ACQUISTO_VEICOLO_MARGINE";
-                        rows.add(new RigaRevisioneIvaRequest(n, "REGIME_MARGINE", taxable, tax, null,
+                        rows.add(new RigaRevisioneIvaRequest(n, "REGIME_MARGINE", taxable, tax,
+                            "ACQUISTO".equals(direction) ? ZERO : null,
                             null, classification, true, null, vehicleId, marginRate, null));
                     }
                 }
