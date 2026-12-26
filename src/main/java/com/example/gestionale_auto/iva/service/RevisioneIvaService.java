@@ -1041,12 +1041,24 @@ public class RevisioneIvaService {
             }
             if (page.hasNext()) pageable = page.nextPageable();
         } while (page.hasNext());
-        return Map.of("analizzati", analizzati, "corretti", corretti, "invariati", invariati,
-            "nonRianalizzabili", nonRianalizzabili,
-            "anteprimaPrima", riepilogoRianalisi(primaImponibili, primaImposte, primaConteggi),
-            "anteprimaDopo", riepilogoRianalisi(dopoImponibili, dopoImposte, dopoConteggi),
-            "idempotente", true, "soloSnapshot", true, "nessunaDuplicazione", true,
-            "nota", "Riconcilia lo snapshot strutturato archiviato con DatiBeniServiziCompleti/XMLCompleto. Non legge né modifica registrazioni, liquidazioni o dati contabili reali.");
+        Map<String, Object> esito = new LinkedHashMap<>();
+        esito.put("analizzati", analizzati);
+        esito.put("corretti", corretti);
+        esito.put("invariati", invariati);
+        esito.put("nonRianalizzabili", nonRianalizzabili);
+        esito.put("periodoVuoto", analizzati == 0);
+        esito.put("messaggio", analizzati == 0
+            ? "Nessun documento con snapshot XML nel periodo selezionato: rianalisi completata senza modifiche."
+            : nonRianalizzabili > 0
+                ? "Rianalisi parziale: alcuni snapshot legacy non contengono DatiRiepilogo e DettaglioLinee sufficienti."
+                : "Rianalisi completata; verificare l'anteprima prima/dopo.");
+        esito.put("anteprimaPrima", riepilogoRianalisi(primaImponibili, primaImposte, primaConteggi));
+        esito.put("anteprimaDopo", riepilogoRianalisi(dopoImponibili, dopoImposte, dopoConteggi));
+        esito.put("idempotente", true);
+        esito.put("soloSnapshot", true);
+        esito.put("nessunaDuplicazione", true);
+        esito.put("nota", "Riconcilia lo snapshot strutturato archiviato con DatiBeniServiziCompleti/XMLCompleto. Non legge né modifica registrazioni, liquidazioni o dati contabili reali.");
+        return esito;
     }
 
     private boolean riepiloghiUguali(JsonNode current, JsonNode recovered) {
@@ -1466,7 +1478,10 @@ public class RevisioneIvaService {
     }
 
     private void validaPeriodo(LocalDate dal, LocalDate al) {
-        if (dal == null || al == null || dal.isAfter(al)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Periodo non valido.");
+        if (dal == null || al == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            "Periodo incompleto: indicare entrambe le date di inizio (dal) e fine (al).");
+        if (dal.isAfter(al)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            "Intervallo non valido: la data iniziale è successiva alla data finale.");
     }
 
     private boolean trimestreValido(LocalDate dal, LocalDate al) {
