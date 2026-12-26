@@ -488,7 +488,7 @@ public class RevisioneIvaService {
             row.put("arrotondamentoXml", dec(original.path("arrotondamento")));
             row.put("riferimentoNormativo", original.path("riferimentoNormativo").asText(null));
             row.put("classificazioneSuggerita", classificaNatura(original.path("natura").asText(null), rate));
-            row.put("calcoloCoerente", expected == null || delta == null || delta.abs().compareTo(TOLLERANZA) <= 0);
+            row.put("calcoloCoerente", expected != null && delta != null && delta.abs().compareTo(TOLLERANZA) <= 0);
             row.put("trattamentoConfermato", revision.path("righe").path(n - 1).path("trattamento").asText(null));
             rows.add(row);
         }
