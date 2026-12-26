@@ -237,7 +237,7 @@ class RevisioneIvaServiceTest {
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
         periodoAperto(vatPeriods, marginPeriods);
         when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        var request = new RevisioneIvaDocumentoRequest("ACQUISTO", null, List.of(
+        var request = new RevisioneIvaDocumentoRequest("ACQUISTO", "Reverse charge verificato su documento e controparte", List.of(
             new RigaRevisioneIvaRequest(1, "REVERSE_CHARGE", new BigDecimal("100.00"),
                 new BigDecimal("22.00"), new BigDecimal("100"), new BigDecimal("22"),
                 "REVERSE_CHARGE", false, null, null, null, null)));
@@ -258,7 +258,7 @@ class RevisioneIvaServiceTest {
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
         periodoAperto(vatPeriods, marginPeriods);
         when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        var request = new RevisioneIvaDocumentoRequest("ACQUISTO", null, List.of(
+        var request = new RevisioneIvaDocumentoRequest("ACQUISTO", "Riparazione inerente al veicolo nel regime margine", List.of(
             new RigaRevisioneIvaRequest(1, "ORDINARIO", new BigDecimal("100.00"),
                 new BigDecimal("22.00"), BigDecimal.ZERO, null, "SPESA_RIPARAZIONE_MARGINE",
                 true, "RIPARAZIONE", "VEICOLO-1", null, null)));
