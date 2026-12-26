@@ -250,7 +250,7 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativo pending = document();
         pending.setId(42L);
         pending.setDatiEstratti("""
-            {"riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"50.00","imposta":"11.00","esigibilitaIva":"I"}]}
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},"riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"50.00","imposta":"11.00","esigibilitaIva":"I"}]}
             """);
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(DAL, AL))
             .thenReturn(List.of(confirmed, pending));
