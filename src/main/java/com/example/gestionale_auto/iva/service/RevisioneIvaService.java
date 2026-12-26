@@ -187,8 +187,12 @@ public class RevisioneIvaService {
                 }
             }
             BigDecimal rateForCalculation = "REVERSE_CHARGE".equals(row.trattamento()) && row.aliquotaConfermata() != null ? row.aliquotaConfermata() : aliquota;
-            BigDecimal expected = calcolaImposta(imponibile, rateForCalculation,
-                "REVERSE_CHARGE".equals(row.trattamento()) ? null : original.path("natura").asText(null));
+            String natureForValidation = original.path("natura").asText(null);
+            if (isAnomaliaN1(natureForValidation, aliquota, imponibile, imposta)) {
+                blockers.add("Natura N1 incoerente: aliquota positiva con imposta XML nulla o incompatibile. Richiesta scelta manuale e verifica del documento originale; conferma singola e massiva bloccate.");
+            }
+            BigDecimal expected = calcolaImpostaPerQuadratura(imponibile, rateForCalculation,
+                "REVERSE_CHARGE".equals(row.trattamento()) ? null : natureForValidation);
             BigDecimal delta = expected == null || imposta == null ? null : money(imposta.subtract(expected));
             if (expected != null && delta != null && delta.abs().compareTo(TOLLERANZA) > 0) {
                 blockers.add("Differenza IVA superiore alla tolleranza alla riga " + expectedNumber + ".");
@@ -530,8 +534,13 @@ public class RevisioneIvaService {
                 imponibiliXml.merge(key, nvl(dec(xmlRow.path("imponibile"))).multiply(documentSign), BigDecimal::add);
                 BigDecimal xmlTax = dec(xmlRow.path("imposta"));
                 if (xmlTax != null) imposteXml.merge(key, xmlTax.multiply(documentSign), BigDecimal::add);
-                BigDecimal expectedTax = calcolaImposta(dec(xmlRow.path("imponibile")), dec(xmlRow.path("aliquotaIva")), xmlRow.path("natura").asText(null));
+                BigDecimal xmlRate = dec(xmlRow.path("aliquotaIva"));
+                BigDecimal expectedTax = calcolaImpostaPerQuadratura(dec(xmlRow.path("imponibile")), xmlRate, xmlRow.path("natura").asText(null));
                 if (expectedTax != null) imposteAttese.merge(key, expectedTax.multiply(documentSign), BigDecimal::add);
+                if (isAnomaliaN1(xmlRow.path("natura").asText(null), xmlRate, dec(xmlRow.path("imponibile")), xmlTax)) {
+                    anomalie.add("Documento #" + d.getId() + ", riga " + (xmlRows.indexOf(xmlRow) + 1)
+                        + ": Natura N1 con aliquota positiva e imposta XML nulla/incompatibile; escluso dagli scenari e dalla conferma massiva. Richiede scelta manuale e verifica XML.");
+                }
             }
 
             JsonNode rev = root.path("revisioneIva");
@@ -566,7 +575,7 @@ public class RevisioneIvaService {
                 if ("ORDINARIO".equals(treatment) && !classification.contains("MARGINE")) {
                     if ("VENDITA".equals(direction)) ivaDebito = ivaDebito.add(tax.multiply(documentSign));
                     else ivaCredito = ivaCredito.add(tax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
-                } else if ("REVERSE_CHARGE".equals(treatment)) {
+                } else if ("REVERSE_CHARGE".equals(treatment) && !classification.contains("MARGINE")) {
                     BigDecimal rate = dec(row.path("aliquotaConfermata"));
                     if (rate == null) rate = dec(original.path("aliquotaIva"));
                     BigDecimal reverseTax = rate == null ? tax : money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
@@ -577,7 +586,9 @@ public class RevisioneIvaService {
                         ivaCredito = ivaCredito.add(reverseTax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).multiply(documentSign));
                     }
                 }
+                if (classification.contains("MARGINE")) {
                 creaMovimentoMargine(movimentiMargine, d, row, direction, classification, dal, al);
+            }
             }
           }
           if (page.hasNext()) pageRequest = page.nextPageable();
@@ -670,13 +681,17 @@ public class RevisioneIvaService {
             String treatment = saved.path("trattamento").asText("");
             String classification = saved.path("classificazione").asText("");
             boolean pending = !confirmed;
-            boolean marginSelected = "N5".equalsIgnoreCase(nature)
+            BigDecimal xmlRate = dec(xml.path("aliquotaIva"));
+            BigDecimal xmlTax = dec(xml.path("imposta"));
+            boolean anomalousN1 = isAnomaliaN1(nature, xmlRate, dec(xml.path("imponibile")), xmlTax);
+            boolean manualNature = nature.startsWith("N1") || nature.startsWith("N4")
+                || nature.startsWith("N2") || nature.startsWith("N3") || nature.startsWith("N6");
+            boolean marginSelected = !anomalousN1 && ("N5".equalsIgnoreCase(nature)
                 || (confirmed && (classification.contains("MARGINE") || "REGIME_MARGINE".equals(treatment)))
-                || (pending && nature.isBlank());
-            boolean ordinarySelected = confirmed
+                || (pending && nature.isBlank()));
+            boolean ordinarySelected = !anomalousN1 && (confirmed
                 ? !marginSelected && "ORDINARIO".equals(treatment)
-                : !"N5".equalsIgnoreCase(nature) && (nature.isBlank() || nature.startsWith("N6")
-                    || nature.startsWith("N3") || nature.startsWith("N4") || nature.startsWith("N1") || nature.startsWith("N2"));
+                : nature.isBlank());
             BigDecimal taxable = pending ? dec(xml.path("imponibile")) : dec(saved.path("imponibileConfermato"));
             BigDecimal tax = pending ? dec(xml.path("imposta")) : dec(saved.path("impostaConfermata"));
             BigDecimal rate = dec(xml.path("aliquotaIva"));
@@ -688,7 +703,7 @@ public class RevisioneIvaService {
                 documentIncludedMargin = true;
                 // N5 e classificazioni margine già confermate restano nel metodo globale
                 // anche nello scenario alternativo dei non-N5 ordinari.
-                if (!pending || "N5".equalsIgnoreCase(nature)) {
+                if ("N5".equalsIgnoreCase(nature)) {
                     aggiungiMovimentoScenario(ordinario, direction, gross, rate);
                     ordinario.righeIncluse++;
                     documentIncludedOrdinary = true;
@@ -704,17 +719,9 @@ public class RevisioneIvaService {
                     BigDecimal signedTax = effectiveTax.multiply(sign);
                     if ("VENDITA".equals(direction)) target.ivaDebitoOrdinaria = target.ivaDebitoOrdinaria.add(signedTax);
                     else target.ivaCreditoMassimo = target.ivaCreditoMassimo.add(signedTax);
-                    if (confirmed) {
-                        if ("VENDITA".equals(direction)) margine.ivaDebitoOrdinaria = margine.ivaDebitoOrdinaria.add(signedTax);
-                        else margine.ivaCreditoMassimo = margine.ivaCreditoMassimo.add(signedTax);
-                    }
                 }
                 target.righeIncluse++;
                 documentIncludedOrdinary = true;
-                if (confirmed) {
-                    margine.righeIncluse++;
-                    documentIncludedMargin = true;
-                }
             }
             if (!marginSelected && !ordinarySelected) {
                 margine.righeEscluse++;
@@ -757,10 +764,11 @@ public class RevisioneIvaService {
         BigDecimal margineCompensato = money(margineLordo.subtract(riporto));
         BigDecimal ivaMargine = calcolaIvaMargineScenario(margine, riporto);
         BigDecimal ivaMargineOrdinario = calcolaIvaMargineScenario(ordinario, riporto);
-        BigDecimal saldoMargine = money(ordinario.ivaDebitoOrdinaria.subtract(ordinario.ivaCreditoMassimo)
-            .add(ivaMargine).subtract(creditoPrecedente));
-        BigDecimal saldoOrdinario = money(ordinario.ivaDebitoOrdinaria.subtract(ordinario.ivaCreditoMassimo)
+        BigDecimal saldoMargine = money(ivaMargine.subtract(creditoPrecedente));
+        BigDecimal saldoOrdinario100 = money(ordinario.ivaDebitoOrdinaria.subtract(ordinario.ivaCreditoMassimo)
             .add(ivaMargineOrdinario).subtract(creditoPrecedente));
+        BigDecimal saldoOrdinario0 = money(ordinario.ivaDebitoOrdinaria.add(ivaMargineOrdinario)
+            .subtract(creditoPrecedente));
         Map<String, Object> margin = new LinkedHashMap<>();
         margin.put("documentiInclusi", margine.documentiInclusi);
         margin.put("righeIncluse", margine.righeIncluse);
@@ -779,11 +787,15 @@ public class RevisioneIvaService {
         ordinary.put("righeIncluse", ordinario.righeIncluse);
         ordinary.put("righeEscluse", ordinario.righeEscluse);
         ordinary.put("ivaDebitoStimata", money(ordinario.ivaDebitoOrdinaria));
+        ordinary.put("ivaCreditoStimata0", ZERO);
+        ordinary.put("ivaCreditoStimata100", money(ordinario.ivaCreditoMassimo));
         ordinary.put("ivaCreditoMassimaStimata", money(ordinario.ivaCreditoMassimo));
         ordinary.put("ivaMargineN5EConfermati", ivaMargineOrdinario);
-        ordinary.put("detraibilitaAcquistiAssunta", "100% massimo teorico, da confermare; non è una detrazione autorizzata");
+        ordinary.put("detraibilitaAcquistiAssunta", "Sono esposti due estremi alternativi: 0% e 100% massimo teorico; la percentuale effettiva va scelta e documentata per singola riga.");
         ordinary.put("creditoIvaPrecedente", money(creditoPrecedente));
-        ordinary.put("saldoStimatoDopoCredito", saldoOrdinario);
+        ordinary.put("saldoStimatoDopoCredito0", saldoOrdinario0);
+        ordinary.put("saldoStimatoDopoCredito100", saldoOrdinario100);
+        ordinary.put("saldoStimatoDopoCredito", saldoOrdinario100);
         ordinary.put("ipotesi", "Scenario ipotetico: i non-N5 non confermati con aliquota e Natura assente sono trattati come ordinari; acquisti al 100% di detraibilità massima teorica. N5 resta nel metodo globale. Esenzioni, non imponibilità e fuori campo non generano IVA ordinaria.");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("soloStima", true);
@@ -964,7 +976,7 @@ public class RevisioneIvaService {
             BigDecimal taxable = dec(original.path("imponibile"));
             BigDecimal tax = dec(original.path("imposta"));
             BigDecimal rate = dec(original.path("aliquotaIva"));
-            BigDecimal expected = calcolaImposta(taxable, rate, original.path("natura").asText(null));
+            BigDecimal expected = calcolaImpostaPerQuadratura(taxable, rate, original.path("natura").asText(null));
             BigDecimal delta = expected == null || tax == null ? null : money(tax.subtract(expected));
             if (tax != null) xmlTax = xmlTax.add(tax);
             if (expected != null) expectedTax = expectedTax.add(expected);
@@ -976,7 +988,12 @@ public class RevisioneIvaService {
             row.put("arrotondamentoXml", dec(original.path("arrotondamento")));
             row.put("riferimentoNormativo", original.path("riferimentoNormativo").asText(null));
             row.put("classificazioneSuggerita", classificaNatura(original.path("natura").asText(null), rate));
-            row.put("calcoloCoerente", expected != null && delta != null && delta.abs().compareTo(TOLLERANZA) <= 0);
+            row.put("calcoloCoerente", expected != null && delta != null && delta.abs().compareTo(TOLLERANZA) <= 0
+                && !isAnomaliaN1(original.path("natura").asText(null), rate, taxable, tax));
+            row.put("anomaliaNaturaAliquota", isAnomaliaN1(original.path("natura").asText(null), rate, tax));
+            if (isAnomaliaN1(original.path("natura").asText(null), rate, tax)) {
+                row.put("avviso", "N1 incoerente con aliquota/imposta: scelta manuale obbligatoria; escluso da conferma massiva e simulazioni automatiche.");
+            }
             row.put("trattamentoConfermato", revision.path("righe").path(n - 1).path("trattamento").asText(null));
             rows.add(row);
         }
@@ -1055,6 +1072,22 @@ public class RevisioneIvaService {
         if ("N5".equalsIgnoreCase(Objects.toString(natura, "").trim())) return "N5_MARGINE_DA_VERIFICARE";
         // Aliquote 22/10/4 e tutte le altre Nature richiedono una scelta esplicita di Simone.
         return "SCELTA_SIMONE_OBBLIGATORIA";
+    }
+
+    private boolean isAnomaliaN1(String natura, BigDecimal aliquota, BigDecimal imponibile, BigDecimal imposta) {
+        if (natura == null || !natura.toUpperCase(Locale.ROOT).startsWith("N1")
+                || aliquota == null || aliquota.signum() <= 0) return false;
+        BigDecimal attesa = imponibile == null ? null
+            : money(imponibile.multiply(aliquota).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
+        return imposta == null || attesa == null || imposta.subtract(attesa).abs().compareTo(TOLLERANZA) > 0;
+    }
+
+    private BigDecimal calcolaImpostaPerQuadratura(BigDecimal imponibile, BigDecimal aliquota, String natura) {
+        if (natura != null && natura.toUpperCase(Locale.ROOT).startsWith("N1")) {
+            if (imponibile == null || aliquota == null || aliquota.signum() <= 0) return null;
+            return money(imponibile.multiply(aliquota).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
+        }
+        return calcolaImposta(imponibile, aliquota, natura);
     }
 
     private BigDecimal calcolaImposta(BigDecimal imponibile, BigDecimal aliquota, String natura) {
