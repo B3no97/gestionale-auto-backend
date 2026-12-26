@@ -752,7 +752,10 @@ public class RevisioneIvaService {
             if ("REGIME_MARGINE".equals(trattamento) && classificazione != null && classificazione.contains("MARGINE")) {
                 String reference = Objects.toString(riferimentoNormativo, "").toLowerCase(Locale.ROOT)
                     .replaceAll("\\s+", " ");
-                return reference.contains("art. 10") && reference.contains("27") && reference.contains("quinquies");
+                boolean legacy2026 = reference.contains("art. 10") && reference.contains("27") && reference.contains("quinquies");
+                boolean testoUnico2027 = reference.contains("art. 37")
+                    && (reference.contains("lettera gg") || reference.contains("lett. gg") || reference.contains("gg)"));
+                return legacy2026 || testoUnico2027;
             }
             return false;
         }
