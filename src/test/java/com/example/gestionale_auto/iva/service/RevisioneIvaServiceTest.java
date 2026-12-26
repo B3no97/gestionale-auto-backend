@@ -413,7 +413,7 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
         d.setDatiEstratti("""
-            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00","imposta":"0.00","esigibilitaIva":"I"}]}
             """);
         when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
@@ -433,13 +433,30 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void prevalidaN5BloccaSeTipoDocumentoXmlNonEIdentificato() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+             "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00","imposta":"0.00","esigibilitaIva":"I"}]}
+            """);
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+
+        assertThrows(ResponseStatusException.class, () -> service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
+            .prevalidaN5(41L, new com.example.gestionale_auto.iva.dto.PrevalidazioneMargineN5Request(
+                "41", new BigDecimal("22.00"), "Documento e provenienza verificati")));
+        verify(documents, never()).save(any());
+    }
+
+    @Test
     void confermaMassivaAccettaSoloN5ConVeicoloEAliquotaMargineDocumentati() throws Exception {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
         LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo d = document();
         d.setDatiEstratti("""
-            {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"41","aliquotaMargine":"22.00","ammessaAlMargine":true},
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01","veicoloId":"41","aliquotaMargine":"22.00","ammessaAlMargine":true},
              "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22.00","motivo":"Fattura N5 verificata e collegata al VIN"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00",
              "imposta":"0.00","esigibilitaIva":"I"}]}
