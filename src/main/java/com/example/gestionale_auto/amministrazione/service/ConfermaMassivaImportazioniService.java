@@ -92,16 +92,23 @@ public class ConfermaMassivaImportazioniService {
                 continue;
             }
             String direzioneRichiesta = direzione(item.conferma().documento().tipo());
-            if (!v.valido() || !direzioneRichiesta.equals(v.direzione()) || !importiCompleti(item.conferma().documento())) {
+            if (!v.valido() || !direzioneRichiesta.equals(v.direzione())
+                    || !datiConfermaCoerenti(corrente, item.conferma().documento())) {
                 bloccati++;
                 String motivo = !v.valido() ? String.join(" ",v.motivi())
                     : !direzioneRichiesta.equals(v.direzione()) ? "La tipologia confermata non coincide con la direzione riconosciuta."
-                    : "Importi o data documento incompleti.";
+                    : "Data o importi confermati non coincidono con i dati completi estratti.";
                 esiti.add(new ImportazioneConfermaMassivaEsito.Elemento(id,"BLOCCATO",null,motivo));
                 continue;
             }
             try {
-                DocumentoAmministrativo documento = coda.conferma(id, item.conferma());
+                DocumentoRequest originale = item.conferma().documento();
+                DocumentoRequest senzaControparte = new DocumentoRequest(originale.tipo(), originale.stato(),
+                    originale.numeroDocumento(), originale.dataDocumento(), originale.dataScadenza(), null,
+                    originale.imponibile(), originale.imposta(), originale.totale(), originale.valuta(), originale.descrizione());
+                ImportazioneConfermaRequest richiestaSicura = new ImportazioneConfermaRequest(
+                    senzaControparte, item.conferma().datiEstratti());
+                DocumentoAmministrativo documento = coda.conferma(id, richiestaSicura);
                 registrati++;
                 esiti.add(new ImportazioneConfermaMassivaEsito.Elemento(id,"REGISTRATO",documento.getId(),
                     "Documento acquisito; stato dell'automazione contabile verificabile nell'archivio."));
@@ -135,10 +142,15 @@ public class ConfermaMassivaImportazioniService {
         String tipo = root.path("tipoSuggerito").asText("");
         JsonNode campi=root.path("campiDocumento");
         String suggerita = campi.path("direzioneSuggerita").asText("");
-        String direzione = "ACQUISTO".equalsIgnoreCase(suggerita) ? "ACQUISTO"
-            : "VENDITA".equalsIgnoreCase(suggerita) ? "VENDITA"
-            : tipo.contains("ACQUISTO") ? "ACQUISTO" : tipo.contains("VENDITA") ? "VENDITA" : "DA_VERIFICARE";
-        if ("ANOMALIA".equalsIgnoreCase(suggerita)) direzione="ANOMALIA";
+        String direzione;
+        if (!suggerita.isBlank()) {
+            direzione = "ACQUISTO".equalsIgnoreCase(suggerita) ? "ACQUISTO"
+                : "VENDITA".equalsIgnoreCase(suggerita) ? "VENDITA"
+                : "ANOMALIA".equalsIgnoreCase(suggerita) ? "ANOMALIA" : "DA_VERIFICARE";
+        } else {
+            direzione = tipo.contains("ACQUISTO") ? "ACQUISTO"
+                : tipo.contains("VENDITA") ? "VENDITA" : "DA_VERIFICARE";
+        }
         JsonNode riepiloghi=root.path("riepiloghiIva");
         boolean imponibileCompleto=sommaIva(riepiloghi,"imponibile");
         boolean impostaCompleta=sommaIva(riepiloghi,"imposta");
@@ -174,8 +186,29 @@ public class ConfermaMassivaImportazioniService {
         if(s.isBlank()) return false;
         try { new BigDecimal(s); return true; } catch(Exception e) { return false; }
     }
-    private boolean importiCompleti(DocumentoRequest d) {
-        return d.dataDocumento()!=null && d.imponibile()!=null && d.imposta()!=null && d.totale()!=null;
+    private boolean datiConfermaCoerenti(ImportazioneDocumentale elemento, DocumentoRequest d) {
+        if (d == null || d.dataDocumento()==null || d.imponibile()==null || d.imposta()==null || d.totale()==null) return false;
+        try {
+            JsonNode root=mapper.readTree(elemento.getAnteprimaJson());
+            JsonNode campi=root.path("campiDocumento");
+            java.time.LocalDate dataEstratta=java.time.LocalDate.parse(campi.path("data").asText());
+            BigDecimal totaleEstratto=new BigDecimal(campi.path("importoTotaleDocumento").asText());
+            BigDecimal imponibileEstratto=sommaIvaValore(root.path("riepiloghiIva"),"imponibile");
+            BigDecimal impostaEstratta=sommaIvaValore(root.path("riepiloghiIva"),"imposta");
+            return dataEstratta.equals(d.dataDocumento())
+                && totaleEstratto.compareTo(d.totale())==0
+                && imponibileEstratto.compareTo(d.imponibile())==0
+                && impostaEstratta.compareTo(d.imposta())==0;
+        } catch(Exception e) {
+            return false;
+        }
+    }
+
+    private BigDecimal sommaIvaValore(JsonNode righe,String campo) {
+        if (!righe.isArray() || righe.isEmpty()) throw new IllegalArgumentException("Riepilogo IVA incompleto");
+        BigDecimal totale=BigDecimal.ZERO;
+        for(JsonNode riga:righe) totale=totale.add(new BigDecimal(riga.path(campo).asText()));
+        return totale;
     }
     private String direzione(DocumentoAmministrativo.Tipo tipo) {
         if(tipo==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO || tipo==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO) return "ACQUISTO";
