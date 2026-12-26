@@ -33,6 +33,11 @@ import java.util.*;
 public class RevisioneIvaService {
     private static final BigDecimal ZERO = new BigDecimal("0.00");
     private static final BigDecimal TOLLERANZA = new BigDecimal("0.02");
+    private static final Set<String> CLASSIFICAZIONI = Set.of("DA_VERIFICARE", "VENDITA_ORDINARIA", "SPESA_DETRAIBILE",
+        "SPESA_INDETRAIBILE", "SPESA_PARZIALE", "ACQUISTO_VEICOLO_MARGINE", "VENDITA_VEICOLO_MARGINE",
+        "SPESA_RIPARAZIONE_MARGINE", "SPESA_ACCESSORIA_MARGINE", "NOTA_CREDITO_ACQUISTO_MARGINE",
+        "NOTA_CREDITO_VENDITA_MARGINE", "NOTA_DEBITO_ACQUISTO_MARGINE", "NOTA_DEBITO_VENDITA_MARGINE",
+        "ESENTE", "NON_IMPONIBILE", "FUORI_CAMPO", "REVERSE_CHARGE", "ALTRO");
     private static final Set<String> TRATTAMENTI = Set.of(
         "DA_VERIFICARE", "ORDINARIO", "ESENTE", "NON_IMPONIBILE", "FUORI_CAMPO",
         "REGIME_MARGINE", "REVERSE_CHARGE", "ALTRO"
@@ -103,8 +108,9 @@ public class RevisioneIvaService {
                 continue;
             }
             if (row.trattamento() == null || !TRATTAMENTI.contains(row.trattamento())
-                    || "DA_VERIFICARE".equals(row.trattamento()) || row.classificazione() == null || row.classificazione().isBlank()
-                    || "DA_VERIFICARE".equals(row.classificazione())) {
+                    || "DA_VERIFICARE".equals(row.trattamento()) || row.classificazione() == null
+                    || !CLASSIFICAZIONI.contains(row.classificazione()) || "DA_VERIFICARE".equals(row.classificazione())
+                    || !coerenteClassificazione(row.classificazione(), row.trattamento(), request.direzione())) {
                 blockers.add("Classificazione IVA non completata alla riga " + expectedNumber + ".");
             }
             BigDecimal aliquota = dec(original.path("aliquotaIva"));
@@ -129,6 +135,15 @@ public class RevisioneIvaService {
             BigDecimal delta = expected == null || imposta == null ? null : money(imposta.subtract(expected));
             if (expected != null && delta != null && delta.abs().compareTo(TOLLERANZA) > 0) {
                 blockers.add("Differenza IVA superiore alla tolleranza alla riga " + expectedNumber + ".");
+            }
+            if (row.classificazione() != null && row.classificazione().contains("MARGINE")) {
+                if (row.veicoloId() == null || row.veicoloId().isBlank()) blockers.add("Collegamento al veicolo mancante alla riga " + expectedNumber + ".");
+                if (row.classificazione().startsWith("VENDITA_VEICOLO") && (row.aliquotaMargine() == null || row.aliquotaMargine().signum() <= 0))
+                    blockers.add("Aliquota di ripartizione margine mancante alla riga " + expectedNumber + ".");
+                if (row.classificazione().startsWith("NOTA_") && (row.documentoOrigineId() == null || row.documentoOrigineId().isBlank()))
+                    blockers.add("Documento origine mancante per la nota alla riga " + expectedNumber + ".");
+                if (row.classificazione().startsWith("SPESA_") && (!row.ammessaAlMargine() || row.tipoSpesa() == null))
+                    blockers.add("La spesa richiede tipo e ammissibilità al margine espliciti alla riga " + expectedNumber + ".");
             }
             if (row.percentualeDetraibilita() != null &&
                     (row.percentualeDetraibilita().signum() < 0 || row.percentualeDetraibilita().compareTo(new BigDecimal("100")) > 0)) {
@@ -183,8 +198,9 @@ public class RevisioneIvaService {
 
     @Transactional
     public Map<String, Object> confermaMassiva(RevisioneIvaMassivaRequest request) {
-        if (request == null || request.documentoIds() == null || request.documentoIds().isEmpty()
-                || request.documentoIds().size() > 5) {
+        if (request == null || request.dal() == null || request.al() == null || request.dal().isAfter(request.al())
+                || request.documentoIds() == null || request.documentoIds().isEmpty()
+                || request.documentoIds().size() > 5 || new HashSet<>(request.documentoIds()).size() != request.documentoIds().size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "La conferma massiva accetta da 1 a 5 documenti per blocco.");
         }
@@ -193,6 +209,9 @@ public class RevisioneIvaService {
         for (Long id : request.documentoIds()) {
             try {
                 DocumentoAmministrativo d = carica(id);
+                if (d.getDataDocumento().isBefore(request.dal()) || d.getDataDocumento().isAfter(request.al())) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Documento fuori dal periodo selezionato.");
+                }
                 ObjectNode root = snapshot(d.getDatiEstratti());
                 JsonNode riepiloghi = root.path("riepiloghiIva");
                 String direction = root.path("direzioneConfermata").asText(
@@ -388,6 +407,25 @@ public class RevisioneIvaService {
         result.put("arrotondamentoDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("Arrotondamento").asText(null));
         result.put("audit", root.path("auditRevisioneIva"));
         return result;
+    }
+
+    private boolean coerenteClassificazione(String classification, String treatment, String direction) {
+        if (classification.contains("MARGINE")) {
+            if (!"REGIME_MARGINE".equals(treatment)) return false;
+            if (classification.startsWith("ACQUISTO_VEICOLO") || classification.startsWith("NOTA_CREDITO_ACQUISTO")
+                    || classification.startsWith("NOTA_DEBITO_ACQUISTO") || classification.startsWith("SPESA_")) {
+                return "ACQUISTO".equals(direction);
+            }
+            if (classification.startsWith("VENDITA_VEICOLO") || classification.startsWith("NOTA_CREDITO_VENDITA")
+                    || classification.startsWith("NOTA_DEBITO_VENDITA")) return "VENDITA".equals(direction);
+        }
+        if ("REVERSE_CHARGE".equals(classification)) return "REVERSE_CHARGE".equals(treatment);
+        if ("ESENTE".equals(classification)) return "ESENTE".equals(treatment);
+        if ("NON_IMPONIBILE".equals(classification)) return "NON_IMPONIBILE".equals(treatment);
+        if ("FUORI_CAMPO".equals(classification)) return "FUORI_CAMPO".equals(treatment);
+        if ("ALTRO".equals(classification)) return "ALTRO".equals(treatment);
+        return "ORDINARIO".equals(treatment) && Set.of("VENDITA_ORDINARIA", "SPESA_DETRAIBILE",
+            "SPESA_INDETRAIBILE", "SPESA_PARZIALE").contains(classification);
     }
 
     private String classificaNatura(String natura, BigDecimal rate) {
