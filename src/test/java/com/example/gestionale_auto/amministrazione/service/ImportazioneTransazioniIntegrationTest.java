@@ -91,19 +91,26 @@ class ImportazioneTransazioniIntegrationTest {
                 new BigDecimal("100.00"), "Causale specifica", risposta(esistente.getId()), true);
         });
         when(contabilita.contabilizza(anyLong())).thenAnswer(invocation -> {
+            Long primaNotaId = invocation.getArgument(0);
+            PrimaNota nota = primeNote.findById(primaNotaId).orElseThrow();
+            nota.setStato(StatoPrimaNota.CONTABILIZZATA);
+            primeNote.saveAndFlush(nota);
             if (tentativiContabilizzazione.getAndIncrement() == 0) {
                 throw new ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
                     "Periodo contabile chiuso");
             }
-            return risposta(invocation.getArgument(0));
+            return risposta(primaNotaId);
         });
 
         DocumentoAmministrativo primoEsito = automazione.conferma(new ImportazioneConfermaRequest(null, null));
         Long documentoId = primoEsito.getId();
         Long primaNotaId = leggiPrimaNotaId(primoEsito);
         assertEquals("DA_VERIFICARE", statoAutomazione(primoEsito));
-        assertEquals(primaNotaId, primeNote.findByChiaveIdempotenza("DOCUMENTO:" + documentoId + ":CAUSALE:7")
-            .orElseThrow().getId());
+        PrimaNota bozzaConservata = primeNote.findByChiaveIdempotenza("DOCUMENTO:" + documentoId + ":CAUSALE:7")
+            .orElseThrow();
+        assertEquals(primaNotaId, bozzaConservata.getId());
+        assertEquals(StatoPrimaNota.BOZZA, bozzaConservata.getStato(),
+            "La modifica parziale della contabilizzazione deve essere rollbackata.");
 
         DocumentoAmministrativo secondoEsito = automazione.riprova(documentoId);
         entityManager.flush();
