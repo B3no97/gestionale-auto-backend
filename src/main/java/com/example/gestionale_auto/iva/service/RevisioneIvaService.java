@@ -113,6 +113,10 @@ public class RevisioneIvaService {
         for (RigaRevisioneIvaRequest row : request.righe()) {
             JsonNode original = riepiloghi.get(index);
             int expectedNumber = index + 1;
+            String natureCode = original.path("natura").asText("");
+            if (!"N5".equalsIgnoreCase(natureCode) && (request.motivo() == null || request.motivo().isBlank())) {
+                blockers.add("Riga " + expectedNumber + ": per ogni aliquota o Natura diversa da N5 è obbligatorio motivare la scelta di Simone.");
+            }
             if (row == null || (row.numeroRiga() != null && row.numeroRiga() != expectedNumber)) {
                 blockers.add("Numerazione non coerente alla riga " + expectedNumber + ".");
                 index++;
@@ -172,8 +176,11 @@ public class RevisioneIvaService {
             }
             if (row.classificazione() != null && row.classificazione().contains("MARGINE")) {
                 String nature = original.path("natura").asText("");
-                if (nature.startsWith("N3") || nature.startsWith("N6")) {
-                    blockers.add("Natura " + nature + " non è inclusa automaticamente nel margine globale: esportazioni e reverse charge richiedono un flusso fiscale dedicato e verifica del commercialista.");
+                if (nature.startsWith("N1") || nature.startsWith("N3") || nature.startsWith("N6")) {
+                    blockers.add("Natura " + nature + " non è inclusa nel margine globale automatico: fuori campo, esportazioni e reverse charge richiedono un flusso fiscale dedicato e verifica del commercialista.");
+                }
+                if (nature.startsWith("N4") && !original.path("riferimentoNormativo").asText("").toLowerCase().contains("27-quinquies")) {
+                    blockers.add("Natura N4: per l'acquisto veicolo nel margine serve evidenza dell'esenzione ex art. 10, n. 27-quinquies; altrimenti non è ammesso il passaggio automatico al registro margine.");
                 }
                 if ((row.classificazione().startsWith("SPESA_RIPARAZIONE_MARGINE")
                         || row.classificazione().startsWith("SPESA_ACCESSORIA_MARGINE"))
