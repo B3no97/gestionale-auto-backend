@@ -173,8 +173,10 @@ class RevisioneIvaServiceTest {
         when(documents.save(any())).thenAnswer(invocation -> (DocumentoAmministrativo) invocation.getArgument(0));
         RevisioneIvaService service = service(documents, vatPeriods, marginPeriods);
 
-        service.conferma(41L, venditaOrdinaria());
-        assertThrows(ResponseStatusException.class, () -> service.conferma(41L, venditaOrdinaria()));
+        RevisioneIvaDocumentoRequest iniziale = venditaOrdinaria();
+        service.conferma(41L, iniziale);
+        assertThrows(ResponseStatusException.class, () -> service.conferma(41L,
+            new RevisioneIvaDocumentoRequest("VENDITA", null, iniziale.righe())));
         service.conferma(41L, new RevisioneIvaDocumentoRequest("VENDITA", "rettifica aliquota verificata",
             List.of(new RigaRevisioneIvaRequest(1, "ORDINARIO", new BigDecimal("100.00"),
                 new BigDecimal("22.00"), null, null, "VENDITA_ORDINARIA",
