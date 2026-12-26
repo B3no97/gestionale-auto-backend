@@ -703,15 +703,21 @@ public class RevisioneIvaService {
                 if (effectiveTax == null && rate != null && rate.signum() > 0 && nature.isBlank()) {
                     effectiveTax = money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
                 }
-                if (nature.isBlank() && effectiveTax != null) {
-                    if ("VENDITA".equals(direction)) target.ivaDebitoOrdinaria = target.ivaDebitoOrdinaria.add(effectiveTax.multiply(sign));
-                    else target.ivaCreditoMassimo = target.ivaCreditoMassimo.add(effectiveTax.multiply(sign));
-                } else if (nature.startsWith("N6") && effectiveTax != null) {
-                    if ("VENDITA".equals(direction)) target.ivaDebitoOrdinaria = target.ivaDebitoOrdinaria.add(effectiveTax.multiply(sign));
-                    else target.ivaCreditoMassimo = target.ivaCreditoMassimo.add(effectiveTax.multiply(sign));
+                if ((nature.isBlank() || nature.startsWith("N6")) && effectiveTax != null) {
+                    BigDecimal signedTax = effectiveTax.multiply(sign);
+                    if ("VENDITA".equals(direction)) target.ivaDebitoOrdinaria = target.ivaDebitoOrdinaria.add(signedTax);
+                    else target.ivaCreditoMassimo = target.ivaCreditoMassimo.add(signedTax);
+                    if (confirmed) {
+                        if ("VENDITA".equals(direction)) margine.ivaDebitoOrdinaria = margine.ivaDebitoOrdinaria.add(signedTax);
+                        else margine.ivaCreditoMassimo = margine.ivaCreditoMassimo.add(signedTax);
+                    }
                 }
                 target.righeIncluse++;
                 documentIncludedOrdinary = true;
+                if (confirmed) {
+                    margine.righeIncluse++;
+                    documentIncludedMargin = true;
+                }
             }
             if (!marginSelected && !ordinarySelected) {
                 margine.righeEscluse++;
