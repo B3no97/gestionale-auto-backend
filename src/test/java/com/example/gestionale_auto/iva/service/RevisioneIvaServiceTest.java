@@ -1068,7 +1068,7 @@ class RevisioneIvaServiceTest {
         Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
         Map<?, ?> ordinary = (Map<?, ?>) scenarios.get("ordinario");
         assertEquals(new BigDecimal("1327.41"), ordinary.get("ivaCreditoStimata100"));
-        assertEquals(BigDecimal.ZERO, ordinary.get("ivaCreditoStimata0"));
+        assertEquals(new BigDecimal("0.00"), ordinary.get("ivaCreditoStimata0"));
         assertNull(result.get("saldoIvaProposto"));
         assertEquals(false, result.get("anteprimaCompleta"));
     }
