@@ -125,8 +125,6 @@ public class RevisioneIvaService {
             int expectedNumber = index + 1;
             String natureCode = original.path("natura").asText("");
             BigDecimal xmlRate = dec(original.path("aliquotaIva"));
-            BigDecimal xmlTax = dec(original.path("imposta"));
-            BigDecimal xmlBase = dec(original.path("imponibile"));
             if (natureCode.toUpperCase(Locale.ROOT).startsWith("N1") && xmlRate != null && xmlRate.signum() > 0) {
                 blockers.add("Riga " + expectedNumber + ": Natura N1 incompatibile con AliquotaIVA positiva; verificare il codice Natura e il riepilogo XML originale prima di qualsiasi conferma. Conferma singola e massiva bloccate.");
             }
