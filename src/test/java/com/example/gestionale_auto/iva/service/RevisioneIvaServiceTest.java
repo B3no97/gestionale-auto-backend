@@ -877,7 +877,7 @@ class RevisioneIvaServiceTest {
         assertEquals(new BigDecimal("172.00"), margin.get("acquistiLordi"));
         assertEquals(new BigDecimal("366.00"), margin.get("venditeLorde"));
         assertEquals(new BigDecimal("194.00"), margin.get("margineDopoRiporto"));
-        assertEquals(new BigDecimal("34.95"), margin.get("ivaStimataSulMargine"));
+        assertEquals(new BigDecimal("34.98"), margin.get("ivaStimataSulMargine"));
         assertEquals(new BigDecimal("66.00"), ordinary.get("ivaDebitoStimata"));
         assertEquals(new BigDecimal("22.00"), ordinary.get("ivaCreditoMassimaStimata"));
         assertEquals(new BigDecimal("44.00"), ordinary.get("saldoStimatoDopoCredito"));
