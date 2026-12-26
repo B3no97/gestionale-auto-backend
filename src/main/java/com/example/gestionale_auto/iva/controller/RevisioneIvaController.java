@@ -3,6 +3,7 @@ package com.example.gestionale_auto.iva.controller;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaMassivaRequest;
 import com.example.gestionale_auto.iva.dto.MotivoIvaRequest;
+import com.example.gestionale_auto.iva.dto.PrevalidazioneMargineN5Request;
 import com.example.gestionale_auto.iva.service.RevisioneIvaService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
