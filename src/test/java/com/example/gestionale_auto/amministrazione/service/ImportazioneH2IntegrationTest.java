@@ -3,6 +3,9 @@ package com.example.gestionale_auto.amministrazione.service;
 import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale;
 import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.bouncycastle.cms.CMSProcessableByteArray;
+import org.bouncycastle.cms.CMSSignedData;
+import org.bouncycastle.cms.CMSSignedDataGenerator;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -22,6 +25,8 @@ import org.springframework.mock.web.MockMultipartFile;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -70,6 +75,85 @@ class ImportazioneH2IntegrationTest {
         assertEquals(List.of("ACQUISTO", "VENDITA"), risultati.stream()
             .map(r -> r.preview().campiDocumento().get("direzioneSuggerita").toString()).sorted().toList());
         assertTrue(risultati.stream().allMatch(r -> r.sha256() != null && r.preview() != null));
+    }
+
+    @Test
+    void zipAgenziaEntrateIgnoraMetadatiEstraeP7mEDeduplicaXmlEquivalente() throws Exception {
+        String xml = fattura("FORNITORE TEST", "01234567890", "M&C AUTO SNC", "02774460204", "AE-1");
+        byte[] xmlBytes = xml.getBytes(StandardCharsets.UTF_8);
+        CMSSignedDataGenerator generator = new CMSSignedDataGenerator();
+        byte[] p7m = generator.generate(new CMSProcessableByteArray(xmlBytes), true).getEncoded();
+
+        MockMultipartFile archivio = zipBytes(Map.of(
+            "IT01234567890_00001.xml", xmlBytes,
+            "IT01234567890_00001_metaDato.xml", "<metadati/>".getBytes(StandardCharsets.UTF_8),
+            "IT01234567890_00001.xml.p7m_metaDato.xml", "<metadati-firma/>".getBytes(StandardCharsets.UTF_8),
+            "IT01234567890_00001.xml.p7m", p7m
+        ));
+
+        var risultati = coda.acquisisciZip(archivio);
+
+        // I due file di metadati non entrano negli esiti e non generano righe ERRORE.
+        assertEquals(2, risultati.size());
+        assertTrue(risultati.stream().allMatch(r -> "DA_REVISIONARE".equals(r.stato())));
+        assertTrue(risultati.stream().allMatch(r -> r.preview() != null));
+        // XML semplice e XML estratto dal P7M hanno lo stesso hash: un solo elemento persistito/upload.
+        assertEquals(1, repository.count());
+        verify(storage, times(1)).salva(any());
+        assertEquals(risultati.get(0).sha256(), risultati.get(1).sha256());
+    }
+
+    @Test
+    void zipAgenziaEntrateConCentoVociImportaSoloLeCinquantaFattureEDeduplicaRetry() throws Exception {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        CMSSignedDataGenerator generator = new CMSSignedDataGenerator();
+
+        // Struttura aggregata riferita al caso reale: 31 XML + 19 P7M + 50 metadati.
+        for (int i = 1; i <= 31; i++) {
+            String nome = "IT01234567890_" + String.format("%05d", i) + ".xml";
+            byte[] xml = fattura("FORNITORE TEST", "01234567890", "M&C AUTO SNC",
+                "02774460204", "XML-" + i).getBytes(StandardCharsets.UTF_8);
+            entries.put(nome, xml);
+            entries.put(nome.substring(0, nome.length() - 4) + "_metaDato.xml",
+                "<metadati/>".getBytes(StandardCharsets.UTF_8));
+        }
+        for (int i = 32; i <= 50; i++) {
+            String nome = "IT01234567890_" + String.format("%05d", i) + ".xml.p7m";
+            byte[] xml = fattura("FORNITORE TEST", "01234567890", "M&C AUTO SNC",
+                "02774460204", "P7M-" + i).getBytes(StandardCharsets.UTF_8);
+            byte[] p7m = generator.generate(new CMSProcessableByteArray(xml), true).getEncoded();
+            entries.put(nome, p7m);
+            entries.put(nome + "_metaDato.xml", "<metadati-firma/>".getBytes(StandardCharsets.UTF_8));
+        }
+
+        assertEquals(100, entries.size());
+        assertEquals(31, entries.keySet().stream().filter(n -> n.endsWith(".xml")
+            && !n.endsWith("_metaDato.xml") && !n.endsWith(".xml.p7m_metaDato.xml")).count());
+        assertEquals(19, entries.keySet().stream().filter(n -> n.endsWith(".xml.p7m")).count());
+        assertEquals(31, entries.keySet().stream()
+            .filter(n -> n.endsWith("_metaDato.xml") && !n.endsWith(".xml.p7m_metaDato.xml")).count());
+        assertEquals(19, entries.keySet().stream()
+            .filter(n -> n.endsWith(".xml.p7m_metaDato.xml")).count());
+
+        MockMultipartFile archivio = zipBytes(entries);
+        var prima = coda.acquisisciZip(archivio);
+
+        assertEquals(50, prima.size(), "Solo le 50 fatture devono produrre esiti");
+        assertTrue(prima.stream().allMatch(r -> "DA_REVISIONARE".equals(r.stato())),
+            "Nessun metadato deve generare una riga ERRORE");
+        assertTrue(prima.stream().allMatch(r -> r.preview() != null && r.sha256() != null));
+        assertEquals(50, prima.stream().map(r -> r.sha256()).distinct().count(),
+            "Le 50 fatture sintetiche hanno contenuti distinti");
+        assertEquals(50, repository.count());
+        verify(storage, times(50)).salva(any());
+
+        // Retry dello stesso archivio: restituisce gli stessi documenti, senza nuovi upload o record.
+        var retry = coda.acquisisciZip(archivio);
+        assertEquals(50, retry.size());
+        assertEquals(50, repository.count());
+        assertEquals(prima.stream().map(r -> r.sha256()).sorted().toList(),
+            retry.stream().map(r -> r.sha256()).sorted().toList());
+        verify(storage, times(50)).salva(any());
     }
 
     @Test
@@ -150,6 +234,19 @@ class ImportazioneH2IntegrationTest {
             }
         }
         return new MockMultipartFile("file", "test.zip", "application/zip", bytes.toByteArray());
+    }
+
+    private MockMultipartFile zipBytes(Map<String, byte[]> entries) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream output = new ZipOutputStream(bytes)) {
+            for (var entry : entries.entrySet()) {
+                output.putNextEntry(new ZipEntry(entry.getKey()));
+                output.write(entry.getValue());
+                output.closeEntry();
+            }
+        }
+        return new MockMultipartFile("file", "agenzia-entrate-test.zip",
+            "application/zip", bytes.toByteArray());
     }
 
     private String fattura(String cedente, String pivaCedente, String cessionario,

@@ -103,6 +103,13 @@
                     <version>2.0.0</version>
                 </dependency>
 
+                <!-- Estrazione del contenuto XML da firme CAdES/CMS (.p7m), senza validazione della firma -->
+                <dependency>
+                    <groupId>org.bouncycastle</groupId>
+                    <artifactId>bcpkix-jdk18on</artifactId>
+                    <version>1.80</version>
+                </dependency>
+
                 <!-- HTTP Client per Supabase -->
                 <dependency>
                     <groupId>com.squareup.okhttp3</groupId>

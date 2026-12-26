@@ -2,6 +2,7 @@ package com.example.gestionale_auto.amministrazione.service;
 
 import com.example.gestionale_auto.config.SupabaseConfig;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -19,6 +20,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class StorageDocumentiService {
     private static final long MAX_BYTES = 15L * 1024 * 1024;
     private static final OkHttpClient HTTP = new OkHttpClient();
@@ -30,15 +32,24 @@ public class StorageDocumentiService {
 
     public String salva(MultipartFile file) throws IOException {
         valida(file);
+        String storageUrl = config.getStorageUrl();
+        String storageKey = config.getSupabaseKey();
+        if (storageUrl == null || storageUrl.isBlank() || storageKey == null || storageKey.isBlank()
+            || bucket == null || bucket.isBlank()) {
+            log.error("Configurazione Storage documenti incompleta: urlPresente={}, chiavePresente={}, bucketPresente={}",
+                storageUrl != null && !storageUrl.isBlank(), storageKey != null && !storageKey.isBlank(),
+                bucket != null && !bucket.isBlank());
+            throw new IOException("Configurazione Supabase Storage documenti incompleta (URL, chiave o bucket assente)");
+        }
         String nome = nomeSicuro(file.getOriginalFilename());
         String path = "amministrazione/" + UUID.randomUUID() + "/" + nome;
-        String contentType = file.getContentType().toLowerCase(Locale.ROOT);
-        String url = config.getStorageUrl() + "/object/" + bucket + "/" + path;
+        String contentType = file.getContentType() == null ? "application/octet-stream" : file.getContentType().toLowerCase(Locale.ROOT);
+        String url = storageUrl + "/object/" + bucket + "/" + path;
 
         Request request = new Request.Builder()
             .url(url)
-            .addHeader("Authorization", "Bearer " + config.getSupabaseKey())
-            .addHeader("apikey", config.getSupabaseKey())
+            .addHeader("Authorization", "Bearer " + storageKey)
+            .addHeader("apikey", storageKey)
             .addHeader("Content-Type", contentType)
             .addHeader("x-upsert", "false")
             .post(RequestBody.create(file.getBytes(), MediaType.parse(contentType)))
@@ -46,8 +57,17 @@ public class StorageDocumentiService {
 
         try (Response response = HTTP.newCall(request).execute()) {
             if (!response.isSuccessful()) {
+                log.warn("Upload Storage documenti rifiutato: HTTP {}, bucket={}, dimensioneBytes={}, contentType={}",
+                    response.code(), bucket, file.getSize(), contentType);
                 throw new IOException("Storage documenti non disponibile (HTTP " + response.code() + ")");
             }
+        } catch (IOException e) {
+            Throwable causa = e;
+            while (causa.getCause() != null && causa.getCause() != causa) causa = causa.getCause();
+            log.warn("Upload Storage documenti fallito: eccezione={}, causaRadice={}, bucketConfigurato={}, dimensioneBytes={}, contentType={}",
+                e.getClass().getSimpleName(), causa.getClass().getSimpleName(),
+                bucket != null && !bucket.isBlank(), file.getSize(), contentType);
+            throw e;
         }
         return path;
     }
