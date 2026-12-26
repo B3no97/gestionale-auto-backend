@@ -39,6 +39,18 @@ class MargineGlobaleSimulatorTest {
     }
     @Test void speseAmmesseEEscluse(){var ms=new ArrayList<MargineGlobaleSimulator.Movimento>();ms.add(m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"15000"));ms.add(new MargineGlobaleSimulator.Movimento("r",LocalDate.of(2026,2,2),MargineGlobaleSimulator.TipoMovimento.SPESA_VEICOLO,MargineGlobaleSimulator.FonteImporto.TOTALE_SPESA_LORDA,new BigDecimal("1000"),null,"AUTO-r",null,"SUP-r",MargineGlobaleSimulator.TipoSpesa.RIPARAZIONE,true));ms.add(new MargineGlobaleSimulator.Movimento("x",LocalDate.of(2026,2,3),MargineGlobaleSimulator.TipoMovimento.SPESA_VEICOLO,MargineGlobaleSimulator.FonteImporto.TOTALE_SPESA_LORDA,new BigDecimal("500"),null,"AUTO-x",null,"SUP-x",MargineGlobaleSimulator.TipoSpesa.ALTRA,false));var r=s.simula(req(ms,"0"));assertEquals(new BigDecimal("14000.00"),r.marginePeriodo());assertEquals(new BigDecimal("1000.00"),r.speseAmmesse());assertEquals(new BigDecimal("500.00"),r.speseEscluse());}
     @Test void notaCreditoVenditaRiduceMargine(){var r=s.simula(req(List.of(m("a",MargineGlobaleSimulator.TipoMovimento.ACQUISTO_AUTO,"10000"),m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"15000"),m("nc",MargineGlobaleSimulator.TipoMovimento.NOTA_CREDITO_VENDITA,"1000")),"0"));assertEquals(new BigDecimal("4000.00"),r.marginePeriodo());}
+    @Test void noteCreditoEDebitoSuAcquistiEVenditeRettificanoIlTrimestre() {
+        var r=s.simula(req(List.of(
+            m("a",MargineGlobaleSimulator.TipoMovimento.ACQUISTO_AUTO,"10000"),
+            m("nc-a",MargineGlobaleSimulator.TipoMovimento.NOTA_CREDITO_ACQUISTO,"1000"),
+            m("nd-a",MargineGlobaleSimulator.TipoMovimento.NOTA_DEBITO_ACQUISTO,"500"),
+            m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"15000"),
+            m("nc-v",MargineGlobaleSimulator.TipoMovimento.NOTA_CREDITO_VENDITA,"1000"),
+            m("nd-v",MargineGlobaleSimulator.TipoMovimento.NOTA_DEBITO_VENDITA,"500")
+        ),"0"));
+        assertFalse(r.bloccato());
+        assertEquals(new BigDecimal("5000.00"),r.marginePeriodo());
+    }
     @Test void duplicatiBloccanoESvuotanoScritture(){var x=m("a",MargineGlobaleSimulator.TipoMovimento.ACQUISTO_AUTO,"1000");var r=s.simula(req(List.of(x,x),"0"));assertTrue(r.bloccato());assertTrue(r.righe().isEmpty());assertTrue(r.anomalie().stream().anyMatch(a->a.codice().equals("DUPLICATO")));}
     @Test void fonteImportoIncoerenteBlocca() {
         var p=req(List.of(m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"1000")),"0");
