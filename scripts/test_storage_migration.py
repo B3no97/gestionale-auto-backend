@@ -2,7 +2,7 @@ import io
 import unittest
 from unittest.mock import patch
 
-from migrate_supabase_to_r2 import (
+from report_foto_orfane import percorso_da_url\nfrom migrate_supabase_to_r2 import (
     destination_reference,
     migrate_object,
     sha256_hex,
@@ -48,6 +48,15 @@ class StorageMigrationHelpersTest(unittest.TestCase):
             with self.subTest(key=key):
                 with self.assertRaises(ValueError):
                     validate_object_key(key)
+
+    def test_orphan_audit_parses_legacy_supabase_url(self):
+        url = "https://project.supabase.co/storage/v1/object/public/auto-images/auto-vetrina/10/1.jpg"
+        self.assertEqual(percorso_da_url(url, "auto-images", "supabase"), "auto-vetrina/10/1.jpg")
+
+    def test_orphan_audit_parses_r2_public_url(self):
+        url = "https://images.example.test/auto-vetrina/10/1.jpg?cache=1"
+        self.assertEqual(percorso_da_url(url, "auto-images", "r2", "https://images.example.test/"),
+                         "auto-vetrina/10/1.jpg")
 
     def test_sha256_is_stable(self):
         self.assertEqual(

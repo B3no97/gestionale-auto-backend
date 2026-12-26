@@ -53,7 +53,7 @@ Per ciascun bucket:
   - foto: URL pubblico Supabase -> URL su R2_PUBLIC_BASE_URL
   - documento: percorso Supabase -> prefisso r2: + stessa key
 
-Il report contiene conteggi aggregati e mapping per oggetto. Va conservato come evidenza di migrazione e confrontato con un inventario indipendente prima di aggiornare qualsiasi riferimento DB.
+Il report contiene conteggi aggregati e mapping per oggetto. Va conservato come evidenza di migrazione e confrontato con un inventario indipendente prima di aggiornare qualsiasi riferimento DB.\n\nPer il controllo successivo degli orfani, scripts/report_foto_orfane.py supporta entrambi i provider: con un file URL esportato manualmente dal DB usare il default Supabase oppure --provider r2. La modalità R2 usa ListObjectsV2 in sola lettura. Lo script non interroga il DB e non cancella oggetti.
 
 ## Cutover e rollback
 
