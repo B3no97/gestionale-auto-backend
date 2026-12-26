@@ -74,6 +74,17 @@ class MargineGlobaleSimulatorTest {
         assertTrue(r.bloccato());
         assertTrue(r.anomalie().stream().anyMatch(a->a.codice().equals("IMPORTO_NON_VALIDO")));
     }
+    @Test void contoMancanteVieneSegnalatoSenzaEccezioni() {
+        var q=req(List.of(m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"1000")),"0");
+        var incomplete=new MargineGlobaleSimulator.PianoConti(null,q.pianoConti().fornitori(),q.pianoConti().clienti(),
+            q.pianoConti().ricaviMargine(),q.pianoConti().ivaMargine(),q.pianoConti().costiRiparazione(),
+            q.pianoConti().costiAccessori(),q.pianoConti().altriCosti());
+        var bad=new MargineGlobaleSimulator.Richiesta(q.anno(),q.trimestre(),q.dataInizio(),q.dataFine(),
+            q.riportoNegativoIniziale(),true,incomplete,q.movimenti());
+        var r=s.simula(bad);
+        assertTrue(r.bloccato());
+        assertTrue(r.anomalie().stream().anyMatch(a->a.codice().equals("CONTO_MANCANTE")));
+    }
     @Test void partitarioErratoBlocca() {
         var q=req(List.of(m("v",MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO,"1000")),"0");
         var wrong=new MargineGlobaleSimulator.PianoConti(q.pianoConti().stockMargine(),
