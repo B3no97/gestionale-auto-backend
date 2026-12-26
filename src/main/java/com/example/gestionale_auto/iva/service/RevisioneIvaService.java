@@ -3,6 +3,7 @@ package com.example.gestionale_auto.iva.service;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.simulazione.MargineGlobaleSimulator;
+import com.example.gestionale_auto.repository.AutoRepository;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaMassivaRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest.RigaRevisioneIvaRequest;
@@ -51,6 +52,7 @@ public class RevisioneIvaService {
     private final LiquidazioneMargineGlobaleRepository liquidazioniMargine;
     private final ObjectMapper mapper;
     private final MargineGlobaleSimulator simulatoreMargine;
+    private final AutoRepository autoRepository;
 
     @Transactional(readOnly = true)
     public Map<String, Object> elenco(LocalDate dal, LocalDate al) {
@@ -184,7 +186,12 @@ public class RevisioneIvaService {
                 blockers.add("Differenza IVA superiore alla tolleranza alla riga " + expectedNumber + ".");
             }
             if (row.classificazione() != null && row.classificazione().contains("MARGINE")) {
-                if (row.veicoloId() == null || row.veicoloId().isBlank()) blockers.add("Collegamento al veicolo mancante alla riga " + expectedNumber + ".");
+                Long vehicleId;
+                try { vehicleId = row.veicoloId() == null ? null : Long.valueOf(row.veicoloId()); }
+                catch (NumberFormatException e) { vehicleId = null; }
+                if (vehicleId == null || !autoRepository.existsById(vehicleId)) {
+                    blockers.add("Veicolo non presente nel parco auto VECTO alla riga " + expectedNumber + ".");
+                }
                 if ((row.classificazione().startsWith("VENDITA_VEICOLO")
                         || row.classificazione().startsWith("NOTA_CREDITO_VENDITA")
                         || row.classificazione().startsWith("NOTA_DEBITO_VENDITA"))
@@ -290,6 +297,13 @@ public class RevisioneIvaService {
             root.path("campiDocumento").path("direzioneSuggerita").asText(root.path("direzioneManuale").asText("")));
         String tipoDocumentoXml = root.path("campiDocumento").path("tipoDocumento").asText(
             root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText(""))).toUpperCase();
+        Long veicoloId;
+        try { veicoloId = request == null ? null : Long.valueOf(request.veicoloId()); }
+        catch (NumberFormatException e) { veicoloId = null; }
+        if (veicoloId == null || !autoRepository.existsById(veicoloId)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Il veicolo selezionato non esiste nel parco auto VECTO.");
+        }
         if (request == null || request.veicoloId() == null || request.veicoloId().isBlank()
                 || request.aliquotaMargine() == null || request.aliquotaMargine().signum() <= 0
                 || request.aliquotaMargine().compareTo(new BigDecimal("100")) >= 0
