@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface DocumentoAmministrativoRepository extends JpaRepository<DocumentoAmministrativo, Long> {
     @EntityGraph(attributePaths = "anagrafica")
@@ -21,6 +23,9 @@ public interface DocumentoAmministrativoRepository extends JpaRepository<Documen
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT d FROM DocumentoAmministrativo d WHERE d.id = :id")
+    Page<DocumentoAmministrativo> findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+        LocalDate dal, LocalDate al, Pageable pageable);
+
     java.util.Optional<DocumentoAmministrativo> findByIdForUpdate(@Param("id") Long id);
 
     java.util.Optional<DocumentoAmministrativo> findFirstByDatiEstrattiContaining(String marker);
