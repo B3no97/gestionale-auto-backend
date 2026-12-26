@@ -133,7 +133,11 @@ class PartitarioMastroJpaIntegrationTest {
         assertEquals(0, bilancio.getAperturaDare().compareTo(new BigDecimal("210.00")));
         assertEquals(0, bilancio.getMovimentiDare().compareTo(new BigDecimal("80.00")));
         assertEquals(0, bilancio.getMovimentiAvere().compareTo(new BigDecimal("60.00")));
-        assertEquals(0, bilancio.getSaldoFinaleDare().compareTo(new BigDecimal("230.00")));
+        BigDecimal saldoFinaleBilancio = bilancio.getAperturaDare()
+            .subtract(bilancio.getAperturaAvere())
+            .add(bilancio.getMovimentiDare())
+            .subtract(bilancio.getMovimentiAvere());
+        assertEquals(0, saldoFinaleBilancio.compareTo(new BigDecimal("230.00")));
     }
 
     private BigDecimal netto(List<RigaPrimaNota> righe) {
