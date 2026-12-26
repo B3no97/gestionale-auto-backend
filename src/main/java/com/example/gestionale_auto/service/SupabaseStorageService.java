@@ -146,7 +146,7 @@ public class SupabaseStorageService {
         // e continua a essere cancellato dal bucket Supabase con il percorso autenticato.
         String relativePath = extractRelativePath(filePath);
         if (r2 != null) {
-            String migratedUrl = r2.publicImageUrl("auto-vetrina/" + relativePath);
+            String migratedUrl = r2.publicImageUrl(relativePath);
             try {
                 r2.deletePublicImage(migratedUrl);
             } catch (RuntimeException e) {
@@ -182,7 +182,7 @@ public class SupabaseStorageService {
         if (url == null || url.isBlank()) return url;
         R2StorageService r2 = r2Storage.getIfAvailable();
         if (r2 == null || !isLegacyManagedPublicUrl(url)) return url;
-        return r2.publicImageUrl("auto-vetrina/" + extractRelativePath(url));
+        return r2.publicImageUrl(extractRelativePath(url));
     }
 
     /** Verifica che l'URL appartenga esattamente al bucket e alla cartella gestita. */
