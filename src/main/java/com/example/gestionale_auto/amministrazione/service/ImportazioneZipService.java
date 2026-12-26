@@ -3,6 +3,7 @@ package com.example.gestionale_auto.amministrazione.service;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipElemento;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.bouncycastle.cms.CMSSignedData;
 import org.bouncycastle.cms.CMSException;
 import org.springframework.http.HttpStatus;
@@ -24,6 +25,7 @@ import java.util.zip.ZipInputStream;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ImportazioneZipService {
     private static final long MAX_ARCHIVE_BYTES = 20L * 1024 * 1024;
     private static final int MAX_ENTRIES = 500;
@@ -77,6 +79,8 @@ public class ImportazioneZipService {
                 try {
                     xml = firmato ? estraiXmlFirmato(originale) : originale;
                 } catch (CMSException | IllegalArgumentException e) {
+                    log.warn("Importazione ZIP: estrazione P7M fallita, fase=decapsulazione, eccezione={}, causaRadice={}",
+                        e.getClass().getSimpleName(), causaRadice(e).getClass().getSimpleName());
                     risultati.add(new ImportazioneZipElemento(nomeEntry, normalizzato, null,
                         "File XML.p7m firmato non estraibile: contenuto CMS non supportato o non valido. Estrarre l'XML originale dal file firmato e importarlo separatamente."));
                     zip.closeEntry();
@@ -98,6 +102,9 @@ public class ImportazioneZipService {
                     ImportazionePreview preview = importazione.analizza(new ByteArrayMultipartFile(nomeXml, xml));
                     risultati.add(new ImportazioneZipElemento(nomeEntry, normalizzato, preview, null));
                 } catch (ResponseStatusException | IOException e) {
+                    int status = e instanceof ResponseStatusException response ? response.getStatusCode().value() : 0;
+                    log.warn("Importazione ZIP: file fattura non elaborato, fase=parsing, eccezione={}, causaRadice={}, httpStatus={}",
+                        e.getClass().getSimpleName(), causaRadice(e).getClass().getSimpleName(), status);
                     String messaggio = e instanceof ResponseStatusException response && response.getReason() != null
                         ? response.getReason() : "File XML non leggibile";
                     risultati.add(new ImportazioneZipElemento(nomeEntry, normalizzato, null, messaggio));
@@ -191,6 +198,12 @@ public class ImportazioneZipService {
             nomeFile = nomeFile.substring(0, nomeFile.length() - 4);
         }
         return new ByteArrayMultipartFile(nomeFile, contenuto);
+    }
+
+    private Throwable causaRadice(Throwable errore) {
+        Throwable causa = errore;
+        while (causa.getCause() != null && causa.getCause() != causa) causa = causa.getCause();
+        return causa;
     }
 
     private boolean isMetadata(String nomeLower) {

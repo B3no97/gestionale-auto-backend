@@ -55,9 +55,9 @@ public class CodaImportazioniService {
             } catch (IOException | RuntimeException e) {
                 Throwable causa = e;
                 while (causa.getCause() != null && causa.getCause() != causa) causa = causa.getCause();
-                log.warn("Importazione ZIP non completata: tipoEccezione={}, causaRadice={}, messaggioSanitizzato={}",
+                log.warn("Importazione ZIP non completata: fase=estrazione_o_archiviazione, tipoEccezione={}, causaRadice={}, httpStatus={}",
                     e.getClass().getSimpleName(), causa.getClass().getSimpleName(),
-                    e instanceof ResponseStatusException response ? response.getStatusCode().value() : "non-disponibile");
+                    e instanceof ResponseStatusException response ? response.getStatusCode().value() : 0);
                 String messaggio = e instanceof ResponseStatusException response && response.getReason() != null
                     ? response.getReason() : "Impossibile archiviare il file XML estratto: verificare i log tecnici Storage/DB.";
                 return salvaErrore(elemento.nomeFile(), messaggio);

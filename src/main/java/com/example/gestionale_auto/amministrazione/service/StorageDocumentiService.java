@@ -62,8 +62,11 @@ public class StorageDocumentiService {
                 throw new IOException("Storage documenti non disponibile (HTTP " + response.code() + ")");
             }
         } catch (IOException e) {
-            log.warn("Upload Storage documenti fallito: causaTecnica={}, bucket={}, dimensioneBytes={}",
-                e.getClass().getSimpleName(), bucket, file.getSize());
+            Throwable causa = e;
+            while (causa.getCause() != null && causa.getCause() != causa) causa = causa.getCause();
+            log.warn("Upload Storage documenti fallito: eccezione={}, causaRadice={}, bucketConfigurato={}, dimensioneBytes={}, contentType={}",
+                e.getClass().getSimpleName(), causa.getClass().getSimpleName(),
+                bucket != null && !bucket.isBlank(), file.getSize(), contentType);
             throw e;
         }
         return path;
