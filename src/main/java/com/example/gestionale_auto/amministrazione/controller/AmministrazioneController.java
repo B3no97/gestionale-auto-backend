@@ -29,6 +29,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/amministrazione")
@@ -186,7 +187,7 @@ public class AmministrazioneController {
         String url = service.presignedDownloadUrl(allegato.getPercorsoStorage());
         if (url == null) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ErrorResponse("Allegato legacy: utilizzare il download autenticato"));
+                .body(Map.of("error", "Allegato legacy: utilizzare il download autenticato"));
         }
         return ResponseEntity.ok(new DownloadUrlView(url, service.presignedDownloadTtlSeconds()));
     }
