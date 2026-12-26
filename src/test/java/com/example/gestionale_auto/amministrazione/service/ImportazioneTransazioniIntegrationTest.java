@@ -118,8 +118,12 @@ class ImportazioneTransazioniIntegrationTest {
 
         assertEquals("CONTABILIZZATA", statoAutomazione(secondoEsito));
         assertEquals(primaNotaId, leggiPrimaNotaId(secondoEsito));
-        assertEquals(primaNotaId, primeNote.findByChiaveIdempotenza("DOCUMENTO:" + documentoId + ":CAUSALE:7")
-            .orElseThrow().getId(), "Il retry deve riutilizzare la bozza identificata dalla chiave idempotente.");
+        PrimaNota contabilizzata = primeNote.findByChiaveIdempotenza("DOCUMENTO:" + documentoId + ":CAUSALE:7")
+            .orElseThrow();
+        assertEquals(primaNotaId, contabilizzata.getId(),
+            "Il retry deve riutilizzare la bozza identificata dalla chiave idempotente.");
+        assertEquals(StatoPrimaNota.CONTABILIZZATA, contabilizzata.getStato(),
+            "La contabilizzazione riuscita deve essere committata nella propria transazione.");
         assertEquals(2, tentativiContabilizzazione.get());
     }
 
