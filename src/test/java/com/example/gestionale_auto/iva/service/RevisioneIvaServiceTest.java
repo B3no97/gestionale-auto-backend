@@ -1166,4 +1166,43 @@ class RevisioneIvaServiceTest {
         verify(documents, never()).save(any());
     }
 
+
+    @Test
+    void n4ConfermataManualmenteRestaFissaENonBloccaSaldoONonVieneRiclassificata() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setId(94L); d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        d.setDataDocumento(LocalDate.of(2026, 8, 10));
+        d.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"ACQUISTO"},
+             "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N4","imponibile":"10.40","imposta":"0.00","esigibilitaIva":"I","riferimentoNormativo":"art. 10"}],
+             "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"ACQUISTO","righe":[
+               {"numeroRiga":1,"trattamento":"ESENTE","classificazione":"ESENTE",
+                "imponibileConfermato":"10.40","impostaConfermata":"0.00",
+                "xmlOriginale":{"aliquotaIva":"0.00","natura":"N4","imponibile":"10.40","imposta":"0.00","esigibilitaIva":"I","riferimentoNormativo":"art. 10"}}
+             ]}}
+            """));
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(LocalDate.of(2026, 7, 1)), eq(LocalDate.of(2026, 9, 30)), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(d), PageRequest.of(0, 5), 1));
+        MargineGlobaleSimulator.Risultato empty = new MargineGlobaleSimulator.Risultato(false,
+            "ANTEPRIMA_NON_PERSISTENTE", 2026, 3, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of(),
+            List.of(), List.of(), "test");
+        MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
+        when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(empty);
+
+        Map<String, Object> result = service(documents, mock(LiquidazionePeriodicaIvaRepository.class),
+            mock(LiquidazioneMargineGlobaleRepository.class), simulator)
+            .anteprimaAggregata(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 9, 30), BigDecimal.ZERO, BigDecimal.ZERO);
+
+        assertEquals(true, result.get("anteprimaCompleta"));
+        assertEquals(new BigDecimal("0.00"), result.get("saldoIvaProposto"));
+        assertFalse(((List<?>) result.get("anomalie")).stream().anyMatch(a -> a.toString().contains("Natura N4")));
+        Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
+        assertEquals(new BigDecimal("10.40"), ((Map<?, ?>) scenarios.get("margine")).get("imponibileAcquistiScenario"));
+        assertEquals(new BigDecimal("10.40"), ((Map<?, ?>) scenarios.get("ordinario")).get("imponibileAcquistiScenario"));
+    }
+
 }
