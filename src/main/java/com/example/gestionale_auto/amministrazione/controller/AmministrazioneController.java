@@ -81,6 +81,12 @@ public class AmministrazioneController {
         return ResponseEntity.status(201).body(codaImportazioni.acquisisciZip(archivio));
     }
 
+    @PostMapping("/importazioni/{id}/ignora")
+    public ResponseEntity<Void> ignoraImportazionePersistente(@PathVariable Long id) {
+        codaImportazioni.ignora(id);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/importazioni/{id}/conferma")
     public ResponseEntity<DocumentoAmministrativo> confermaImportazionePersistente(
             @PathVariable Long id, @Valid @RequestBody ImportazioneConfermaRequest request) throws IOException {
