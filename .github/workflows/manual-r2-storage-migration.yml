@@ -12,7 +12,7 @@ on:
           - dry_run
           - apply
       confirmation:
-        description: 'For apply only, enter exactly APPLY-R2-MIGRATION.'
+        description: "For apply only, enter exactly APPLY-R2-MIGRATION."
         type: string
         required: false
         default: ""
@@ -84,40 +84,26 @@ jobs:
         if: inputs.mode == 'apply'
         run: python -m pip install --disable-pip-version-check -r scripts/requirements-storage-migration.txt
 
-      - name: Execute selected mode
+      - name: Execute selected mode and create sanitized report
         shell: bash
         env:
           MIGRATION_MODE: ${{ inputs.mode }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          rc=0
           if [[ "$MIGRATION_MODE" == "dry_run" ]]; then
-            python scripts/migrate_supabase_to_r2.py
-            python - <<'PY'
-          import json
-          from datetime import datetime, timezone
-          report = {
-              "mode": "dry_run",
-              "createdAt": datetime.now(timezone.utc).isoformat(),
-              "databaseAccess": False,
-              "sourceDeletion": False,
-              "storageReads": False,
-              "storageWrites": False,
-              "buckets": [
-                  {"source": "auto-images", "destination": "auto-images"},
-                  {"source": "admin-documents", "destination": "admin-documents"}
-              ],
-              "note": "Dry run validates workflow and script only; it does not enumerate remote objects."
-          }
-          with open("r2-storage-migration-summary.json", "w", encoding="utf-8") as f:
-              json.dump(report, f, indent=2)
-          PY
+            python scripts/migrate_supabase_to_r2.py || rc=$?
           else
-            python scripts/migrate_supabase_to_r2.py --apply --bucket all --report r2-storage-migration-raw.json
-            python - <<'PY'
-          import hashlib, json
+            python scripts/migrate_supabase_to_r2.py --apply --bucket all --report r2-storage-migration-raw.json || rc=$?
+          fi
+          python - <<'PY'
+          import hashlib, json, os
           from datetime import datetime, timezone
-          with open("r2-storage-migration-raw.json", encoding="utf-8") as f:
-              raw = json.load(f)
+          mode = os.environ.get("MIGRATION_MODE", "unknown")
+          raw = {}
+          if mode == "apply" and os.path.exists("r2-storage-migration-raw.json"):
+              with open("r2-storage-migration-raw.json", encoding="utf-8") as f:
+                  raw = json.load(f)
           safe_objects = []
           for item in raw.get("objects", []):
               source_key = item.get("sourceKey", "")
@@ -134,18 +120,24 @@ jobs:
                   "errorType": item.get("errorType")
               })
           summary = {
-              "mode": "apply",
+              "mode": mode,
               "createdAt": datetime.now(timezone.utc).isoformat(),
               "databaseAccess": False,
               "sourceDeletion": False,
-              "buckets": raw.get("buckets", []),
+              "storageReads": mode == "apply",
+              "storageWrites": mode == "apply",
+              "buckets": raw.get("buckets", [
+                  {"source": "auto-images", "destination": "auto-images"},
+                  {"source": "admin-documents", "destination": "admin-documents"}
+              ]),
               "totals": raw.get("totals", {}),
-              "objects": safe_objects
+              "objects": safe_objects,
+              "reportAvailable": bool(raw)
           }
           with open("r2-storage-migration-summary.json", "w", encoding="utf-8") as f:
               json.dump(summary, f, indent=2)
           PY
-          fi
+          exit "$rc"
 
       - name: Upload sanitized aggregate report
         if: always()
