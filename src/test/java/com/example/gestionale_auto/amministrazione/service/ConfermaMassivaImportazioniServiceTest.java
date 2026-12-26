@@ -28,12 +28,16 @@ class ConfermaMassivaImportazioniServiceTest {
             ImportazioneDocumentale e=new ImportazioneDocumentale();
             e.setId(id); e.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
             e.setNomeOriginale("fattura-"+id+".xml"); e.setPercorsoStorage("tmp/"+id);
-            e.setSha256(id==50?"hash-49":"hash-"+id);
+            boolean ambiguo=id>=36 && id<=40;
+            boolean incompleto=id>=41 && id<=45;
+            String direzione=id<=20?"ACQUISTO":id<=35?"VENDITA":ambiguo?"DA_VERIFICARE":"ACQUISTO";
+            String tipoPreview=id<=20?"FATTURA_ACQUISTO":id<=35?"FATTURA_VENDITA":ambiguo?"ALTRO":"FATTURA_ACQUISTO";
+            e.setSha256(id>=46?"hash-"+(id-45):"hash-"+id);
             e.setAnteprimaJson("""
-                {"tipoSuggerito":"FATTURA_%s","campiDocumento":{"data":"2026-12-01","direzioneSuggerita":"%s","importoTotaleDocumento":"122.00"},"riepiloghiIva":[{"imponibile":"100.00","imposta":"22.00"}],"avvisi":[]}
-                """.formatted(id%2==0?"VENDITA":"ACQUISTO",id%2==0?"VENDITA":"ACQUISTO"));
+                {"tipoSuggerito":"%s","campiDocumento":{"data":"2026-12-01","direzioneSuggerita":"%s","importoTotaleDocumento":"122.00"},"riepiloghiIva":[{"imponibile":"100.00"%s}],"avvisi":[]}
+                """.formatted(tipoPreview,direzione,incompleto?"":",\"imposta\":\"22.00\""));
             righe.put(id,e);
-            var tipo=id%2==0?DocumentoAmministrativo.Tipo.FATTURA_VENDITA:DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO;
+            var tipo=DocumentoAmministrativo.Tipo.valueOf(tipoPreview);
             DocumentoRequest doc=new DocumentoRequest(tipo,null,"N-"+id, LocalDate.parse("2026-12-01"),null,null,
                 new BigDecimal("100.00"),new BigDecimal("22.00"),new BigDecimal("122.00"),"EUR","Test sintetico");
             richiesti.add(new ImportazioneConfermaMassivaItemRequest(id,new ImportazioneConfermaRequest(doc,null)));
@@ -46,11 +50,11 @@ class ConfermaMassivaImportazioniServiceTest {
             return d;
         });
         var result=service.conferma(new ImportazioneConfermaMassivaRequest(richiesti));
-        assertEquals(48,result.registrati());
+        assertEquals(34,result.registrati());
         assertEquals(1,result.errori());
-        assertEquals(1,result.bloccati());
+        assertEquals(15,result.bloccati());
         assertEquals(50,result.richiesti());
-        verify(coda,times(49)).conferma(anyLong(),any());
+        verify(coda,times(35)).conferma(anyLong(),any());
     }
 
     @Test
