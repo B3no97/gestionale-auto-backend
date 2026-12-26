@@ -107,7 +107,7 @@ public class AutoVetrinaService {
             vetrina.setCategoria(request.getCategoria());
         }
 
-        // 3. Upload immagini su Supabase
+        // 3. Upload immagini tramite provider storage configurato
         if (files != null && !files.isEmpty()) {
             log.info("Uploading {} images for auto {}", files.size(), request.getAutoId());
             
@@ -277,7 +277,7 @@ public class AutoVetrinaService {
     }
 
     /**
-     * ✅ Salva galleria immagini da URL già caricati su Supabase
+     * ✅ Salva galleria immagini da URL già caricati sul provider storage
      * Usato dal flusso frontend Angular
      */
     @Transactional

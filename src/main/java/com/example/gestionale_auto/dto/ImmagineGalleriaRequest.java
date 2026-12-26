@@ -24,7 +24,7 @@ public class ImmagineGalleriaRequest {
     private Long autoId;
     
     /**
-     * URL pubblico dell'immagine su Supabase
+     * URL pubblico dell'immagine
      * Angular invia: "urlImmagine" → Java riceve: urlImmagine
      */
     @JsonProperty("urlImmagine")

@@ -40,7 +40,7 @@ public class SupabaseStorageService {
     private final OkHttpClient httpClient = new OkHttpClient();
 
     /**
-     * Upload singolo file su Supabase Storage
+     * Upload singolo file sul provider storage configurato
      */
     public String uploadFile(Long autoId, MultipartFile file, int index) throws IOException {
         return uploadFile(autoId, String.valueOf(autoId), file, index);
