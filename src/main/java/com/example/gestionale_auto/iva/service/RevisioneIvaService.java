@@ -538,7 +538,7 @@ public class RevisioneIvaService {
                 BigDecimal expectedTax = calcolaImpostaPerQuadratura(dec(xmlRow.path("imponibile")), xmlRate, xmlRow.path("natura").asText(null));
                 if (expectedTax != null) imposteAttese.merge(key, expectedTax.multiply(documentSign), BigDecimal::add);
                 if (isAnomaliaN1(xmlRow.path("natura").asText(null), xmlRate, dec(xmlRow.path("imponibile")), xmlTax)) {
-                    anomalie.add("Documento #" + d.getId() + ", riga " + (xmlRows.indexOf(xmlRow) + 1)
+                    anomalie.add("Documento #" + d.getId()
                         + ": Natura N1 con aliquota positiva e imposta XML nulla/incompatibile; escluso dagli scenari e dalla conferma massiva. Richiede scelta manuale e verifica XML.");
                 }
             }
@@ -712,7 +712,11 @@ public class RevisioneIvaService {
             if (ordinarySelected) {
                 ScenarioAccumulator target = ordinario;
                 BigDecimal effectiveTax = tax;
-                if (effectiveTax == null && rate != null && rate.signum() > 0 && nature.isBlank()) {
+                if (pending && nature.isBlank() && rate != null && rate.signum() > 0) {
+                    // Scenario ordinario: usare l'IVA teorica calcolata, non l'importo XML
+                    // che può contenere differenze di arrotondamento.
+                    effectiveTax = money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
+                } else if (effectiveTax == null && rate != null && rate.signum() > 0 && nature.isBlank()) {
                     effectiveTax = money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
                 }
                 if ((nature.isBlank() || nature.startsWith("N6")) && effectiveTax != null) {
