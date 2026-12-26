@@ -57,6 +57,37 @@ class PartitarioContabileServiceTest {
     }
 
     @Test
+    void riconciliaSaldoFinalePartitarioConContoControlloSuMovimentiSintetici() {
+        Long anagraficaId = 55L;
+        LocalDate dal = LocalDate.of(2026, 6, 1);
+        LocalDate al = LocalDate.of(2026, 6, 30);
+        BigDecimal aperturaControllo = new BigDecimal("150.00");
+        List<RigaPrimaNota> movimenti = List.of(
+            movimento(201L, LocalDate.of(2026, 6, 3), "Fattura cliente", "110", "Crediti clienti",
+                1, new BigDecimal("50.00"), BigDecimal.ZERO),
+            movimento(202L, LocalDate.of(2026, 6, 15), "Nota di credito", "110", "Crediti clienti",
+                1, BigDecimal.ZERO, new BigDecimal("20.00"))
+        );
+        when(anagrafiche.findById(anagraficaId))
+            .thenReturn(Optional.of(anagrafica(AnagraficaAmministrativa.Ruolo.CLIENTE)));
+        when(righe.saldoAperturaAnagrafica(anagraficaId, TipoPartitarioConto.CLIENTE, dal))
+            .thenReturn(aperturaControllo);
+        when(righe.findMovimentiAnagrafica(anagraficaId, TipoPartitarioConto.CLIENTE, dal, al))
+            .thenReturn(movimenti);
+
+        var partitario = service.partitario(TipoPartitarioConto.CLIENTE, anagraficaId, dal, al);
+        BigDecimal dareControllo = movimenti.stream().map(RigaPrimaNota::getDare)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal avereControllo = movimenti.stream().map(RigaPrimaNota::getAvere)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal saldoContoControllo = aperturaControllo.add(dareControllo).subtract(avereControllo);
+        BigDecimal saldoFinalePartitario = partitario.get(partitario.size() - 1).saldoProgressivo();
+
+        assertEquals(0, saldoFinalePartitario.compareTo(new BigDecimal("180.00")));
+        assertEquals(0, saldoFinalePartitario.compareTo(saldoContoControllo));
+    }
+
+    @Test
     void restituisceUnElencoVuotoSeNonCiSonoSaldoInizialeEMovimenti() {
         Long anagraficaId = 55L;
         LocalDate dal = LocalDate.of(2026, 6, 1);
