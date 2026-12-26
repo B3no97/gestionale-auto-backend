@@ -172,6 +172,26 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void differenzaIvaOltreDueCentesimiBloccaLaConferma() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti("""
+            {"riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.03"}]}
+            """);
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vatPeriods, marginPeriods);
+        var request = new RevisioneIvaDocumentoRequest("VENDITA", null, List.of(
+            new RigaRevisioneIvaRequest(1, "ORDINARIO", new BigDecimal("100.00"),
+                new BigDecimal("22.03"), null, null, "VENDITA_ORDINARIA",
+                false, null, null, null, null)));
+
+        assertThrows(ResponseStatusException.class, () -> service(documents, vatPeriods, marginPeriods).conferma(41L, request));
+        verify(documents, never()).save(any());
+    }
+
+    @Test
     void reverseChargeRichiedeAliquotaEPercentualeEsplicite() throws Exception {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
