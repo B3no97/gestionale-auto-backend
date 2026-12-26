@@ -774,4 +774,149 @@ class RevisioneIvaServiceTest {
         assertEquals(1, ((List<?>) result.get("anomalie")).size());
         verify(simulator).simula(any(MargineGlobaleSimulator.Richiesta.class));
     }
+
+    @Test
+    void filtriQ3Q4ERevisioneAnnualeRispettanoGliIntervalliSolari() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class), any(Pageable.class)))
+            .thenAnswer(invocation -> new PageImpl<>(List.of(), invocation.getArgument(2), 0));
+        MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
+        MargineGlobaleSimulator.Risultato empty = new MargineGlobaleSimulator.Risultato(false,
+            "ANTEPRIMA_NON_PERSISTENTE", 2026, 3, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of(),
+            List.of(), List.of(), "test");
+        when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(empty);
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class), simulator);
+
+        LocalDate q3Dal = LocalDate.of(2026, 7, 1), q3Al = LocalDate.of(2026, 9, 30);
+        LocalDate q4Dal = LocalDate.of(2026, 10, 1), q4Al = LocalDate.of(2026, 12, 31);
+        service.elenco(q3Dal, q3Al);
+        service.elenco(q4Dal, q4Al);
+        Map<String, Object> q3 = service.anteprimaAggregata(q3Dal, q3Al, BigDecimal.ZERO, BigDecimal.ZERO);
+        Map<String, Object> q4 = service.anteprimaAggregata(q4Dal, q4Al, BigDecimal.ZERO, BigDecimal.ZERO);
+        Map<String, Object> annual = service.elenco(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+
+        assertEquals(0, annual.get("totaleDocumenti"));
+        assertEquals(0, q3.get("documentiAnalizzati"));
+        assertEquals(0, q4.get("documentiAnalizzati"));
+        ResponseStatusException error = assertThrows(ResponseStatusException.class, () ->
+            service.anteprimaAggregata(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31),
+                BigDecimal.ZERO, BigDecimal.ZERO));
+        assertTrue(error.getReason().contains("revisione annuale è solo informativa"));
+        verify(documents, times(5)).findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class), any(Pageable.class));
+    }
+
+    @Test
+    void rianalisiRecuperaTuttiIRiepiloghiMancantiUnaVoltaSola() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti("""
+            {"riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00"}],
+             "campiDocumento":{"datiBeniServiziCompleti":{"DatiRiepilogo":[
+              {"AliquotaIVA":"22.00","ImponibileImporto":"100.00","Imposta":"22.00","EsigibilitaIVA":"I"},
+              {"AliquotaIVA":"0.00","Natura":"N5","ImponibileImporto":"50.00","Imposta":"0.00","EsigibilitaIVA":"I","RiferimentoNormativo":"Regime del margine"}
+            ]}}}
+            """);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(d), PageRequest.of(0, 25), 1));
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+
+        Map<String, Object> first = service.rianalizzaSnapshot(DAL, AL);
+        JsonNode recovered = new ObjectMapper().readTree(d.getDatiEstratti()).path("riepiloghiIva");
+        assertEquals(2, recovered.size());
+        assertEquals("N5", recovered.get(1).path("natura").asText());
+        assertEquals("Regime del margine", recovered.get(1).path("riferimentoNormativo").asText());
+        assertEquals(1, first.get("riepiloghiRecuperati"));
+
+        Map<String, Object> second = service.rianalizzaSnapshot(DAL, AL);
+        assertEquals(1, second.get("invariati"));
+        assertEquals(0, second.get("riepiloghiRecuperati"));
+        verify(documents, times(1)).save(d);
+    }
+
+    @Test
+    void scenariAlternativiIncludonoNonConfermatiSenzaProporreSaldoUfficiale() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
+        DocumentoAmministrativo purchase = document();
+        purchase.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        purchase.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"ACQUISTO"},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}]}
+            """);
+        DocumentoAmministrativo sale = document();
+        sale.setId(42L);
+        sale.setTipo(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        sale.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"300.00","imposta":"66.00","esigibilitaIva":"I"}]}
+            """);
+        DocumentoAmministrativo n5 = document();
+        n5.setId(43L);
+        n5.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        n5.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"ACQUISTO"},
+             "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"50.00","imposta":"0.00","esigibilitaIva":"I"}]}
+            """);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(purchase, sale, n5), PageRequest.of(0, 5), 3));
+        MargineGlobaleSimulator.Risultato empty = new MargineGlobaleSimulator.Risultato(false,
+            "ANTEPRIMA_NON_PERSISTENTE", 2026, 4, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of(),
+            List.of(), List.of(), "test");
+        when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(empty);
+
+        Map<String, Object> result = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class), simulator)
+            .anteprimaAggregata(DAL, AL, BigDecimal.ZERO, BigDecimal.ZERO);
+
+        assertEquals(3, result.get("documentiAnalizzati"));
+        assertEquals(true, ((Map<?, ?>) result.get("quadraturaDocumenti")).get("coerente"));
+        assertEquals(0, result.get("documentiConfermati"));
+        assertEquals(3, result.get("documentiDaConfermare"));
+        assertNull(result.get("saldoIvaProposto"));
+        assertEquals(false, result.get("anteprimaCompleta"));
+        Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
+        Map<?, ?> margin = (Map<?, ?>) scenarios.get("margine");
+        Map<?, ?> ordinary = (Map<?, ?>) scenarios.get("ordinario");
+        assertEquals(new BigDecimal("172.00"), margin.get("acquistiLordi"));
+        assertEquals(new BigDecimal("366.00"), margin.get("venditeLorde"));
+        assertEquals(new BigDecimal("194.00"), margin.get("margineDopoRiporto"));
+        assertEquals(new BigDecimal("34.98"), margin.get("ivaStimataSulMargine"));
+        assertEquals(new BigDecimal("66.00"), ordinary.get("ivaDebitoStimata"));
+        assertEquals(new BigDecimal("22.00"), ordinary.get("ivaCreditoMassimaStimata"));
+        assertEquals(new BigDecimal("44.00"), ordinary.get("saldoStimatoDopoCredito"));
+        assertEquals(true, scenarios.get("soloStima"));
+        assertEquals(false, scenarios.get("alimentazioneLiquidazione"));
+    }
+
+    @Test
+    void elencoEscludeDocumentiTestArchiviatiDallaRevisione() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo active = document();
+        DocumentoAmministrativo archived = document();
+        archived.setId(42L);
+        archived.setNumeroDocumento("TEST-IVA-20261226-V1");
+        archived.setStato(DocumentoAmministrativo.Stato.ARCHIVIATO);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(active, archived), PageRequest.of(0, 5), 2));
+
+        Map<String, Object> result = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
+            .elenco(DAL, AL);
+
+        assertEquals(1, result.get("totaleDocumenti"));
+        assertEquals(1, ((List<?>) result.get("documenti")).size());
+    }
+
 }

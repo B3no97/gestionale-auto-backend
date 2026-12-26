@@ -144,8 +144,8 @@ class ImportazioneDocumentoServiceTest {
                 <DatiBeniServizi>
                   <DettaglioLinee><Descrizione>Voce</Descrizione>
                     <ScontoMaggiorazione><Tipo>SC</Tipo><Percentuale>10.00</Percentuale></ScontoMaggiorazione></DettaglioLinee>
-                  <DatiRiepilogo><ImponibileImporto>0.10</ImponibileImporto><Imposta>0.02</Imposta></DatiRiepilogo>
-                  <DatiRiepilogo><ImponibileImporto>0.20</ImponibileImporto><Imposta>0.00</Imposta></DatiRiepilogo>
+                  <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>0.10</ImponibileImporto><Imposta>0.02</Imposta><EsigibilitaIVA>I</EsigibilitaIVA></DatiRiepilogo>
+                  <DatiRiepilogo><AliquotaIVA>0.00</AliquotaIVA><Natura>N5</Natura><ImponibileImporto>0.20</ImponibileImporto><Imposta>0.00</Imposta><EsigibilitaIVA>I</EsigibilitaIVA><RiferimentoNormativo>Regime del margine</RiferimentoNormativo></DatiRiepilogo>
                 </DatiBeniServizi>
               </FatturaElettronicaBody>
             """;
@@ -159,6 +159,11 @@ class ImportazioneDocumentoServiceTest {
         assertEquals("0.30", preview.campiDocumento().get("imponibile"));
         assertFalse(preview.campiDocumento().containsKey("totale"));
         assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("non viene ricostruito")));
+        assertEquals(2, preview.riepiloghiIva().size());
+        assertEquals("22.00", preview.riepiloghiIva().get(0).get("aliquotaIva"));
+        assertEquals("I", preview.riepiloghiIva().get(0).get("esigibilitaIva"));
+        assertEquals("N5", preview.riepiloghiIva().get(1).get("natura"));
+        assertEquals("Regime del margine", preview.riepiloghiIva().get(1).get("riferimentoNormativo"));
         assertEquals("20.00", preview.campiDocumento().get("ritenute"));
         assertEquals("true", preview.campiDocumento().get("ritenutePresenti"));
         assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("lotto di 2 fatture") && a.contains("n. 2")));
