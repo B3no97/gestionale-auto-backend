@@ -11,10 +11,11 @@ public class MargineGlobaleSimulator {
     private static final BigDecimal ZERO = new BigDecimal("0.00");
     public enum TipoMovimento { ACQUISTO_AUTO, VENDITA_AUTO, SPESA_VEICOLO, NOTA_CREDITO_ACQUISTO, NOTA_DEBITO_ACQUISTO, NOTA_CREDITO_VENDITA, NOTA_DEBITO_VENDITA }
     public enum TipoSpesa { RIPARAZIONE, ACCESSORIA, ALTRA }
+    public enum FonteImporto { TOTALE_DOCUMENTO_LORDO, TOTALE_SPESA_LORDA, IMPORTO_NOTA_LORDO }
     public enum Partitario { NESSUNO, CLIENTE, FORNITORE }
     public record Conto(String codice, boolean attivo, boolean movimentabile, Partitario partitario) {}
     public record PianoConti(Conto stockMargine, Conto fornitori, Conto clienti, Conto ricaviMargine, Conto ivaMargine, Conto costiRiparazione, Conto costiAccessori, Conto altriCosti) {}
-    public record Movimento(String id, LocalDate data, TipoMovimento tipo, BigDecimal importoLordo, String veicoloId, String controparteId, TipoSpesa tipoSpesa, boolean spesaAmmessaAlMargine) {}
+    public record Movimento(String id, LocalDate data, TipoMovimento tipo, FonteImporto fonteImporto, BigDecimal importoLordo, String veicoloId, String controparteId, TipoSpesa tipoSpesa, boolean spesaAmmessaAlMargine) {}
     public record Richiesta(int anno, int trimestre, LocalDate dataInizio, LocalDate dataFine, BigDecimal aliquotaIva, BigDecimal riportoNegativoIniziale, boolean periodoAperto, PianoConti pianoConti, List<Movimento> movimenti) {}
     public record RigaSimulata(String conto, String descrizione, BigDecimal dare, BigDecimal avere, String controparteId) {}
     public record CausaleBozza(String codice, String descrizione, String tipoDocumento, List<String> righe, boolean autocontabilizza, String nota) {}
@@ -24,7 +25,7 @@ public class MargineGlobaleSimulator {
     public Risultato simula(Richiesta r) {
         List<Anomalia> a = new ArrayList<>(); List<RigaSimulata> rows = new ArrayList<>();
         if (r == null) { a.add(err("RICHIESTA_ASSENTE", null, "Richiesta assente.")); return empty(a); }
-        LocalDate start = r.trimestre() >= 1 && r.trimestre() <= 4 ? LocalDate.of(r.anno(), (r.trimestre()-1)*3+1, 1) : null;
+        LocalDate start = r.anno() >= 1900 && r.anno() <= 9999 && r.trimestre() >= 1 && r.trimestre() <= 4 ? LocalDate.of(r.anno(), (r.trimestre()-1)*3+1, 1) : null;
         LocalDate end = start == null ? null : start.plusMonths(3).minusDays(1);
         if (start == null || !Objects.equals(start,r.dataInizio()) || !Objects.equals(end,r.dataFine())) a.add(err("PERIODO_NON_VALIDO",null,"Date non coincidenti con il trimestre solare dichiarato."));
         if (!r.periodoAperto()) a.add(err("PERIODO_CHIUSO_O_ASSENTE",null,"Periodo contabile assente o non aperto."));
@@ -38,8 +39,14 @@ public class MargineGlobaleSimulator {
             if (m==null) { a.add(err("MOVIMENTO_NULLO",null,"Movimento vuoto.")); continue; }
             String id=m.id()==null?"(senza ID)":m.id();
             if (m.id()==null || m.id().isBlank()) a.add(err("ID_MANCANTE",id,"ID sintetico obbligatorio."));
-            else if (!ids.add(m.id())) a.add(err("DUPLICATO",id,"Movimento duplicato."));
+            else if (!ids.add(m.id())) { a.add(err("DUPLICATO",id,"Movimento duplicato.")); continue; }
             if (m.tipo()==null) { a.add(err("TIPO_MANCANTE",id,"Tipo movimento mancante.")); continue; }
+            FonteImporto expectedSource = switch (m.tipo()) {
+                case ACQUISTO_AUTO, VENDITA_AUTO -> FonteImporto.TOTALE_DOCUMENTO_LORDO;
+                case SPESA_VEICOLO -> FonteImporto.TOTALE_SPESA_LORDA;
+                case NOTA_CREDITO_ACQUISTO, NOTA_DEBITO_ACQUISTO, NOTA_CREDITO_VENDITA, NOTA_DEBITO_VENDITA -> FonteImporto.IMPORTO_NOTA_LORDO;
+            };
+            if (m.fonteImporto()!=expectedSource) a.add(err("FONTE_IMPORTO_INCOERENTE",id,"Fonte importo mancante o incompatibile; attesa "+expectedSource+"."));
             if (m.data()==null || r.dataInizio()==null || r.dataFine()==null || m.data().isBefore(r.dataInizio()) || m.data().isAfter(r.dataFine())) a.add(err("DATA_FUORI_PERIODO",id,"Movimento fuori dal trimestre."));
             if (m.importoLordo()==null || m.importoLordo().signum()<=0) { a.add(err("IMPORTO_NON_VALIDO",id,"Importo lordo deve essere positivo.")); continue; }
             BigDecimal amount=money(m.importoLordo());
