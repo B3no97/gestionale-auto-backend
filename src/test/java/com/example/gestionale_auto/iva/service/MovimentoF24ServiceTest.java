@@ -75,6 +75,44 @@ class MovimentoF24ServiceTest {
     }
 
     @Test
+    void annullaSoloMovimentoTestConEtichettaEConservaAudit() {
+        MovimentoF24 movimento = new MovimentoF24();
+        movimento.setId(5L);
+        movimento.setStato(StatoMovimentoF24.DA_VERIFICARE);
+        movimento.setDataPagamento(LocalDate.of(2026, 12, 26));
+        movimento.setProtocollo("TEST-20261226");
+        movimento.setCodiceTributo("6035");
+        movimento.setAnnoRiferimento(2026);
+        movimento.setImportoDebito(new BigDecimal("1.00"));
+        movimento.setImportoCredito(BigDecimal.ZERO);
+        movimento.setCreatoDa("test");
+        when(movimenti.findById(5L)).thenReturn(Optional.of(movimento));
+        when(movimenti.save(movimento)).thenReturn(movimento);
+
+        var response = service.annullaSoloTest(5L, "Pulizia record F24 sintetico");
+
+        assertEquals(StatoMovimentoF24.ANNULLATO, response.stato());
+        assertEquals("TEST-20261226", response.protocollo());
+        assertNotNull(response.annullatoIl());
+        assertEquals("Pulizia record F24 sintetico", response.motivoAnnullamento());
+        verify(movimenti).save(movimento);
+    }
+
+    @Test
+    void annullaSoloTestRifiutaMovimentiSenzaEtichettaTest() {
+        MovimentoF24 movimento = new MovimentoF24();
+        movimento.setId(5L);
+        movimento.setStato(StatoMovimentoF24.DA_VERIFICARE);
+        movimento.setProtocollo("PROT-REALE");
+        movimento.setNote("Pagamento IVA");
+        when(movimenti.findById(5L)).thenReturn(Optional.of(movimento));
+
+        assertThrows(ResponseStatusException.class,
+            () -> service.annullaSoloTest(5L, "Pulizia"));
+        verify(movimenti, never()).save(any());
+    }
+
+    @Test
     void validaSoloMovimentiInVerifica() {
         MovimentoF24 movimento = new MovimentoF24();
         movimento.setId(5L);
