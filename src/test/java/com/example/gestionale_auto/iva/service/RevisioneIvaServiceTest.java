@@ -277,6 +277,56 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void acquistoN4PuoEntrareNelMargineSoloConArt10VentisetteQuinquiesDocumentato() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        d.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"ACQUISTO","tipoDocumento":"TD01"},
+             "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N4","imponibile":"100.00","imposta":"0.00",
+             "esigibilitaIva":"I","riferimentoNormativo":"art. 10, n. 27-quinquies, DPR 633/72"}]}
+            """);
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vatPeriods, marginPeriods);
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        var request = new RevisioneIvaDocumentoRequest("ACQUISTO",
+            "Verificata esenzione ex art. 10 n. 27-quinquies e presupposto di non detrazione a monte", List.of(
+                new RigaRevisioneIvaRequest(1, "REGIME_MARGINE", new BigDecimal("100.00"), BigDecimal.ZERO,
+                    BigDecimal.ZERO, null, "ACQUISTO_VEICOLO_MARGINE", true, null, "41",
+                    new BigDecimal("22.00"), null)));
+
+        service(documents, vatPeriods, marginPeriods).conferma(41L, request);
+
+        JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals("REGIME_MARGINE", saved.path("revisioneIva").path("righe").get(0).path("trattamento").asText());
+        verify(documents).save(d);
+    }
+
+    @Test
+    void esportazioneN31BloccaConfermaFincheNonEsisteRettificaCostoMargine() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01"},
+             "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N3.1","imponibile":"100.00","imposta":"0.00",
+             "esigibilitaIva":"I","riferimentoNormativo":"art. 8, comma 1, DPR 633/72"}]}
+            """);
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vatPeriods, marginPeriods);
+        var request = new RevisioneIvaDocumentoRequest("VENDITA", "Esportazione da documentare", List.of(
+            new RigaRevisioneIvaRequest(1, "NON_IMPONIBILE", new BigDecimal("100.00"), BigDecimal.ZERO,
+                null, null, "NON_IMPONIBILE", false, null, null, null, null)));
+
+        assertThrows(ResponseStatusException.class,
+            () -> service(documents, vatPeriods, marginPeriods).conferma(41L, request));
+        verify(documents, never()).save(any());
+    }
+
+    @Test
     void spesaRiparazionePuoRidurreMargineEConservareDetraibilitaSeparata() throws Exception {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
