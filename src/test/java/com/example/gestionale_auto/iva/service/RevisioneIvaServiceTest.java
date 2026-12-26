@@ -785,6 +785,7 @@ class RevisioneIvaServiceTest {
         assertEquals(1, result.get("documentiConfermati"));
         assertEquals(1, result.get("documentiDaConfermare"));
         assertNull(result.get("saldoIvaProposto"));
+        assertEquals(false, result.get("saldoUfficialeDisponibile"));
         assertEquals(false, result.get("anteprimaCompleta"));
         assertEquals(new BigDecimal("22.00"), result.get("ivaDebitoOrdinariaEReverse"));
         assertEquals(2, ((List<?>) result.get("gruppiIva")).size());
@@ -1182,6 +1183,7 @@ class RevisioneIvaServiceTest {
         assertEquals(0, result.get("totaleDocumentiUnici"));
         assertEquals(0, result.get("riepiloghiAnalizzati"));
         assertNull(result.get("saldoIvaProposto"));
+        assertEquals(false, result.get("saldoUfficialeDisponibile"));
         Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
         assertEquals(true, scenarios.get("soloStima"));
         assertEquals(false, scenarios.get("saldoUfficialeDisponibile"));
