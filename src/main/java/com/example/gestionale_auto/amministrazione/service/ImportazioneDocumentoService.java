@@ -186,7 +186,7 @@ public class ImportazioneDocumentoService {
             totali(documento, iva, general, avvisi);
             List<Element> blocchiRitenuta = elements(general, "DatiRitenuta");
             if (!blocchiRitenuta.isEmpty()) {
-                documento.put("ritenutePresenti", true);
+                documento.put("ritenutePresenti", "true");
                 BigDecimal ritenute = sommaValoriCompleti(blocchiRitenuta.stream()
                     .map(ritenuta -> value(ritenuta, "ImportoRitenuta")).toList());
                 if (ritenute != null) {
