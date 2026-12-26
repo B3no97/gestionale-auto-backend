@@ -100,13 +100,20 @@ public class RevisioneIvaService {
                 continue;
             }
             if (row.trattamento() == null || !TRATTAMENTI.contains(row.trattamento())
-                    || "DA_VERIFICARE".equals(row.trattamento())) {
+                    || "DA_VERIFICARE".equals(row.trattamento()) || row.classificazione() == null || row.classificazione().isBlank()
+                    || "DA_VERIFICARE".equals(row.classificazione())) {
                 blockers.add("Classificazione IVA non completata alla riga " + expectedNumber + ".");
             }
             BigDecimal aliquota = dec(original.path("aliquotaIva"));
             BigDecimal imponibile = row.imponibileConfermato() == null ? dec(original.path("imponibile")) : row.imponibileConfermato();
             BigDecimal imposta = row.impostaConfermata() == null ? dec(original.path("imposta")) : row.impostaConfermata();
             if (imponibile == null || imposta == null) blockers.add("Imponibile/imposta mancanti alla riga " + expectedNumber + ".");
+            if ("ORDINARIO".equals(row.trattamento()) && (aliquota == null || aliquota.signum() <= 0)) {
+                blockers.add("Aliquota ordinaria non valida alla riga " + expectedNumber + ".");
+            }
+            if ("REVERSE_CHARGE".equals(row.trattamento()) && (row.aliquotaConfermata() == null || row.aliquotaConfermata().signum() <= 0)) {
+                blockers.add("Aliquota di integrazione reverse charge da indicare alla riga " + expectedNumber + ".");
+            }
             if (("ORDINARIO".equals(row.trattamento()) || "REVERSE_CHARGE".equals(row.trattamento())) && request.direzione().equals("ACQUISTO")) {
                 BigDecimal pct = row.percentualeDetraibilita();
                 if (pct == null || pct.signum() < 0 || pct.compareTo(new BigDecimal("100")) > 0) {
