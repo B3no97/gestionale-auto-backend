@@ -59,8 +59,8 @@ public class ConfermaMassivaImportazioniService {
     public ImportazioneConfermaMassivaEsito conferma(ImportazioneConfermaMassivaRequest request) {
         if (request == null || request.elementi() == null || request.elementi().isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seleziona almeno un elemento.");
-        if (request.elementi().size() > 100)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "È possibile elaborare al massimo 100 elementi per richiesta.");
+        if (request.elementi().size() > 5)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "È possibile elaborare al massimo 5 elementi per richiesta.");
 
         int registrati=0, giaRegistrati=0, bloccati=0, errori=0;
         List<ImportazioneConfermaMassivaEsito.Elemento> esiti = new ArrayList<>();
