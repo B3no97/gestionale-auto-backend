@@ -9,6 +9,7 @@ import com.example.gestionale_auto.iva.service.MargineGlobaleService;
 import com.example.gestionale_auto.iva.service.LiquidazioneMargineGlobaleService;
 import com.example.gestionale_auto.iva.service.LiquidazionePeriodicaIvaService;
 import com.example.gestionale_auto.iva.service.MovimentoF24Service;
+import com.example.gestionale_auto.iva.service.TestDocumentCleanupService;
 import com.example.gestionale_auto.iva.dto.MotivoIvaRequest;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
@@ -30,6 +31,7 @@ public class IvaController {
     private final LiquidazioneMargineGlobaleService liquidazioneMargineGlobaleService;
     private final LiquidazionePeriodicaIvaService liquidazionePeriodicaIvaService;
     private final MovimentoF24Service movimentoF24Service;
+    private final TestDocumentCleanupService testDocumentCleanupService;
 
     @PutMapping("/registrazioni/{id}")
     public RegistrazioneIvaResponse aggiornaRegistrazione(
@@ -186,6 +188,12 @@ public class IvaController {
     @GetMapping("/documenti/{documentoId}/registrazione")
     public RegistrazioneIvaResponse registrazioneDocumento(@PathVariable Long documentoId) {
         return registrazioneService.perDocumento(documentoId);
+    }
+
+    @PostMapping("/documenti/{documentoId}/archivia-test")
+    public java.util.Map<String, Object> archiviaDocumentoTest(
+            @PathVariable Long documentoId, @Valid @RequestBody MotivoIvaRequest request) {
+        return testDocumentCleanupService.archiviaDocumentoTest(documentoId, request.motivo());
     }
 
     @PostMapping("/documenti/{documentoId}/registrazione/bozza")
