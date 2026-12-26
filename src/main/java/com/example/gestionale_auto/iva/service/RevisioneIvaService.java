@@ -1074,6 +1074,19 @@ public class RevisioneIvaService {
             && fields.path("quadraturaIva").path("coerente").asBoolean(false);
     }
 
+    private ObjectNode normalizzaRiepilogo(JsonNode source) {
+        ObjectNode row = mapper.createObjectNode();
+        copiaTesto(source, row, "AliquotaIVA", "aliquotaIva");
+        copiaTesto(source, row, "Natura", "natura");
+        copiaTesto(source, row, "ImponibileImporto", "imponibile");
+        copiaTesto(source, row, "Imposta", "imposta");
+        copiaTesto(source, row, "SpeseAccessorie", "speseAccessorie");
+        copiaTesto(source, row, "Arrotondamento", "arrotondamento");
+        copiaTesto(source, row, "EsigibilitaIVA", "esigibilitaIva");
+        copiaTesto(source, row, "RiferimentoNormativo", "riferimentoNormativo");
+        return row;
+    }
+
     private void copiaTesto(JsonNode source, ObjectNode target, String from, String to) {
         JsonNode value = source.path(from);
         if (!value.isMissingNode() && !value.isNull()) target.set(to, value.deepCopy());
