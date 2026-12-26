@@ -189,7 +189,7 @@ class PropostaContabileServiceTest {
     @Test
     void bloccaIlNettoRitenuteQuandoLaRitenutaEIndicataMaNonEstratta() {
         documento.setDatiEstratti("""
-            {"campiDocumento":{"ritenutePresenti":true}}
+            {"campiDocumento":{"ritenutePresenti":"true"}}
             """);
         causale.setRighe(List.of(
             rigaCausale(1, conto(1L, "300", ClasseConto.COSTO, TipoPartitarioConto.NESSUNO),
