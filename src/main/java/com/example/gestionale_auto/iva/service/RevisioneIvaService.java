@@ -61,7 +61,7 @@ public class RevisioneIvaService {
         do {
             page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
             for (DocumentoAmministrativo documento : page.getContent()) {
-                JsonNode riepiloghi = snapshot(documento.getDatiEstratti()).path("riepiloghiIva");
+                JsonNode riepiloghi = righeIvaDocumento(snapshot(documento.getDatiEstratti()));
                 if (riepiloghi.isArray() && !riepiloghi.isEmpty()) items.add(anteprimaDocumento(documento));
             }
             if (page.hasNext()) pageRequest = page.nextPageable();
@@ -89,7 +89,7 @@ public class RevisioneIvaService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
         verificaPeriodoAperto(documento.getDataDocumento());
         ObjectNode root = snapshot(documento.getDatiEstratti());
-        JsonNode riepiloghi = root.path("riepiloghiIva");
+        JsonNode riepiloghi = righeIvaDocumento(root);
         if (!riepiloghi.isArray() || riepiloghi.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Il documento non contiene riepiloghi IVA XML.");
         }
@@ -371,7 +371,7 @@ public class RevisioneIvaService {
           page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
           for (DocumentoAmministrativo d : page.getContent()) {
             ObjectNode root = snapshot(d.getDatiEstratti());
-            JsonNode xmlRows = root.path("riepiloghiIva");
+            JsonNode xmlRows = righeIvaDocumento(root);
             if (!xmlRows.isArray() || xmlRows.isEmpty()) continue;
             documentiAnalizzati++;
             String xmlDirection = root.path("direzioneConfermata").asText(
@@ -531,6 +531,13 @@ public class RevisioneIvaService {
             new MargineGlobaleSimulator.Conto("STG-ALTRI", true, true, no));
         int quarter = (dal.getMonthValue() - 1) / 3 + 1;
         return new MargineGlobaleSimulator.Richiesta(dal.getYear(), quarter, dal, al, carry, true, p, movimenti);
+    }
+
+    private JsonNode righeIvaDocumento(JsonNode root) {
+        JsonNode xml = root.path("riepiloghiIva");
+        if (xml.isArray() && !xml.isEmpty()) return xml;
+        JsonNode manual = root.path("riepiloghiIvaManuali");
+        return manual.isArray() ? manual : mapper.createArrayNode();
     }
 
     private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d) {
