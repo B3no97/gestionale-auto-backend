@@ -251,6 +251,27 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void acquistoIntraUeTd18RichiedeReverseChargeEsplicitoEBloccaMargine() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        d.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"ACQUISTO","tipoDocumento":"TD18"},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}]}
+            """);
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vatPeriods, marginPeriods);
+        var margin = new RevisioneIvaDocumentoRequest("ACQUISTO", "Tentativo di margine su TD18", List.of(
+            new RigaRevisioneIvaRequest(1, "REGIME_MARGINE", new BigDecimal("100.00"), BigDecimal.ZERO,
+                BigDecimal.ZERO, null, "ACQUISTO_VEICOLO_MARGINE", true, null, "VEH-1",
+                new BigDecimal("22"), null)));
+        assertThrows(ResponseStatusException.class, () -> service(documents, vatPeriods, marginPeriods).conferma(41L, margin));
+        verify(documents, never()).save(any());
+    }
+
+    @Test
     void spesaRiparazionePuoRidurreMargineEConservareDetraibilitaSeparata() throws Exception {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
