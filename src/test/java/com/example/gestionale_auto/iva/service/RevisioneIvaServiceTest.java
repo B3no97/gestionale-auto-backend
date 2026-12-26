@@ -802,7 +802,8 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
         d.setDatiEstratti("""
-            {"campiDocumento":{"datiBeniServiziCompleti":{"DatiRiepilogo":[
+            {"riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00"}],
+             "campiDocumento":{"datiBeniServiziCompleti":{"DatiRiepilogo":[
               {"AliquotaIVA":"22.00","ImponibileImporto":"100.00","Imposta":"22.00","EsigibilitaIVA":"I"},
               {"AliquotaIVA":"0.00","Natura":"N5","ImponibileImporto":"50.00","Imposta":"0.00","EsigibilitaIVA":"I","RiferimentoNormativo":"Regime del margine"}
             ]}}}
