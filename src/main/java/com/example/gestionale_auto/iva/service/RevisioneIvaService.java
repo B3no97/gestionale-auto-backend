@@ -444,6 +444,7 @@ public class RevisioneIvaService {
         else if (kind.startsWith("NOTA_DEBITO_")) type = "ACQUISTO".equals(direction)
             ? MargineGlobaleSimulator.TipoMovimento.NOTA_DEBITO_ACQUISTO : MargineGlobaleSimulator.TipoMovimento.NOTA_DEBITO_VENDITA;
         if (type == null) return;
+        // FatturaPA: SpeseAccessorie e Arrotondamento sono già componenti dell'ImponibileImporto; non sommarle una seconda volta.
         BigDecimal gross = nvl(dec(row.path("imponibileConfermato"))).add(nvl(dec(row.path("impostaConfermata"))));
         BigDecimal rate = dec(row.path("aliquotaMargine"));
         if (rate == null) rate = dec(row.path("xmlOriginale").path("aliquotaIva"));
