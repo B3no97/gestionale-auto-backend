@@ -1,0 +1,379 @@
+package com.example.gestionale_auto.iva.service;
+
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
+import com.example.gestionale_auto.contabilita.simulazione.MargineGlobaleSimulator;
+import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
+import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest.RigaRevisioneIvaRequest;
+import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
+import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.*;
+
+@Service
+@RequiredArgsConstructor
+public class RevisioneIvaService {
+    private static final BigDecimal ZERO = new BigDecimal("0.00");
+    private static final BigDecimal TOLLERANZA = new BigDecimal("0.02");
+    private static final Set<String> TRATTAMENTI = Set.of(
+        "DA_VERIFICARE", "ORDINARIO", "ESENTE", "NON_IMPONIBILE", "FUORI_CAMPO",
+        "REGIME_MARGINE", "REVERSE_CHARGE", "ALTRO"
+    );
+
+    private final DocumentoAmministrativoRepository documenti;
+    private final LiquidazionePeriodicaIvaRepository liquidazioni;
+    private final ObjectMapper mapper;
+    private final MargineGlobaleSimulator simulatoreMargine;
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> elenco(LocalDate dal, LocalDate al) {
+        validaPeriodo(dal, al);
+        List<Map<String, Object>> items = documenti
+            .findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al)
+            .stream().map(this::anteprimaDocumento).toList();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("dal", dal);
+        result.put("al", al);
+        result.put("documenti", items);
+        result.put("totaleDocumenti", items.size());
+        result.put("confermatiStaging", items.stream().filter(x -> "CONFERMATA_STAGING".equals(x.get("statoRevisione"))).count());
+        result.put("daConfermare", items.stream().filter(x -> !"CONFERMATA_STAGING".equals(x.get("statoRevisione"))).count());
+        result.put("nota", "Revisione isolata: i dati non sono registrazioni IVA e non alimentano registri o liquidazioni persistenti.");
+        return result;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> dettaglio(Long documentoId) {
+        DocumentoAmministrativo documento = carica(documentoId);
+        return anteprimaDocumento(documento);
+    }
+
+    @Transactional
+    public Map<String, Object> conferma(Long documentoId, RevisioneIvaDocumentoRequest request) {
+        DocumentoAmministrativo documento = documenti.findByIdForUpdate(documentoId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
+        verificaPeriodoAperto(documento.getDataDocumento());
+        ObjectNode root = snapshot(documento.getDatiEstratti());
+        JsonNode riepiloghi = root.path("riepiloghiIva");
+        if (!riepiloghi.isArray() || riepiloghi.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Il documento non contiene riepiloghi IVA XML.");
+        }
+        if (request == null || request.direzione() == null
+                || !Set.of("ACQUISTO", "VENDITA").contains(request.direzione())
+                || request.righe() == null || request.righe().size() != riepiloghi.size()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Indicare direzione e una classificazione per ogni riga DatiRiepilogo.");
+        }
+
+        JsonNode previous = root.path("revisioneIva");
+        if (!previous.isMissingNode() && !previous.isNull()
+                && (request.motivo() == null || request.motivo().isBlank())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Per rettificare una revisione già confermata indicare il motivo della modifica.");
+        }
+
+        ArrayNode confirmedRows = mapper.createArrayNode();
+        List<String> blockers = new ArrayList<>();
+        int index = 0;
+        for (RigaRevisioneIvaRequest row : request.righe()) {
+            JsonNode original = riepiloghi.get(index);
+            int expectedNumber = index + 1;
+            if (row == null || (row.numeroRiga() != null && row.numeroRiga() != expectedNumber)) {
+                blockers.add("Numerazione non coerente alla riga " + expectedNumber + ".");
+                index++;
+                continue;
+            }
+            if (row.trattamento() == null || !TRATTAMENTI.contains(row.trattamento())
+                    || "DA_VERIFICARE".equals(row.trattamento())) {
+                blockers.add("Classificazione IVA non completata alla riga " + expectedNumber + ".");
+            }
+            BigDecimal aliquota = dec(original.path("aliquotaIva"));
+            BigDecimal imponibile = row.imponibileConfermato() == null ? dec(original.path("imponibile")) : row.imponibileConfermato();
+            BigDecimal imposta = row.impostaConfermata() == null ? dec(original.path("imposta")) : row.impostaConfermata();
+            if (imponibile == null || imposta == null) blockers.add("Imponibile/imposta mancanti alla riga " + expectedNumber + ".");
+            if ("ORDINARIO".equals(row.trattamento()) && request.direzione().equals("ACQUISTO")) {
+                BigDecimal pct = row.percentualeDetraibilita();
+                if (pct == null || pct.signum() < 0 || pct.compareTo(new BigDecimal("100")) > 0) {
+                    blockers.add("Detraibilità da determinare alla riga " + expectedNumber + "; non viene dedotta automaticamente.");
+                }
+            }
+            BigDecimal expected = calcolaImposta(imponibile, aliquota, original.path("natura").asText(null));
+            BigDecimal delta = expected == null || imposta == null ? null : money(imposta.subtract(expected));
+            if (expected != null && delta != null && delta.abs().compareTo(TOLLERANZA) > 0) {
+                blockers.add("Differenza IVA superiore alla tolleranza alla riga " + expectedNumber + ".");
+            }
+            if (row.percentualeDetraibilita() != null &&
+                    (row.percentualeDetraibilita().signum() < 0 || row.percentualeDetraibilita().compareTo(new BigDecimal("100")) > 0)) {
+                blockers.add("Percentuale detraibilità fuori dall'intervallo 0-100 alla riga " + expectedNumber + ".");
+            }
+            ObjectNode saved = mapper.createObjectNode();
+            saved.put("numeroRiga", expectedNumber);
+            saved.put("trattamento", row.trattamento() == null ? "DA_VERIFICARE" : row.trattamento());
+            saved.put("classificazione", row.classificazione() == null ? "" : row.classificazione());
+            saved.put("imponibileConfermato", imponibile);
+            saved.put("impostaConfermata", imposta);
+            if (expected != null) saved.put("impostaAttesa", expected);
+            if (delta != null) saved.put("differenzaImposta", delta);
+            if (row.percentualeDetraibilita() != null) saved.put("percentualeDetraibilita", row.percentualeDetraibilita());
+            saved.put("ammessaAlMargine", row.ammessaAlMargine());
+            if (row.tipoSpesa() != null) saved.put("tipoSpesa", row.tipoSpesa());
+            if (row.veicoloId() != null) saved.put("veicoloId", row.veicoloId());
+            if (row.aliquotaMargine() != null) saved.put("aliquotaMargine", row.aliquotaMargine());
+            if (row.documentoOrigineId() != null) saved.put("documentoOrigineId", row.documentoOrigineId());
+            saved.set("xmlOriginale", original.deepCopy());
+            confirmedRows.add(saved);
+            index++;
+        }
+        if (!blockers.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, String.join(" ", blockers));
+        }
+
+        ObjectNode revision = mapper.createObjectNode();
+        revision.put("stato", "CONFERMATA_STAGING");
+        revision.put("direzione", request.direzione());
+        revision.put("utente", utenteCorrente());
+        revision.put("confermataIl", Instant.now().toString());
+        revision.put("motivo", request.motivo() == null ? "" : request.motivo());
+        revision.set("righe", confirmedRows);
+
+        ArrayNode audit = root.withArray("auditRevisioneIva");
+        ObjectNode event = mapper.createObjectNode();
+        event.put("utente", utenteCorrente());
+        event.put("data", Instant.now().toString());
+        event.put("azione", previous.isMissingNode() || previous.isNull() ? "CONFERMA_STAGING" : "RETTIFICA_STAGING");
+        event.put("motivo", request.motivo() == null ? "" : request.motivo());
+        if (!previous.isMissingNode() && !previous.isNull()) event.set("prima", previous.deepCopy());
+        event.set("dopo", revision.deepCopy());
+        audit.add(event);
+        revision.put("numeroVersione", audit.size());
+        root.set("revisioneIva", revision);
+        documento.setDatiEstratti(serializza(root));
+        documenti.save(documento);
+        return anteprimaDocumento(documento);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> anteprimaAggregata(LocalDate dal, LocalDate al, BigDecimal riportoNegativoIniziale) {
+        validaPeriodo(dal, al);
+        if (!trimestreValido(dal, al)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La liquidazione margine richiede un trimestre solare completo.");
+        }
+        List<DocumentoAmministrativo> docs = documenti
+            .findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al);
+        Map<String, BigDecimal> gruppi = new TreeMap<>();
+        BigDecimal ivaDebito = ZERO, ivaCredito = ZERO;
+        List<MargineGlobaleSimulator.Movimento> movimentiMargine = new ArrayList<>();
+        int confermati = 0, nonConfermati = 0;
+        for (DocumentoAmministrativo d : docs) {
+            ObjectNode root = snapshot(d.getDatiEstratti());
+            JsonNode rev = root.path("revisioneIva");
+            if (!"CONFERMATA_STAGING".equals(rev.path("stato").asText())) { nonConfermati++; continue; }
+            confermati++;
+            String direction = rev.path("direzione").asText("DA_VERIFICARE");
+            for (JsonNode row : rev.path("righe")) {
+                String treatment = row.path("trattamento").asText("DA_VERIFICARE");
+                BigDecimal taxable = nvl(dec(row.path("imponibileConfermato")));
+                BigDecimal tax = nvl(dec(row.path("impostaConfermata")));
+                BigDecimal pct = nvl(dec(row.path("percentualeDetraibilita")));
+                String classification = row.path("classificazione").asText("");
+                String key = direction + "|" + treatment + "|" + Objects.toString(row.path("xmlOriginale").path("aliquotaIva").asText(null), "—")
+                    + "|" + Objects.toString(row.path("xmlOriginale").path("natura").asText(null), "—");
+                gruppi.merge(key, taxable, BigDecimal::add);
+
+                if ("ORDINARIO".equals(treatment)) {
+                    if ("VENDITA".equals(direction)) ivaDebito = ivaDebito.add(tax);
+                    else ivaCredito = ivaCredito.add(tax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
+                } else if ("REVERSE_CHARGE".equals(treatment)) {
+                    BigDecimal rate = dec(row.path("xmlOriginale").path("aliquotaIva"));
+                    BigDecimal reverseTax = rate == null ? tax : money(taxable.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
+                    ivaDebito = ivaDebito.add(reverseTax);
+                    if ("ACQUISTO".equals(direction)) {
+                        ivaCredito = ivaCredito.add(reverseTax.multiply(pct).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
+                    }
+                }
+                creaMovimentoMargine(movimentiMargine, d, row, direction, classification, dal, al);
+            }
+        }
+        BigDecimal carry = riportoNegativoIniziale == null ? ZERO : riportoNegativoIniziale;
+        MargineGlobaleSimulator.Risultato margine = simulatoreMargine.simula(
+            richiestaSimulatore(dal, al, carry, movimentiMargine));
+        BigDecimal saldo = money(ivaDebito.subtract(ivaCredito).add(margine.ivaSuMargine()));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("dal", dal); result.put("al", al);
+        result.put("documentiAnalizzati", docs.size());
+        result.put("documentiConfermati", confermati);
+        result.put("documentiDaConfermare", nonConfermati);
+        result.put("gruppiIva", gruppi.entrySet().stream().map(e -> Map.of("chiave", e.getKey(), "imponibile", money(e.getValue()))).toList());
+        result.put("ivaDebitoOrdinariaEReverse", money(ivaDebito));
+        result.put("ivaCreditoDetraibile", money(ivaCredito));
+        result.put("margineGlobale", margine);
+        result.put("saldoIvaProposto", saldo);
+        result.put("f24Proposto", saldo.signum() > 0 ? saldo : ZERO);
+        result.put("creditoDaRiportareProposto", saldo.signum() < 0 ? saldo.abs() : ZERO);
+        result.put("soloAnteprima", true);
+        result.put("nota", "Nessuna registrazione, liquidazione o delega F24 è stata creata. I dati sono in area staging e non alimentano i registri IVA.");
+        return result;
+    }
+
+    private void creaMovimentoMargine(List<MargineGlobaleSimulator.Movimento> out, DocumentoAmministrativo d,
+                                      JsonNode row, String direction, String classification, LocalDate dal, LocalDate al) {
+        String kind = classification;
+        MargineGlobaleSimulator.TipoMovimento type = null;
+        MargineGlobaleSimulator.TipoSpesa expense = null;
+        boolean admitted = row.path("ammessaAlMargine").asBoolean(false);
+        if ("ACQUISTO_VEICOLO_MARGINE".equals(kind)) type = MargineGlobaleSimulator.TipoMovimento.ACQUISTO_AUTO;
+        else if ("VENDITA_VEICOLO_MARGINE".equals(kind)) type = MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO;
+        else if ("SPESA_RIPARAZIONE_MARGINE".equals(kind)) { type = MargineGlobaleSimulator.TipoMovimento.SPESA_VEICOLO; expense = MargineGlobaleSimulator.TipoSpesa.RIPARAZIONE; }
+        else if ("SPESA_ACCESSORIA_MARGINE".equals(kind)) { type = MargineGlobaleSimulator.TipoMovimento.SPESA_VEICOLO; expense = MargineGlobaleSimulator.TipoSpesa.ACCESSORIA; }
+        else if (kind.startsWith("NOTA_CREDITO_")) type = "ACQUISTO".equals(direction)
+            ? MargineGlobaleSimulator.TipoMovimento.NOTA_CREDITO_ACQUISTO : MargineGlobaleSimulator.TipoMovimento.NOTA_CREDITO_VENDITA;
+        else if (kind.startsWith("NOTA_DEBITO_")) type = "ACQUISTO".equals(direction)
+            ? MargineGlobaleSimulator.TipoMovimento.NOTA_DEBITO_ACQUISTO : MargineGlobaleSimulator.TipoMovimento.NOTA_DEBITO_VENDITA;
+        if (type == null) return;
+        BigDecimal gross = nvl(dec(row.path("imponibileConfermato"))).add(nvl(dec(row.path("impostaConfermata"))));
+        BigDecimal rate = dec(row.path("aliquotaMargine"));
+        if (rate == null) rate = dec(row.path("xmlOriginale").path("aliquotaIva"));
+        String vehicle = row.path("veicoloId").asText("");
+        String origin = row.path("documentoOrigineId").asText("");
+        String party = d.getAnagrafica() == null ? "DOC-" + d.getId() : "ANAGRAFICA-" + d.getAnagrafica().getId();
+        out.add(new MargineGlobaleSimulator.Movimento("DOC-" + d.getId() + "-R-" + row.path("numeroRiga").asInt(),
+            d.getDataDocumento(), type,
+            type == MargineGlobaleSimulator.TipoMovimento.SPESA_VEICOLO
+                ? MargineGlobaleSimulator.FonteImporto.TOTALE_SPESA_LORDA
+                : type.name().startsWith("NOTA_") ? MargineGlobaleSimulator.FonteImporto.IMPORTO_NOTA_LORDO
+                : MargineGlobaleSimulator.FonteImporto.TOTALE_DOCUMENTO_LORDO,
+            gross, rate, vehicle, origin, party, expense, admitted));
+    }
+
+    private MargineGlobaleSimulator.Richiesta richiestaSimulatore(LocalDate dal, LocalDate al, BigDecimal carry,
+            List<MargineGlobaleSimulator.Movimento> movimenti) {
+        var no = MargineGlobaleSimulator.Partitario.NESSUNO;
+        var forn = MargineGlobaleSimulator.Partitario.FORNITORE;
+        var cli = MargineGlobaleSimulator.Partitario.CLIENTE;
+        var p = new MargineGlobaleSimulator.PianoConti(
+            new MargineGlobaleSimulator.Conto("STG-STOCK", true, true, no),
+            new MargineGlobaleSimulator.Conto("STG-FORN", true, true, forn),
+            new MargineGlobaleSimulator.Conto("STG-CLI", true, true, cli),
+            new MargineGlobaleSimulator.Conto("STG-RICAVI", true, true, no),
+            new MargineGlobaleSimulator.Conto("STG-IVA", true, true, no),
+            new MargineGlobaleSimulator.Conto("STG-RIP", true, true, no),
+            new MargineGlobaleSimulator.Conto("STG-ACC", true, true, no),
+            new MargineGlobaleSimulator.Conto("STG-ALTRI", true, true, no));
+        int quarter = (dal.getMonthValue() - 1) / 3 + 1;
+        return new MargineGlobaleSimulator.Richiesta(dal.getYear(), quarter, dal, al, carry, true, p, movimenti);
+    }
+
+    private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d) {
+        ObjectNode root = snapshot(d.getDatiEstratti());
+        JsonNode riepiloghi = root.path("riepiloghiIva");
+        JsonNode revision = root.path("revisioneIva");
+        List<Map<String, Object>> rows = new ArrayList<>();
+        BigDecimal xmlTax = ZERO, expectedTax = ZERO;
+        int n = 0;
+        if (riepiloghi.isArray()) for (JsonNode original : riepiloghi) {
+            n++;
+            BigDecimal taxable = dec(original.path("imponibile"));
+            BigDecimal tax = dec(original.path("imposta"));
+            BigDecimal rate = dec(original.path("aliquotaIva"));
+            BigDecimal expected = calcolaImposta(taxable, rate, original.path("natura").asText(null));
+            BigDecimal delta = expected == null || tax == null ? null : money(tax.subtract(expected));
+            if (tax != null) xmlTax = xmlTax.add(tax);
+            if (expected != null) expectedTax = expectedTax.add(expected);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("numeroRiga", n); row.put("aliquotaIvaXml", rate); row.put("naturaXml", original.path("natura").asText(null));
+            row.put("esigibilitaIvaXml", original.path("esigibilitaIva").asText(null));
+            row.put("imponibileXml", taxable); row.put("impostaXml", tax); row.put("impostaAttesa", expected);
+            row.put("differenzaImposta", delta); row.put("speseAccessorieXml", dec(original.path("speseAccessorie")));
+            row.put("arrotondamentoXml", dec(original.path("arrotondamento")));
+            row.put("riferimentoNormativo", original.path("riferimentoNormativo").asText(null));
+            row.put("classificazioneSuggerita", classificaNatura(original.path("natura").asText(null), rate));
+            row.put("calcoloCoerente", expected == null || delta == null || delta.abs().compareTo(TOLLERANZA) <= 0);
+            row.put("trattamentoConfermato", revision.path("righe").path(n - 1).path("trattamento").asText(null));
+            rows.add(row);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("documentoId", d.getId()); result.put("tipo", d.getTipo()); result.put("numeroDocumento", d.getNumeroDocumento());
+        result.put("dataDocumento", d.getDataDocumento()); result.put("direzioneSuggerita", root.path("direzioneConfermata").asText(root.path("campiDocumento").path("direzioneSuggerita").asText(null)));
+        result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
+        result.put("righe", rows); result.put("totaleImpostaXml", money(xmlTax)); result.put("totaleImpostaAttesa", money(expectedTax));
+        result.put("speseAccessorieDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("SpeseAccessorie").asText(null));
+        result.put("arrotondamentoDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("Arrotondamento").asText(null));
+        result.put("audit", root.path("auditRevisioneIva"));
+        return result;
+    }
+
+    private String classificaNatura(String natura, BigDecimal rate) {
+        if (rate != null && rate.signum() > 0) return "ORDINARIO_DA_CONFERMARE";
+        if (natura == null) return "DA_VERIFICARE";
+        if (natura.startsWith("N1") || natura.startsWith("N2")) return "FUORI_CAMPO";
+        if (natura.startsWith("N3")) return "NON_IMPONIBILE";
+        if (natura.startsWith("N4")) return "ESENTE";
+        if (natura.startsWith("N5")) return "REGIME_MARGINE";
+        if (natura.startsWith("N6")) return "REVERSE_CHARGE";
+        return "ALTRO_DA_VERIFICARE";
+    }
+
+    private BigDecimal calcolaImposta(BigDecimal imponibile, BigDecimal aliquota, String natura) {
+        if (imponibile == null || aliquota == null || aliquota.signum() <= 0 || (natura != null && !natura.isBlank())) return null;
+        return money(imponibile.multiply(aliquota).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP));
+    }
+
+    private void verificaPeriodoAperto(LocalDate data) {
+        if (data != null && liquidazioni.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+                StatoLiquidazionePeriodicaIva.CONFERMATA, data, data)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Il periodo IVA è chiuso: la revisione è bloccata.");
+        }
+    }
+
+    private void validaPeriodo(LocalDate dal, LocalDate al) {
+        if (dal == null || al == null || dal.isAfter(al)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Periodo non valido.");
+    }
+
+    private boolean trimestreValido(LocalDate dal, LocalDate al) {
+        int q = (dal.getMonthValue() - 1) / 3;
+        LocalDate start = LocalDate.of(dal.getYear(), q * 3 + 1, 1);
+        return dal.equals(start) && al.equals(start.plusMonths(3).minusDays(1));
+    }
+
+    private DocumentoAmministrativo carica(Long id) {
+        return documenti.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
+    }
+
+    private ObjectNode snapshot(String json) {
+        if (json == null || json.isBlank()) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Snapshot XML assente.");
+        try { JsonNode node = mapper.readTree(json); return node instanceof ObjectNode o ? o : mapper.createObjectNode(); }
+        catch (Exception e) { throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Snapshot documentale non leggibile."); }
+    }
+
+    private String serializza(ObjectNode node) {
+        try { return mapper.writeValueAsString(node); }
+        catch (Exception e) { throw new IllegalStateException("Impossibile salvare la revisione IVA.", e); }
+    }
+
+    private BigDecimal dec(JsonNode n) {
+        if (n == null || n.isMissingNode() || n.isNull() || n.asText().isBlank()) return null;
+        try { return new BigDecimal(n.asText().replace(',', '.')); } catch (Exception e) { return null; }
+    }
+
+    private BigDecimal nvl(BigDecimal n) { return n == null ? ZERO : n; }
+    private BigDecimal money(BigDecimal n) { return n == null ? ZERO : n.setScale(2, RoundingMode.HALF_UP); }
+    private String utenteCorrente() {
+        Authentication a = SecurityContextHolder.getContext().getAuthentication();
+        return a == null || a.getName() == null ? "utente-non-identificato" : a.getName();
+    }
+}
