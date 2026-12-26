@@ -45,8 +45,29 @@ public class GestioneIvaService {
         entity.setPeriodicita(request.periodicita());
         entity.setStato(request.stato());
         entity.setValidaDal(request.validaDal());
-        entity.setNote(request.note());
+        entity.setNote(aggiungiNotaSenzaPerdereStorico(entity.getNote(), request.note()));
         return risposta(configurazioni.save(entity));
+    }
+
+    /**
+     * Le note di configurazione sono append-only: un salvataggio non deve cancellare
+     * decisioni o riferimenti precedenti. Se il client rimanda il testo già salvato
+     * seguito da nuove righe, viene aggiunto solo il suffisso nuovo.
+     */
+    private String aggiungiNotaSenzaPerdereStorico(String esistente, String inviata) {
+        String oldText = esistente == null ? "" : esistente.trim();
+        String newText = inviata == null ? "" : inviata.trim();
+        if (newText.isBlank() || newText.equals(oldText)) return esistente;
+        String aggiunta = newText.startsWith(oldText) && !oldText.isBlank()
+            ? newText.substring(oldText.length()).trim() : newText;
+        if (aggiunta.isBlank()) return esistente;
+        String entry = "[Aggiornamento " + java.time.Instant.now() + "]\n" + aggiunta;
+        String merged = oldText.isBlank() ? entry : oldText + "\n\n" + entry;
+        if (merged.length() > 4000) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Le note storiche supererebbero il limite di 4.000 caratteri. Ridurre solo il testo del nuovo aggiornamento; le note esistenti non vengono cancellate.");
+        }
+        return merged;
     }
 
     @Transactional(readOnly = true)
