@@ -269,6 +269,38 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void scansioneDi50DocumentiUsaPagineDa5SenzaCaricareTuttoInUnBlocco() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        List<DocumentoAmministrativo> all = new java.util.ArrayList<>();
+        for (long id = 100; id < 150; id++) {
+            DocumentoAmministrativo d = document();
+            d.setId(id);
+            d.setNumeroDocumento("FT-" + id);
+            d.setDatiEstratti("""
+                {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+                 "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}]}
+                """);
+            all.add(d);
+        }
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class))).thenAnswer(invocation -> {
+                Pageable pageable = invocation.getArgument(2);
+                int start = (int) pageable.getOffset();
+                int end = Math.min(start + pageable.getPageSize(), all.size());
+                return new PageImpl<>(all.subList(start, end), pageable, all.size());
+            });
+
+        Map<String, Object> result = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
+            .elenco(DAL, AL);
+
+        assertEquals(50, result.get("totaleDocumenti"));
+        assertEquals(50, ((List<?>) result.get("documenti")).size());
+        verify(documents, times(10)).findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class));
+    }
+
+    @Test
     void confermaMassivaLimitaOgniBloccoA5Documenti() {
         RevisioneIvaService service = service(mock(DocumentoAmministrativoRepository.class),
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
