@@ -24,6 +24,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -208,7 +211,8 @@ class ImportazioneH2IntegrationTest {
 
 
     @Test
-    void confermaMassivaH2SuCinquantaDocumentiIsolaErroreERetryIdempotente() throws Exception {
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void confermaMassivaH2SuCinquantaDocumentiConBatchDaCinqueERetryDopoInterruzioneA20() throws Exception {
         Map<String, byte[]> entries = new LinkedHashMap<>();
         CMSSignedDataGenerator generator = new CMSSignedDataGenerator();
         for (int i = 1; i <= 31; i++) {
@@ -229,13 +233,11 @@ class ImportazioneH2IntegrationTest {
         assertEquals(50, repository.count());
 
         when(storage.leggi(anyString())).thenReturn("<fattura sintetica/>".getBytes(StandardCharsets.UTF_8));
-        java.util.concurrent.atomic.AtomicBoolean erroreUnaVolta = new java.util.concurrent.atomic.AtomicBoolean(true);
         java.util.concurrent.atomic.AtomicLong documentoIds = new java.util.concurrent.atomic.AtomicLong(1000);
         when(automazione.conferma(any(org.springframework.web.multipart.MultipartFile.class), any(ImportazioneConfermaRequest.class)))
             .thenAnswer(invocation -> {
-                var file = invocation.getArgument(0, org.springframework.web.multipart.MultipartFile.class);
-                if (file.getOriginalFilename().contains("00017") && erroreUnaVolta.getAndSet(false))
-                    throw new IllegalStateException("errore sintetico isolato");
+                assertTrue(TransactionSynchronizationManager.isActualTransactionActive(),
+                    "Ogni documento deve essere confermato in una transazione isolata");
                 DocumentoAmministrativo documento = new DocumentoAmministrativo();
                 documento.setId(documentoIds.incrementAndGet());
                 return documento;
@@ -254,21 +256,41 @@ class ImportazioneH2IntegrationTest {
                 new ImportazioneConfermaRequest(documento, null)));
         }
 
-        var primo = massiva.conferma(new ImportazioneConfermaMassivaRequest(richieste));
-        assertEquals(49, primo.registrati());
-        assertEquals(1, primo.errori());
-        assertEquals(50, repository.count());
-        assertEquals(49, repository.findAll().stream()
+        assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+        // Simula un arresto improvviso dopo quattro richieste da cinque (20/50 commit).
+        for (int offset = 0; offset < 20; offset += 5) {
+            var parziale = massiva.conferma(new ImportazioneConfermaMassivaRequest(
+                richieste.subList(offset, offset + 5)));
+            assertEquals(5, parziale.richiesti());
+            assertEquals(5, parziale.registrati());
+            assertEquals(0, parziale.errori());
+            assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+        }
+        assertEquals(20, repository.findAll().stream()
             .filter(x -> x.getStato() == ImportazioneDocumentale.Stato.REGISTRATA).count());
-        assertEquals(1, repository.findAll().stream()
+        assertEquals(30, repository.findAll().stream()
             .filter(x -> x.getStato() == ImportazioneDocumentale.Stato.DA_REVISIONARE).count());
 
-        var retry = massiva.conferma(new ImportazioneConfermaMassivaRequest(richieste));
-        assertEquals(1, retry.registrati());
-        assertEquals(49, retry.giaRegistrati());
-        assertEquals(0, retry.errori());
+        // Ripartenza: si ritrasmettono tutti gli ID. I primi 20 sono riconosciuti come già registrati.
+        int giaRegistrati = 0;
+        int registrati = 0;
+        for (int offset = 0; offset < 50; offset += 5) {
+            var parziale = massiva.conferma(new ImportazioneConfermaMassivaRequest(
+                richieste.subList(offset, offset + 5)));
+            assertEquals(5, parziale.richiesti());
+            giaRegistrati += parziale.giaRegistrati();
+            registrati += parziale.registrati();
+            assertEquals(0, parziale.errori());
+            assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+        }
+
+        assertEquals(20, giaRegistrati);
+        assertEquals(30, registrati);
         assertEquals(50, repository.count());
-        verify(automazione, times(51)).conferma(any(org.springframework.web.multipart.MultipartFile.class), any(ImportazioneConfermaRequest.class));
+        assertEquals(50, repository.findAll().stream()
+            .filter(x -> x.getStato() == ImportazioneDocumentale.Stato.REGISTRATA).count());
+        verify(automazione, times(50)).conferma(any(org.springframework.web.multipart.MultipartFile.class), any(ImportazioneConfermaRequest.class));
+        verify(storage, times(50)).leggi(anyString());
     }
 
     @Test
