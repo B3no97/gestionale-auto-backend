@@ -212,7 +212,7 @@ class ImportazioneDocumentoServiceTest {
 
         ImportazionePreview preview = service.analizza(file);
 
-        assertEquals(true, preview.campiDocumento().get("ritenutePresenti"));
+        assertEquals("true", preview.campiDocumento().get("ritenutePresenti"));
         assertFalse(preview.campiDocumento().containsKey("ritenute"));
         assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("almeno un importo manca o non è valido")));
     }
