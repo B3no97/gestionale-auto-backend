@@ -692,6 +692,47 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void notaDebitoAumentaImponibileEImpostaNellAnteprimaAggregata() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
+        DocumentoAmministrativo sale = document();
+        sale.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}],
+             "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
+               {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"VENDITA_ORDINARIA",
+                "imponibileConfermato":"100.00","impostaConfermata":"22.00","xmlOriginale":
+                {"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}}]}}
+            """);
+        DocumentoAmministrativo debit = document();
+        debit.setId(42L);
+        debit.setTipo(DocumentoAmministrativo.Tipo.NOTA_DEBITO);
+        debit.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"20.00","imposta":"4.40","esigibilitaIva":"I"}],
+             "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
+               {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"VENDITA_ORDINARIA",
+                "imponibileConfermato":"20.00","impostaConfermata":"4.40","xmlOriginale":
+                {"aliquotaIva":"22.00","natura":null,"imponibile":"20.00","imposta":"4.40","esigibilitaIva":"I"}}]}}
+            """);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(sale, debit), PageRequest.of(0, 5), 2));
+        MargineGlobaleSimulator.Risultato noMargin = new MargineGlobaleSimulator.Risultato(false, "ANTEPRIMA_NON_PERSISTENTE",
+            2026, 4, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), List.of(), List.of(), List.of(), "test");
+        when(simulator.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(noMargin);
+
+        Map<String, Object> result = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class), simulator)
+            .anteprimaAggregata(DAL, AL, BigDecimal.ZERO, BigDecimal.ZERO);
+
+        assertEquals(new BigDecimal("26.40"), result.get("ivaDebitoOrdinariaEReverse"));
+        assertEquals(new BigDecimal("26.40"), result.get("saldoIvaProposto"));
+    }
+
+    @Test
     void anteprimaAggregataEsponeXmlDaConfermareMaNonProponeSaldoParziale() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
