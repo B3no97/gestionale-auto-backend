@@ -123,11 +123,17 @@ public class ConfermaMassivaImportazioniService {
         try { root = mapper.readTree(elemento.getAnteprimaJson()==null ? "{}" : elemento.getAnteprimaJson()); }
         catch(Exception e) { return new Valutazione("ANOMALIA","ANOMALIA",false,List.of("Anteprima non leggibile."),List.of()); }
         String tipo = root.path("tipoSuggerito").asText("");
-        String direzione = tipo.contains("ACQUISTO") ? "ACQUISTO" : tipo.contains("VENDITA") ? "VENDITA" : "DA_VERIFICARE";
-        if ("ANOMALIA".equalsIgnoreCase(root.path("campiDocumento").path("direzione").asText(""))) direzione="ANOMALIA";
         JsonNode campi=root.path("campiDocumento");
-        if (!numero(campi,"totale") || !numero(campi,"imponibile") || !numero(campi,"imposta"))
-            motivi.add("Totale, imponibile o IVA mancanti/non numerici.");
+        String suggerita = campi.path("direzioneSuggerita").asText("");
+        String direzione = "ACQUISTO".equalsIgnoreCase(suggerita) ? "ACQUISTO"
+            : "VENDITA".equalsIgnoreCase(suggerita) ? "VENDITA"
+            : tipo.contains("ACQUISTO") ? "ACQUISTO" : tipo.contains("VENDITA") ? "VENDITA" : "DA_VERIFICARE";
+        if ("ANOMALIA".equalsIgnoreCase(suggerita)) direzione="ANOMALIA";
+        JsonNode riepiloghi=root.path("riepiloghiIva");
+        boolean imponibileCompleto=sommaIva(riepiloghi,"imponibile");
+        boolean impostaCompleta=sommaIva(riepiloghi,"imposta");
+        if (!numero(campi,"importoTotaleDocumento") || !imponibileCompleto || !impostaCompleta)
+            motivi.add("Totale documento, imponibile o IVA mancanti/non numerici.");
         if (campi.path("data").asText("").isBlank()) motivi.add("Data documento mancante.");
         if (direzione.equals("DA_VERIFICARE") || direzione.equals("ANOMALIA"))
             motivi.add("Direzione non riconosciuta con sufficiente certezza.");
@@ -138,6 +144,15 @@ public class ConfermaMassivaImportazioniService {
         return new Valutazione(direzione,valido?"VALIDO":"BLOCCATO",valido,motivi,avvisi);
     }
 
+    private boolean sommaIva(JsonNode righe,String campo) {
+        if (!righe.isArray() || righe.isEmpty()) return false;
+        for (JsonNode riga : righe) {
+            String valore=riga.path(campo).asText("");
+            if (valore.isBlank()) return false;
+            try { new BigDecimal(valore); } catch(Exception e) { return false; }
+        }
+        return true;
+    }
     private boolean numero(JsonNode node,String campo) {
         String s=node.path(campo).asText("");
         if(s.isBlank()) return false;
