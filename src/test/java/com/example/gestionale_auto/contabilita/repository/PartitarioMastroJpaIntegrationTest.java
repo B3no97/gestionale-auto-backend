@@ -208,6 +208,18 @@ class PartitarioMastroJpaIntegrationTest {
             .compareTo(new BigDecimal("-140.00")));
         assertEquals(0, aperturaMastro.add(netto(movimentiMastro))
             .compareTo(new BigDecimal("-140.00")));
+
+        var rigaBilancio = righe.bilancioVerificaCompleto(DAL, AL).stream()
+            .filter(r -> r.getContoId().equals(debitiFornitori.getId()))
+            .findFirst().orElseThrow();
+        assertEquals(0, rigaBilancio.getAperturaAvere().compareTo(new BigDecimal("120.00")));
+        assertEquals(0, rigaBilancio.getMovimentiDare().compareTo(new BigDecimal("30.00")));
+        assertEquals(0, rigaBilancio.getMovimentiAvere().compareTo(new BigDecimal("50.00")));
+        BigDecimal saldoBilancioFornitore = rigaBilancio.getAperturaDare()
+            .subtract(rigaBilancio.getAperturaAvere())
+            .add(rigaBilancio.getMovimentiDare())
+            .subtract(rigaBilancio.getMovimentiAvere());
+        assertEquals(0, saldoBilancioFornitore.compareTo(new BigDecimal("-140.00")));
     }
 
     private BigDecimal netto(List<RigaPrimaNota> righe) {
