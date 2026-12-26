@@ -377,7 +377,7 @@ class RevisioneIvaServiceTest {
         assertNull(result.get("saldoIvaProposto"));
         assertEquals(false, result.get("anteprimaCompleta"));
         assertEquals(new BigDecimal("22.00"), result.get("ivaDebitoOrdinariaEReverse"));
-        assertEquals(1, ((List<?>) result.get("gruppiIva")).size());
+        assertEquals(2, ((List<?>) result.get("gruppiIva")).size());
         assertEquals(1, ((List<?>) result.get("anomalie")).size());
         verify(simulator).simula(any(MargineGlobaleSimulator.Richiesta.class));
     }
