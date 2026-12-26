@@ -160,7 +160,7 @@ class ImportazioneDocumentoServiceTest {
         assertFalse(preview.campiDocumento().containsKey("totale"));
         assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("non viene ricostruito")));
         assertEquals("20.00", preview.campiDocumento().get("ritenute"));
-        assertEquals(true, preview.campiDocumento().get("ritenutePresenti"));
+        assertEquals("true", preview.campiDocumento().get("ritenutePresenti"));
         assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("lotto di 2 fatture") && a.contains("n. 2")));
     }
 
