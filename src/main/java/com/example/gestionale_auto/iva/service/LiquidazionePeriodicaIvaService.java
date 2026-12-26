@@ -42,6 +42,7 @@ public class LiquidazionePeriodicaIvaService {
     @Transactional
     public LiquidazionePeriodicaIvaSalvataResponse creaBozza(CreaLiquidazionePeriodicaIvaRequest request) {
         verificaConfigurazione(request.dal(), request.al());
+        verificaAnteprimaAggregataApprovata(request.dal(), request.al());
         if (liquidazioni.existsByStatoNotAndDalLessThanEqualAndAlGreaterThanEqual(
                 StatoLiquidazionePeriodicaIva.ANNULLATA, request.al(), request.dal())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -71,6 +72,7 @@ public class LiquidazionePeriodicaIvaService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo una bozza può essere confermata.");
         }
         verificaConfigurazione(entity.getDal(), entity.getAl());
+        verificaAnteprimaAggregataApprovata(entity.getDal(), entity.getAl());
         verificaSequenzaPrecedente(entity.getDal(), entity.getCreditoPrecedente());
         verificaRegistrazioniIncomplete(entity.getDal(), entity.getAl());
         LiquidazionePeriodicaIvaProspettoResponse prospetto =
@@ -100,6 +102,24 @@ public class LiquidazionePeriodicaIvaService {
         entity.setAnnullataIl(Instant.now());
         entity.setMotivoAnnullamento(motivo.length() > 1000 ? motivo.substring(0, 1000) : motivo);
         return risposta(liquidazioni.save(entity));
+    }
+
+    private void verificaAnteprimaAggregataApprovata(LocalDate dal, LocalDate al) {
+        for (RegistrazioneIva registrazione : registrazioni.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(dal, al)) {
+            if (registrazione.getDocumento() == null || registrazione.getDocumento().getDatiEstratti() == null) continue;
+            try {
+                JsonNode snapshot = objectMapper.readTree(registrazione.getDocumento().getDatiEstratti());
+                boolean hasVatRows = snapshot.path("riepiloghiIva").isArray()
+                    || snapshot.path("riepiloghiIvaManuali").isArray();
+                if (hasVatRows && !snapshot.path("liquidazioneAggregataApprovata").asBoolean(false)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Liquidazione bloccata: prima dell'alimentazione persistente serve l'approvazione esplicita dell'anteprima IVA trimestrale aggregata di Simone.");
+                }
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Snapshot IVA non leggibile: liquidazione bloccata.", e);
+            }
+        }
     }
 
     private LiquidazionePeriodicaIvaProspettoResponse calcolaPeriodo(
