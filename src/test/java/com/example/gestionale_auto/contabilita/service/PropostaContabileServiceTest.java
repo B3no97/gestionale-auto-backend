@@ -220,6 +220,125 @@ class PropostaContabileServiceTest {
     }
 
     @Test
+    void bloccaLaPropostaAutomaticaQuandoLaDirezioneNonEConfermata() {
+        documento.setDatiEstratti("""
+            {"formato":"XML_FATTURAPA","direzioneSuggerita":"DA_VERIFICARE"}
+            """);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.generaBozzaAutomatica(10L));
+
+        assertEquals(422, exception.getStatusCode().value());
+        assertTrue(exception.getReason().contains("Direzione del documento non confermata"));
+        verify(causali, never()).findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(any());
+        verify(primaNota, never()).save(any(PrimaNota.class));
+        verify(contabilita, never()).contabilizza(any());
+    }
+
+    @Test
+    void bloccaLaPropostaQuandoLaDirezioneConfermataRestaAnomala() {
+        documento.setDatiEstratti("""
+            {"formato":"XML_FATTURAPA","direzioneSuggerita":"ANOMALIA","direzioneConfermata":"ANOMALIA"}
+            """);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.generaBozzaAutomatica(10L));
+
+        assertEquals(422, exception.getStatusCode().value());
+        assertTrue(exception.getReason().contains("Direzione del documento non confermata"));
+        verify(causali, never()).findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(any());
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
+    @Test
+    void accettaLaDirezioneConfermataDallOperatoreAncheSeIlSuggerimentoEraDaVerificare() {
+        documento.setDatiEstratti("""
+            {"formato":"XML_FATTURAPA","direzioneSuggerita":"DA_VERIFICARE","direzioneConfermata":"ACQUISTO"}
+            """);
+        when(causali.findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(documento.getTipo()))
+            .thenReturn(List.of(causale));
+        when(primaNota.save(any(PrimaNota.class))).thenAnswer(invocation -> {
+            PrimaNota nota = invocation.getArgument(0);
+            nota.setId(62L);
+            return nota;
+        });
+        PrimaNotaResponse response = mock(PrimaNotaResponse.class);
+        when(contabilita.dettaglioPrimaNota(62L)).thenReturn(response);
+
+        var risultato = service.generaBozzaAutomatica(10L);
+
+        assertEquals(20L, risultato.causaleId());
+        assertSame(response, risultato.proposta());
+        verify(primaNota).save(any(PrimaNota.class));
+    }
+
+    @Test
+    void bloccaAncheLaGenerazioneManualeSeLaDirezioneImportataNonEConfermata() {
+        documento.setDatiEstratti("""
+            {"formato":"XML_FATTURAPA","direzioneSuggerita":"DA_VERIFICARE"}
+            """);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.generaBozza(10L, 20L));
+
+        assertEquals(422, exception.getStatusCode().value());
+        assertTrue(exception.getReason().contains("Direzione del documento non confermata"));
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
+    @Test
+    void bloccaLaPropostaSeIlTotaleEstrattoManca() {
+        documento.setTotale(null);
+        documento.setDatiEstratti("""
+            {"formato":"XML_FATTURAPA","direzioneConfermata":"ACQUISTO","campiDocumento":{}}
+            """);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.generaBozza(10L, 20L));
+
+        assertEquals(422, exception.getStatusCode().value());
+        assertTrue(exception.getReason().contains("totale documento"));
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
+    @Test
+    void bloccaLaPropostaSeIlTotaleEstrattoNonEUnNumero() {
+        documento.setTotale(null);
+        documento.setDatiEstratti("""
+            {"formato":"XML_FATTURAPA","direzioneConfermata":"ACQUISTO",
+             "campiDocumento":{"importoTotaleDocumento":"importo-errato"}}
+            """);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.generaBozza(10L, 20L));
+
+        assertEquals(422, exception.getStatusCode().value());
+        assertTrue(exception.getReason().contains("importo non numerico"));
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
+    @Test
+    void bloccaLaPropostaQuandoUnRiepilogoIvaEIncompleto() {
+        documento.setDatiEstratti("""
+            {"formato":"XML_FATTURAPA","direzioneConfermata":"ACQUISTO",
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"100.00"}]}
+            """);
+        causale.setRighe(List.of(
+            rigaCausale(1, conto(1L, "300", ClasseConto.COSTO, TipoPartitarioConto.NESSUNO),
+                FonteImportoContabile.RIEPILOGO_IVA_IMPONIBILE, VersoContabile.DARE, false),
+            rigaCausale(2, conto(2L, "210", ClasseConto.PASSIVITA, TipoPartitarioConto.NESSUNO),
+                FonteImportoContabile.RIEPILOGO_IVA_IMPOSTA, VersoContabile.AVERE, false)
+        ));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.generaBozza(10L, 20L));
+
+        assertEquals(422, exception.getStatusCode().value());
+        assertTrue(exception.getReason().contains("non contiene il campo imposta"));
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
+    @Test
     void selezionaLaCausaleGenericaQuandoEUnicaDisponibile() {
         when(causali.findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(documento.getTipo()))
             .thenReturn(List.of(causale));
