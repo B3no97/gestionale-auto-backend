@@ -324,6 +324,11 @@ public class RevisioneIvaService {
                     throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Documento fuori dal periodo selezionato.");
                 }
                 ObjectNode root = snapshot(d.getDatiEstratti());
+                if ("CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
+                    esiti.add(Map.of("documentoId", id, "esito", "GIA_CONFERMATO",
+                        "motivo", "Revisione N5 già confermata: nessuna seconda scrittura o duplicazione audit."));
+                    continue;
+                }
                 JsonNode riepiloghi = righeIvaDocumento(root);
                 String direction = root.path("direzioneConfermata").asText(
                     root.path("campiDocumento").path("direzioneSuggerita").asText(""));
