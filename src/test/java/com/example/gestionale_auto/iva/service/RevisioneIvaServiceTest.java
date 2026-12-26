@@ -425,7 +425,7 @@ class RevisioneIvaServiceTest {
 
 
     @Test
-    void bloccaSaldoSeMargineGlobaleHaPiuAliquoteNonRaccordate() {
+    void aliquoteMultipleSonoRipartiteDalSimulatoreSecondoCorrispettivi() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
         DocumentoAmministrativo first = document();
@@ -460,9 +460,9 @@ class RevisioneIvaServiceTest {
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class), simulator)
             .anteprimaAggregata(DAL, AL, BigDecimal.ZERO, BigDecimal.ZERO);
 
-        assertEquals(false, result.get("anteprimaCompleta"));
-        assertNull(result.get("saldoIvaProposto"));
-        assertTrue(((List<?>) result.get("anomalie")).toString().contains("aliquote multiple"));
+        assertEquals(true, result.get("anteprimaCompleta"));
+        assertEquals(new BigDecimal("0.00"), result.get("saldoIvaProposto"));
+        assertTrue(((List<?>) result.get("anomalie")).isEmpty());
     }
 
     @Test
