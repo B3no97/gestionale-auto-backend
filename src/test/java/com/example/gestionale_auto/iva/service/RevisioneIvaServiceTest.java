@@ -240,7 +240,8 @@ class RevisioneIvaServiceTest {
         MargineGlobaleSimulator simulator = mock(MargineGlobaleSimulator.class);
         DocumentoAmministrativo confirmed = document();
         confirmed.setDatiEstratti("""
-            {"riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}],
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
+             "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
                {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"VENDITA_ORDINARIA",
                 "imponibileConfermato":"100.00","impostaConfermata":"22.00","xmlOriginale":
