@@ -348,16 +348,16 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativo confirmed = document();
         confirmed.setDatiEstratti("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA"},
-             "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}],
+             "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"D"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"VENDITA","righe":[
                {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"VENDITA_ORDINARIA",
                 "imponibileConfermato":"100.00","impostaConfermata":"22.00","xmlOriginale":
-                {"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}}]}}
+                {"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"D"}}]}}
             """);
         DocumentoAmministrativo pending = document();
         pending.setId(42L);
         pending.setDatiEstratti("""
-            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},"riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"50.00","imposta":"11.00","esigibilitaIva":"I"}]}
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},"riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"50.00","imposta":"11.00","esigibilitaIva":"D"}]}
             """);
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
@@ -378,6 +378,7 @@ class RevisioneIvaServiceTest {
         assertEquals(false, result.get("anteprimaCompleta"));
         assertEquals(new BigDecimal("22.00"), result.get("ivaDebitoOrdinariaEReverse"));
         assertEquals(1, ((List<?>) result.get("gruppiIva")).size());
+        assertEquals(1, ((List<?>) result.get("anomalie")).size());
         verify(simulator).simula(any(MargineGlobaleSimulator.Richiesta.class));
     }
 }
