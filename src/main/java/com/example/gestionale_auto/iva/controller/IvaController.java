@@ -193,6 +193,14 @@ public class IvaController {
         return registrazioneService.creaBozzaDaDocumento(documentoId);
     }
 
+    @PostMapping("/documenti/{documentoId}/registrazione/bozza-manuale")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RegistrazioneIvaResponse creaBozzaRegistrazioneManuale(
+            @PathVariable Long documentoId,
+            @Valid @RequestBody CreaRegistrazioneIvaManualeRequest request) {
+        return registrazioneService.creaBozzaManuale(documentoId, request);
+    }
+
     @GetMapping("/configurazione")
     public ConfigurazioneIvaResponse configurazione() {
         return service.configurazione();
