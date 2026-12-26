@@ -58,6 +58,45 @@ class GestioneIvaServiceTest {
     }
 
     @Test
+    void mantieneNoteEsistentiEAccodaSoloIlNuovoTesto() {
+        ConfigurazioneIva existing = new ConfigurazioneIva();
+        existing.setNote("Decisione iniziale: regime globale trimestrale.");
+        when(configurazioni.findById(1L)).thenReturn(Optional.of(existing));
+        when(configurazioni.save(any(ConfigurazioneIva.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.salvaConfigurazione(new ConfigurazioneIvaRequest(
+            "02774460204", ConfigurazioneIva.RegimeFiscale.MARGINE, MetodoMargine.GLOBALE,
+            PeriodicitaIva.TRIMESTRALE, StatoConfigurazioneIva.CONFERMATA,
+            java.time.LocalDate.of(2026, 1, 1),
+            "Decisione iniziale: regime globale trimestrale.\n\nNuova decisione: decorrenza confermata."
+        ));
+
+        assertTrue(response.note().startsWith("Decisione iniziale: regime globale trimestrale."));
+        assertTrue(response.note().contains("Nuova decisione: decorrenza confermata."));
+        assertEquals(StatoConfigurazioneIva.CONFERMATA, response.stato());
+        assertEquals(MetodoMargine.GLOBALE, response.metodoMargine());
+        verify(configurazioni).save(existing);
+    }
+
+    @Test
+    void nonDuplicaNoteSeIlClientRimandaIlTestoGiaSalvato() {
+        ConfigurazioneIva existing = new ConfigurazioneIva();
+        existing.setNote("Decisione iniziale già registrata.");
+        when(configurazioni.findById(1L)).thenReturn(Optional.of(existing));
+        when(configurazioni.save(any(ConfigurazioneIva.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.salvaConfigurazione(new ConfigurazioneIvaRequest(
+            "02774460204", ConfigurazioneIva.RegimeFiscale.MARGINE, MetodoMargine.GLOBALE,
+            PeriodicitaIva.TRIMESTRALE, StatoConfigurazioneIva.CONFERMATA,
+            java.time.LocalDate.of(2026, 1, 1), "Decisione iniziale già registrata."
+        ));
+
+        assertEquals("Decisione iniziale già registrata.", response.note());
+    }
+
+    @Test
     void nonConsenteDiValidareUnVeicoloConMetodoMargineDaVerificare() {
         Auto auto = new Auto();
         auto.setId(12L);
