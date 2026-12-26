@@ -8,16 +8,20 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.LocalDate;
 import java.util.List;
 
 public interface DocumentoAmministrativoRepository extends JpaRepository<DocumentoAmministrativo, Long> {
     @EntityGraph(attributePaths = "anagrafica")
     List<DocumentoAmministrativo> findAllByOrderByDataDocumentoDescIdDesc();
 
+    @EntityGraph(attributePaths = "anagrafica")
+    List<DocumentoAmministrativo> findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+        LocalDate dal, LocalDate al);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT d FROM DocumentoAmministrativo d WHERE d.id = :id")
     java.util.Optional<DocumentoAmministrativo> findByIdForUpdate(@Param("id") Long id);
 
     java.util.Optional<DocumentoAmministrativo> findFirstByDatiEstrattiContaining(String marker);
-
 }
