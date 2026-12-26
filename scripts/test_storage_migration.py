@@ -104,7 +104,7 @@ class StorageMigrationHelpersTest(unittest.TestCase):
     def test_upload_and_readback_verification_then_idempotent_retry(self):
         client = FakeR2()
         content = b"synthetic private document"
-        with patch("migrate_supabase_to_r2.download_supabase_object", return_value=(content, "application/pdf")):
+        with patch("scripts.migrate_supabase_to_r2.download_supabase_object", return_value=(content, "application/pdf")):
             first = migrate_object(
                 client, "https://supabase.example.test", "fake-key", "admin-documents",
                 "admin-documents", "amministrazione/123/file.pdf", "", "documents",
@@ -123,7 +123,7 @@ class StorageMigrationHelpersTest(unittest.TestCase):
         client = FakeR2()
         key = "amministrazione/123/file.pdf"
         client.objects[("admin-documents", key)] = b"wrong bytes"
-        with patch("migrate_supabase_to_r2.download_supabase_object", return_value=(b"right bytes", "application/pdf")):
+        with patch("scripts.migrate_supabase_to_r2.download_supabase_object", return_value=(b"right bytes", "application/pdf")):
             with self.assertRaises(RuntimeError):
                 migrate_object(
                     client, "https://supabase.example.test", "fake-key", "admin-documents",
