@@ -514,6 +514,12 @@ public class ImportazioneDocumentoService {
             String key = chiaveIva(summary.get("aliquotaIva"), summary.get("natura"));
             BigDecimal base = decimaleEstratto(Objects.toString(summary.get("imponibile"), null));
             BigDecimal tax = decimaleEstratto(Objects.toString(summary.get("imposta"), null));
+            BigDecimal summaryRate = decimaleEstratto(Objects.toString(summary.get("aliquotaIva"), null));
+            if (Objects.toString(summary.get("natura"), "").trim().toUpperCase(Locale.ROOT).startsWith("N1")
+                    && summaryRate != null && summaryRate.signum() > 0) {
+                riepiloghiCompleti = false;
+                anomalie.add("Natura N1 con AliquotaIVA positiva: codice Natura e aliquota incompatibili; revisione manuale obbligatoria.");
+            }
             BigDecimal spese = decimaleEstratto(Objects.toString(summary.get("speseAccessorie"), null));
             BigDecimal rounding = decimaleEstratto(Objects.toString(summary.get("arrotondamento"), null));
             if (base == null || tax == null) {
