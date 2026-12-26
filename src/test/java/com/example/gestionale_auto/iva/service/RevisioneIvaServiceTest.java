@@ -78,6 +78,30 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void elencoRianalizzaDocumentiConRigheIvaManualiSenzaRiepiloghiXml() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti("""
+            {"campiDocumento":{"direzioneSuggerita":"ACQUISTO"},
+             "origineRiepiloghiIva":"INSERIMENTO_MANUALE",
+             "riepiloghiIvaManuali":[{"numeroRiga":1,"aliquotaIva":"22.00","natura":null,
+               "imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I","origine":"INSERIMENTO_MANUALE"}]}
+            """);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(d), PageRequest.of(0, 5), 1));
+
+        Map<String, Object> result = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
+            .elenco(DAL, AL);
+
+        assertEquals(1, result.get("totaleDocumenti"));
+        Map<?, ?> item = (Map<?, ?>) ((List<?>) result.get("documenti")).get(0);
+        assertEquals(1, ((List<?>) item.get("righe")).size());
+        assertEquals(new BigDecimal("22.00"), ((Map<?, ?>) ((List<?>) item.get("righe")).get(0)).get("impostaAttesa"));
+    }
+
+    @Test
     void dettaglioConservaValoriXmlCalcoloAttesoSpeseEArrotondamento() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
