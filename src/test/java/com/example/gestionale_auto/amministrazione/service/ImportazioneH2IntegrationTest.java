@@ -26,6 +26,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -100,6 +101,56 @@ class ImportazioneH2IntegrationTest {
         assertEquals(1, repository.count());
         verify(storage, times(1)).salva(any());
         assertEquals(risultati.get(0).sha256(), risultati.get(1).sha256());
+    }
+
+    @Test
+    void zipAgenziaEntrateConCentoVociImportaSoloLeCinquantaFattureEDeduplicaRetry() throws Exception {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        CMSSignedDataGenerator generator = new CMSSignedDataGenerator();
+
+        // Struttura aggregata riferita al caso reale: 31 XML + 19 P7M + 50 metadati.
+        for (int i = 1; i <= 31; i++) {
+            String nome = "IT01234567890_" + String.format("%05d", i) + ".xml";
+            byte[] xml = fattura("FORNITORE TEST", "01234567890", "M&C AUTO SNC",
+                "02774460204", "XML-" + i).getBytes(StandardCharsets.UTF_8);
+            entries.put(nome, xml);
+            entries.put(nome.substring(0, nome.length() - 4) + "_metaDato.xml",
+                "<metadati/>".getBytes(StandardCharsets.UTF_8));
+        }
+        for (int i = 32; i <= 50; i++) {
+            String nome = "IT01234567890_" + String.format("%05d", i) + ".xml.p7m";
+            byte[] xml = fattura("FORNITORE TEST", "01234567890", "M&C AUTO SNC",
+                "02774460204", "P7M-" + i).getBytes(StandardCharsets.UTF_8);
+            byte[] p7m = generator.generate(new CMSProcessableByteArray(xml), true).getEncoded();
+            entries.put(nome, p7m);
+            entries.put(nome + "_metaDato.xml", "<metadati-firma/>".getBytes(StandardCharsets.UTF_8));
+        }
+
+        assertEquals(100, entries.size());
+        assertEquals(31, entries.keySet().stream().filter(n -> n.endsWith(".xml")
+            && !n.endsWith("_metaDato.xml") && !n.endsWith(".xml.p7m_metaDato.xml")).count());
+        assertEquals(19, entries.keySet().stream().filter(n -> n.endsWith(".xml.p7m")).count());
+        assertEquals(50, entries.keySet().stream().filter(n -> n.endsWith("_metaDato.xml")).count());
+
+        MockMultipartFile archivio = zipBytes(entries);
+        var prima = coda.acquisisciZip(archivio);
+
+        assertEquals(50, prima.size(), "Solo le 50 fatture devono produrre esiti");
+        assertTrue(prima.stream().allMatch(r -> "DA_REVISIONARE".equals(r.stato())),
+            "Nessun metadato deve generare una riga ERRORE");
+        assertTrue(prima.stream().allMatch(r -> r.preview() != null && r.sha256() != null));
+        assertEquals(50, prima.stream().map(r -> r.sha256()).distinct().count(),
+            "Le 50 fatture sintetiche hanno contenuti distinti");
+        assertEquals(50, repository.count());
+        verify(storage, times(50)).salva(any());
+
+        // Retry dello stesso archivio: restituisce gli stessi documenti, senza nuovi upload o record.
+        var retry = coda.acquisisciZip(archivio);
+        assertEquals(50, retry.size());
+        assertEquals(50, repository.count());
+        assertEquals(prima.stream().map(r -> r.sha256()).sorted().toList(),
+            retry.stream().map(r -> r.sha256()).sorted().toList());
+        verify(storage, times(50)).salva(any());
     }
 
     @Test
