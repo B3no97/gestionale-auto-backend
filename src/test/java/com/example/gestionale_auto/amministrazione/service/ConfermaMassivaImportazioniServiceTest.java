@@ -57,6 +57,32 @@ class ConfermaMassivaImportazioniServiceTest {
         verify(coda,times(35)).conferma(anyLong(),any());
     }
 
+
+    @Test
+    void tipologiaNonSupportataRestaBloccataAncheConDirezioneRiconosciuta() {
+        ImportazioneDocumentaleRepository repository=mock(ImportazioneDocumentaleRepository.class);
+        CodaImportazioniService coda=mock(CodaImportazioniService.class);
+        var service=new ConfermaMassivaImportazioniService(repository,coda,new com.fasterxml.jackson.databind.ObjectMapper());
+        ImportazioneDocumentale e=new ImportazioneDocumentale();
+        e.setId(91L); e.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
+        e.setPercorsoStorage("tmp/91"); e.setSha256("hash-91"); e.setNomeOriginale("nota-credito.xml");
+        e.setAnteprimaJson("""
+            {"tipoSuggerito":"NOTA_CREDITO","campiDocumento":{"data":"2026-12-01",
+             "direzioneSuggerita":"ACQUISTO","importoTotaleDocumento":"122.00"},
+             "riepiloghiIva":[{"imponibile":"100.00","imposta":"22.00"}],"avvisi":[]}
+            """);
+        when(repository.findById(91L)).thenReturn(Optional.of(e));
+        when(repository.findAllBySha256("hash-91")).thenReturn(List.of(e));
+
+        var riepilogo=service.riepilogo(List.of(91L));
+
+        assertEquals(0,riepilogo.validi());
+        assertEquals(1,riepilogo.bloccati());
+        assertTrue(riepilogo.elementi().get(0).motivi().stream()
+            .anyMatch(m -> m.contains("Tipologia non supportata")));
+        verifyNoInteractions(coda);
+    }
+
     @Test
     void retryDiElementoGiaRegistratoNonRicreaIlDocumento() throws Exception {
         ImportazioneDocumentaleRepository repository=mock(ImportazioneDocumentaleRepository.class);
