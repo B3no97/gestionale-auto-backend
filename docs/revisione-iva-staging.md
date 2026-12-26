@@ -14,6 +14,9 @@ Nessuna nuova entità JPA o colonna viene introdotta: non è necessaria una migr
 - `GET /api/iva/revisione/anteprima-aggregata?dal=...&al=...&riportoNegativoIniziale=...`: prospetto non persistente, aggrega righe staging, applica segni note credito/debito, reverse charge e usa il simulatore stateless del margine globale con conti sintetici.
 
 ## Regole
+- `SpeseAccessorie` e `Arrotondamento` vengono conservati e mostrati, ma non aggiunti nuovamente all'imponibile: le specifiche FatturaPA li descrivono come componenti già comprese in `ImponibileImporto`. Il simulatore usa quindi imponibile confermato + imposta senza doppio conteggio.
+- Revisione e anteprima leggono i documenti in pagine da 5; la conferma massiva è anch'essa limitata a 5 documenti per chiamata.
+- Le spese di riparazione/accessorie possono avere due effetti distinti: costo nel margine globale e trattamento IVA proprio (ordinario/detraibile, parzialmente detraibile, indetraibile, esente o reverse charge). La classificazione del costo non determina automaticamente la detraibilità.
 - Detraibilità acquisti ordinari e reverse charge obbligatoria ed esplicita; non viene inferita.
 - Reverse charge richiede aliquota di integrazione esplicita; la base e l'imposta attesa sono conservate.
 - Operazioni margine richiedono classificazione coerente, collegamento veicolo e, per vendite, aliquota di ripartizione. Le note richiedono documento origine. Le spese ammesse richiedono tipo e flag esplicito.
