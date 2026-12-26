@@ -48,7 +48,7 @@ public class TestDocumentCleanupService {
         if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) {
             return Map.of("documentoId", id, "stato", "ARCHIVIATO", "giaArchiviato", true);
         }
-        if (registrazioni.existsByDocumentoIdAndStatoNot(id, StatoRegistrazioneIva.ANNULLATA)) {
+        if (registrazioni.existsByDocumentoIdAndStatoNot(id, StatoRegistrazioneIva.STORNATA)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Documento TEST collegato a una registrazione IVA attiva: annulla prima la registrazione con motivazione.");
         }
