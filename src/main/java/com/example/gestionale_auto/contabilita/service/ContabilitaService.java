@@ -203,6 +203,7 @@ public class ContabilitaService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La data della scrittura ricade in un periodo contabile chiuso.");
         }
         for (RigaPrimaNota riga : entry.getRighe()) {
+            verificaAnagraficaPerConto(riga.getConto(), riga.getAnagrafica());
             if (!riga.getConto().isAttivo() || !riga.getConto().isMovimentabile()) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Tutte le righe devono utilizzare conti attivi e movimentabili.");
@@ -350,9 +351,7 @@ public class ContabilitaService {
             AnagraficaAmministrativa anagrafica = r.anagraficaId() == null ? null
                 : anagrafiche.findById(r.anagraficaId())
                     .orElseThrow(() -> new NotFoundException("Anagrafica amministrativa non trovata: " + r.anagraficaId()));
-            if (anagrafica != null) {
-                verificaAnagraficaPerConto(conto, anagrafica);
-            }
+            verificaAnagraficaPerConto(conto, anagrafica);
             RigaPrimaNota riga = new RigaPrimaNota();
             riga.setNumeroRiga(r.numeroRiga());
             riga.setConto(conto);
@@ -380,8 +379,17 @@ public class ContabilitaService {
     private void verificaAnagraficaPerConto(ContoContabile conto, AnagraficaAmministrativa anagrafica) {
         TipoPartitarioConto tipo = conto.getTipoPartitario();
         if (tipo == TipoPartitarioConto.NESSUNO) {
+            if (anagrafica != null) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Il conto selezionato non è configurato per il partitario clienti o fornitori.");
+            }
+            return;
+        }
+        if (anagrafica == null) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                "Il conto selezionato non è configurato per il partitario clienti o fornitori.");
+                tipo == TipoPartitarioConto.CLIENTE
+                    ? "Il conto è configurato per il partitario clienti: selezionare un cliente."
+                    : "Il conto è configurato per il partitario fornitori: selezionare un fornitore.");
         }
         AnagraficaAmministrativa.Ruolo ruolo = anagrafica.getRuolo();
         boolean compatibile = tipo == TipoPartitarioConto.CLIENTE

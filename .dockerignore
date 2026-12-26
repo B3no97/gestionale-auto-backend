@@ -1,9 +1,0 @@
-target
-.git
-.idea
-.vscode
-.env
-*.env
-HELP.md
-nbactions.xml
-nb-configuration.xml
