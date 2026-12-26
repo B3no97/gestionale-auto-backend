@@ -9,6 +9,7 @@ import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale
 import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,7 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class CodaImportazioniService {
     private final ImportazioneDocumentoService parser;
     private final ImportazioneZipService zip;
@@ -51,8 +53,13 @@ public class CodaImportazioniService {
                 MultipartFile xml = zip.estrai(archivio, elemento.percorsoEntry());
                 return salva(xml, elemento.preview(), null);
             } catch (IOException | RuntimeException e) {
+                Throwable causa = e;
+                while (causa.getCause() != null && causa.getCause() != causa) causa = causa.getCause();
+                log.warn("Importazione ZIP non completata: tipoEccezione={}, causaRadice={}, messaggioSanitizzato={}",
+                    e.getClass().getSimpleName(), causa.getClass().getSimpleName(),
+                    e instanceof ResponseStatusException response ? response.getStatusCode().value() : "non-disponibile");
                 String messaggio = e instanceof ResponseStatusException response && response.getReason() != null
-                    ? response.getReason() : "Impossibile archiviare il file XML estratto.";
+                    ? response.getReason() : "Impossibile archiviare il file XML estratto: verificare i log tecnici Storage/DB.";
                 return salvaErrore(elemento.nomeFile(), messaggio);
             }
         }).toList();

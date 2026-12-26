@@ -3,6 +3,8 @@ package com.example.gestionale_auto.amministrazione.service;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipElemento;
 import lombok.RequiredArgsConstructor;
+import org.bouncycastle.cms.CMSSignedData;
+import org.bouncycastle.cms.CMSException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -62,19 +64,38 @@ public class ImportazioneZipService {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'archivio contiene un percorso non valido");
                 }
                 String nomeEntry = normalizzato.substring(normalizzato.lastIndexOf('/') + 1);
-                if (!nomeEntry.toLowerCase(Locale.ROOT).endsWith(".xml")) continue;
+                String nomeLower = nomeEntry.toLowerCase(Locale.ROOT);
+                if (isMetadata(nomeLower)) continue;
+                boolean firmato = nomeLower.endsWith(".xml.p7m");
+                if (!firmato && !nomeLower.endsWith(".xml")) continue;
                 if (risultati.size() >= MAX_XML_FILES) {
                     throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Puoi importare al massimo 100 fatture per archivio ZIP");
                 }
 
-                byte[] xml = leggiLimitato(zip, MAX_XML_BYTES);
+                byte[] originale = leggiLimitato(zip, MAX_XML_BYTES);
+                byte[] xml;
+                try {
+                    xml = firmato ? estraiXmlFirmato(originale) : originale;
+                } catch (CMSException | IllegalArgumentException e) {
+                    risultati.add(new ImportazioneZipElemento(nomeEntry, normalizzato, null,
+                        "File XML.p7m firmato non estraibile: contenuto CMS non supportato o non valido. Estrarre l'XML originale dal file firmato e importarlo separatamente."));
+                    zip.closeEntry();
+                    continue;
+                }
+                if (xml.length == 0 || xml.length > MAX_XML_BYTES) {
+                    risultati.add(new ImportazioneZipElemento(nomeEntry, normalizzato, null,
+                        "Il contenuto XML estratto dal file firmato è vuoto o supera il limite di 15 MB."));
+                    zip.closeEntry();
+                    continue;
+                }
                 totaleDecompresso += xml.length;
                 if (totaleDecompresso > MAX_TOTAL_XML_BYTES) {
                     throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "I file XML estratti superano complessivamente 50 MB");
                 }
 
                 try {
-                    ImportazionePreview preview = importazione.analizza(new ByteArrayMultipartFile(nomeEntry, xml));
+                    String nomeXml = firmato ? nomeEntry.substring(0, nomeEntry.length() - 4) : nomeEntry;
+                    ImportazionePreview preview = importazione.analizza(new ByteArrayMultipartFile(nomeXml, xml));
                     risultati.add(new ImportazioneZipElemento(nomeEntry, normalizzato, preview, null));
                 } catch (ResponseStatusException | IOException e) {
                     String messaggio = e instanceof ResponseStatusException response && response.getReason() != null
@@ -89,7 +110,8 @@ public class ImportazioneZipService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Archivio ZIP non valido o danneggiato");
         }
         if (risultati.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nell'archivio non sono presenti file XML");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Nell'archivio non sono presenti fatture XML: i file di metadati e gli altri allegati non vengono importati.");
         }
         return risultati;
     }
@@ -133,15 +155,26 @@ public class ImportazioneZipService {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'archivio contiene un percorso non valido");
                 }
                 if (!percorso.equals(richiesto)) continue;
-                if (!percorso.toLowerCase(Locale.ROOT).endsWith(".xml")) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'elemento selezionato non è un XML");
+                String nomeEntry = percorso.substring(percorso.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+                if (isMetadata(nomeEntry)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "I file di metadati AdE non sono fatture importabili");
+                }
+                boolean firmato = nomeEntry.endsWith(".xml.p7m");
+                if (!firmato && !nomeEntry.endsWith(".xml")) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'elemento selezionato non è un XML FatturaPA");
                 }
                 if (contenuto != null) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Il percorso XML è duplicato nell'archivio");
                 }
-                contenuto = leggiLimitato(zip, MAX_XML_BYTES);
-                if (contenuto.length == 0) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Il file XML selezionato è vuoto");
+                byte[] originale = leggiLimitato(zip, MAX_XML_BYTES);
+                try {
+                    contenuto = firmato ? estraiXmlFirmato(originale) : originale;
+                } catch (CMSException | IllegalArgumentException e) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "File XML.p7m firmato non estraibile: contenuto CMS non supportato o non valido");
+                }
+                if (contenuto.length == 0 || contenuto.length > MAX_XML_BYTES) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Il contenuto XML selezionato è vuoto o supera 15 MB");
                 }
                 zip.closeEntry();
             }
@@ -154,7 +187,30 @@ public class ImportazioneZipService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Il file XML selezionato non è più presente nell'archivio");
         }
         String nomeFile = richiesto.substring(richiesto.lastIndexOf('/') + 1);
+        if (nomeFile.toLowerCase(Locale.ROOT).endsWith(".xml.p7m")) {
+            nomeFile = nomeFile.substring(0, nomeFile.length() - 4);
+        }
         return new ByteArrayMultipartFile(nomeFile, contenuto);
+    }
+
+    private boolean isMetadata(String nomeLower) {
+        return nomeLower.endsWith("_metadato.xml")
+            || nomeLower.endsWith(".xml.p7m_metadato.xml");
+    }
+
+    /**
+     * Estrae il contenuto incapsulato CMS/CAdES (P7M). L'estrazione non equivale
+     * alla verifica crittografica della firma: VECTO conserva e importa l'XML,
+     * ma non attesta validità, integrità o identità del firmatario.
+     */
+    private byte[] estraiXmlFirmato(byte[] contenuto) throws CMSException {
+        CMSSignedData cms = new CMSSignedData(contenuto);
+        if (cms.getSignedContent() == null) {
+            throw new IllegalArgumentException("CMS senza contenuto incapsulato");
+        }
+        Object estratto = cms.getSignedContent().getContent();
+        if (estratto instanceof byte[] bytes) return bytes;
+        throw new IllegalArgumentException("Contenuto CMS in formato non supportato");
     }
 
     private byte[] leggiLimitato(InputStream input, long limite) throws IOException {
