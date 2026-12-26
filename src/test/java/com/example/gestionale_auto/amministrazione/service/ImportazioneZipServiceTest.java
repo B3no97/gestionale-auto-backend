@@ -39,6 +39,13 @@ class ImportazioneZipServiceTest {
             assertNotNull(voce.file());
             assertNotNull(voce.preview());
             assertTrue(voce.file().getSize() > 0);
+            try (var temp = java.nio.file.Files.list(java.nio.file.Path.of(System.getProperty("java.io.tmpdir")))) {
+                assertEquals(1L, temp.filter(path -> path.getFileName().toString().startsWith("vecto-zip-xml-")
+                    || path.getFileName().toString().startsWith("vecto-zip-cms-")).count(),
+                    "Deve esistere al massimo il solo XML corrente durante la callback");
+            } catch (java.io.IOException e) {
+                throw new AssertionError(e);
+            }
             callback.incrementAndGet();
             files.add(voce.file());
         });
@@ -54,6 +61,11 @@ class ImportazioneZipServiceTest {
         // I file temporanei sono validi durante la callback; dopo il ritorno vengono eliminati.
         for (MultipartFile file : files) {
             assertThrows(Exception.class, file::getInputStream);
+        }
+        try (var temp = java.nio.file.Files.list(java.nio.file.Path.of(System.getProperty("java.io.tmpdir")))) {
+            assertEquals(0L, temp.filter(path -> path.getFileName().toString().startsWith("vecto-zip-xml-")
+                || path.getFileName().toString().startsWith("vecto-zip-cms-")).count(),
+                "Tutti i file temporanei devono essere rimossi a fine batch");
         }
     }
 
