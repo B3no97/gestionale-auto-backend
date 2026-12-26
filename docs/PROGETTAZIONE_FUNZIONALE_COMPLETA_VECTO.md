@@ -70,11 +70,20 @@ Sono presenti:
 | Prefisso tabelle | Esistono tabelle `admin_*` già in uso | Non rinominarle ora. Per nuove tabelle usare nomi italiani coerenti senza prefisso `admin_`. |
 | Confini domini | Servizi economici e movimenti sono nel package applicativo generale | Introdurre confini applicativi e policy di scrittura per evitare dipendenze trasversali incontrollate. |
 | Multi-azienda | Configurazione IVA descritta come singleton; modelli non uniformemente tenant-aware | Non dichiarare multi-azienda pronta. Progettare `azienda_id` e isolamento prima di commercializzare a più imprese. |
-| Storage | La coda conserva originale nello storage configurato e lo rimuove dopo conferma | Definire conservazione documentale a lungo termine: il file originale deve restare associato al documento definitivo, non scomparire quando la coda viene confermata. Verificare anche backup, retention e accesso. |
+| Storage | La conferma crea un allegato definitivo collegato al documento e poi rimuove il temporaneo | Conservazione ordinaria presente; completare controlli di atomicità DB/storage, riconciliazione oggetti, backup, retention e ripristino. |
 
-### 1.4 Punto critico: conservazione dell'originale
+### 1.4 Conservazione dell'originale: stato verificato nel codice
 
-Il flusso attuale della coda, al momento della conferma, azzera il percorso storage dell'importazione ed elimina il file temporaneo. La specifica richiede che l'originale sia conservato nel fascicolo documentale definitivo. L'implementazione futura dovrà trasferire/riassociare il blob al documento amministrativo con una relazione persistente, verificando che la transazione DB e l'operazione storage non lascino documenti orfani o riferimenti rotti. Non è sufficiente conservare soltanto l'hash o lo snapshot estratto.
+Il flusso di conferma della coda non elimina l'unica copia del documento. `CodaImportazioniService.conferma` rilegge il file temporaneo e invoca `ImportazioneAutomaticaService.conferma(file, request)`; il percorso passa a `ImportazioneDocumentoService.conferma(file, request)` e quindi a `AmministrazioneService.creaDocumentoImportato(..., file)`, che crea un record `AllegatoAmministrativo` e salva una copia definitiva nello storage collegata al documento. Solo dopo, il file temporaneo della coda viene eliminato.
+
+La conservazione è quindi **implementata nel percorso ordinario** e la precedente formulazione che descriveva la cancellazione dell'originale come perdita documentale era troppo forte. Restano da verificare e rafforzare:
+- atomicità tra transazione DB e operazioni sullo storage esterno;
+- gestione degli oggetti orfani se il commit DB fallisce dopo l'upload;
+- gestione degli allegati mancanti o non raggiungibili;
+- verifica periodica di hash, dimensione e integrità del contenuto;
+- retention, backup, ripristino e portabilità dello storage.
+
+L'upload su storage e il commit del database non costituiscono un'unica transazione distribuita. È quindi raccomandato un processo di riconciliazione/outbox o un job di controllo degli oggetti, prima di considerare la conservazione documentale robusta per uso professionale.
 
 ### 1.5 Punto critico: classificazione della parte economica
 
