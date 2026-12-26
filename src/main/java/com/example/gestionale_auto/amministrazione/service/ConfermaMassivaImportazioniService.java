@@ -139,7 +139,6 @@ public class ConfermaMassivaImportazioniService {
             motivi.add("Direzione non riconosciuta con sufficiente certezza.");
         JsonNode warning=root.path("avvisi");
         if(warning.isArray()) warning.forEach(x -> avvisi.add(x.asText()));
-        if (!avvisi.isEmpty()) motivi.add("Sono presenti avvisi di estrazione: revisione manuale richiesta.");
         boolean valido=motivi.isEmpty() && (direzione.equals("ACQUISTO")||direzione.equals("VENDITA"));
         return new Valutazione(direzione,valido?"VALIDO":"BLOCCATO",valido,motivi,avvisi);
     }
