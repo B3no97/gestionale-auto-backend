@@ -1,5 +1,7 @@
 package com.example.gestionale_auto.iva.service;
 
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.iva.dto.CreaLiquidazionePeriodicaIvaRequest;
 import com.example.gestionale_auto.iva.dto.LiquidazionePeriodicaIvaProspettoResponse;
 import com.example.gestionale_auto.iva.dto.LiquidazionePeriodicaIvaSalvataResponse;
@@ -9,6 +11,8 @@ import com.example.gestionale_auto.iva.repository.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -26,6 +30,7 @@ import java.util.List;
 public class LiquidazionePeriodicaIvaService {
     private static final BigDecimal ZERO = new BigDecimal("0.00");
 
+    private final DocumentoAmministrativoRepository documenti;
     private final LiquidazionePeriodicaIvaRepository liquidazioni;
     private final LiquidazioneMargineGlobaleRepository liquidazioniMargine;
     private final RegistrazioneIvaRepository registrazioni;
@@ -105,6 +110,29 @@ public class LiquidazionePeriodicaIvaService {
     }
 
     private void verificaAnteprimaAggregataApprovata(LocalDate dal, LocalDate al) {
+        Page<DocumentoAmministrativo> pagina = documenti
+            .findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+                dal, al, PageRequest.of(0, 5));
+        while (pagina != null && pagina.hasContent()) {
+            for (DocumentoAmministrativo documento : pagina.getContent()) {
+                if (documento.getDatiEstratti() == null) continue;
+                try {
+                    JsonNode snapshot = objectMapper.readTree(documento.getDatiEstratti());
+                    boolean hasVatRows = snapshot.path("riepiloghiIva").isArray()
+                        || snapshot.path("riepiloghiIvaManuali").isArray();
+                    if (hasVatRows && !snapshot.path("liquidazioneAggregataApprovata").asBoolean(false)) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Liquidazione bloccata: esiste un documento IVA del periodo non incluso in un'anteprima aggregata esplicitamente approvata da Simone.");
+                    }
+                } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Snapshot IVA non leggibile: liquidazione bloccata.", e);
+                }
+            }
+            if (!pagina.hasNext()) break;
+            pagina = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+                dal, al, pagina.nextPageable());
+        }
         for (RegistrazioneIva registrazione : registrazioni.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(dal, al)) {
             if (registrazione.getDocumento() == null || registrazione.getDocumento().getDatiEstratti() == null) continue;
             try {
