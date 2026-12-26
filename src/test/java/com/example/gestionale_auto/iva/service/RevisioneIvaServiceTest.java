@@ -1053,6 +1053,12 @@ class RevisioneIvaServiceTest {
         assertEquals(new BigDecimal("1327.41"), result.get("totaleImpostaCalcolata"));
         assertEquals(new BigDecimal("0.00"), result.get("differenzaImpostaXmlCalcolata"));
         List<?> groups = (List<?>) result.get("gruppiIva");
+        BigDecimal aggregateGross = groups.stream().map(g -> (Map<?, ?>) g)
+            .map(g -> (BigDecimal) g.get("imponibileXml"))
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .add(groups.stream().map(g -> (Map<?, ?>) g)
+                .map(g -> (BigDecimal) g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertEquals(new BigDecimal("44754.34"), aggregateGross);
         Map<?, ?> rate22 = (Map<?, ?>) groups.stream().filter(g -> ((Map<?, ?>) g).get("chiave").toString().contains("Aliquota 22.00")).findFirst().orElseThrow();
         assertEquals(new BigDecimal("6015.59"), rate22.get("imponibileXml"));
         assertEquals(new BigDecimal("1323.45"), rate22.get("impostaXml"));
@@ -1067,6 +1073,8 @@ class RevisioneIvaServiceTest {
         assertEquals(new BigDecimal("3.96"), ten.get("impostaXml"));
         Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
         Map<?, ?> ordinary = (Map<?, ?>) scenarios.get("ordinario");
+        Map<?, ?> margin = (Map<?, ?>) scenarios.get("margine");
+        assertEquals(new BigDecimal("41772.64"), margin.get("acquistiLordi"));
         assertEquals(new BigDecimal("1327.41"), ordinary.get("ivaCreditoStimata100"));
         assertEquals(new BigDecimal("0.00"), ordinary.get("ivaCreditoStimata0"));
         assertNull(result.get("saldoIvaProposto"));
