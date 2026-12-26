@@ -2,7 +2,7 @@ name: Backend CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/automazione-contabile-ui]
   pull_request:
     branches: [main, fix/importazione-sicura-direzione-importi, fix/transazioni-importazione-contabile]
 
