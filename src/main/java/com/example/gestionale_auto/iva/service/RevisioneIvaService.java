@@ -279,9 +279,12 @@ public class RevisioneIvaService {
         verificaPeriodoAperto(documento.getDataDocumento());
         ObjectNode root = snapshot(documento.getDatiEstratti());
         JsonNode precedente = root.path("revisioneIva");
-        if (precedente.isMissingNode() || precedente.isNull()
-                || !"CONFERMATA_STAGING".equals(precedente.path("stato").asText())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo una revisione confermata in staging può essere riaperta o stornata.");
+        String statoPrecedente = precedente.path("stato").asText("");
+        boolean consentito = "RIAPERTURA_STAGING".equals(azione)
+            ? Set.of("CONFERMATA_STAGING", "STORNATA_STAGING").contains(statoPrecedente)
+            : "CONFERMATA_STAGING".equals(statoPrecedente);
+        if (precedente.isMissingNode() || precedente.isNull() || !consentito) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Stato revisione incompatibile con riapertura o storno richiesto.");
         }
         ObjectNode dopo = (ObjectNode) precedente.deepCopy();
         dopo.put("stato", stato);
