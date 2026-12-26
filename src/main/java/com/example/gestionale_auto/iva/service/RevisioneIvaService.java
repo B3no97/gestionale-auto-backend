@@ -675,7 +675,7 @@ public class RevisioneIvaService {
             boolean pending = !confirmed;
             boolean marginSelected = "N5".equalsIgnoreCase(nature)
                 || (confirmed && (classification.contains("MARGINE") || "REGIME_MARGINE".equals(treatment)))
-                || (pending && !"N5".equalsIgnoreCase(nature));
+                || (pending && nature.isBlank());
             boolean ordinarySelected = confirmed
                 ? !marginSelected && "ORDINARIO".equals(treatment)
                 : !"N5".equalsIgnoreCase(nature) && (nature.isBlank() || nature.startsWith("N6")
@@ -810,12 +810,15 @@ public class RevisioneIvaService {
                 analizzati++;
                 ObjectNode root = snapshot(documento.getDatiEstratti());
                 JsonNode current = root.path("riepiloghiIva");
-                if (current.isArray() && !current.isEmpty()) { invariati++; continue; }
                 JsonNode source = root.path("campiDocumento").path("datiBeniServiziCompleti").path("DatiRiepilogo");
                 if (source.isMissingNode() || source.isNull()) {
                     source = root.path("xmlCompleto").path("FatturaElettronicaBody").path("DatiBeniServizi").path("DatiRiepilogo");
                 }
                 if (source.isMissingNode() || source.isNull()) { invariati++; continue; }
+                if (current.isArray() && !current.isEmpty() && !riepiloghiIncompleti(current, source)) {
+                    invariati++;
+                    continue;
+                }
                 ArrayNode recovered = mapper.createArrayNode();
                 if (source.isArray()) source.forEach(node -> recovered.add(normalizzaRiepilogo(node)));
                 else recovered.add(normalizzaRiepilogo(source));
@@ -832,6 +835,27 @@ public class RevisioneIvaService {
         return Map.of("analizzati", analizzati, "riepiloghiRecuperati", recuperati, "invariati", invariati,
             "idempotente", true, "soloSnapshot", true, "nessunaDuplicazione", true,
             "nota", "Recupera solo DatiRiepilogo mancanti dal blocco XML completo già archiviato. Se riepiloghiIva è già presente non modifica né duplica righe.");
+    }
+
+    private boolean riepiloghiIncompleti(JsonNode current, JsonNode source) {
+        int sourceSize = source.isArray() ? source.size() : 1;
+        if (current.size() != sourceSize) return true;
+        String[][] fields = {
+            {"AliquotaIVA", "aliquotaIva"}, {"Natura", "natura"},
+            {"ImponibileImporto", "imponibile"}, {"Imposta", "imposta"},
+            {"SpeseAccessorie", "speseAccessorie"}, {"Arrotondamento", "arrotondamento"},
+            {"EsigibilitaIVA", "esigibilitaIva"}, {"RiferimentoNormativo", "riferimentoNormativo"}
+        };
+        for (int i = 0; i < sourceSize; i++) {
+            JsonNode original = source.isArray() ? source.get(i) : source;
+            JsonNode saved = current.get(i);
+            for (String[] field : fields) {
+                JsonNode sourceValue = original.path(field[0]);
+                if (!sourceValue.isMissingNode() && !sourceValue.isNull()
+                        && (saved == null || saved.path(field[1]).isMissingNode() || saved.path(field[1]).isNull())) return true;
+            }
+        }
+        return false;
     }
 
     private ObjectNode normalizzaRiepilogo(JsonNode source) {
