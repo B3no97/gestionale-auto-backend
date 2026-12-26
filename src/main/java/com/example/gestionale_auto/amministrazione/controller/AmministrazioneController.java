@@ -19,6 +19,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -179,6 +180,17 @@ public class AmministrazioneController {
         return ResponseEntity.status(201).body(AllegatoView.from(service.aggiungiAllegato(id, file)));
     }
 
+    @GetMapping("/allegati/{id}/download-url")
+    public ResponseEntity<?> urlDownload(@PathVariable Long id) {
+        AllegatoAmministrativo allegato = service.allegato(id);
+        String url = service.presignedDownloadUrl(allegato.getPercorsoStorage());
+        if (url == null) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse("Allegato legacy: utilizzare il download autenticato"));
+        }
+        return ResponseEntity.ok(new DownloadUrlView(url, service.presignedDownloadTtlSeconds()));
+    }
+
     @GetMapping("/allegati/{id}/download")
     public ResponseEntity<ByteArrayResource> scarica(@PathVariable Long id) throws IOException {
         AllegatoAmministrativo a = service.allegato(id);
@@ -191,6 +203,8 @@ public class AmministrazioneController {
                 .filename(a.getNomeOriginale(), StandardCharsets.UTF_8).build().toString())
             .body(new ByteArrayResource(bytes));
     }
+
+    public record DownloadUrlView(String url, long expiresInSeconds) {}
 
     public record AllegatoView(Long id, String nomeOriginale, String tipoContenuto, long dimensioneBytes, String sha256, java.time.Instant caricatoIl) {
         static AllegatoView from(AllegatoAmministrativo a) {

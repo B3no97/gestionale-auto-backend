@@ -5,6 +5,7 @@
 package com.example.gestionale_auto.service;
 
 import com.example.gestionale_auto.config.SupabaseConfig;
+import org.springframework.beans.factory.ObjectProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.*;
@@ -35,6 +36,7 @@ public class SupabaseStorageService {
     private static final long DIMENSIONE_MASSIMA_BYTES = 20L * 1024 * 1024;
 
     private final SupabaseConfig supabaseConfig;
+    private final ObjectProvider<R2StorageService> r2Storage;
     private final OkHttpClient httpClient = new OkHttpClient();
 
     /**
@@ -72,6 +74,11 @@ public class SupabaseStorageService {
         }
         
         String fileName = String.format("auto-vetrina/%s/%s_%d%s", cartella, timestamp, index, extension);
+
+        R2StorageService r2 = r2Storage.getIfAvailable();
+        if (r2 != null) {
+            return r2.uploadPublicImage(fileName, file.getBytes(), contentType);
+        }
 
         // Prepara request body
         RequestBody requestBody = RequestBody.create(
@@ -125,8 +132,13 @@ public class SupabaseStorageService {
      * Elimina file singolo
      */
     public boolean deleteFile(String filePath) throws IOException {
+        R2StorageService r2 = r2Storage.getIfAvailable();
+        if (r2 != null && r2.isPublicImageUrl(filePath)) {
+            r2.deletePublicImage(filePath);
+            return true;
+        }
         // Non cancellare URL esterni o path fuori dalla cartella gestita dall'applicazione.
-        if (!isManagedPublicUrl(filePath)) {
+        if (!isLegacyManagedPublicUrl(filePath)) {
             log.warn("URL non appartenente alla cartella vetrina gestita, non eliminato");
             return false;
         }
@@ -154,6 +166,11 @@ public class SupabaseStorageService {
 
     /** Verifica che l'URL appartenga esattamente al bucket e alla cartella gestita. */
     public boolean isManagedPublicUrl(String url) {
+        R2StorageService r2 = r2Storage.getIfAvailable();
+        return (r2 != null && r2.isPublicImageUrl(url)) || isLegacyManagedPublicUrl(url);
+    }
+
+    private boolean isLegacyManagedPublicUrl(String url) {
         String prefix = supabaseConfig.getPublicUrl("auto-vetrina/");
         if (url == null || !url.startsWith(prefix) || url.contains("?") || url.contains("#")) {
             return false;
@@ -167,8 +184,14 @@ public class SupabaseStorageService {
         if (!isManagedPublicUrl(url) || autoId == null) {
             return false;
         }
-        String cartella = supabaseConfig.getPublicUrl("auto-vetrina/");
-        String path = url.substring(cartella.length());
+        R2StorageService r2 = r2Storage.getIfAvailable();
+        String path;
+        if (r2 != null && r2.isPublicImageUrl(url)) {
+            path = r2.extractPublicImageKey(url).substring("auto-vetrina/".length());
+        } else {
+            String prefix = supabaseConfig.getPublicUrl("auto-vetrina/");
+            path = url.substring(prefix.length());
+        }
         return path.startsWith(autoId + "-") || path.startsWith(autoId + "/");
     }
 
@@ -176,13 +199,18 @@ public class SupabaseStorageService {
      * Ottieni URL pubblico per un file
      */
     public String getPublicUrl(String filePath) {
-        return supabaseConfig.getPublicUrl(filePath);
+        R2StorageService r2 = r2Storage.getIfAvailable();
+        return r2 == null ? supabaseConfig.getPublicUrl(filePath) : r2.publicImageUrl(filePath);
     }
 
     /**
      * Verifica se file esiste
      */
     public boolean fileExists(String filePath) throws IOException {
+        R2StorageService r2 = r2Storage.getIfAvailable();
+        if (r2 != null && r2.isPublicImageUrl(filePath)) {
+            return r2.publicImageExists(filePath);
+        }
         String relativePath = extractRelativePath(filePath);
         
         String headUrl = supabaseConfig.getStorageUrl() + 

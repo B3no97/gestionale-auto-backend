@@ -1,6 +1,8 @@
 package com.example.gestionale_auto.amministrazione.service;
 
 import com.example.gestionale_auto.config.SupabaseConfig;
+import com.example.gestionale_auto.service.R2StorageService;
+import org.springframework.beans.factory.ObjectProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.MediaType;
@@ -26,6 +28,7 @@ public class StorageDocumentiService {
     private static final OkHttpClient HTTP = new OkHttpClient();
 
     private final SupabaseConfig config;
+    private final ObjectProvider<R2StorageService> r2Storage;
 
     @Value("${supabase.storage.admin-bucket:admin-documents}")
     private String bucket;
@@ -44,6 +47,11 @@ public class StorageDocumentiService {
         String nome = nomeSicuro(file.getOriginalFilename());
         String path = "amministrazione/" + UUID.randomUUID() + "/" + nome;
         String contentType = file.getContentType() == null ? "application/octet-stream" : file.getContentType().toLowerCase(Locale.ROOT);
+        R2StorageService r2 = r2Storage.getIfAvailable();
+        if (r2 != null) {
+            r2.uploadPrivateDocument(path, file.getBytes(), contentType);
+            return "r2:" + path;
+        }
         String url = storageUrl + "/object/" + bucket + "/" + path;
 
         Request request = new Request.Builder()
@@ -73,6 +81,13 @@ public class StorageDocumentiService {
     }
 
     public byte[] leggi(String path) throws IOException {
+        R2StorageService r2 = r2Storage.getIfAvailable();
+        if (path != null && path.startsWith("r2:")) {
+            if (r2 == null) throw new IOException("R2 non è abilitato per questo allegato");
+            String key = r2.privateDocumentKey(path);
+            if (key == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Percorso allegato R2 non valido");
+            return r2.readPrivateDocument(key);
+        }
         if (path == null || !path.matches("amministrazione/[0-9a-fA-F-]{36}/[A-Za-z0-9._ -]{1,180}")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Percorso allegato non valido");
         }
@@ -92,6 +107,16 @@ public class StorageDocumentiService {
     }
 
     public void elimina(String path) {
+        if (path != null && path.startsWith("r2:")) {
+            try {
+                R2StorageService r2 = r2Storage.getIfAvailable();
+                String key = r2 == null ? null : r2.privateDocumentKey(path);
+                if (key != null) r2.deletePrivateDocument(key);
+            } catch (Exception ignored) {
+                // L'eventuale oggetto orfano viene segnalato nei log dal chiamante.
+            }
+            return;
+        }
         try {
             String url = config.getStorageUrl() + "/object/" + bucket + "/" + path;
             Request request = new Request.Builder()
@@ -108,6 +133,19 @@ public class StorageDocumentiService {
         } catch (Exception ignored) {
             // L'eventuale oggetto orfano viene segnalato nei log dal chiamante.
         }
+    }
+
+    public String presignedDownloadUrl(String storedPath) {
+        if (storedPath == null || !storedPath.startsWith("r2:")) return null;
+        R2StorageService r2 = r2Storage.getIfAvailable();
+        if (r2 == null) return null;
+        String key = r2.privateDocumentKey(storedPath);
+        return key == null ? null : r2.presignPrivateDocument(key);
+    }
+
+    public long presignedDownloadTtlSeconds() {
+        R2StorageService r2 = r2Storage.getIfAvailable();
+        return r2 == null ? 0 : r2.presignedUrlTtlSeconds();
     }
 
     private void valida(MultipartFile file) throws IOException {
