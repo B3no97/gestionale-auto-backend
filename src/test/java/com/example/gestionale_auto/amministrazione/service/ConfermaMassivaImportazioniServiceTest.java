@@ -30,8 +30,8 @@ class ConfermaMassivaImportazioniServiceTest {
             e.setNomeOriginale("fattura-"+id+".xml"); e.setPercorsoStorage("tmp/"+id);
             e.setSha256(id==50?"hash-49":"hash-"+id);
             e.setAnteprimaJson("""
-                {"tipoSuggerito":"FATTURA_%s","campiDocumento":{"data":"2026-12-01","imponibile":"100.00","imposta":"22.00","totale":"122.00"},"avvisi":[]}
-                """.formatted(id%2==0?"VENDITA":"ACQUISTO"));
+                {"tipoSuggerito":"FATTURA_%s","campiDocumento":{"data":"2026-12-01","direzioneSuggerita":"%s","importoTotaleDocumento":"122.00"},"riepiloghiIva":[{"imponibile":"100.00","imposta":"22.00"}],"avvisi":[]}
+                """.formatted(id%2==0?"VENDITA":"ACQUISTO",id%2==0?"VENDITA":"ACQUISTO"));
             righe.put(id,e);
             var tipo=id%2==0?DocumentoAmministrativo.Tipo.FATTURA_VENDITA:DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO;
             DocumentoRequest doc=new DocumentoRequest(tipo,null,"N-"+id, LocalDate.parse("2026-12-01"),null,null,
