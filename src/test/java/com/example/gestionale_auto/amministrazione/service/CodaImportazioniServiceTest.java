@@ -2,6 +2,10 @@ package com.example.gestionale_auto.amministrazione.service;
 
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale;
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
+import org.mockito.ArgumentCaptor;
+import org.springframework.web.multipart.MultipartFile;
 import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.bouncycastle.cms.CMSProcessableByteArray;
@@ -126,6 +130,79 @@ class CodaImportazioniServiceTest {
             }
         }
         return new MockMultipartFile("file", "fatture-sintetiche.zip", "application/zip", bytes.toByteArray());
+    }
+
+    @Test
+    void laCodaRestituisceAnteprimaCompattaMaMantieneIlJsonCompletoPersistito() {
+        ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
+        ImportazioneDocumentale elemento = new ImportazioneDocumentale();
+        elemento.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
+        elemento.setNomeOriginale("fattura.xml");
+        elemento.setAnteprimaJson("""
+            {"formato":"XML_FATTURAPA","metodoEstrazione":"PARSING_XML","tipoSuggerito":"FATTURA_ACQUISTO",
+             "campiDocumento":{"numero":"1","xmlCompleto":{"FatturaElettronica":{"Numero":"1"}}},
+             "cedentePrestatore":{},"cessionarioCommittente":{},"righe":[],"riepiloghiIva":[],
+             "pagamenti":[],"veicolo":{},"avvisi":[]}
+            """);
+        when(repository.findTop100ByOrderByCreatoIlDesc()).thenReturn(List.of(elemento));
+        CodaImportazioniService service = new CodaImportazioniService(
+            mock(ImportazioneDocumentoService.class), mock(ImportazioneZipService.class),
+            mock(ImportazioneAutomaticaService.class), repository, mock(StorageDocumentiService.class),
+            new ObjectMapper()
+        );
+
+        var result = service.coda();
+
+        assertEquals(1, result.size());
+        assertNotNull(result.get(0).preview());
+        assertEquals("1", result.get(0).preview().campiDocumento().get("numero"));
+        assertFalse(result.get(0).preview().campiDocumento().containsKey("xmlCompleto"));
+        assertTrue(elemento.getAnteprimaJson().contains("xmlCompleto"),
+            "La versione completa deve restare persistita");
+    }
+
+    @Test
+    void confermaRipristinaXmlCompletoDallaCodaEConservaIFlagClient() throws Exception {
+        ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
+        StorageDocumentiService storage = mock(StorageDocumentiService.class);
+        ImportazioneAutomaticaService automazione = mock(ImportazioneAutomaticaService.class);
+        ImportazioneDocumentale elemento = new ImportazioneDocumentale();
+        elemento.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
+        elemento.setNomeOriginale("fattura.xml");
+        elemento.setTipoContenuto("application/xml");
+        elemento.setPercorsoStorage("r2:amministrazione/test/fattura.xml");
+        elemento.setAnteprimaJson("""
+            {"formato":"XML_FATTURAPA","metodoEstrazione":"PARSING_XML","tipoSuggerito":"FATTURA_ACQUISTO",
+             "campiDocumento":{"numero":"1","xmlCompleto":{"FatturaElettronica":{"Numero":"1"}}},
+             "cedentePrestatore":{},"cessionarioCommittente":{},"righe":[],"riepiloghiIva":[],
+             "pagamenti":[],"veicolo":{},"avvisi":[]}
+            """);
+        DocumentoAmministrativo documento = mock(DocumentoAmministrativo.class);
+        when(documento.getId()).thenReturn(42L);
+        when(repository.findByIdForUpdate(7L)).thenReturn(Optional.of(elemento));
+        when(repository.save(any(ImportazioneDocumentale.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(storage.leggi(elemento.getPercorsoStorage())).thenReturn("<FatturaElettronica/>".getBytes());
+        when(automazione.conferma(any(MultipartFile.class), any(ImportazioneConfermaRequest.class))).thenReturn(documento);
+
+        CodaImportazioniService service = new CodaImportazioniService(
+            mock(ImportazioneDocumentoService.class), mock(ImportazioneZipService.class),
+            automazione, repository, storage, new ObjectMapper()
+        );
+        ImportazioneConfermaRequest request = new ImportazioneConfermaRequest(null, """
+            {"formato":"XML_FATTURAPA","campiDocumento":{"numero":"1"},
+             "direzioneConfermata":"ACQUISTO","verificatoDallUtenteIl":"2026-12-26T14:00:00Z"}
+            """);
+
+        service.conferma(7L, request);
+
+        ArgumentCaptor<ImportazioneConfermaRequest> captor = ArgumentCaptor.forClass(ImportazioneConfermaRequest.class);
+        verify(automazione).conferma(any(MultipartFile.class), captor.capture());
+        var dati = new ObjectMapper().readTree(captor.getValue().datiEstratti());
+        assertTrue(dati.path("campiDocumento").has("xmlCompleto"));
+        assertEquals("ACQUISTO", dati.path("direzioneConfermata").asText());
+        assertEquals("2026-12-26T14:00:00Z", dati.path("verificatoDallUtenteIl").asText());
+        assertEquals(ImportazioneDocumentale.Stato.REGISTRATA, elemento.getStato());
+        verify(storage).elimina("r2:amministrazione/test/fattura.xml");
     }
 
     @Test
