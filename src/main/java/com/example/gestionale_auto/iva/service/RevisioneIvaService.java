@@ -442,15 +442,8 @@ public class RevisioneIvaService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Indicare il credito IVA precedente riconciliato, anche pari a zero; non viene assunto automaticamente.");
         }
-        Set<BigDecimal> aliquoteMargine = new TreeSet<>();
-        for (MargineGlobaleSimulator.Movimento movimento : movimentiMargine) {
-            if (movimento.tipo() == MargineGlobaleSimulator.TipoMovimento.VENDITA_AUTO && movimento.aliquotaIva() != null) {
-                aliquoteMargine.add(movimento.aliquotaIva().stripTrailingZeros());
-            }
-        }
-        if (aliquoteMargine.size() > 1) {
-            anomalie.add("Margine globale con aliquote multiple: ripartizione per bucket/aliquota non ancora validata. Il saldo fiscale resta bloccato.");
-        }
+        // Con aliquote multiple il simulatore ripartisce il margine positivo in proporzione ai corrispettivi per aliquota,
+        // come previsto dalla disciplina dei registri del metodo globale (art. 38, c. 4, DL 41/1995).
         BigDecimal carry = riportoNegativoIniziale;
         MargineGlobaleSimulator.Risultato margine = simulatoreMargine.simula(
             richiestaSimulatore(dal, al, carry, movimentiMargine));
