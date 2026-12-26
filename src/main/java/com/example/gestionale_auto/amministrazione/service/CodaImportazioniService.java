@@ -134,7 +134,7 @@ public class CodaImportazioniService {
                 elemento.setAnteprimaJson(objectMapper.writeValueAsString(preview));
                 elemento.setErrore(errore);
                 return vista(repository.save(elemento));
-            } catch (Exception e) {
+            } catch (IOException | RuntimeException e) {
                 storage.elimina(percorso);
                 throw e;
             }
