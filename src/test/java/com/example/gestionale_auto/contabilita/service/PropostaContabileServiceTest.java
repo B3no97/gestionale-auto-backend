@@ -187,6 +187,28 @@ class PropostaContabileServiceTest {
     }
 
     @Test
+    void bloccaIlNettoRitenuteQuandoLaRitenutaEIndicataMaNonEstratta() {
+        documento.setDatiEstratti("""
+            {"campiDocumento":{"ritenutePresenti":true}}
+            """);
+        causale.setRighe(List.of(
+            rigaCausale(1, conto(1L, "300", ClasseConto.COSTO, TipoPartitarioConto.NESSUNO),
+                FonteImportoContabile.TOTALE_DOCUMENTO, VersoContabile.DARE, false),
+            rigaCausale(2, conto(2L, "210", ClasseConto.PASSIVITA, TipoPartitarioConto.NESSUNO),
+                FonteImportoContabile.TOTALE_DOCUMENTO_MENO_RITENUTE, VersoContabile.AVERE, false),
+            rigaCausale(3, conto(3L, "220", ClasseConto.PASSIVITA, TipoPartitarioConto.NESSUNO),
+                FonteImportoContabile.RITENUTA_DOCUMENTO, VersoContabile.AVERE, false)
+        ));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+            () -> service.generaBozza(10L, 20L));
+
+        assertEquals(422, exception.getStatusCode().value());
+        assertTrue(exception.getReason().contains("ritenuta ma il relativo importo manca"));
+        verify(primaNota, never()).save(any(PrimaNota.class));
+    }
+
+    @Test
     void richiedeLaControparteQuandoLaCausaleUsaUnContoDiPartitario() {
         causale.setRighe(List.of(
             rigaCausale(1, conto(1L, "110", ClasseConto.ATTIVITA, TipoPartitarioConto.CLIENTE),
