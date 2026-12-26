@@ -17,6 +17,9 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -37,47 +40,56 @@ public class StorageDocumentiService {
         valida(file);
         String storageUrl = config.getStorageUrl();
         String storageKey = config.getSupabaseKey();
-        if (storageUrl == null || storageUrl.isBlank() || storageKey == null || storageKey.isBlank()
-            || bucket == null || bucket.isBlank()) {
+        R2StorageService r2 = r2Storage.getIfAvailable();
+        boolean usaR2 = r2 != null && r2.isUploadEnabled();
+        if (!usaR2 && (storageUrl == null || storageUrl.isBlank() || storageKey == null || storageKey.isBlank()
+            || bucket == null || bucket.isBlank())) {
             log.error("Configurazione Storage documenti incompleta: urlPresente={}, chiavePresente={}, bucketPresente={}",
                 storageUrl != null && !storageUrl.isBlank(), storageKey != null && !storageKey.isBlank(),
                 bucket != null && !bucket.isBlank());
             throw new IOException("Configurazione Supabase Storage documenti incompleta (URL, chiave o bucket assente)");
         }
+
         String nome = nomeSicuro(file.getOriginalFilename());
         String path = "amministrazione/" + UUID.randomUUID() + "/" + nome;
         String contentType = file.getContentType() == null ? "application/octet-stream" : file.getContentType().toLowerCase(Locale.ROOT);
-        R2StorageService r2 = r2Storage.getIfAvailable();
-        if (r2 != null && r2.isUploadEnabled()) {
-            r2.uploadPrivateDocument(path, file.getBytes(), contentType);
-            return "r2:" + path;
-        }
-        String url = storageUrl + "/object/" + bucket + "/" + path;
-
-        Request request = new Request.Builder()
-            .url(url)
-            .addHeader("Authorization", "Bearer " + storageKey)
-            .addHeader("apikey", storageKey)
-            .addHeader("Content-Type", contentType)
-            .addHeader("x-upsert", "false")
-            .post(RequestBody.create(file.getBytes(), MediaType.parse(contentType)))
-            .build();
-
-        try (Response response = HTTP.newCall(request).execute()) {
-            if (!response.isSuccessful()) {
-                log.warn("Upload Storage documenti rifiutato: HTTP {}, bucket={}, dimensioneBytes={}, contentType={}",
-                    response.code(), bucket, file.getSize(), contentType);
-                throw new IOException("Storage documenti non disponibile (HTTP " + response.code() + ")");
+        Path temporaneo = Files.createTempFile("vecto-documento-", ".upload");
+        try {
+            file.transferTo(temporaneo.toFile());
+            if (usaR2) {
+                r2.uploadPrivateDocument(path, temporaneo, contentType);
+                return "r2:" + path;
             }
-        } catch (IOException e) {
-            Throwable causa = e;
-            while (causa.getCause() != null && causa.getCause() != causa) causa = causa.getCause();
-            log.warn("Upload Storage documenti fallito: eccezione={}, causaRadice={}, bucketConfigurato={}, dimensioneBytes={}, contentType={}",
-                e.getClass().getSimpleName(), causa.getClass().getSimpleName(),
-                bucket != null && !bucket.isBlank(), file.getSize(), contentType);
-            throw e;
+
+            String url = storageUrl + "/object/" + bucket + "/" + path;
+            Request request = new Request.Builder()
+                .url(url)
+                .addHeader("Authorization", "Bearer " + storageKey)
+                .addHeader("apikey", storageKey)
+                .addHeader("Content-Type", contentType)
+                .addHeader("x-upsert", "false")
+                .post(RequestBody.create(MediaType.parse(contentType), temporaneo.toFile()))
+                .build();
+
+            try (Response response = HTTP.newCall(request).execute()) {
+                if (!response.isSuccessful()) {
+                    log.warn("Upload Storage documenti rifiutato: HTTP {}, bucket={}, dimensioneBytes={}, contentType={}",
+                        response.code(), bucket, file.getSize(), contentType);
+                    throw new IOException("Storage documenti non disponibile (HTTP " + response.code() + ")");
+                }
+            } catch (IOException e) {
+                Throwable causa = e;
+                while (causa.getCause() != null && causa.getCause() != causa) causa = causa.getCause();
+                log.warn("Upload Storage documenti fallito: eccezione={}, causaRadice={}, bucketConfigurato={}, dimensioneBytes={}, contentType={}",
+                    e.getClass().getSimpleName(), causa.getClass().getSimpleName(),
+                    bucket != null && !bucket.isBlank(), file.getSize(), contentType);
+                throw e;
+            }
+            return path;
+        } finally {
+            try { Files.deleteIfExists(temporaneo); }
+            catch (IOException e) { log.warn("Pulizia upload temporaneo non riuscita: eccezione={}", e.getClass().getSimpleName()); }
         }
-        return path;
     }
 
     public byte[] leggi(String path) throws IOException {
@@ -126,9 +138,7 @@ public class StorageDocumentiService {
                 .delete()
                 .build();
             try (Response response = HTTP.newCall(request).execute()) {
-                if (!response.isSuccessful()) {
-                    throw new IOException("Storage delete HTTP " + response.code());
-                }
+                if (!response.isSuccessful()) throw new IOException("Storage delete HTTP " + response.code());
             }
         } catch (Exception e) {
             log.warn("Eliminazione allegato Supabase legacy non riuscita: eccezione={}", e.getClass().getSimpleName());
@@ -153,10 +163,13 @@ public class StorageDocumentiService {
         if (file.getSize() > MAX_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Il file non può superare 15 MB");
         String nome = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
         String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
-        byte[] bytes = file.getBytes();
+        byte[] prefix = new byte[256];
+        int letti;
+        try (InputStream input = file.getInputStream()) { letti = input.read(prefix); }
+        if (letti < 0) letti = 0;
         boolean pdf = nome.endsWith(".pdf") && type.equals("application/pdf")
-            && bytes.length >= 5 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F' && bytes[4] == '-';
-        String inizio = new String(bytes, 0, Math.min(bytes.length, 256), java.nio.charset.StandardCharsets.UTF_8)
+            && letti >= 5 && prefix[0] == '%' && prefix[1] == 'P' && prefix[2] == 'D' && prefix[3] == 'F' && prefix[4] == '-';
+        String inizio = new String(prefix, 0, letti, java.nio.charset.StandardCharsets.UTF_8)
             .replace("\uFEFF", "").stripLeading();
         boolean xml = nome.endsWith(".xml")
             && (type.equals("application/xml") || type.equals("text/xml") || type.equals("application/octet-stream"))
