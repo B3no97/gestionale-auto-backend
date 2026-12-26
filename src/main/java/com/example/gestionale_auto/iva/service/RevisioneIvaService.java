@@ -598,7 +598,7 @@ public class RevisioneIvaService {
                         + ": trattamento IVA ALTRO non incluso automaticamente nel saldo.");
                 }
 
-                if (classification.contains("MARGINE") && !"REGIME_MARGINE".equals(treatment)) {
+                if (classification.contains("MARGINE") && !"REGIME_MARGINE".equals(treatment) && !"REVERSE_CHARGE".equals(treatment)) {
                     anomalie.add("Documento #" + d.getId() + ", riga " + row.path("numeroRiga").asInt()
                         + ": classificazione margine associata a trattamento diverso da REGIME_MARGINE; esclusa dal saldo.");
                     continue;
