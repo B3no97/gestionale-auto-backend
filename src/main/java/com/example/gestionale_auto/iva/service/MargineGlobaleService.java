@@ -120,8 +120,6 @@ public class MargineGlobaleService {
                 "Le rettifiche hanno prodotto corrispettivi non positivi per una delle aliquote. Verificare le note collegate.");
         }
 
-        BigDecimal corrispettivoMaggiore = corrispettiviPerAliquota.values().stream()
-            .max(BigDecimal::compareTo).orElseThrow();
         BigDecimal sommaPercentuali = ZERO;
         BigDecimal sommaMargini = ZERO;
         List<RipartizioneMargineAliquota> risultati = new ArrayList<>();
@@ -129,27 +127,14 @@ public class MargineGlobaleService {
 
         for (int i = 0; i < voci.size(); i++) {
             Map.Entry<BigDecimal, BigDecimal> voce = voci.get(i);
-            boolean aliquotaMaggiore = voce.getValue().compareTo(corrispettivoMaggiore) == 0
-                && voci.stream().filter(v -> v.getValue().compareTo(corrispettivoMaggiore) == 0)
-                    .findFirst().orElseThrow().getKey().compareTo(voce.getKey()) == 0;
+            boolean ultima = i == voci.size() - 1;
+            BigDecimal percentuale = ultima ? CENTO.subtract(sommaPercentuali)
+                : voce.getValue().multiply(CENTO).divide(totaleCorrispettivi, 2, RoundingMode.HALF_UP);
+            if (!ultima) sommaPercentuali = sommaPercentuali.add(percentuale);
 
-            BigDecimal percentuale;
-            if (aliquotaMaggiore) {
-                percentuale = CENTO.subtract(sommaPercentuali);
-            } else {
-                percentuale = voce.getValue().multiply(CENTO)
-                    .divide(totaleCorrispettivi, 2, RoundingMode.HALF_UP);
-                sommaPercentuali = sommaPercentuali.add(percentuale);
-            }
-
-            BigDecimal margineLordo;
-            if (aliquotaMaggiore) {
-                margineLordo = marginePositivo.subtract(sommaMargini);
-            } else {
-                margineLordo = marginePositivo.multiply(percentuale)
-                    .divide(CENTO, 2, RoundingMode.HALF_UP);
-                sommaMargini = sommaMargini.add(margineLordo);
-            }
+            BigDecimal margineLordo = ultima ? marginePositivo.subtract(sommaMargini)
+                : marginePositivo.multiply(percentuale).divide(CENTO, 2, RoundingMode.HALF_UP);
+            if (!ultima) sommaMargini = sommaMargini.add(margineLordo);
 
             BigDecimal imponibile = margineLordo.multiply(CENTO)
                 .divide(CENTO.add(voce.getKey()), 2, RoundingMode.HALF_UP);
