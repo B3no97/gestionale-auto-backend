@@ -257,6 +257,21 @@ public class RegistrazioneIvaService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo una bozza da verificare può essere validata.");
         }
         verificaPeriodoNonChiuso(registrazione.getDataRegistrazione());
+        if (registrazione.getDocumento() != null && registrazione.getDocumento().getDatiEstratti() != null) {
+            try {
+                JsonNode documentSnapshot = objectMapper.readTree(registrazione.getDocumento().getDatiEstratti());
+                boolean hasVatRows = documentSnapshot.path("riepiloghiIva").isArray()
+                    || documentSnapshot.path("riepiloghiIvaManuali").isArray();
+                boolean aggregateApproved = documentSnapshot.path("liquidazioneAggregataApprovata").asBoolean(false);
+                if (hasVatRows && !aggregateApproved) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Registrazione non validabile: prima serve l'approvazione esplicita dell'anteprima IVA trimestrale aggregata. Nessun dato viene alimentato alla liquidazione.");
+                }
+            } catch (JsonProcessingException e) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Snapshot IVA del documento non leggibile: validazione bloccata.", e);
+            }
+        }
         if ("TD02".equalsIgnoreCase(registrazione.getTipoDocumentoXml())
                 || "TD03".equalsIgnoreCase(registrazione.getTipoDocumentoXml())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
