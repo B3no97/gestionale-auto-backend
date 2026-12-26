@@ -86,7 +86,9 @@ class RevisioneIvaServiceTest {
              "riepiloghiIva":[
                {"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"},
                {"aliquotaIva":"0.00","natura":"N4","imponibile":"20.00","imposta":"0.00","speseAccessorie":"2.50","arrotondamento":"0.01","riferimentoNormativo":"art. 10"},
-               {"aliquotaIva":"0.00","natura":"N6.7","imponibile":"10.00","imposta":"0.00"}
+               {"aliquotaIva":"0.00","natura":"N6.7","imponibile":"10.00","imposta":"0.00"},
+               {"aliquotaIva":"10.00","natura":null,"imponibile":"50.00","imposta":"5.00"},
+               {"aliquotaIva":"0.00","natura":"N3.1","imponibile":"30.00","imposta":"0.00"}
              ]}
             """);
         when(documents.findById(41L)).thenReturn(Optional.of(d));
@@ -95,16 +97,20 @@ class RevisioneIvaServiceTest {
 
         var result = service.dettaglio(41L);
         List<?> rows = (List<?>) result.get("righe");
-        assertEquals(3, rows.size());
+        assertEquals(5, rows.size());
         Map<?, ?> first = (Map<?, ?>) rows.get(0);
         Map<?, ?> second = (Map<?, ?>) rows.get(1);
         Map<?, ?> third = (Map<?, ?>) rows.get(2);
+        Map<?, ?> fourth = (Map<?, ?>) rows.get(3);
+        Map<?, ?> fifth = (Map<?, ?>) rows.get(4);
         assertEquals(22.00, ((Number) first.get("impostaAttesa")).doubleValue(), 0.001);
         assertEquals("ESENTE", second.get("classificazioneSuggerita"));
         assertEquals(2.50, ((Number) second.get("speseAccessorieXml")).doubleValue(), 0.001);
         assertEquals(0.01, ((Number) second.get("arrotondamentoXml")).doubleValue(), 0.001);
         assertEquals("art. 10", second.get("riferimentoNormativo"));
         assertEquals("REVERSE_CHARGE", third.get("classificazioneSuggerita"));
+        assertEquals(5.00, ((Number) fourth.get("impostaAttesa")).doubleValue(), 0.001);
+        assertEquals("NON_IMPONIBILE", fifth.get("classificazioneSuggerita"));
     }
 
     @Test
