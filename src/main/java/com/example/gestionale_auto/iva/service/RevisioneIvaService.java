@@ -203,7 +203,8 @@ public class RevisioneIvaService {
     public Map<String, Object> confermaMassiva(RevisioneIvaMassivaRequest request) {
         if (request == null || request.dal() == null || request.al() == null || request.dal().isAfter(request.al())
                 || request.documentoIds() == null || request.documentoIds().isEmpty()
-                || request.documentoIds().size() > 5 || new HashSet<>(request.documentoIds()).size() != request.documentoIds().size()) {
+                || request.documentoIds().size() > 5 || request.documentoIds().contains(null)
+                || new HashSet<>(request.documentoIds()).size() != request.documentoIds().size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "La conferma massiva accetta da 1 a 5 documenti per blocco.");
         }
@@ -236,7 +237,7 @@ public class RevisioneIvaService {
                             break;
                         }
                         rows.add(new RigaRevisioneIvaRequest(n, "ORDINARIO", taxable, tax, null,
-                            null, false, null, null, null, null, null));
+                            null, "VENDITA_ORDINARIA", false, null, null, null, null));
                     }
                 }
                 if (!candidate) {
