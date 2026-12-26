@@ -40,7 +40,7 @@ class ConfermaMassivaImportazioniServiceTest {
             when(repository.findById(id)).thenReturn(Optional.of(e));
         }
         when(coda.conferma(eq(17L),any())).thenThrow(new ResponseStatusException(HttpStatus.CONFLICT,"errore sintetico"));
-        when(coda.conferma(argThat(id->id!=17L),any())).thenAnswer(inv->{
+        when(coda.conferma(argThat((Long id)->id!=17L),any())).thenAnswer(inv->{
             Long id=inv.getArgument(0); DocumentoAmministrativo d=new DocumentoAmministrativo(); d.setId(id+1000);
             righe.get(id).setStato(ImportazioneDocumentale.Stato.REGISTRATA); righe.get(id).setDocumentoId(d.getId());
             return d;
