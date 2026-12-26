@@ -1148,7 +1148,7 @@ class RevisioneIvaServiceTest {
                 BigDecimal.ZERO, null, "FUORI_CAMPO", false, null, null, null, null)));
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
             () -> service(documents, vatPeriods, marginPeriods).conferma(41L, request));
-        assertTrue(error.getReason().contains("Natura N1 incoerente"));
+        assertTrue(error.getReason().contains("Natura N1 incompatibile"));
         verify(documents, never()).save(any());
     }
 
