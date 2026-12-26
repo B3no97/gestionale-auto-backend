@@ -1,6 +1,33 @@
+import io
 import unittest
+from unittest.mock import patch
 
-from migrate_supabase_to_r2 import destination_reference, sha256_hex, validate_object_key
+from migrate_supabase_to_r2 import (
+    destination_reference,
+    migrate_object,
+    sha256_hex,
+    validate_object_key,
+)
+
+
+class MissingObject(Exception):
+    response = {"ResponseMetadata": {"HTTPStatusCode": 404}}
+
+
+class FakeR2:
+    def __init__(self):
+        self.objects = {}
+
+    def head_object(self, Bucket, Key):
+        if (Bucket, Key) not in self.objects:
+            raise MissingObject()
+        return {"ContentLength": len(self.objects[(Bucket, Key)])}
+
+    def put_object(self, Bucket, Key, Body, **kwargs):
+        self.objects[(Bucket, Key)] = Body
+
+    def get_object(self, Bucket, Key):
+        return {"Body": io.BytesIO(self.objects[(Bucket, Key)])}
 
 
 class StorageMigrationHelpersTest(unittest.TestCase):
@@ -27,6 +54,36 @@ class StorageMigrationHelpersTest(unittest.TestCase):
             sha256_hex(b"synthetic test document"),
             "46afb4977fb2d99547f8d72d86ec1b4ee9cdb2dc7b41940c0aef68b249763515",
         )
+
+    def test_upload_and_readback_verification_then_idempotent_retry(self):
+        client = FakeR2()
+        content = b"synthetic private document"
+        with patch("migrate_supabase_to_r2.download_supabase_object", return_value=(content, "application/pdf")):
+            first = migrate_object(
+                client, "https://supabase.example.test", "fake-key", "admin-documents",
+                "admin-documents", "amministrazione/123/file.pdf", "", "documents",
+            )
+            second = migrate_object(
+                client, "https://supabase.example.test", "fake-key", "admin-documents",
+                "admin-documents", "amministrazione/123/file.pdf", "", "documents",
+            )
+
+        self.assertEqual(first["status"], "uploaded-and-verified")
+        self.assertEqual(second["status"], "already-present")
+        self.assertEqual(first["sha256"], sha256_hex(content))
+        self.assertEqual(len(client.objects), 1)
+
+    def test_refuses_to_overwrite_existing_object_with_different_hash(self):
+        client = FakeR2()
+        key = "amministrazione/123/file.pdf"
+        client.objects[("admin-documents", key)] = b"wrong bytes"
+        with patch("migrate_supabase_to_r2.download_supabase_object", return_value=(b"right bytes", "application/pdf")):
+            with self.assertRaises(RuntimeError):
+                migrate_object(
+                    client, "https://supabase.example.test", "fake-key", "admin-documents",
+                    "admin-documents", key, "", "documents",
+                )
+        self.assertEqual(client.objects[("admin-documents", key)], b"wrong bytes")
 
 
 if __name__ == "__main__":
