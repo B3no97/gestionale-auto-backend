@@ -51,7 +51,8 @@ public class RevisioneIvaController {
     @GetMapping("/anteprima-aggregata")
     public Map<String, Object> anteprimaAggregata(
             @RequestParam LocalDate dal, @RequestParam LocalDate al,
-            @RequestParam(required = false) BigDecimal riportoNegativoIniziale) {
-        return service.anteprimaAggregata(dal, al, riportoNegativoIniziale);
+            @RequestParam(required = false) BigDecimal riportoNegativoIniziale,
+            @RequestParam(required = false) BigDecimal creditoIvaPrecedente) {
+        return service.anteprimaAggregata(dal, al, riportoNegativoIniziale, creditoIvaPrecedente);
     }
 }
