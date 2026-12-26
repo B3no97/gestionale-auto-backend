@@ -232,7 +232,7 @@ class RevisioneIvaServiceTest {
         when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         var request = new RevisioneIvaDocumentoRequest("ACQUISTO", null, List.of(
             new RigaRevisioneIvaRequest(1, "ORDINARIO", new BigDecimal("100.00"),
-                new BigDecimal("22.00"), new BigDecimal("50"), null, "SPESA_RIPARAZIONE_MARGINE",
+                new BigDecimal("22.00"), BigDecimal.ZERO, null, "SPESA_RIPARAZIONE_MARGINE",
                 true, "RIPARAZIONE", "VEICOLO-1", null, null)));
 
         service(documents, vatPeriods, marginPeriods).conferma(41L, request);
@@ -241,8 +241,26 @@ class RevisioneIvaServiceTest {
         JsonNode row = saved.path("revisioneIva").path("righe").get(0);
         assertEquals("ORDINARIO", row.path("trattamento").asText());
         assertEquals("SPESA_RIPARAZIONE_MARGINE", row.path("classificazione").asText());
-        assertEquals(50, row.path("percentualeDetraibilita").asInt());
+        assertEquals(0, row.path("percentualeDetraibilita").asInt());
         assertTrue(row.path("ammessaAlMargine").asBoolean());
+    }
+
+    @Test
+    void spesaDiRiparazioneNelMargineBloccaDetrazioneParziale() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vatPeriods, marginPeriods);
+        var request = new RevisioneIvaDocumentoRequest("ACQUISTO", null, List.of(
+            new RigaRevisioneIvaRequest(1, "ORDINARIO", new BigDecimal("100.00"),
+                new BigDecimal("22.00"), new BigDecimal("50"), null, "SPESA_RIPARAZIONE_MARGINE",
+                true, "RIPARAZIONE", "VEICOLO-1", null, null)));
+
+        assertThrows(ResponseStatusException.class, () -> service(documents, vatPeriods, marginPeriods).conferma(41L, request));
+        verify(documents, never()).save(any());
     }
 
     @Test
@@ -260,7 +278,7 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
-    void anteprimaMargineUsaCostoNettoPiuIvaIndetraibile() {
+    void anteprimaMargineUsaCostoLordoEEscludeIvaCredito() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
         LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
@@ -272,7 +290,7 @@ class RevisioneIvaServiceTest {
              "riepiloghiIva":[{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}],
              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"ACQUISTO","righe":[
                {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"SPESA_RIPARAZIONE_MARGINE",
-                "imponibileConfermato":"100.00","impostaConfermata":"22.00","percentualeDetraibilita":"50",
+                "imponibileConfermato":"100.00","impostaConfermata":"22.00","percentualeDetraibilita":"0",
                 "ammessaAlMargine":true,"tipoSpesa":"RIPARAZIONE","veicoloId":"VEICOLO-1",
                 "xmlOriginale":{"aliquotaIva":"22.00","natura":null,"imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I","speseAccessorie":"10.00","arrotondamento":"0.01"}}]}}
             """);
@@ -290,8 +308,8 @@ class RevisioneIvaServiceTest {
 
         ArgumentCaptor<MargineGlobaleSimulator.Richiesta> captor = ArgumentCaptor.forClass(MargineGlobaleSimulator.Richiesta.class);
         verify(simulator).simula(captor.capture());
-        assertEquals(new BigDecimal("111.00"), captor.getValue().movimenti().get(0).importoLordo());
-        assertEquals(new BigDecimal("11.00"), result.get("ivaCreditoDetraibile"));
+        assertEquals(new BigDecimal("122.00"), captor.getValue().movimenti().get(0).importoLordo());
+        assertEquals(new BigDecimal("0.00"), result.get("ivaCreditoDetraibile"));
     }
 
     @Test
