@@ -40,6 +40,7 @@ public class AmministrazioneController {
     private final ImportazioneAutomaticaService importazioneAutomatica;
     private final ImportazioneZipService importazioneZip;
     private final CodaImportazioniService codaImportazioni;
+    private final com.example.gestionale_auto.amministrazione.service.ConfermaMassivaImportazioniService confermaMassiva;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -70,6 +71,18 @@ public class AmministrazioneController {
     @GetMapping("/importazioni/coda")
     public List<ImportazioneCodaView> codaImportazioni() {
         return codaImportazioni.coda();
+    }
+
+    @PostMapping("/importazioni/riepilogo-massivo")
+    public ImportazioneMassivaRiepilogo riepilogoImportazioniMassivo(
+            @RequestBody(required = false) Map<String, List<Long>> body) {
+        return confermaMassiva.riepilogo(body == null ? null : body.get("ids"));
+    }
+
+    @PostMapping("/importazioni/conferma-massiva")
+    public ResponseEntity<ImportazioneConfermaMassivaEsito> confermaImportazioniMassivo(
+            @Valid @RequestBody ImportazioneConfermaMassivaRequest request) {
+        return ResponseEntity.ok(confermaMassiva.conferma(request));
     }
 
     @PostMapping(value = "/importazioni/acquisisci", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
