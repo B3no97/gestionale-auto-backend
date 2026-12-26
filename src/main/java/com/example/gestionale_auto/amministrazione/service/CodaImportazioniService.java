@@ -90,7 +90,7 @@ public class CodaImportazioniService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Il file originale non è disponibile");
         }
 
-        String marker = "\"importazioneCodaId\":" + elemento.getId();
+        String marker = "\"importazioneCodaId\":" + elemento.getId() + ",";
         DocumentoAmministrativo giaCreato = documenti.findFirstByDatiEstrattiContaining(marker).orElse(null);
         if (giaCreato != null) {
             collegaDocumentoRegistrato(elemento, giaCreato);
@@ -194,7 +194,7 @@ public class CodaImportazioniService {
             ObjectNode snapshot = root instanceof ObjectNode objectNode
                 ? objectNode : objectMapper.createObjectNode();
             snapshot.put("importazioneCodaId", elemento.getId());
-            if (elemento.getSha256() != null) snapshot.put("importazioneCodaSha256", elemento.getSha256());
+            snapshot.put("importazioneCodaSha256", elemento.getSha256() == null ? "" : elemento.getSha256());
             return new ImportazioneConfermaRequest(request.documento(), objectMapper.writeValueAsString(snapshot));
         } catch (IOException e) {
             throw new IllegalStateException("Impossibile aggiungere la chiave idempotente alla conferma.", e);
