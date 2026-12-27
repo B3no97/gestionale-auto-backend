@@ -1586,7 +1586,6 @@ public class RevisioneIvaService {
     private boolean quadraturaSnapshotOk(JsonNode root) {
         JsonNode fields = root.path("campiDocumento");
         return fields.path("versioneParserIva").asInt(0) >= 3
-            && root.path("rianalisiSnapshotVersione").asInt(0) >= 3
             && fields.path("quadraturaIva").path("coerente").asBoolean(false);
     }
 
