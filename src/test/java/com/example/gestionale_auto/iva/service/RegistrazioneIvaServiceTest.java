@@ -164,8 +164,11 @@ class RegistrazioneIvaServiceTest {
 
     @Test
     void riaperturaSalvaMotivoUtenteDataESnapshotPrimaEDopo() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(101L);
         RegistrazioneIva registrazione = new RegistrazioneIva();
         registrazione.setId(100L);
+        registrazione.setDocumento(documento);
         registrazione.setDataRegistrazione(LocalDate.of(2026, 11, 15));
         registrazione.setStato(StatoRegistrazioneIva.VALIDATA);
         when(registrazioni.findById(100L)).thenReturn(Optional.of(registrazione));
