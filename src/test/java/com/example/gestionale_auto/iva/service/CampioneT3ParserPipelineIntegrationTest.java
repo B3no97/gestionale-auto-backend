@@ -86,8 +86,11 @@ class CampioneT3ParserPipelineIntegrationTest {
         assertEquals("MARGINE_LORDO_PROPOSTO",service.dettaglio(6L).get("classificazioneProposta"));
         assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",service.dettaglio(6L).get("statoProposta"));
         Map<?,?> purchaseDiagnostic=(Map<?,?>)service.dettaglio(4L).get("diagnosticaAnteprima");
+        assertEquals(1,((Map<?,?>)purchaseDiagnostic.get("descrizioni")).get("righeXml"));
         assertTrue(((List<?>)purchaseDiagnostic.get("condizioni")).contains("REGIME_NON_CLASSIFICATO_DA_CONFERMARE"));
         assertFalse(((List<?>)purchaseDiagnostic.get("motivi")).contains("REGIME_NON_CLASSIFICATO_DA_CONFERMARE"));
+        Map<?,?> saleDiagnostic=(Map<?,?>)saleDetail.get("diagnosticaAnteprima");
+        assertTrue(((List<?>)((Map<?,?>)saleDiagnostic.get("intestatario")).get("fonti")).contains("DESCRIZIONE_ETICHETTATA"));
         Map<String,Object> preview=service.anteprimaAggregata(List.of(1L,2L,3L,4L,5L,6L,7L,8L),dal,al);
         assertEquals(new BigDecimal("348.14"),preview.get("creditoOrdinarioStimato"));
         assertEquals(new BigDecimal("71.74"),preview.get("creditoSospesoStimato"));
@@ -148,8 +151,10 @@ class CampioneT3ParserPipelineIntegrationTest {
             "Agenzia pratiche","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,"20.73","4.56","25.29",null,true);
         DocumentoAmministrativo absent=parsed(23,"Pratica acquisto trasferimento proprietà - Intestatario: M&C AUTO S.N.C.",
             "Agenzia pratiche","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,"20.73","4.56","25.29",null,true);
+        DocumentoAmministrativo conflict=parsed(24,"Pratica acquisto trasferimento proprietà - Intestatario: M&C AUTO S.N.C.; Proprietario: Cliente Test",
+            "Agenzia pratiche","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,"20.73","4.56","25.29",null,true);
         DocumentoAmministrativoRepository documents=mock(DocumentoAmministrativoRepository.class);
-        for(DocumentoAmministrativo d:List.of(unknown,ordinary,multiple,absent))when(documents.findById(d.getId())).thenReturn(Optional.of(d));
+        for(DocumentoAmministrativo d:List.of(unknown,ordinary,multiple,absent,conflict))when(documents.findById(d.getId())).thenReturn(Optional.of(d));
         Auto second=new Auto();second.setId(901L);second.setMarca("TEST");second.setModello("ALTRO");second.setNumeroTelaio("WVWZZZ1JZXW000001");second.setStato(Auto.StatoAuto.Disponibile);
         com.fasterxml.jackson.databind.node.ObjectNode absentRoot=(com.fasterxml.jackson.databind.node.ObjectNode)mapper.readTree(absent.getDatiEstratti());
         ((com.fasterxml.jackson.databind.node.ObjectNode)absentRoot.path("veicolo")).put("targa","BB123CC");
@@ -176,6 +181,10 @@ class CampioneT3ParserPipelineIntegrationTest {
         Map<String,Object> absentDetail=service.dettaglio(23L);
         assertEquals("DA_VERIFICARE",absentDetail.get("classificazioneProposta"));
         assertTrue(((List<?>)((Map<?,?>)absentDetail.get("diagnosticaAnteprima")).get("motivi")).contains("NESSUN_VEICOLO_COINCIDENTE"));
+
+        Map<String,Object> conflictDetail=service.dettaglio(24L);
+        assertEquals("DA_VERIFICARE",conflictDetail.get("classificazioneProposta"));
+        assertTrue(((List<?>)((Map<?,?>)conflictDetail.get("diagnosticaAnteprima")).get("motivi")).contains("INTESTATARIO_CONFLITTUALE"));
     }
 
 }
