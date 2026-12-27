@@ -275,9 +275,9 @@ public class CampioneT3Service {
             JsonNode aliquota=node.get("aliquotaIva"); if(aliquota==null)aliquota=node.get("AliquotaIVA");
             if(imposta!=null&&(natura!=null||aliquota!=null)) {
                 String semantic=Objects.toString(natura==null?"":natura.asText(),"").toUpperCase(Locale.ROOT)+"|"
-                    +Objects.toString(aliquota==null?"":aliquota.asText(),"")+"|"
-                    +Objects.toString(decimal(node,"imponibile","ImponibileImporto"),"")+"|"
-                    +Objects.toString(decimal(node,"imposta","Imposta"),"")+"|"
+                    +decimalKey(decimal(node,"aliquotaIva","AliquotaIVA"))+"|"
+                    +decimalKey(decimal(node,"imponibile","ImponibileImporto"))+"|"
+                    +decimalKey(decimal(node,"imposta","Imposta"))+"|"
                     +Objects.toString(primo(node,"esigibilitaIva","EsigibilitaIVA"),"");
                 found.putIfAbsent(semantic,node);
             }
@@ -288,6 +288,9 @@ public class CampioneT3Service {
         String raw=primo(node,keys);
         if(raw==null)return null;
         try{return new BigDecimal(raw.replace(",",".").trim());}catch(Exception e){return null;}
+    }
+    private String decimalKey(BigDecimal value) {
+        return value==null?"":value.stripTrailingZeros().toPlainString();
     }
     private boolean richiedeVerifica(DocumentoAmministrativo d,JsonNode root) {
         if(ruolo(d,root).equals("DA_CONFERMARE"))return true;
@@ -346,6 +349,20 @@ public class CampioneT3Service {
     private String normalizza(String value) {
         return value==null?"":value.replaceAll("[^A-Z0-9]","").toUpperCase(Locale.ROOT);
     }
-    private boolean contieneN5(JsonNode root){return root.toString().toUpperCase(Locale.ROOT).contains("\"N5\"")||root.toString().toUpperCase(Locale.ROOT).contains("NATURA N5");}
+    private boolean contieneN5(JsonNode root){
+        if(root==null)return false;
+        if(root.isObject()) {
+            Iterator<Map.Entry<String,JsonNode>> fields=root.fields();
+            while(fields.hasNext()) {
+                Map.Entry<String,JsonNode> field=fields.next();
+                if(field.getKey().equalsIgnoreCase("natura")&&field.getValue().isValueNode()
+                        &&field.getValue().asText().trim().toUpperCase(Locale.ROOT).startsWith("N5"))return true;
+                if(contieneN5(field.getValue()))return true;
+            }
+        } else if(root.isArray()) {
+            for(JsonNode child:root)if(contieneN5(child))return true;
+        }
+        return false;
+    }
     private BigDecimal valore(JsonNode root,String... keys){String v=primo(root,keys);try{return v==null?null:new BigDecimal(v.replace(',','.'));}catch(Exception e){return null;}}
 }
