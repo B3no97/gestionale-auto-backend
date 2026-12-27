@@ -109,11 +109,13 @@ public class RevisioneIvaService {
         long stale = items.stream().filter(x -> "STALE".equals(x.get("statoQuadratura"))).count();
         long nonRianalizzabili = items.stream().filter(x -> "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
         long differenze = items.stream().filter(x -> ((Number)x.getOrDefault("differenzaConteggioDettaglioRiepilogo", 0)).intValue() != 0
-            || Boolean.TRUE.equals(x.get("differenzeAnalitichePresenti"))).count();
+            || Boolean.TRUE.equals(x.get("differenzeAnalitichePresenti"))
+            || "NON_COHERENTE".equals(x.get("statoQuadratura"))).count();
         result.put("quadraturaDocumenti", Map.of("totale", items.size(), "confermati", result.get("confermatiStaging"),
             "daConfermare", result.get("daConfermare"), "coerenti", coerenti, "nonCoerenti", nonCoerenti,
             "stale", stale, "nonRianalizzabili", nonRianalizzabili, "documentiConDifferenze", differenze,
-            "quadraturaConteggi", items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili));
+            "quadraturaConteggi", items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili,
+            "coerente", items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili));
         result.put("nota", "Revisione isolata: i dati non sono registrazioni IVA e non alimentano registri o liquidazioni persistenti.");
         return result;
     }
@@ -1645,7 +1647,7 @@ public class RevisioneIvaService {
         JsonNode fields = root.path("campiDocumento");
         int parserVersion = fields.path("versioneParserIva").asInt(0);
         int snapshotVersion = root.path("rianalisiSnapshotVersione").asInt(0);
-        boolean snapshotStale = !quadraturaSnapshotOk(root);
+        boolean snapshotStale = parserVersion < 3;
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
         result.put("versioneParserSnapshot", parserVersion);
         result.put("versioneParserCorrente", 3);
@@ -1662,7 +1664,8 @@ public class RevisioneIvaService {
         result.put("differenzaConteggioDettaglioRiepilogo", detailCount - summaryCount);
         result.put("differenzeAnalitiche", q.path("gruppi"));
         result.put("anomalieQuadratura", q.path("anomalie"));
-        result.put("differenzeAnalitichePresenti", q.path("anomalie").isArray() && !q.path("anomalie").isEmpty());
+        result.put("differenzeAnalitichePresenti", !q.path("coerente").asBoolean(false)
+            || (q.path("anomalie").isArray() && !q.path("anomalie").isEmpty()));
         result.put("conteggioRiepiloghiIva", summaryCount);
         result.put("ammessaAlMargineDocumentata", root.path("prevalidazioneMargineN5").path("ammessaAlMargine").asBoolean(
             root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false)));
