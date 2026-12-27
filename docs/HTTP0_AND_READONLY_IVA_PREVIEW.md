@@ -41,7 +41,10 @@ Il frontend ritenta al massimo due volte le sole GET dopo status 0/502/503/504, 
 Il codice non può leggere i log privati, la memoria o gli eventi di Render. La causa effettiva di un incidente deve essere confermata confrontando timestamp della richiesta, Render Events/Logs/Metrics e la risposta dei due endpoint leggeri. La health probe non è un readiness check del database.
 
 
-## Classificazione economica per riga (API 2026-12-27.9)
+## Classificazione economica per riga (API 2026-12-27.10)
+
+- La quadratura IVA versione 4 attribuisce `DatiCassaPrevidenziale` al gruppo AliquotaIVA/Natura; la cassa viene aggiunta solo quando il confronto dettaglio + spese accessorie non la contiene già. Aliquota mancante, Natura mancante con aliquota zero, importo non numerico o componente duplicata producono eccezione bloccante. Parser iniziale e rianalisi snapshot condividono la stessa semantica e espongono le componenti di cassa senza duplicarle nel totale documento.
+- La rianalisi distingue `differenzeReali` (variazioni sostanziali), `rumoreTecnico` (ordine/formato/default), `snapshotObsoleti` (versioni parser/rianalisi) e `snapshotDaAggiornare` (scritture tecniche/semantiche). Questi conteggi non sono sinonimi.
 
 - Ogni DettaglioLinee abbinata a DatiRiepilogo per aliquota/Natura diventa una riga economica distinta. P.IVA controparte, descrizione normalizzata, categoria, trattamento proposto ed effetto credito restano campi separati.
 - Soltanto regole in stato `ATTIVA` possono fornire un override di categoria; il match usa P.IVA quando valorizzata, direzione, Natura e descrizione normalizzata. Match multipli discordanti non vengono applicati.
