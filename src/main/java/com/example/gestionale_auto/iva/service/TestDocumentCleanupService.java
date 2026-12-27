@@ -31,6 +31,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.Set;
 
 @Service
@@ -88,6 +89,7 @@ public class TestDocumentCleanupService {
         String motivo = Objects.toString(request.get("motivo"), "").trim();
         if (motivo.isBlank()) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Motivo obbligatorio.");
         List<Long> ids = idsCleanup(request.get("documentoIds"));
+        if (ids.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Nessun documento TEST eleggibile da archiviare.");
         String expectedHash = Objects.toString(request.get("snapshotHash"), "");
         Map<String, Object> preview = anteprimaCleanup();
         @SuppressWarnings("unchecked")
@@ -118,7 +120,7 @@ public class TestDocumentCleanupService {
         if (!isTest(d) || d.getStato() != DocumentoAmministrativo.Stato.ARCHIVIATO)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ripristino consentito solo a un documento TEST archiviato.");
         try {
-            ObjectNode root = mapper.readTree(d.getDatiEstratti()).deepCopy();
+            ObjectNode root = (ObjectNode) mapper.readTree(d.getDatiEstratti());
             ArrayNode events = root.withArray("auditArchiviazioneTest");
             String previous = null;
             for (int i = events.size() - 1; i >= 0; i--) {
