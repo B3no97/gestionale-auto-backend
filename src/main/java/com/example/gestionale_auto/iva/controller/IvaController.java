@@ -218,6 +218,25 @@ public class IvaController {
         return testDocumentCleanupService.archiviaDocumentoTest(documentoId, request.motivo());
     }
 
+    @GetMapping("/documenti/test/cleanup/anteprima")
+    @PreAuthorize("hasRole('USER')")
+    public java.util.Map<String, Object> anteprimaCleanupTest() {
+        return testDocumentCleanupService.anteprimaCleanup();
+    }
+
+    @PostMapping("/documenti/test/cleanup")
+    @PreAuthorize("hasRole('USER')")
+    public java.util.Map<String, Object> cleanupBatchTest(@RequestBody java.util.Map<String, Object> request) {
+        return testDocumentCleanupService.archiviaBatchTest(request);
+    }
+
+    @PostMapping("/documenti/{documentoId}/ripristina-test")
+    @PreAuthorize("hasRole('USER')")
+    public java.util.Map<String, Object> ripristinaDocumentoTest(
+            @PathVariable Long documentoId, @Valid @RequestBody MotivoIvaRequest request) {
+        return testDocumentCleanupService.ripristinaDocumentoTest(documentoId, request.motivo());
+    }
+
     @PostMapping("/documenti/{documentoId}/registrazione/bozza")
     public RegistrazioneIvaResponse creaBozzaRegistrazione(@PathVariable Long documentoId) {
         return registrazioneService.creaBozzaDaDocumento(documentoId);

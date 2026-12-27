@@ -30,6 +30,9 @@ import java.util.List;
 public class LiquidazionePeriodicaIvaService {
     private static final BigDecimal ZERO = new BigDecimal("0.00");
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private ApprovazioneAggregataIvaService approvazioneAggregataIvaService;
+
     private final DocumentoAmministrativoRepository documenti;
     private final LiquidazionePeriodicaIvaRepository liquidazioni;
     private final LiquidazioneMargineGlobaleRepository liquidazioniMargine;
@@ -115,12 +118,15 @@ public class LiquidazionePeriodicaIvaService {
                 dal, al, PageRequest.of(0, 5));
         while (pagina != null && pagina.hasContent()) {
             for (DocumentoAmministrativo documento : pagina.getContent()) {
-                if (documento.getDatiEstratti() == null) continue;
+                DocumentoAmministrativo locked = documenti.findByIdForUpdate(documento.getId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Documento rimosso durante il preflight della liquidazione."));
+                if (locked.getDatiEstratti() == null) continue;
                 try {
-                    JsonNode snapshot = objectMapper.readTree(documento.getDatiEstratti());
+                    JsonNode snapshot = objectMapper.readTree(locked.getDatiEstratti());
                     boolean hasVatRows = snapshot.path("riepiloghiIva").isArray()
                         || snapshot.path("riepiloghiIvaManuali").isArray();
-                    if (hasVatRows && !snapshot.path("liquidazioneAggregataApprovata").asBoolean(false)) {
+                    if (hasVatRows && !approvazioneAggregataIvaService.documentoApprovato(locked)) {
                         throw new ResponseStatusException(HttpStatus.CONFLICT,
                             "Liquidazione bloccata: esiste un documento IVA del periodo non incluso in un'anteprima aggregata esplicitamente approvata da Simone.");
                     }
@@ -141,7 +147,8 @@ public class LiquidazionePeriodicaIvaService {
                 JsonNode snapshot = objectMapper.readTree(registrazione.getDocumento().getDatiEstratti());
                 boolean hasVatRows = snapshot.path("riepiloghiIva").isArray()
                     || snapshot.path("riepiloghiIvaManuali").isArray();
-                if (hasVatRows && !snapshot.path("liquidazioneAggregataApprovata").asBoolean(false)) {
+                if (hasVatRows && (registrazione.getDocumento() == null
+                        || !approvazioneAggregataIvaService.documentoApprovato(registrazione.getDocumento()))) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Liquidazione bloccata: prima dell'alimentazione persistente serve l'approvazione esplicita dell'anteprima IVA trimestrale aggregata di Simone.");
                 }

@@ -59,6 +59,9 @@ public class RegistrazioneIvaService {
     @Autowired
     private ProtocolloIvaService protocolli;
 
+    @Autowired
+    private ApprovazioneAggregataIvaService approvazioneAggregataIvaService;
+
     @Transactional(readOnly = true)
     public List<RegistrazioneIvaResponse> elenco() {
         return registrazioni.findAllByOrderByDataRegistrazioneDescIdDesc().stream()
@@ -280,12 +283,18 @@ public class RegistrazioneIvaService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo una bozza da verificare può essere validata.");
         }
         verificaPeriodoNonChiuso(registrazione.getDataRegistrazione());
+        if (registrazione.getDocumento() != null) {
+            // Lock documento: evita che il contenuto cambi tra verifica hash e validazione.
+            documenti.findByIdForUpdate(registrazione.getDocumento().getId()).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.CONFLICT, "Documento collegato non più disponibile."));
+        }
         if (registrazione.getDocumento() != null && registrazione.getDocumento().getDatiEstratti() != null) {
             try {
                 JsonNode documentSnapshot = objectMapper.readTree(registrazione.getDocumento().getDatiEstratti());
                 boolean hasVatRows = documentSnapshot.path("riepiloghiIva").isArray()
                     || documentSnapshot.path("riepiloghiIvaManuali").isArray();
-                boolean aggregateApproved = documentSnapshot.path("liquidazioneAggregataApprovata").asBoolean(false);
+                boolean aggregateApproved = hasVatRows && approvazioneAggregataIvaService != null
+                    && approvazioneAggregataIvaService.documentoApprovato(registrazione.getDocumento());
                 if (hasVatRows && !aggregateApproved) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Registrazione non validabile: prima serve l'approvazione esplicita dell'anteprima IVA trimestrale aggregata. Nessun dato viene alimentato alla liquidazione.");

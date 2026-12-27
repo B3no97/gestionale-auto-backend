@@ -175,6 +175,7 @@ class RegistrazioneIvaServiceTest {
         riga.setImposta(new java.math.BigDecimal("22.00"));
         registrazione.aggiungiRiga(riga);
         when(registrazioni.findById(7L)).thenReturn(Optional.of(registrazione));
+        when(documenti.findByIdForUpdate(70L)).thenReturn(Optional.of(documento));
         when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         var response = service.valida(7L, "Controllo fattura originale");
