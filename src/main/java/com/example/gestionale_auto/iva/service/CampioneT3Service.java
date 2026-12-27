@@ -152,10 +152,13 @@ public class CampioneT3Service {
                 }
             }
             if(documentoN5)n5++;
-            if(richiedeVerifica(d,root)||riepilogoIncerto) daVerificare++;
+            boolean tipoNonDirezionale=d.getTipo()!=DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+                &&d.getTipo()!=DocumentoAmministrativo.Tipo.ATTO_ACQUISTO
+                &&d.getTipo()!=DocumentoAmministrativo.Tipo.FATTURA_VENDITA
+                &&d.getTipo()!=DocumentoAmministrativo.Tipo.ATTO_VENDITA;
+            if(richiedeVerifica(d,root)||riepilogoIncerto||tipoNonDirezionale) daVerificare++;
             if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO) acquisti=acquisti.add(totale);
             else if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA) vendite=vendite.add(totale);
-            else daVerificare++;
         }
         return Map.ofEntries(Map.entry("documenti",ids.size()),Map.entry("acquisti",acquisti),
             Map.entry("vendite",vendite),Map.entry("margineLordoSimulato",vendite.subtract(acquisti)),
