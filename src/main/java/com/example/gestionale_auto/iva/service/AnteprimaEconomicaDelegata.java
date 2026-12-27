@@ -118,7 +118,7 @@ public final class AnteprimaEconomicaDelegata {
                 "Costo lordo; accessorio al margine solo con collegamento univoco a veicolo in stock destinato al margine.",
                 linked ? null : "Collegamento univoco al veicolo di stock non documentato: eccezione, niente credito automatico.");
         }
-        if (category.contains("TRASFER") || has(desc,"PASSAGGIO DI PROPRIETA","PASSAGGIO PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE","TRASFERIMENTO","AGENZIA")) {
+        if (category.contains("TRASFER") || category.contains("ACCESSOR") || category.contains("PRATIC") || has(desc,"PASSAGGIO DI PROPRIETA","PASSAGGIO PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE","TRASFERIMENTO","AGENZIA")) {
             String transferRole = has(desc,"AGENZIA","DIRITTI AGENZIA","PRESTAZIONE AGENZIA") ? "AGENZIA_ORDINARIA"
                 : has(desc,"ACQUISTO","VEICOLO IN INGRESSO","INTESTAZIONE M&C","INTESTATO M&C") ? "ACCESSORIO_ACQUISTO_MARGINE"
                 : has(desc,"VENDITA","CLIENTE","VEICOLO IN USCITA") ? "PRATICA_VENDITA_CLIENTE" : "RUOLO_NON_DISAMBIGUATO";
