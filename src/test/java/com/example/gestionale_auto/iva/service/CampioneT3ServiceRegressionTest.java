@@ -75,8 +75,8 @@ class CampioneT3ServiceRegressionTest {
             "Acquisto veicolo usato","0.00","3600.00");
         DocumentoAmministrativo repair=doc(6,"{\"targa\":\"TEST003\"}",
             "Riparazione veicolo e manodopera officina","55.00","55.00");
-        DocumentoAmministrativo zero1=doc(7,"{}","Documento privo di evidenza economica","0.00","0.00");
-        DocumentoAmministrativo zero2=doc(8,"{}","Documento privo di evidenza economica","0.00","0.00");
+        DocumentoAmministrativo zero1=doc(7,"{}","Acquisto toner stampante","0.00","0.00");
+        DocumentoAmministrativo zero2=doc(8,"{}","Acquisto toner stampante","0.00","0.00");
         List<DocumentoAmministrativo> candidates=new ArrayList<>(List.of(
             ordinary,practiceBuy,practiceSell,fuel,n5,repair,zero1,zero2));
         for(long id=9;id<=37;id++)candidates.add(doc(id,"{}","Documento non selezionato","0.00","0.00"));
