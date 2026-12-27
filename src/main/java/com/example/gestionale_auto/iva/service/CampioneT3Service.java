@@ -330,8 +330,10 @@ public class CampioneT3Service {
         if(economica.conflitto())return "DA_VERIFICARE";
         String categoria=economica.categoria();
         if("CARBURANTE".equals(categoria)&&"ACQUISTO".equals(direzione))return "CARBURANTE";
-        if("PRATICHE_TRASFERIMENTO".equals(categoria)&&veicoloUnivoco) {
-            if("ACQUISTO".equals(direzione)&&veicoloInStock)return "PRATICA_ACQUISTO";
+        if("PRATICHE_TRASFERIMENTO".equals(categoria)) {
+            if("ACQUISTO".equals(direzione)&&veicoloUnivoco&&veicoloInStock)return "PRATICA_ACQUISTO";
+            // La pratica di vendita è sospesa, non genera credito: ruolo e descrizione
+            // economica sono sufficienti anche se il collegamento al veicolo manca.
             if("VENDITA".equals(direzione))return "PRATICA_VENDITA";
         }
         if("RICAMBI_RIPARAZIONI".equals(categoria)&&"ACQUISTO".equals(direzione)&&veicoloInStock)
