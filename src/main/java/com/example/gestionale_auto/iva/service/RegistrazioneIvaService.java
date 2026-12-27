@@ -396,9 +396,18 @@ public class RegistrazioneIvaService {
                 && eventi.findAllByRegistrazioneIdOrderByCreatoIlDesc(id).stream()
                     .anyMatch(e -> e.getTipo() == EventoRegistrazioneIva.Tipo.STORNO
                         && motivo.trim().equals(e.getMotivo()))) return risposta(registrazione);
-        if (registrazione.getStato() != StatoRegistrazioneIva.VALIDATA) {
+        if (registrazione.getStato() != StatoRegistrazioneIva.VALIDATA
+                && registrazione.getStato() != StatoRegistrazioneIva.CONTABILIZZATA) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Storno consentito solo per registrazioni VALIDATA. Le registrazioni contabilizzate richiedono prima lo storno della prima nota.");
+                "Storno consentito solo per registrazioni VALIDATA o CONTABILIZZATA.");
+        }
+        if (registrazione.getStato() == StatoRegistrazioneIva.CONTABILIZZATA) {
+            var primaNota = primeNote.findFirstByDocumentoIdAndStornoDiIsNullOrderByIdDesc(
+                registrazione.getDocumento().getId());
+            if (primaNota.isEmpty() || primaNota.get().getStato() != StatoPrimaNota.STORNATA) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Registrazione CONTABILIZZATA: prima stornare la prima nota collegata. Lo storno IVA è consentito solo dopo la scrittura inversa.");
+            }
         }
         verificaBlocchiAzione(registrazione);
         String prima = serializza(registrazione);
