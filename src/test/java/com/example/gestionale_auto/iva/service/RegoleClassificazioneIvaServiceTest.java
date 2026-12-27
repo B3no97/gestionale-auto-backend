@@ -81,6 +81,25 @@ class RegoleClassificazioneIvaServiceTest {
         assertEquals(101L, rows.get(0).get("documentoId"));
     }
 
+    @Test void regolaN5SupervisionataRichiedeVeicoloEsistenteDirezioneEZeroDetraibilita() {
+        var invalid = new RegolaClassificazioneIvaRequest("N5 senza veicolo", "01234567890", "ACQUISTO",
+            "TD01", "N5", BigDecimal.ZERO, "veicolo", null, "REGIME_MARGINE",
+            "ACQUISTO_VEICOLO_MARGINE", BigDecimal.ZERO, 10, null, null);
+        assertThrows(ResponseStatusException.class, () -> service.crea(invalid));
+        var autos = mock(com.example.gestionale_auto.repository.AutoRepository.class);
+        ReflectionTestUtils.setField(service,"autoRepository",autos);
+        when(autos.existsById(77L)).thenReturn(true);
+        when(rules.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        var valid = new RegolaClassificazioneIvaRequest("N5 veicolo 77", "01234567890", "ACQUISTO",
+            "TD01", "N5", BigDecimal.ZERO, "veicolo", 77L, "REGIME_MARGINE",
+            "ACQUISTO_VEICOLO_MARGINE", BigDecimal.ZERO, 10, null, null);
+        RegolaClassificazioneIva draft = service.crea(valid);
+        assertEquals(RegolaClassificazioneIva.Stato.BOZZA,draft.getStato());
+        assertEquals(77L,draft.getVeicoloId());
+        assertEquals("REGIME_MARGINE",draft.getTrattamento());
+        verify(autos).existsById(77L);
+    }
+
     @Test void nuovaRegolaNasceSempreBozzaENonAttiva() {
         when(rules.save(any())).thenAnswer(inv -> inv.getArgument(0));
         RegolaClassificazioneIva saved = service.crea(request());
