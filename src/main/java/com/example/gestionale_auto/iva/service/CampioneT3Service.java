@@ -363,7 +363,7 @@ public class CampioneT3Service {
         if(regimeVeicoloOrdinarioConfermato(root))return "ALTRO";
         if("PRATICHE_TRASFERIMENTO".equals(categoria)) {
             if("VENDITA".equals(direzione))return "PRATICA_VENDITA";
-            if("ACQUISTO".equals(direzione)&&intestatarioMCEsplicito(root)&&veicoloUnivoco&&veicoloInStock&&targaVinPresente)
+            if("ACQUISTO".equals(direzione)&&intestatarioMCEsplicito(d,root)&&veicoloUnivoco&&veicoloInStock&&targaVinPresente)
                 return "PRATICA_ACQUISTO_PROPOSTA";
             return "ALTRO";
         }
@@ -670,7 +670,8 @@ public class CampioneT3Service {
         if(confermato==null)confermato=findValueIgnoreCase(root,"regimeConfermato");
         return confermato!=null&&confermato.asBoolean(false);
     }
-    private boolean intestatarioMCEsplicito(JsonNode root) {
+    private boolean intestatarioMCEsplicito(DocumentoAmministrativo d,JsonNode root) {
+        if(d.getAnagrafica()!=null&&corrispondeMcDenominazione(d.getAnagrafica().getDenominazione()))return true;
         String intestatario=primo(root,"intestatario","intestatarioVeicolo","proprietario","proprietarioVeicolo",
             "denominazioneIntestatario","soggettoIntestatario","clienteIntestatario");
         if(intestatario!=null&&!intestatario.isBlank())return corrispondeMcDenominazione(intestatario);
