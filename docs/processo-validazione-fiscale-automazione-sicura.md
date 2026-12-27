@@ -83,13 +83,13 @@ Regole versionate per data operazione. Fino al 31/12/2026 quadro previgente art.
 
 ## 12. Stato implementativo e limiti
 
-Il backend già dispone di parser FatturaPA che conserva xmlCompleto, DatiBeniServiziCompleti, DettaglioLinee e DatiRiepilogo; rianalisi snapshot v2 idempotente con confronto prima/dopo; quadratura; anteprima aggregata trimestrale; classificazione N5 separata dalle altre Nature; blocchi su reverse, N3/export, extra-UE, permute e acconti; controllo periodo chiuso; audit revisione.
+Il backend ora espone una valutazione conservativa per riga con codici eccezione e certezza, e l'anteprima massiva con gruppi per aliquota/Natura/trattamento. La massiva N5 richiede le attestazioni strutturate sopra elencate; non-N5 resta in eccezione perché non esistono ancora regole approvate. Il backend già dispone di parser FatturaPA che conserva xmlCompleto, DatiBeniServiziCompleti, DettaglioLinee e DatiRiepilogo; rianalisi snapshot v2 idempotente con confronto prima/dopo; quadratura; anteprima aggregata trimestrale; classificazione N5 separata dalle altre Nature; blocchi su reverse, N3/export, extra-UE, permute e acconti; controllo periodo chiuso; audit revisione.
 
 Restano da completare prima dell'automazione massiva fiscale:
-- il contratto massivo corrente conferma la revisione nello snapshot, non valida registrazioni IVA;
-- prevalidazione N5 conserva motivo testuale e veicolo, ma non un fascicolo probatorio strutturato sufficiente;
+- il contratto massivo è ora una preview tokenizzata e un'esecuzione atomica di sola classificazione nello snapshot; non valida registrazioni IVA;
+- prevalidazione N5 richiede ora tipologia cedente, attestazione di provenienza, attestazione di mancata detrazione e riferimento a prova, oltre a veicolo/motivo; il riferimento è ancora un identificativo testuale e non una verifica automatica dell'allegato probatorio;
 - manca registro persistente versionato di regole non-N5 con approvazione Simone, validità, preview impatto e conflitti;
 - la coda eccezioni deve esporre codici strutturati e azioni guidate;
-- preview token/operazioneId, blocco stale atomico per batch, audit regola/versione e rollback compensativo devono precedere ogni massiva su registrazioni IVA persistenti.
+- la massiva di sola classificazione ha preview token SHA-256 legato agli snapshot, lock, preflight atomico e operazioneId idempotente; questi controlli non sono ancora il workflow di validazione delle registrazioni IVA persistenti. Per quest'ultimo restano necessari audit regola/versione, rollback compensativo e transazioni dedicate;
 
 Fino al completamento e collaudo di questi punti, la massiva resta limitata a proposte/revisioni isolate e non deve alimentare registri, liquidazioni, F24 o prima nota.
