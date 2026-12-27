@@ -159,8 +159,8 @@ class CampioneT3ServiceRegressionTest {
     @Test
     void riepiloghiConStessaChiaveMaImportiDiscordantiSonoDaVerificare() {
         DocumentoAmministrativo conflicting=doc(71,
-            "{\\"riepiloghiIva\\":[{\\"aliquotaIva\\":\\"22\\",\\"imponibile\\":\\"20.73\\",\\"imposta\\":\\"4.56\\"},"
-                +"{\\"AliquotaIVA\\":\\"22.00\\",\\"ImponibileImporto\\":\\"30.00\\",\\"Imposta\\":\\"6.60\\"}]}",
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"},"
+                +"{\"AliquotaIVA\":\"22.00\",\"ImponibileImporto\":\"30.00\",\"Imposta\":\"6.60\"}]}",
             "Acquisto materiale stampante e toner","4.56","25.29");
         List<DocumentoAmministrativo> candidates=new ArrayList<>(List.of(conflicting));
         for(long id=72;id<=78;id++)candidates.add(doc(id,"{}","Acquisto toner stampante","0.00","0.00"));
