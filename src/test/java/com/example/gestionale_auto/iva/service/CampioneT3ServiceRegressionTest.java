@@ -204,6 +204,32 @@ class CampioneT3ServiceRegressionTest {
     }
 
     @Test
+    void intestatarioIgnotoENonRegimeMargineRestanoDaVerificare() {
+        DocumentoAmministrativo unknownHolder=doc(81,
+            "{\\"targa\\":\\"TEST081\\",\\"riepiloghiIva\\":[{\\"aliquotaIva\\":\\"22\\",\\"imponibile\\":\\"20.73\\",\\"imposta\\":\\"4.56\\"}]}",
+            "Pratica acquisto trasferimento proprietà","4.56","25.29");
+        DocumentoAmministrativo ordinaryRegime=doc(82,
+            "{\\"targa\\":\\"TEST082\\",\\"regimeIvaVeicolo\\":\\"ORDINARIO\\",\\"regimeIvaConfermato\\":true,\\"riepiloghiIva\\":[{\\"aliquotaIva\\":\\"22\\",\\"imponibile\\":\\"250.00\\",\\"imposta\\":\\"55.00\\"}]}",
+            "Riparazione veicolo e manodopera officina","55.00","305.00");
+        List<DocumentoAmministrativo> candidates=new ArrayList<>(List.of(unknownHolder,ordinaryRegime));
+        for(long id=83;id<=88;id++)candidates.add(doc(id,"{}","Acquisto toner stampante","0.00","0.00"));
+        DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
+        stubDocuments(docs,candidates);
+        AutoRepository autos=mock(AutoRepository.class);
+        when(autos.findByTargaIgnoreCase("TEST081")).thenReturn(Optional.of(stock(181,"TEST081",null)));
+        when(autos.findByTargaIgnoreCase("TEST082")).thenReturn(Optional.of(stock(182,"TEST082",null)));
+        Map<String,Object> preview=service(docs,autos).anteprimaAggregata(
+            List.of(81L,82L,83L,84L,85L,86L,87L,88L),DAL,AL);
+        assertEquals(new BigDecimal("0.00"),preview.get("margineLordoComponentiStimato"));
+        assertEquals(new BigDecimal("59.56"),preview.get("margineLordoProposto"));
+        assertTrue(((List<?>)preview.get("dettaglioDocumenti")).stream().anyMatch(row->
+            "ALTRO".equals(((Map<?,?>)row).get("contestoEconomico"))));
+        assertEquals(new BigDecimal("59.56"),preview.get("margineLordoProposto"));
+        assertTrue(((List<?>)preview.get("dettaglioIva")).stream().anyMatch(row->
+            "DA_VERIFICARE".equals(((Map<?,?>)row).get("proposta"))));
+    }
+
+    @Test
     void rifiutaCampioneConMenoDiOttoIDDuplicatiOFuoriPeriodo() {
         DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
         CampioneT3Service service=service(docs,mock(AutoRepository.class));
