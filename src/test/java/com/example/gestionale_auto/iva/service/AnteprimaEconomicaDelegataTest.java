@@ -9,6 +9,17 @@ class AnteprimaEconomicaDelegataTest {
     private static BigDecimal b(String v) { return new BigDecimal(v); }
 
     @Test
+    void classificaSeparatamenteLeCategorieEconomicheQ3DaiDescrittoriXml() {
+        assertEquals("PUBBLICITA_SUBITO", ClassificazioneEconomicaPreview.categoria(null, "Pubblicità annunci Subito"));
+        assertEquals("STAMPANTE", ClassificazioneEconomicaPreview.categoria(null, "Stampante e toner"));
+        assertEquals("COMMERCIALISTA", ClassificazioneEconomicaPreview.categoria(null, "Commercialista tenuta contabilità"));
+        assertEquals("LAVAGGI_CARD", ClassificazioneEconomicaPreview.categoria(null, "Card lavaggi auto"));
+        assertEquals("CARBURANTE", ClassificazioneEconomicaPreview.categoria(null, "Rifornimento carburante"));
+        assertEquals("PASTO", ClassificazioneEconomicaPreview.categoria(null, "Pasto ristorante"));
+        assertEquals("SPESE_ACCESSORIE", ClassificazioneEconomicaPreview.categoria(null, "Pratica passaggio proprietà acquisto"));
+    }
+
+    @Test
     void fixtureQ3RiproduceEsattamenteConteggiEImportiFornitiSenzaApplicareClassificazioni() {
         List<AnteprimaEconomicaDelegata.Riga> rows = new ArrayList<>();
         long id = 1;
