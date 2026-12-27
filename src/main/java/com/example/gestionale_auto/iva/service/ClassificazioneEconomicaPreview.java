@@ -23,10 +23,10 @@ public final class ClassificazioneEconomicaPreview {
             "MOTORIZZAZIONE", "VOLTURA", "TRASFERIMENTO PROPRIETA", "PASSAGGIO DI PROPRIETA",
             "PASSAGGIO PROPRIETA", "DIRITTI PRA", "DIRITTI MOTORIZZAZIONE")),
         new PatternCategoria("RICAMBI_RIPARAZIONI", 95, List.of(
-            "RICAMBI", "RICAMBIO AUTO", "OFFICINA", "AUTORICAMBI", "RIPARAZIONE AUTO",
+            "RICAMBI", "RICAMBIO", "RICAMBIO AUTO", "OFFICINA", "AUTORICAMBI", "RIPARAZIONE AUTO",
             "MANODOPERA", "PNEUMATICI", "GOMMISTA", "CARROZZERIA", "TAGLIANDO")),
         new PatternCategoria("PUBBLICITA_SUBITO", 100, List.of(
-            "SUBITO", "PUBBLICITA", "INSERZIONI", "ANNUNCI ONLINE", "ANNUNCIO AUTO", "PROMOZIONE ANNUNCI")),
+            "SUBITO", "PUBBLICITA", "INSERZIONI", "ANNUNCI ONLINE", "ANNUNCIO", "PROMOZIONE ANNUNCI")),
         new PatternCategoria("COMMERCIALISTA", 100, List.of(
             "COMMERCIALISTA", "CONSULENZA FISCALE", "CONSULENZA TRIBUTARIA", "TENUTA CONTABILITA",
             "CASSA PREVIDENZIALE", "CONTRIBUTO CASSA", "SERVIZI CONTABILI")),
@@ -35,7 +35,7 @@ public final class ClassificazioneEconomicaPreview {
         new PatternCategoria("LAVAGGI_CARD", 100, List.of(
             "AUTOLAVAGGIO", "LAVAGGIO AUTO", "LAVAGGI", "CARD LAVAGGIO", "VOUCHER LAVAGGIO")),
         new PatternCategoria("PASTO", 100, List.of(
-            "RISTORANTE", "PASTO", "PRANZO", "CENA", "SOMMINISTRAZIONE ALIMENTI")),
+            "RISTORANTE", "RISTORAZIONE", "BAR", "PASTO", "PRANZO", "CENA", "SOMMINISTRAZIONE ALIMENTI")),
         new PatternCategoria("CARBURANTE", 90, List.of(
             "CARBURANTE", "BENZINA", "GASOLIO", "DIESEL", "GPL", "METANO")),
         new PatternCategoria("RICAMBI_RIPARAZIONI", 110, List.of(
