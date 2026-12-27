@@ -13,8 +13,11 @@ import java.time.LocalDate;
 
 @Entity
 @Table(name = "iva_operazioni_margine", schema = "gestionale_auto",
-       uniqueConstraints = @UniqueConstraint(name = "uk_iva_margine_doc_auto_tipo",
-           columnNames = {"documento_id", "auto_id", "tipo"}),
+       uniqueConstraints = {
+           @UniqueConstraint(name = "uk_iva_margine_doc_auto_tipo",
+               columnNames = {"documento_id", "auto_id", "tipo"}),
+           @UniqueConstraint(name = "uk_iva_margine_protocollo", columnNames = {"anno_protocollo", "numero_protocollo"})
+       },
        indexes = {
            @Index(name = "idx_iva_margine_data_tipo", columnList = "data_operazione, tipo"),
            @Index(name = "idx_iva_margine_stato", columnList = "stato")
