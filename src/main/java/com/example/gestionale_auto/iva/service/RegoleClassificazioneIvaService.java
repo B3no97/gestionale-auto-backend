@@ -70,7 +70,8 @@ public class RegoleClassificazioneIvaService {
                     }
                     if(matched>0){ docs++; matches.add(Map.of("documentoId",d.getId(),"righeCoinvolte",matched,
                         "quadraturaOk",root.path("campiDocumento").path("quadraturaIva").path("coerente").asBoolean(false),
-                        "parserVersione",root.path("campiDocumento").path("versioneParserIva").asInt(0))); }
+                        "parserVersione",root.path("campiDocumento").path("versioneParserIva").asInt(0),
+                        "snapshotHash",hashSnapshot(d.getDatiEstratti()))); }
                 } catch(Exception ignored) { }
             }
             if(page.hasNext()) pageable=page.nextPageable();
@@ -113,6 +114,12 @@ public class RegoleClassificazioneIvaService {
         RegolaClassificazioneIva r=carica(id);
         if(r.getStato()!=RegolaClassificazioneIva.Stato.ATTIVA) throw conflict("La regola non è attiva.");
         r.setStato(RegolaClassificazioneIva.Stato.DISATTIVATA); audit(r,"DISATTIVATA",Map.of()); return repository.save(r);
+    }
+
+    private String hashSnapshot(String snapshot){
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+            .digest(Objects.toString(snapshot,"").getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
+        catch(Exception ex){ throw new IllegalStateException("Impossibile calcolare hash snapshot documento",ex); }
     }
 
     private boolean match(RegolaClassificazioneIva r,DocumentoAmministrativo d,JsonNode root,JsonNode row,int rowIndex){
