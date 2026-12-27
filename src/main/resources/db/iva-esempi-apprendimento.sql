@@ -1,7 +1,7 @@
 -- VECTO - apprendimento IVA supervisionato e auditabile
 -- Tabella additiva unica. Lo startup script esegue soltanto CREATE TABLE IF NOT EXISTS su questa tabella.
 -- Nessuna FK verso admin_documenti: gli esempi restano auditabili anche se il documento sorgente viene archiviato.
-CREATE TABLE IF NOT EXISTS gestionale_auto.iva_esempi_apprendimento (
+CREATE TABLE IF NOT EXISTS iva_esempi_apprendimento (
     id BIGINT NOT NULL AUTO_INCREMENT,
     documento_id BIGINT NOT NULL,
     versione_revisione INT NOT NULL,
