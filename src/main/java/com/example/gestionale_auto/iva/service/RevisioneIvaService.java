@@ -1413,7 +1413,7 @@ public class RevisioneIvaService {
         result.put("versioneRianalisiSnapshot", snapshotVersion);
         result.put("snapshotStale", snapshotStale);
         result.put("rianalizzatoIl", root.path("rianalisiSnapshotIl").asText(null));
-        result.put("conteggioRigheDettaglio", fields.path("conteggioRigheDettaglio").asInt(0));
+        result.put("conteggioRigheDettaglio", fields.path("datiBeniServiziCompleti").path("DettaglioLinee").size());
         result.put("conteggioRiepiloghiIva", riepiloghi.isArray() ? riepiloghi.size() : 0);
         result.put("ammessaAlMargineDocumentata", root.path("prevalidazioneMargineN5").path("ammessaAlMargine").asBoolean(
             root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false)));
