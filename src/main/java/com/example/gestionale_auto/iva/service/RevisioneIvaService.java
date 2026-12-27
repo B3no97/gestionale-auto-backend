@@ -1646,6 +1646,7 @@ public class RevisioneIvaService {
         result.put("ammessaAlMargineDocumentata", root.path("prevalidazioneMargineN5").path("ammessaAlMargine").asBoolean(
             root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false)));
         result.put("veicoloMarginePrevalidatoId", root.path("prevalidazioneMargineN5").path("veicoloId").asText(null));
+        result.put("propostaVeicoloN5", propostaVeicoloUnivoca(root));
         result.put("aliquotaMarginePrevalidata", dec(root.path("prevalidazioneMargineN5").path("aliquotaMargine")));
         result.put("motivoPrevalidazioneMargine", root.path("prevalidazioneMargineN5").path("motivo").asText(null));
         result.put("righe", rows); result.put("totaleImpostaXml", money(xmlTax)); result.put("totaleImpostaAttesa", money(expectedTax));
@@ -1654,6 +1655,27 @@ public class RevisioneIvaService {
         result.put("audit", root.path("auditRevisioneIva"));
         result.putAll(valutazioneEleggibilita(d, root, riepiloghi, revision));
         return result;
+    }
+
+    private Map<String, Object> propostaVeicoloUnivoca(ObjectNode root) {
+        String evidence = root.path("campiDocumento").path("datiBeniServiziCompleti").toString().toUpperCase(Locale.ROOT);
+        if (evidence.isBlank()) return Map.of("stato", "NESSUNA_PROPOSTA", "motivo", "Nessun dato identificativo veicolo rilevato nelle righe XML.");
+        List<com.example.gestionale_auto.model.Auto> matches = autoRepository.findAll().stream().filter(auto -> {
+            String vin = Objects.toString(auto.getNumeroTelaio(), "").trim().toUpperCase(Locale.ROOT);
+            String plate = Objects.toString(auto.getTarga(), "").trim().toUpperCase(Locale.ROOT);
+            return (!vin.isBlank() && evidence.contains(vin)) || (!plate.isBlank() && evidence.contains(plate));
+        }).toList();
+        if (matches.size() != 1) return Map.of("stato", matches.isEmpty() ? "NESSUNA_PROPOSTA" : "AMBIGUO",
+            "candidati", matches.size(), "motivo", matches.isEmpty()
+                ? "Nessuna corrispondenza esatta VIN/targa: selezione manuale obbligatoria."
+                : "Più veicoli corrispondono: collegamento bloccato.");
+        var auto = matches.get(0);
+        Map<String,Object> candidate = new LinkedHashMap<>();
+        candidate.put("stato","PROPOSTA_UNIVOCA"); candidate.put("veicoloId",auto.getId());
+        candidate.put("targa",auto.getTarga()); candidate.put("numeroTelaio",auto.getNumeroTelaio());
+        candidate.put("marca",auto.getMarca()); candidate.put("modello",auto.getModello());
+        candidate.put("motivo","Corrispondenza esatta identificativo; richiede selezione e attestazioni umane.");
+        return candidate;
     }
 
     private Map<String, Object> valutazioneEleggibilita(DocumentoAmministrativo documento,
