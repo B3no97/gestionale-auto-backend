@@ -73,6 +73,16 @@ class PropostaContabileServiceTest {
             documento.getDataDocumento(), documento.getDataDocumento())).thenReturn(Optional.of(periodoAperto()));
     }
 
+
+    @Test
+    void bloccaProposteManualiEAutomaticheSuDocumentoArchiviato() {
+        documento.setStato(DocumentoAmministrativo.Stato.ARCHIVIATO);
+        when(documenti.findByIdForUpdate(10L)).thenReturn(Optional.of(documento));
+        assertThrows(ResponseStatusException.class, () -> service.generaBozza(10L, 20L));
+        assertThrows(ResponseStatusException.class, () -> service.generaBozzaAutomatica(10L));
+        verify(primaNota, never()).save(any());
+    }
+
     @Test
     void generaUnaBozzaInPartitaDoppiaSenzaContabilizzarla() {
         PrimaNotaResponse response = mock(PrimaNotaResponse.class);
