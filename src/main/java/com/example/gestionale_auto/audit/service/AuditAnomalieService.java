@@ -151,6 +151,9 @@ public class AuditAnomalieService {
         counts.put("importazioniArchiviateStorico", archiviate);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal); result.put("al", al); result.put("statoAudit", "COMPLETATO");
+        result.put("versioneEndpoint", "2026-12-27.2");
+        result.put("endpoint", "/api/audit/anomalie");
+        result.put("autenticazioneRichiesta", true);
         result.put("solaLettura", true); result.put("anomalie", anomalie); result.put("conteggi", counts);
         result.put("nota", "Audit applicativo read-only: non legge direttamente TiDB e non modifica documenti, IVA, contabilità o veicoli.");
         return result;
