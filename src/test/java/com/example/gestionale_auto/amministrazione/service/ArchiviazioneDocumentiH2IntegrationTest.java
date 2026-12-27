@@ -157,6 +157,42 @@ class ArchiviazioneDocumentiH2IntegrationTest {
   assertTrue(anagrafiche.existsById(anagrafica.getId()));
  }
 
+
+ @Test
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ void batchParzialeArchiviaSoloIlDocumentoSenzaCollegamentiAttivi() {
+  java.util.ArrayList<Long> ids = new java.util.ArrayList<>();
+  for (int i = 1; i <= 2; i++) {
+   DocumentoAmministrativo d = new DocumentoAmministrativo();
+   d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+   d.setStato(DocumentoAmministrativo.Stato.REGISTRATO);
+   d.setNumeroDocumento("PART-" + i); d.setDataDocumento(LocalDate.of(2026, 6, i));
+   d.setTotale(new BigDecimal("100.00")); d.setValuta("EUR"); d.setDatiEstratti("{}");
+   d = documenti.saveAndFlush(d);
+   ImportazioneDocumentale q = new ImportazioneDocumentale();
+   q.setNomeOriginale("part-" + i + ".xml"); q.setTipoContenuto("application/xml");
+   q.setDimensioneBytes(100); q.setSha256(String.format("%064x", 900 + i));
+   q.setStato(ImportazioneDocumentale.Stato.REGISTRATA); q.setDocumentoId(d.getId());
+   importazioni.saveAndFlush(q); ids.add(d.getId());
+   if (i == 2) {
+    RegistrazioneIva iva = new RegistrazioneIva();
+    iva.setDocumento(d); iva.setDataRegistrazione(d.getDataDocumento());
+    iva.setDirezione(RegistrazioneIva.Direzione.ACQUISTO);
+    iva.setStato(StatoRegistrazioneIva.VALIDATA);
+    registrazioni.saveAndFlush(iva);
+   }
+  }
+  var preview = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(ids, null));
+  assertEquals(1, preview.archiviabili());
+  assertEquals(1, preview.bloccati());
+  var result = service.esegui(new ArchiviazioneDocumentiExecuteRequest(ids, null, preview.previewToken(),
+      "Batch sintetico con un collegamento fiscale bloccante", UUID.randomUUID().toString(), null));
+  assertEquals(1, result.archiviati());
+  assertEquals(1, result.bloccati());
+  assertEquals(DocumentoAmministrativo.Stato.ARCHIVIATO, documenti.findById(ids.get(0)).orElseThrow().getStato());
+  assertEquals(DocumentoAmministrativo.Stato.REGISTRATO, documenti.findById(ids.get(1)).orElseThrow().getStato());
+ }
+
  @Test
  @Transactional(propagation = Propagation.NOT_SUPPORTED)
  void anteprimaDistingueEsattamente50ImportatiDaTreManualiEUnTestArchiviato() {
