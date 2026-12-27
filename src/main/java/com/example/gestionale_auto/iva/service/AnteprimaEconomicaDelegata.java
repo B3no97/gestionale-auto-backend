@@ -269,8 +269,8 @@ public final class AnteprimaEconomicaDelegata {
     private static String categoriaEconomicaRiconosciuta(String category, String description) {
         // Category recognition remains independent from the neutral VAT nature.
         // Additives/lubricants must win over generic fuel wording.
-        if (category.contains("MATERIALI") || has(description,"ADDITIVO","ADBLUE","UREA","LUBRIFICANTE","OLIO MOTORE","LIQUIDO REFRIGERANTE"))
-            return "MATERIALI_CONSUMO";
+        if (category.contains("MATERIALI") || category.contains("RIPAR") || has(description,"ADDITIVO","ADBLUE","UREA","LUBRIFICANTE","OLIO MOTORE","LIQUIDO REFRIGERANTE","RICAMB","OFFICINA","PNEUMATIC","MANODOPERA"))
+            return "RIPARAZIONI";
         if (category.contains("PUBBLIC") || has(description,"SUBITO","PUBBLICIT","INSERZION","ANNUNCIO"))
             return "PUBBLICITA_SUBITO";
         if (category.contains("STAMP") || has(description,"STAMPANTE","TONER","CARTA STAMP","CARTUCCIA","CARTUCCE"))
