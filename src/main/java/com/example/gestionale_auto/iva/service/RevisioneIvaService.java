@@ -173,36 +173,6 @@ public class RevisioneIvaService {
         return result;
     }
 
-    /** Costruisce esclusivamente righe sintetiche per l'anteprima economica; nessuna scrittura. */
-    private List<AnteprimaEconomicaDelegata.Riga> righeAnteprimaEconomica(DocumentoAmministrativo documento) {
-        if (documento.getDatiEstratti() == null || documento.getDatiEstratti().isBlank()) return List.of();
-        ObjectNode root = snapshot(documento.getDatiEstratti());
-        JsonNode riepiloghi = righeIvaDocumento(root);
-        if (!riepiloghi.isArray() || riepiloghi.isEmpty()) return List.of();
-        JsonNode pre = root.path("prevalidazioneMargineN5");
-        List<AnteprimaEconomicaDelegata.Riga> result = new ArrayList<>();
-        String direction = direzioneDocumento(documento, root);
-        for (int i = 0; i < riepiloghi.size(); i++) {
-            JsonNode row = riepiloghi.get(i);
-            String description = descrizioniDettaglioPerRiepilogo(root, row);
-            String category = ClassificazioneEconomicaPreview.categoria(row.path("natura").asText(null), description);
-            boolean uniqueVehicle = !pre.path("veicoloId").asText("").isBlank();
-            boolean provenance = pre.path("provenienzaVerificata").asBoolean(false);
-            boolean noDeduction = pre.path("mancataDetrazioneDocumentata").asBoolean(false);
-            boolean linkedStock = root.path("collegamentoVeicoloStockUnivoco").asBoolean(false)
-                || row.path("collegamentoVeicoloStockUnivoco").asBoolean(false);
-            boolean borne = root.path("costoSostenutoDaMc").asBoolean(false);
-            boolean advance = root.path("riaddebitatoComeAnticipazione").asBoolean(false);
-            boolean voucher = root.path("voucherVerificato").asBoolean(false);
-            result.add(new AnteprimaEconomicaDelegata.Riga(
-                documento.getId(), category, description, direction, row.path("natura").asText(null),
-                dec(row.path("imponibile")), dec(row.path("imposta")),
-                i == 0 ? documento.getTotale() : null,
-                uniqueVehicle, provenance, noDeduction, linkedStock, borne, advance, voucher));
-        }
-        return result;
-    }
-
     @Transactional(readOnly = true)
     public Map<String, Object> dettaglio(Long documentoId) {
         DocumentoAmministrativo documento = carica(documentoId);
