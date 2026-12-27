@@ -109,7 +109,7 @@ public class RevisioneIvaService {
         for (DocumentoAmministrativo documento : documentiPeriodo) {
             if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO || !documentoFiscale(documento.getTipo())) continue;
             items.add(anteprimaDocumento(documento, autos, autoIds, regoleAttive, configurazione));
-            righeEconomiche.addAll(righeAnteprimaEconomica(documento));
+            righeEconomiche.addAll(righeAnteprimaEconomica(documento, regoleAttive));
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal);
@@ -133,42 +133,118 @@ public class RevisioneIvaService {
             || "NON_COHERENTE".equals(x.get("statoQuadratura"))
             || "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
         boolean conteggiQuadraturaCoerenti = items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili;
+        long documentiCoerenti = Math.max(0, items.size() - differenze);
+        result.put("documentiElaborati", items.size());
+        result.put("documentiCoerenti", documentiCoerenti);
+        result.put("documentiConAnomalie", differenze);
         result.put("conteggiQuadraturaCoerenti", conteggiQuadraturaCoerenti);
-        result.put("quadraturaDocumenti", Map.of("totale", items.size(), "confermati", result.get("confermatiStaging"),
-            "daConfermare", result.get("daConfermare"), "coerenti", coerenti, "nonCoerenti", nonCoerenti,
-            "stale", stale, "nonRianalizzabili", nonRianalizzabili, "documentiConDifferenze", differenze,
-            "quadraturaConteggi", conteggiQuadraturaCoerenti,
-            "coerente", conteggiQuadraturaCoerenti));
+        Map<String,Object> auditQuadratura = new LinkedHashMap<>();
+        auditQuadratura.put("totale", items.size());
+        auditQuadratura.put("elaborati", items.size());
+        auditQuadratura.put("confermati", result.get("confermatiStaging"));
+        auditQuadratura.put("daConfermare", result.get("daConfermare"));
+        auditQuadratura.put("coerenti", documentiCoerenti);
+        auditQuadratura.put("nonCoerenti", nonCoerenti);
+        auditQuadratura.put("stale", stale);
+        auditQuadratura.put("nonRianalizzabili", nonRianalizzabili);
+        auditQuadratura.put("documentiConAnomalie", differenze);
+        auditQuadratura.put("statiQuadraturaSommabili", conteggiQuadraturaCoerenti);
+        auditQuadratura.put("rianalisiCompletataNonEquivaleAQuadratura", true);
+        result.put("quadraturaDocumenti", auditQuadratura);
         result.put("nota", "Revisione isolata: i dati non sono registrazioni IVA e non alimentano registri o liquidazioni persistenti.");
         return result;
     }
 
-    /** Costruisce esclusivamente righe sintetiche per l'anteprima economica; nessuna scrittura. */
-    private List<AnteprimaEconomicaDelegata.Riga> righeAnteprimaEconomica(DocumentoAmministrativo documento) {
+    /** Classifica ogni riga economica XML separatamente; importi IVA ripartiti esattamente sul riepilogo sorgente. */
+    private List<AnteprimaEconomicaDelegata.Riga> righeAnteprimaEconomica(DocumentoAmministrativo documento, List<RegolaClassificazioneIva> regoleAttive) {
         if (documento.getDatiEstratti() == null || documento.getDatiEstratti().isBlank()) return List.of();
         ObjectNode root = snapshot(documento.getDatiEstratti());
         JsonNode riepiloghi = righeIvaDocumento(root);
         if (!riepiloghi.isArray() || riepiloghi.isEmpty()) return List.of();
         JsonNode pre = root.path("prevalidazioneMargineN5");
+        JsonNode fields = root.path("campiDocumento");
+        JsonNode linesNode = fields.path("datiBeniServiziCompleti").path("DettaglioLinee");
+        if (linesNode.isMissingNode() || linesNode.isNull()) {
+            JsonNode body = fields.path("xmlCompleto").path("FatturaElettronicaBody");
+            if (body.isArray() && body.size() == 1) body = body.get(0);
+            linesNode = body.path("DatiBeniServizi").path("DettaglioLinee");
+        }
+        List<JsonNode> detailLines = new ArrayList<>();
+        if (linesNode.isArray()) linesNode.forEach(detailLines::add);
+        else if (linesNode.isObject()) detailLines.add(linesNode);
+
         List<AnteprimaEconomicaDelegata.Riga> result = new ArrayList<>();
         String direction = direzioneDocumento(documento, root);
-        for (int i = 0; i < riepiloghi.size(); i++) {
-            JsonNode row = riepiloghi.get(i);
-            String description = descrizioniDettaglioPerRiepilogo(root, row);
-            String category = ClassificazioneEconomicaPreview.categoria(row.path("natura").asText(null), description);
-            boolean uniqueVehicle = !pre.path("veicoloId").asText("").isBlank();
-            boolean provenance = pre.path("provenienzaVerificata").asBoolean(false);
-            boolean noDeduction = pre.path("mancataDetrazioneDocumentata").asBoolean(false);
-            boolean linkedStock = root.path("collegamentoVeicoloStockUnivoco").asBoolean(false)
-                || row.path("collegamentoVeicoloStockUnivoco").asBoolean(false);
-            boolean borne = root.path("costoSostenutoDaMc").asBoolean(false);
-            boolean advance = root.path("riaddebitatoComeAnticipazione").asBoolean(false);
-            boolean voucher = root.path("voucherVerificato").asBoolean(false);
-            result.add(new AnteprimaEconomicaDelegata.Riga(
-                documento.getId(), category, description, direction, row.path("natura").asText(null),
-                dec(row.path("imponibile")), dec(row.path("imposta")),
-                i == 0 ? documento.getTotale() : null,
-                uniqueVehicle, provenance, noDeduction, linkedStock, borne, advance, voucher));
+        String pivaFornitore = "ACQUISTO".equals(direction) ? partitaIvaControparte(root, direction) : null;
+        if ((pivaFornitore == null || pivaFornitore.isBlank()) && "ACQUISTO".equals(direction)
+                && documento.getAnagrafica() != null) pivaFornitore = documento.getAnagrafica().getPartitaIva();
+        boolean documentTotalAssigned = false;
+        for (JsonNode summary : riepiloghi) {
+            List<JsonNode> matching = detailLines.stream().filter(line -> stessaChiaveIva(
+                summary.path("aliquotaIva"), summary.path("natura"),
+                line.has("aliquotaIva") ? line.path("aliquotaIva") : line.path("AliquotaIVA"),
+                line.has("natura") ? line.path("natura") : line.path("Natura"))).toList();
+            BigDecimal summaryTaxable = dec(summary.path("imponibile"));
+            BigDecimal summaryTax = dec(summary.path("imposta"));
+            if (matching.isEmpty()) {
+                String description = Objects.toString(summary.path("riferimentoNormativo").asText(""), "");
+                String category = ClassificazioneEconomicaPreview.categoriaDaRegole(regoleAttive, pivaFornitore, direction, summary.path("natura").asText(null), description);
+                if (category == null) category = ClassificazioneEconomicaPreview.categoria(summary.path("natura").asText(null), description);
+                result.add(new AnteprimaEconomicaDelegata.Riga(documento.getId(), category, description, direction,
+                    summary.path("natura").asText(null), summaryTaxable, summaryTax,
+                    documentTotalAssigned ? null : documento.getTotale(),
+                    !pre.path("veicoloId").asText("").isBlank(), pre.path("provenienzaVerificata").asBoolean(false),
+                    pre.path("mancataDetrazioneDocumentata").asBoolean(false),
+                    root.path("collegamentoVeicoloStockUnivoco").asBoolean(false),
+                    root.path("costoSostenutoDaMc").asBoolean(false),
+                    root.path("riaddebitatoComeAnticipazione").asBoolean(false),
+                    root.path("voucherVerificato").asBoolean(false), pivaFornitore));
+                documentTotalAssigned = true;
+                continue;
+            }
+            BigDecimal totalWeight = matching.stream().map(line -> {
+                    BigDecimal weight = dec(line.has("prezzoTotale") ? line.path("prezzoTotale") : line.path("PrezzoTotale"));
+                    return weight == null ? BigDecimal.ONE : weight.abs();
+                }).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal allocatedTaxable = ZERO;
+            BigDecimal allocatedTax = ZERO;
+            for (int i = 0; i < matching.size(); i++) {
+                JsonNode line = matching.get(i);
+                BigDecimal weight = dec(line.has("prezzoTotale") ? line.path("prezzoTotale") : line.path("PrezzoTotale"));
+                if (weight == null) weight = BigDecimal.ONE;
+                weight = weight.abs();
+                BigDecimal taxablePart;
+                BigDecimal taxPart;
+                if (i == matching.size() - 1) {
+                    taxablePart = summaryTaxable == null ? null : summaryTaxable.subtract(allocatedTaxable);
+                    taxPart = summaryTax == null ? null : summaryTax.subtract(allocatedTax);
+                } else {
+                    BigDecimal denominator = totalWeight.signum() == 0 ? BigDecimal.valueOf(matching.size()) : totalWeight;
+                    BigDecimal numerator = totalWeight.signum() == 0 ? BigDecimal.ONE : weight;
+                    taxablePart = summaryTaxable == null ? null : summaryTaxable.multiply(numerator)
+                        .divide(denominator, 2, RoundingMode.HALF_UP);
+                    taxPart = summaryTax == null ? null : summaryTax.multiply(numerator)
+                        .divide(denominator, 2, RoundingMode.HALF_UP);
+                    if (taxablePart != null) allocatedTaxable = allocatedTaxable.add(taxablePart);
+                    if (taxPart != null) allocatedTax = allocatedTax.add(taxPart);
+                }
+                String description = line.has("descrizione") ? line.path("descrizione").asText("")
+                    : line.path("Descrizione").asText("");
+                String nature = summary.path("natura").asText(null);
+                String category = ClassificazioneEconomicaPreview.categoriaDaRegole(regoleAttive, pivaFornitore, direction, nature, description);
+                if (category == null) category = ClassificazioneEconomicaPreview.categoria(nature, description);
+                result.add(new AnteprimaEconomicaDelegata.Riga(
+                    documento.getId(), category, description, direction, nature, taxablePart, taxPart,
+                    documentTotalAssigned ? null : documento.getTotale(),
+                    !pre.path("veicoloId").asText("").isBlank(), pre.path("provenienzaVerificata").asBoolean(false),
+                    pre.path("mancataDetrazioneDocumentata").asBoolean(false),
+                    root.path("collegamentoVeicoloStockUnivoco").asBoolean(false)
+                        || summary.path("collegamentoVeicoloStockUnivoco").asBoolean(false),
+                    root.path("costoSostenutoDaMc").asBoolean(false),
+                    root.path("riaddebitatoComeAnticipazione").asBoolean(false),
+                    root.path("voucherVerificato").asBoolean(false), pivaFornitore));
+                documentTotalAssigned = true;
+            }
         }
         return result;
     }

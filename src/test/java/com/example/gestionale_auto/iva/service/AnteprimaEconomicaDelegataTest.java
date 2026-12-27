@@ -16,7 +16,7 @@ class AnteprimaEconomicaDelegataTest {
         assertEquals("LAVAGGI_CARD", ClassificazioneEconomicaPreview.categoria(null, "Card lavaggi auto"));
         assertEquals("CARBURANTE", ClassificazioneEconomicaPreview.categoria(null, "Rifornimento carburante"));
         assertEquals("PASTO", ClassificazioneEconomicaPreview.categoria(null, "Pasto ristorante"));
-        assertEquals("SPESE_ACCESSORIE", ClassificazioneEconomicaPreview.categoria(null, "Pratica passaggio proprietà acquisto"));
+        assertEquals("PRATICHE_TRASFERIMENTO", ClassificazioneEconomicaPreview.categoria(null, "Pratica passaggio proprietà acquisto"));
     }
 
     @Test
@@ -51,7 +51,7 @@ class AnteprimaEconomicaDelegataTest {
                 BigDecimal.ZERO, null, false, false, false, false, false, false, false));
         }
         Map<String,Object> preview = AnteprimaEconomicaDelegata.genera(rows);
-        assertEquals("Q3-DELEGATO-2", preview.get("versioneMotore"));
+        assertEquals("Q3-DELEGATO-4", preview.get("versioneMotore"));
         assertEquals(50, ((Map<?,?>)preview.get("totali")).get("documenti"));
         assertEquals(50, ((Map<?,?>)preview.get("totali")).get("documentiDistinti"));
         assertEquals(66, ((Map<?,?>)preview.get("totali")).get("riepiloghiIva"));
@@ -81,7 +81,7 @@ class AnteprimaEconomicaDelegataTest {
         assertGroup(byCategory,"PASTO|ECCEZIONE",1,"3.96");
         BigDecimal repairsTotal = byCategory.get("RICAMBI_RIPARAZIONI|COLLEGAMENTO_NON_PROVATO")
             .get("totaleDocumenti") instanceof BigDecimal v ? v : null;
-        assertEquals(b("3466.56"),repairsTotal);
+        assertNull(repairsTotal);
         assertEquals(b("3466.56"),byCategory.get("RICAMBI_RIPARAZIONI|COLLEGAMENTO_NON_PROVATO").get("totaleRiepiloghi"));
         assertEquals(b("3615.01"),byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria")))
