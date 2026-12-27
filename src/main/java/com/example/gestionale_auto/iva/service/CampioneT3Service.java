@@ -782,14 +782,16 @@ public class CampioneT3Service {
         Pattern pattern=Pattern.compile("(?i)\\b(?:INTESTATARIO(?:\\s+(?:DEL\\s+)?VEICOLO)?|PROPRIETARIO(?:\\s+(?:DEL\\s+)?VEICOLO)?|INTESTATO\\s+A|INTESTATA\\s+A|INTESTAZIONE\\s+A|CLIENTE\\s+INTESTATARIO)\\s*[:=\\-]\\s*([^;|\\n,]+?)(?=\\s+[A-Z]{2}\\d{3}[A-Z]{2}\\b|\\s+[A-HJ-NPR-Z0-9]{17}\\b|[;|,\\n]|$)");
         java.util.regex.Matcher matcher=pattern.matcher(text);
         while(matcher.find()) {
-            String name=matcher.group(1).trim();
+            String name=pulisciIntestatario(matcher.group(1));
             if(!name.isBlank()){names.putIfAbsent(normalizza(name),name);sources.add("DESCRIZIONE_ETICHETTATA");}
         }
         if(d.getAnagrafica()!=null&&d.getAnagrafica().getRuolo()==com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE) {
             String name=d.getAnagrafica().getDenominazione();
+            name=pulisciIntestatario(name);
             if(name!=null&&!name.isBlank()){names.putIfAbsent(normalizza(name),name);sources.add("ANAGRAFICA_CLIENTE");}
         } else if(d.getAnagrafica()!=null&&corrispondeMcDenominazione(d.getAnagrafica().getDenominazione())) {
-            names.putIfAbsent(normalizza(d.getAnagrafica().getDenominazione()),d.getAnagrafica().getDenominazione());
+            String name=pulisciIntestatario(d.getAnagrafica().getDenominazione());
+            names.putIfAbsent(normalizza(name),name);
             sources.add("ANAGRAFICA_M_C");
         }
         boolean conflict=names.size()>1;
@@ -799,6 +801,14 @@ public class CampioneT3Service {
             new ArrayList<>(sources),conflict);
     }
 
+    private String pulisciIntestatario(String value) {
+        if(value==null)return "";
+        return value.replaceAll("(?i)\\b[A-Z]{2}\\d{3}[A-Z]{2}\\b","")
+            .replaceAll("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b","")
+            .replaceAll("(?i)\\b(?:VIN|TELAIO|TARGA)\\b","")
+            .replaceAll("\\s+"," ").trim();
+    }
+
     private void collectNamedValues(JsonNode node,String key,Map<String,String> names,Set<String> sources) {
         if(node==null||node.isNull())return;
         if(node.isObject()) {
@@ -806,7 +816,7 @@ public class CampioneT3Service {
             while(fields.hasNext()) {
                 Map.Entry<String,JsonNode> entry=fields.next();
                 if(entry.getKey().equalsIgnoreCase(key)&&entry.getValue().isValueNode()) {
-                    String value=entry.getValue().asText().trim();
+                    String value=pulisciIntestatario(entry.getValue().asText());
                     if(!value.isBlank()){names.putIfAbsent(normalizza(value),value);sources.add("SNAPSHOT_STRUTTURATO");}
                 } else collectNamedValues(entry.getValue(),key,names,sources);
             }
