@@ -1373,7 +1373,7 @@ public class RevisioneIvaService {
     private Map<String, Object> elaboraRianalisiSnapshot(LocalDate dal, LocalDate al, boolean persisti) {
         validaPeriodo(dal, al);
         int analizzati = 0, corretti = 0, invariati = 0, nonRianalizzabili = 0;
-        int snapshotParserObsoleti = 0, snapshotRianalisiObsoleti = 0, parserVersioniAggiornate = 0, versioniAggiornate = 0, differenzeReali = 0, rumoreTecnico = 0, hashDaAggiornare = 0;
+        int snapshotParserObsoleti = 0, snapshotRianalisiObsoleti = 0, snapshotObsoleti = 0, parserVersioniAggiornate = 0, versioniAggiornate = 0, differenzeReali = 0, rumoreTecnico = 0, hashDaAggiornare = 0;
         int quadratureCoerenti = 0, quadratureNonCoerenti = 0;
         Map<String, Integer> codiciAnomaliaAggregati = new TreeMap<>();
         Map<String, Integer> componentiNonCoerentiAggregati = new TreeMap<>();
@@ -1397,6 +1397,7 @@ public class RevisioneIvaService {
                 boolean versionChanged = parserVersionChanged || snapshotVersionChanged;
                 if (parserVersionChanged) snapshotParserObsoleti++;
                 if (snapshotVersionChanged) snapshotRianalisiObsoleti++;
+                if (versionChanged) snapshotObsoleti++;
 
                 JsonNode beni = fields.path("datiBeniServiziCompleti");
                 JsonNode sourceSummaries = beni.path("DatiRiepilogo");
@@ -1490,12 +1491,15 @@ public class RevisioneIvaService {
         esito.put("modalita", persisti ? "ESECUZIONE" : "ANTEPRIMA_NON_MUTANTE");
         esito.put("modifichePersistite", persisti && corretti > 0);
         esito.put("parserVersioneRichiesta", 4);
-        esito.put("stale", persisti ? Math.max(0, snapshotParserObsoleti - parserVersioniAggiornate) : snapshotParserObsoleti);
+        esito.put("stale", persisti ? Math.max(0, snapshotObsoleti - versioniAggiornate) : snapshotObsoleti);
+        esito.put("snapshotObsoleti", snapshotObsoleti);
         esito.put("snapshotParserObsoleti", snapshotParserObsoleti);
         esito.put("versioneRianalisiSnapshotObsoleta", snapshotRianalisiObsoleti);
         esito.put("versioniAggiornate", versioniAggiornate);
         esito.put("differenzeReali", differenzeReali);
+        esito.put("differenze", differenzeReali);
         esito.put("rumoreTecnicoOrdinamentoFormatoDefault", rumoreTecnico);
+        esito.put("rumoreTecnico", rumoreTecnico);
         esito.put("hashMancantiODiversi", hashDaAggiornare);
         esito.put("quadratureCoerenti", quadratureCoerenti);
         esito.put("quadratureNonCoerenti", quadratureNonCoerenti);
@@ -1504,10 +1508,12 @@ public class RevisioneIvaService {
         esito.put("gruppiIvaNonCoerentiAggregati", gruppiIvaNonCoerentiAggregati);
         esito.put("diagnosticaSenzaDatiPersonali", true);
         esito.put("documentiDaAggiornare", corretti);
+        esito.put("snapshotDaAggiornare", corretti);
+        esito.put("aggiornamentiTecnici", Math.max(0, corretti - differenzeReali));
         esito.put("rianalizzati", persisti ? corretti : 0);
         esito.put("soloSnapshot", true);
         esito.put("nessunaDuplicazione", true);
-        esito.put("nota", "Confronto semantico dei riepiloghi IVA: importi numerici normalizzati, campi testuali normalizzati e righe confrontate come insieme ordinato in modo deterministico. Hash SHA-256 limitato ai riepiloghi IVA; nessun dato identificativo incluso. Non legge né modifica registrazioni, liquidazioni o contabilità.");
+        esito.put("nota", "Semantica: differenze/differenzeReali = variazioni sostanziali dei riepiloghi; rumoreTecnico = sola differenza di ordine/formato/default; snapshotObsoleti/stale = versioni parser o rianalisi da aggiornare; snapshotDaAggiornare = snapshot che richiedono riscrittura tecnica o semantica. Le metriche non sono intercambiabili. Hash SHA-256 limitato ai riepiloghi IVA; nessun dato identificativo incluso. Non legge né modifica registrazioni, liquidazioni o contabilità.");
         return esito;
     }
 
