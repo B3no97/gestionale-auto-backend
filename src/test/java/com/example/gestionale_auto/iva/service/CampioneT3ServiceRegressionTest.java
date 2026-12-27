@@ -55,23 +55,45 @@ class CampioneT3ServiceRegressionTest {
     }
 
     @Test
-    void separaIvaOrdinariaEN5EContaDocumentiDaVerificare() {
+    void fixtureLiveEquivalenteSepara37CandidatiDa8SceltiERiconciliaLaStima() {
         DocumentoAmministrativo ordinary=doc(11,"{\"riepiloghiIva\":[{\"natura\":\"N4\",\"aliquotaIva\":\"22.00\",\"imponibile\":\"1582.45\",\"imposta\":\"348.14\"}],\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DatiRiepilogo\":[{\"Natura\":\"N4\",\"AliquotaIVA\":\"22.00\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\"}]}}}",new BigDecimal("348.14"),new BigDecimal("1900.00"));
         DocumentoAmministrativo n5=doc(12,"{\"riepiloghiIva\":[{\"natura\":\"N5.1\",\"aliquotaIva\":\"0.00\",\"imponibile\":\"325.00\",\"imposta\":\"71.74\"}]}",new BigDecimal("71.74"),new BigDecimal("3600.00"));
         DocumentoAmministrativo unknown=doc(13,"{\"avvisi\":[\"Dati riepilogo incompleti\"]}",BigDecimal.ZERO,new BigDecimal("100.00"));
+        List<DocumentoAmministrativo> candidates=new java.util.ArrayList<>();
+        for(long id=11;id<=47;id++) {
+            DocumentoAmministrativo d=id==11?ordinary:id==12?n5:id==13?unknown:
+                doc(id,"{\"riepiloghiIva\":[{\"aliquotaIVA\":\"22.00\",\"ImponibileImporto\":\"0.00\",\"Imposta\":\"0.00\"}]}",BigDecimal.ZERO,new BigDecimal("10.00"));
+            candidates.add(d);
+        }
         DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
-        when(docs.findById(11L)).thenReturn(Optional.of(ordinary));
-        when(docs.findById(12L)).thenReturn(Optional.of(n5));
-        when(docs.findById(13L)).thenReturn(Optional.of(unknown));
+        when(docs.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
+            LocalDate.of(2026,7,1),LocalDate.of(2026,9,30),DocumentoAmministrativo.Stato.ARCHIVIATO)).thenReturn(candidates);
+        for(DocumentoAmministrativo d:candidates) when(docs.findById(d.getId())).thenReturn(Optional.of(d));
 
         Map<String,Object> preview=service(docs,mock(AutoRepository.class),mock(MovimentoRepository.class))
-            .anteprimaAggregata(List.of(11L,12L,13L));
+            .anteprimaAggregata(List.of(11L,12L,13L,14L,15L,16L,17L,18L),
+                LocalDate.of(2026,7,1),LocalDate.of(2026,9,30));
 
+        assertEquals(37,preview.get("candidatiDisponibili"));
+        assertEquals(8,preview.get("documentiSelezionati"));
         assertEquals(new BigDecimal("348.14"),preview.get("creditoOrdinarioStimato"));
         assertEquals(new BigDecimal("71.74"),preview.get("creditoSospesoStimato"));
-        assertTrue(((Number)preview.get("documentiDaVerificare")).intValue()>0);
+        assertEquals(new BigDecimal("0.00"),preview.get("ivaDaVerificareStimata"));
+        assertEquals(new BigDecimal("419.88"),preview.get("totaleIvaRiconciliato"));
+        assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",preview.get("natura"));
         assertEquals(false,preview.get("applicato"));
-        assertEquals("STIMA_NON_FISCALE",preview.get("natura"));
+        assertEquals(true,preview.get("nessunaValidazioneFiscale"));
+        assertEquals(8,((List<?>)preview.get("dettaglioIva")).stream().map(row->((Map<?,?>)row).get("documentoId")).distinct().count());
+    }
+
+    @Test
+    void rifiutaCampioneConMenoDiOttoIDDuplicatiOFuoriPeriodo() {
+        DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
+        CampioneT3Service service=service(docs,mock(AutoRepository.class),mock(MovimentoRepository.class));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->service.anteprimaAggregata(List.of(1L,2L,3L,4L,5L,6L,7L),LocalDate.of(2026,7,1),LocalDate.of(2026,9,30)));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->service.anteprimaAggregata(List.of(1L,2L,3L,4L,5L,6L,7L,7L),LocalDate.of(2026,7,1),LocalDate.of(2026,9,30)));
     }
 
     @Test
