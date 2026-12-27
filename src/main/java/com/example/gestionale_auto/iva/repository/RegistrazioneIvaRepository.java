@@ -15,6 +15,8 @@ public interface RegistrazioneIvaRepository extends JpaRepository<RegistrazioneI
 
     boolean existsByDocumentoIdAndStatoNot(Long documentoId, StatoRegistrazioneIva stato);
 
+    boolean existsByDocumentoIdAndStatoNotIn(Long documentoId, java.util.Collection<StatoRegistrazioneIva> stati);
+
     @EntityGraph(attributePaths = {"documento", "righe"})
     List<RegistrazioneIva> findAllByOrderByDataRegistrazioneDescIdDesc();
 
