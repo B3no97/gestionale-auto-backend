@@ -93,6 +93,20 @@ class ClassificazioneEconomicaDocumentoFixtureTest {
     }
 
     @Test
+    void termineGenericoAgenziaNonSovrascriveDescrittoreSpecifico() throws Exception {
+        String xml = """
+            <FatturaElettronica><FatturaElettronicaHeader><CedentePrestatore><DatiAnagrafici><Anagrafica>
+              <Denominazione>Servizi agenzia anonima</Denominazione>
+            </Anagrafica></DatiAnagrafici></CedentePrestatore></FatturaElettronicaHeader>
+            <FatturaElettronicaBody><DatiBeniServizi>
+              <DettaglioLinee><Descrizione>Stampante multifunzione e toner</Descrizione><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
+              <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA></DatiRiepilogo>
+            </DatiBeniServizi></FatturaElettronicaBody></FatturaElettronica>
+            """;
+        assertEquals("STAMPANTE", classify(xml).categoria());
+    }
+
+    @Test
     void ricambiMaterialiEManodoperaSonoAggregatiNelDocumento() throws Exception {
         String xml = """
             <FatturaElettronica><FatturaElettronicaHeader><CedentePrestatore><DatiAnagrafici><Anagrafica>
