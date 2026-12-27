@@ -405,13 +405,23 @@ public class ArchiviazioneDocumentiService {
         }
 
         String origine = "IMPORTAZIONE_STORICA_NON_CLASSIFICATA";
-        String batchRilevato = null;
+        Set<String> origini = new TreeSet<>();
+        Set<String> batches = new TreeSet<>();
+        boolean batchMancante = false;
         String percorsoEntry = null;
         for (ImportazioneDocumentale q : queue) {
             String[] metadata = metadataCoda(q);
-            if ("ZIP".equals(metadata[0])) origine = "ZIP";
-            if (metadata[1] != null && !metadata[1].isBlank()) batchRilevato = metadata[1];
+            origini.add(metadata[0] == null || metadata[0].isBlank()
+                ? "IMPORTAZIONE_STORICA_NON_CLASSIFICATA" : metadata[0]);
+            if (metadata[1] != null && !metadata[1].isBlank()) batches.add(metadata[1]);
+            else batchMancante = true;
             if (metadata.length > 2 && metadata[2] != null && !metadata[2].isBlank()) percorsoEntry = metadata[2];
+        }
+        if (origini.size() > 1) blocchi.add("Il documento ha provenienze di importazione miste: verificare manualmente prima di archiviare.");
+        origine = origini.contains("ZIP") && origini.size() == 1 ? "ZIP" : "IMPORTAZIONE_STORICA_NON_CLASSIFICATA";
+        String batchRilevato = batches.size() == 1 && !batchMancante ? batches.iterator().next() : null;
+        if (batches.size() > 1 || (batchMancante && !batches.isEmpty())) {
+            blocchi.add("Gli elementi di coda collegati riportano batch ZIP mancanti o discordanti: archiviazione batch bloccata.");
         }
         if ("IMPORTAZIONE_STORICA_NON_CLASSIFICATA".equals(origine)) {
             avvisi.add("Provenienza ZIP/batch non presente nei metadati storici: confrontare manualmente hash SHA-256 e nome/percorso entry con il manifest ZIP originale prima di confermare un batch.");
