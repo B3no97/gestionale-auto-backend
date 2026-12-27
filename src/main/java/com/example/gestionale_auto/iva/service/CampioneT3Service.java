@@ -187,7 +187,7 @@ public class CampioneT3Service {
                         continue;
                     }
                     impostaRiepiloghi=impostaRiepiloghi.add(imposta);
-                    String proposta=propostaRiepilogo(d,root,natura,aliquota);
+                    String proposta=propostaRiepilogo(d,root,natura,aliquota,contesto);
                     switch(proposta) {
                         case "SOSPESO" -> { ivaSospesa=ivaSospesa.add(imposta); if(normalizzaNatura(natura).startsWith("N5"))documentoN5=true; }
                         case "ORDINARIO" -> ivaOrdinaria=ivaOrdinaria.add(imposta);
@@ -218,7 +218,7 @@ public class CampioneT3Service {
             if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO)acquisti=acquisti.add(totale);
             else if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA)vendite=vendite.add(totale);
             if("RIPARAZIONE_MARGINE".equals(contesto)) {
-                BigDecimal margine=dichiarata!=null?dichiarata:dettaglio.stream()
+                BigDecimal margine=dichiarata!=null&&dichiarata.signum()!=0?dichiarata:dettaglio.stream()
                     .filter(row -> Objects.equals(row.get("documentoId"),id))
                     .map(row -> parseDecimal(Objects.toString(row.get("imposta"),"")))
                     .filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add);
@@ -228,7 +228,7 @@ public class CampioneT3Service {
                     "importo",margine,"concorreTotaleIva",false,"fonte","RIEPILOGO_IVA_CANONICO"));
             }
             if("PRATICA_ACQUISTO".equals(contesto)) {
-                BigDecimal margine=dichiarata!=null?dichiarata:dettaglio.stream()
+                BigDecimal margine=dichiarata!=null&&dichiarata.signum()!=0?dichiarata:dettaglio.stream()
                     .filter(row -> Objects.equals(row.get("documentoId"),id))
                     .map(row -> parseDecimal(Objects.toString(row.get("imposta"),"")))
                     .filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add);
@@ -242,7 +242,8 @@ public class CampioneT3Service {
                 Map.entry("contestoEconomico",contesto),Map.entry("impostaDichiarata",Objects.toString(dichiarata,"NON_DISPONIBILE")),
                 Map.entry("concorreTotaleIva",!Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto)),
                 Map.entry("margineLordoComponente", Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto)
-                    ?Objects.toString(dettaglio.stream().filter(row -> Objects.equals(row.get("documentoId"),id))
+                    ?Objects.toString(dichiarata!=null&&dichiarata.signum()!=0?dichiarata:dettaglio.stream()
+                        .filter(row -> Objects.equals(row.get("documentoId"),id))
                         .map(row -> parseDecimal(Objects.toString(row.get("imposta"),"")))
                         .filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add),"0.00"):""),
                 Map.entry("impostaRiepiloghiDeduplicata",impostaRiepiloghi),
@@ -291,9 +292,8 @@ public class CampioneT3Service {
         return row;
     }
 
-    private String propostaRiepilogo(DocumentoAmministrativo d,JsonNode root,String natura,BigDecimal aliquota) {
+    private String propostaRiepilogo(DocumentoAmministrativo d,JsonNode root,String natura,BigDecimal aliquota,String contesto) {
         String n=normalizzaNatura(natura);
-        String contesto=contestoEconomico(d,root);
         if(n.startsWith("N5"))return "SOSPESO";
         if(Set.of("PRATICA_VENDITA","CARBURANTE").contains(contesto))return "SOSPESO";
         if(Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto))return "MARGINE_LORDO";
