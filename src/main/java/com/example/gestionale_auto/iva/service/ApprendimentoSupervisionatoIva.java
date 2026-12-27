@@ -92,7 +92,7 @@ public class ApprendimentoSupervisionatoIva {
             e.setVeicoloId(vehicleId);
             e.setRegimeVeicolo(classification.contains("MARGINE")?"MARGINE":treatment.equals("ORDINARIO")?"ORDINARIO":treatment);
             e.setIntestatarioPratica(first(root.path("intestatarioPratica").asText(""),root.path("campiDocumento").path("intestatarioPratica").asText(""),pre.path("intestatarioPratica").asText("")));
-            e.setCategoria(ClassificazioneEconomicaPreview.categoria(nature,description));
+            e.setCategoria(categoriaEconomicaDocumento(documento, root));
             e.setTrattamento(treatment); e.setClassificazione(classification);
             e.setDetraibilita(decimal(confirmed.path("percentualeDetraibilita")));
             e.setMotivazione(first(revisione.path("motivo").asText(""),"Conferma supervisionata"));
@@ -142,7 +142,7 @@ public class ApprendimentoSupervisionatoIva {
         String piva=Objects.toString(pivaControparte(root,direction),"").replaceAll("\\s","");
         String description=descrizioni(root,nature,rate);
         String normalized=normalizza(description);
-        String category=ClassificazioneEconomicaPreview.categoria(nature,description);
+        String category=categoriaEconomicaDocumento(documento, root);
         Set<String> keywords=new LinkedHashSet<>(paroleChiave(normalized));
         Long vehicleId=longValue(root.path("prevalidazioneMargineN5").path("veicoloId").asText(""));
         String practiceHolder=first(root.path("intestatarioPratica").asText(""),
@@ -407,6 +407,51 @@ public class ApprendimentoSupervisionatoIva {
             || excluded.contains(root.path("statoDocumento").asText("").toUpperCase(Locale.ROOT))
             || excluded.contains(root.path("stato").asText("").toUpperCase(Locale.ROOT));
     }
+    private String categoriaEconomicaDocumento(DocumentoAmministrativo documento, JsonNode root) {
+        JsonNode fields=root.path("campiDocumento");
+        StringBuilder supplier=new StringBuilder();
+        if(documento.getAnagrafica()!=null && documento.getAnagrafica().getDenominazione()!=null)
+            supplier.append(documento.getAnagrafica().getDenominazione()).append(' ');
+        appendText(supplier,fields.path("cedentePrestatore").path("denominazione"));
+        appendText(supplier,fields.path("fornitore").path("denominazione"));
+        appendText(supplier,fields.path("xmlCompleto").path("FatturaElettronicaHeader")
+            .path("CedentePrestatore").path("DatiAnagrafici").path("Anagrafica").path("Denominazione"));
+        if(documento.getDescrizione()!=null) supplier.append(' ').append(documento.getDescrizione());
+
+        JsonNode lines=fields.path("datiBeniServiziCompleti").path("DettaglioLinee");
+        if(lines.isMissingNode()||lines.isNull()){
+            JsonNode body=fields.path("xmlCompleto").path("FatturaElettronicaBody");
+            if(body.isArray()&&body.size()==1)body=body.get(0);
+            lines=body.path("DatiBeniServizi").path("DettaglioLinee");
+        }
+        StringBuilder descriptions=new StringBuilder();
+        Set<String> natures=new LinkedHashSet<>();
+        if(lines.isArray()) for(JsonNode line:lines){
+            appendText(descriptions,line.has("descrizione")?line.path("descrizione"):line.path("Descrizione"));
+            String n=line.has("natura")?line.path("natura").asText(""):line.path("Natura").asText("");
+            if(!n.isBlank())natures.add(n);
+        } else if(lines.isObject()){
+            appendText(descriptions,lines.has("descrizione")?lines.path("descrizione"):lines.path("Descrizione"));
+            String n=lines.has("natura")?lines.path("natura").asText(""):lines.path("Natura").asText("");
+            if(!n.isBlank())natures.add(n);
+        }
+        JsonNode summaries=root.path("riepiloghiIva");
+        if(!summaries.isArray()||summaries.isEmpty())summaries=fields.path("riepiloghiIva");
+        if(summaries.isArray())for(JsonNode summary:summaries){
+            appendText(descriptions,summary.path("riferimentoNormativo"));
+            String n=summary.path("natura").asText("");
+            if(!n.isBlank())natures.add(n);
+        }
+        return ClassificazioneEconomicaPreview.classificaDocumento(supplier.toString(),descriptions.toString(),natures).categoria();
+    }
+
+    private void appendText(StringBuilder target,JsonNode value){
+        if(value!=null&&!value.isMissingNode()&&!value.isNull()){
+            String text=value.asText("");
+            if(!text.isBlank())target.append(' ').append(text);
+        }
+    }
+
     private boolean autorizzatoApprendimento(String user){
         Set<String> allowed=Arrays.stream(Objects.toString(utentiAutorizzati,"").split(",")).map(String::trim).filter(x->!x.isBlank()).collect(Collectors.toSet());
         if(allowed.isEmpty()&&approvatoreUsername!=null&&!approvatoreUsername.isBlank())allowed=Set.of(approvatoreUsername.trim());
