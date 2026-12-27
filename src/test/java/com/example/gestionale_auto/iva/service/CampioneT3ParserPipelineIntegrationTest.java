@@ -154,8 +154,10 @@ class CampioneT3ParserPipelineIntegrationTest {
             "Agenzia pratiche","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,"20.73","4.56","25.29",null,true);
         DocumentoAmministrativo conflict=parsed(24,"Pratica acquisto trasferimento proprietà - Intestatario: M&C AUTO S.N.C.; Proprietario: Cliente Test",
             "Agenzia pratiche","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,"20.73","4.56","25.29",null,true);
+        DocumentoAmministrativo incoherent=parsed(26,"Servizi amministrativi generici","Officina","M&C AUTO S.N.C.",
+            AnagraficaAmministrativa.Ruolo.FORNITORE,"20.73","4.56","25.29",null,true);
         DocumentoAmministrativoRepository documents=mock(DocumentoAmministrativoRepository.class);
-        for(DocumentoAmministrativo d:List.of(unknown,ordinary,multiple,absent,conflict))when(documents.findById(d.getId())).thenReturn(Optional.of(d));
+        for(DocumentoAmministrativo d:List.of(unknown,ordinary,multiple,absent,conflict,incoherent))when(documents.findById(d.getId())).thenReturn(Optional.of(d));
         Auto second=new Auto();second.setId(901L);second.setMarca("TEST");second.setModello("ALTRO");second.setNumeroTelaio("WVWZZZ1JZXW000001");second.setStato(Auto.StatoAuto.Disponibile);
         com.fasterxml.jackson.databind.node.ObjectNode absentRoot=(com.fasterxml.jackson.databind.node.ObjectNode)mapper.readTree(absent.getDatiEstratti());
         ((com.fasterxml.jackson.databind.node.ObjectNode)absentRoot.path("veicolo")).put("targa","BB123CC");
@@ -186,6 +188,11 @@ class CampioneT3ParserPipelineIntegrationTest {
         Map<String,Object> conflictDetail=service.dettaglio(24L);
         assertEquals("DA_VERIFICARE",conflictDetail.get("classificazioneProposta"));
         assertTrue(((List<?>)((Map<?,?>)conflictDetail.get("diagnosticaAnteprima")).get("motivi")).contains("INTESTATARIO_CONFLITTUALE"));
+
+        Map<String,Object> incoherentDetail=service.dettaglio(26L);
+        assertEquals("DA_VERIFICARE",incoherentDetail.get("classificazioneProposta"));
+        assertTrue(((List<?>)((Map<?,?>)incoherentDetail.get("diagnosticaAnteprima")).get("motivi"))
+            .contains("DESCRIZIONE_NON_COHERENTE_CON_PROPOSTA"));
     }
 
 }
