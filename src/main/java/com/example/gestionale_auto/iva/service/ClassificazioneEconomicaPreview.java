@@ -14,11 +14,11 @@ public final class ClassificazioneEconomicaPreview {
         if ("N5".equals(n)) return "VEICOLO_N5";
 
         Set<String> categorie = new LinkedHashSet<>();
-        if (contiene(d, "riparaz", "manodopera", "officina", "ricambio", "pneumatic", "carrozzer", "tagliando"))
+        if (contiene(d, "RIPARAZ", "MANODOPERA", "OFFICINA", "RICAMBIO", "PNEUMATIC", "CARROZZER", "TAGLIANDO"))
             categorie.add("RIPARAZIONI");
-        if (contiene(d, "spese accessorie", "trasporto", "trasferimento", "provvig", "commission", "passaggio proprieta"))
+        if (contiene(d, "SPESE ACCESSORIE", "TRASPORTO", "TRASFERIMENTO", "PROVVIG", "COMMISSION", "PASSAGGIO PROPRIETA"))
             categorie.add("SPESE_ACCESSORIE");
-        if (contiene(d, "autovettura", "autocarro", "automobile", "veicolo usato", "acquisto veicolo", "vendita veicolo"))
+        if (contiene(d, "AUTOVETTURA", "AUTOCARRO", "AUTOMOBILE", "VEICOLO USATO", "ACQUISTO VEICOLO", "VENDITA VEICOLO"))
             categorie.add("VEICOLO_NON_N5");
 
         if (categorie.size() > 1) return "MISTO_DA_VERIFICARE";
