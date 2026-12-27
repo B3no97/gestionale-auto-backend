@@ -654,7 +654,7 @@ public class ImportazioneDocumentoService {
                 righeConTipoCessione.add(detail);
             }
         }
-        result.put("versione", 3);
+        result.put("versione", 4);
         result.put("numeroRiepiloghi", riepiloghi.size());
         result.put("numeroRigheDettaglio", righe.size());
         result.put("numeroRigheDettaglioConPrezzoTotale", righeValide);
