@@ -329,7 +329,7 @@ public class CampioneT3Service {
         String categoria=economica.categoria();
         if("CARBURANTE".equals(categoria)&&"ACQUISTO".equals(direzione))return "CARBURANTE";
         if("PRATICHE_TRASFERIMENTO".equals(categoria)&&veicoloUnivoco) {
-            if("ACQUISTO".equals(direzione))return "PRATICA_ACQUISTO";
+            if("ACQUISTO".equals(direzione)&&veicoloInStock)return "PRATICA_ACQUISTO";
             if("VENDITA".equals(direzione))return "PRATICA_VENDITA";
         }
         if("RICAMBI_RIPARAZIONI".equals(categoria)&&"ACQUISTO".equals(direzione)&&veicoloInStock)
