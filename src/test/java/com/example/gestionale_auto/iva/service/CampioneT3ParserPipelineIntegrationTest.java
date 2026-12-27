@@ -151,8 +151,12 @@ class CampioneT3ParserPipelineIntegrationTest {
         DocumentoAmministrativoRepository documents=mock(DocumentoAmministrativoRepository.class);
         for(DocumentoAmministrativo d:List.of(unknown,ordinary,multiple,absent))when(documents.findById(d.getId())).thenReturn(Optional.of(d));
         Auto second=new Auto();second.setId(901L);second.setMarca("TEST");second.setModello("ALTRO");second.setNumeroTelaio("WVWZZZ1JZXW000001");second.setStato(Auto.StatoAuto.Disponibile);
+        com.fasterxml.jackson.databind.node.ObjectNode absentRoot=(com.fasterxml.jackson.databind.node.ObjectNode)mapper.readTree(absent.getDatiEstratti());
+        ((com.fasterxml.jackson.databind.node.ObjectNode)absentRoot.path("veicolo")).put("targa","BB123CC");
+        absent.setDatiEstratti(mapper.writeValueAsString(absentRoot));
         AutoRepository autos=mock(AutoRepository.class);
         when(autos.findByTargaIgnoreCase("AA123BB")).thenReturn(Optional.of(stock()));
+        when(autos.findByTargaIgnoreCase("BB123CC")).thenReturn(Optional.empty());
         when(autos.findByNumeroTelaioIgnoreCase("WVWZZZ1JZXW000001")).thenReturn(Optional.of(second));
         CampioneT3Service service=new CampioneT3Service(documents,autos,mock(MovimentoRepository.class),mapper,mock(EsempioApprendimentoIvaRepository.class));
 
