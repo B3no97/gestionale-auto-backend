@@ -51,6 +51,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/vetrina/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/sitemap.xml").permitAll()
+                // Audit anomalie disponibile agli utenti autenticati, mai esposto pubblicamente.
+                .requestMatchers(HttpMethod.GET, "/api/audit/anomalie").authenticated()
                 .anyRequest().authenticated()
             )
             
