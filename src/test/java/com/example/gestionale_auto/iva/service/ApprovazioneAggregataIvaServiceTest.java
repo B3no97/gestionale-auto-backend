@@ -135,7 +135,7 @@ class ApprovazioneAggregataIvaServiceTest {
             "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.21", "motivo", "Perimetro incompleto")));
         assertThrows(ResponseStatusException.class, () -> service.approva(Map.of(
             "dal", dal.toString(), "al", al.toString(), "documentoIds", preview.get("documentoIds"),
-            "snapshotHash", "hash-obsoleto", "motivo", "Hash non valido")));
+            "snapshotHash", "hash-obsoleto", "versioneContratto", "2026-12-27.21", "motivo", "Hash non valido")));
     }
 
     @Test
