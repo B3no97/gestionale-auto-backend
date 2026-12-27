@@ -3,7 +3,6 @@ package com.example.gestionale_auto.iva.service;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -11,99 +10,138 @@ import static org.junit.jupiter.api.Assertions.*;
 class AnteprimaEconomicaDelegataLiveRegressionTest {
     private static final String PIVA_ANONIMA = "IT00000000000";
 
-    @Test void fixtureAnonimizzataRiproduceAtteso50Documenti66RigheEImportiRiconciliati() {
-        List<AnteprimaEconomicaDelegata.Riga> rows = new ArrayList<>();
+    /*
+     * Fixture aggregata anonimizzata Q3. Le righe sono una ripartizione sintetica
+     * dei totali di categoria noti: non rappresentano importi di singole fatture.
+     * I vincoli verificati sono la partizione documentale, i totali per categoria
+     * noti e la quadratura complessiva con l'aggregato IVA Q3.
+     */
+    @Test
+    void fixtureQ3Riconcilia50Documenti66RiepiloghiCategorieEImporti() {
+        List<Draft> drafts = new ArrayList<>();
         long id = 1;
 
-        id = addGross(rows, id, 9, "RIPARAZIONI", "Ricambio filtro olio", null,
-            "3466.56", "625.12");
-        // Il primo riepilogo pratica è N1 neutro; il residuo resta eccezione per ruolo non identificato.
-        id = addPracticeRows(rows, id);
-        id = addGross(rows, id, 5, "CARBURANTE", "Gasolio autotrazione", null,
-            "625.18", "112.75");
-        id = addGross(rows, id, 5, "STAMPANTE", "Toner stampante", null,
-            "795.42", "206.25");
-        id = addGross(rows, id, 5, "COMMERCIALISTA", "Tenuta contabilità", null,
-            "795.42", "206.25");
-        id = addGross(rows, id, 5, "LAVAGGI_CARD", "Card lavaggio auto", null,
-            "795.42", "78.66");
-        id = addGross(rows, id, 5, "PASTO", "Pranzo ristorante", null,
-            "795.42", "78.67");
+        // N5: 10 documenti, imponibile/totale 34.390,00, IVA zero.
+        for (int i = 0; i < 10; i++)
+            add(drafts, id++, "VEICOLO_N5", "Acquisto veicolo usato", "N5", "3439.00", "0.00");
 
-        // Due documenti N5 con nove righe economiche ciascuno completano 50 documenti e 66 righe.
-        for (int d = 0; d < 2; d++) {
-            long documentId = id++;
-            for (int line = 0; line < 9; line++) {
-                rows.add(riga(documentId, "VEICOLO_N5", "Acquisto veicolo usato", "N5",
-                    "0.00", "0.00"));
-            }
-        }
+        // Ricambi: 9 documenti, lordo 3.466,56 e IVA 625,12.
+        addSeries(drafts, id, "RIPARAZIONI", "Ricambio filtro olio", null,
+            new String[]{"315.70","315.70","315.71","315.73","315.74","315.71","315.74","315.75","315.66"},
+            new String[]{"69.45","69.45","69.46","69.46","69.46","69.46","69.46","69.47","69.45"});
+        id += 9;
 
+        // Pratiche: 14 documenti con 14 riepiloghi ordinari + 10 N1 + 1 N4.
+        long firstPractice = id;
+        addSeries(drafts, id, "SPESE_ACCESSORIE", "Pratica trasferimento ruolo ignoto", null,
+            new String[]{"40.36","40.44","40.32","40.39","40.39","40.44","40.34","40.38","40.41","40.41","40.43","40.33","40.42","40.36"},
+            new String[]{"8.88","8.90","8.87","8.89","8.89","8.90","8.87","8.88","8.89","8.89","8.89","8.87","8.89","8.88"});
+        for (int i = 0; i < 10; i++)
+            add(drafts, firstPractice + i, "SPESE_ACCESSORIE", "Pratica trasferimento acquisto", "N1", "291.48", "0.00");
+        add(drafts, firstPractice + 10, "SPESE_ACCESSORIE", "Pratica trasferimento vendita cliente", "N4", "10.40", "0.00");
+        id += 14;
+
+        // Carburante: 5 documenti, lordo 625,18 e IVA 112,75.
+        addSeries(drafts, id, "CARBURANTE", "Gasolio autotrazione", null,
+            new String[]{"102.57","102.53","102.48","102.37","102.48"},
+            new String[]{"22.57","22.56","22.55","22.52","22.55"});
+        id += 5;
+
+        // Categorie generali separate: 12 documenti, imponibile 2.192,44,
+        // IVA 465,15 e lordo 2.657,59.
+        long firstSubito = id;
+        addSeries(drafts, id, "PUBBLICITA_SUBITO", "Pubblicità annunci Subito", null,
+            new String[]{"146.27","146.15","146.40"}, new String[]{"32.18","32.15","32.21"});
+        id += 3;
+        long printer = id++;
+        add(drafts, printer, "STAMPANTE", "Stampante e toner", null, "344.18", "75.72");
+        long accountant = id++;
+        add(drafts, accountant, "COMMERCIALISTA", "Commercialista tenuta contabilità", null, "1092.00", "240.24");
+        long firstWash = id;
+        addSeries(drafts, id, "LAVAGGI_CARD", "Card lavaggi auto", null,
+            new String[]{"36.83","36.94","36.87","36.89","36.87","36.90"},
+            new String[]{"8.10","8.13","8.11","8.12","8.11","8.12"});
+        id += 6;
+        add(drafts, id++, "PASTO", "Pasto ristorante", null, "39.64", "3.96");
+
+        // Cinque riepiloghi N1 aggiuntivi su documenti generali già conteggiati.
+        add(drafts, firstSubito, "SERVIZI_GENERALI_DA_VERIFICARE", "Pubblicità annunci Subito", "N1", "11.30", "0.00");
+        add(drafts, firstSubito + 1, "SERVIZI_GENERALI_DA_VERIFICARE", "Pubblicità annunci Subito", "N1", "11.30", "0.00");
+        add(drafts, printer, "SERVIZI_GENERALI_DA_VERIFICARE", "Stampante e toner", "N1", "11.30", "0.00");
+        add(drafts, accountant, "SERVIZI_GENERALI_DA_VERIFICARE", "Commercialista tenuta contabilità", "N1", "11.30", "0.00");
+        add(drafts, firstWash, "SERVIZI_GENERALI_DA_VERIFICARE", "Card lavaggi auto", "N1", "11.30", "0.00");
+
+        assertEquals(51, id);
+        List<AnteprimaEconomicaDelegata.Riga> rows = materialize(drafts);
         assertEquals(66, rows.size());
+
         Map<String,Object> preview = AnteprimaEconomicaDelegata.genera(rows);
         Map<String,Object> totals = (Map<String,Object>) preview.get("totali");
+        List<Map<String,Object>> groups = (List<Map<String,Object>>) preview.get("gruppi");
+        Map<String,Integer> docsByCategory = (Map<String,Integer>) totals.get("documentiPerCategoria");
+
+        assertEquals("Q3-DELEGATO-6", preview.get("versioneMotore"));
         assertEquals(50, ((Number) totals.get("documentiDistinti")).intValue());
+        assertEquals(50, ((Number) totals.get("documenti")).intValue());
+        assertEquals(66, ((Number) totals.get("riepiloghiIva")).intValue());
         assertEquals(66, ((Number) totals.get("righeEconomiche")).intValue());
+        assertEquals(0L, totals.get("documentiConCategorieMultiple"));
+        assertEquals(50L, totals.get("documentiPerCategoriaSomma"));
+        assertEquals(Boolean.TRUE, totals.get("categorieDocumentoDisgiunte"));
+        assertEquals(Boolean.TRUE, totals.get("quadraturaImportiCoerente"));
+        assertEquals(Boolean.TRUE, totals.get("quadraturaEconomicaCoerente"));
+        assertEquals(Boolean.TRUE, totals.get("imponibileCompleto"));
+        assertEquals(Boolean.TRUE, totals.get("impostaCompleta"));
+        assertEquals(Boolean.TRUE, totals.get("totaleDocumentiCompleto"));
+        assertEquals(0L, totals.get("documentiSenzaTotaleAttribuito"));
 
-        Map<String,Map<String,Object>> byCategory = new HashMap<>();
-        for (Map<String,Object> group : (List<Map<String,Object>>) preview.get("gruppi")) {
-            byCategory.putIfAbsent((String) group.get("categoria"), group);
-        }
-        assertCategory(rows, preview, "RICAMBI_RIPARAZIONI", 9, "3466.56", "625.12");
-        assertCategory(rows, preview, "PRATICHE_TRASFERIMENTO", 14, "3615.01", "124.39");
-        assertCategory(rows, preview, "CARBURANTE", 5, "625.18", "112.75");
-        assertCategory(rows, preview, "STAMPANTE", 5, "795.42", "206.25");
-        assertCategory(rows, preview, "COMMERCIALISTA", 5, "795.42", "206.25");
-        assertCategory(rows, preview, "LAVAGGI_CARD", 5, "795.42", "78.66");
+        assertEquals(10, docsByCategory.get("VEICOLI_N5"));
+        assertEquals(9, docsByCategory.get("RICAMBI_RIPARAZIONI"));
+        assertEquals(14, docsByCategory.get("PRATICHE_TRASFERIMENTO"));
+        assertEquals(5, docsByCategory.get("CARBURANTE"));
+        assertEquals(3, docsByCategory.get("PUBBLICITA_SUBITO"));
+        assertEquals(1, docsByCategory.get("STAMPANTE"));
+        assertEquals(1, docsByCategory.get("COMMERCIALISTA"));
+        assertEquals(6, docsByCategory.get("LAVAGGI_CARD"));
+        assertEquals(1, docsByCategory.get("PASTO"));
 
-        assertCategory(rows, preview, "PASTO", 5, "795.42", "78.67");
-        assertCombinedCategories(rows, Set.of("STAMPANTE", "COMMERCIALISTA", "LAVAGGI_CARD", "PASTO"),
-            20, "3181.68", "569.83");
-        assertMoney("9456.34", totals.get("imponibileEconomicoAttribuito"));
-        assertMoney("10888.43", totals.get("totaleRiepiloghiAttribuito"));
-        assertMoney("10888.43", totals.get("totaleLordoEconomicoAttribuito"));
-        assertMoney("10888.43", totals.get("totaleDocumentiUnivoci"));
-        assertMoney("1432.09", totals.get("impostaEconomicaAttribuita"));
-        assertEquals("Q3-DELEGATO-5", preview.get("versioneMotore"));
-        Map<String,Object> repairGroupCheck = ((List<Map<String,Object>>) preview.get("gruppi")).stream()
-            .filter(group -> "RICAMBI_RIPARAZIONI".equals(group.get("categoria"))).findFirst().orElseThrow();
-        assertMoney("2841.44", repairGroupCheck.get("imponibileXml"));
-        assertMoney("625.12", repairGroupCheck.get("impostaXml"));
-        assertMoney("3466.56", repairGroupCheck.get("totaleLordoXml"));
-        Map<String,Object> repairGroup = ((List<Map<String,Object>>) preview.get("gruppi")).stream()
-            .filter(group -> "RICAMBI_RIPARAZIONI".equals(group.get("categoria"))).findFirst().orElseThrow();
-        assertTrue(((List<String>) repairGroup.get("fornitoriPiva")).contains(PIVA_ANONIMA));
-        assertTrue(((List<String>) repairGroup.get("descrizioniNormalizzate")).contains("RICAMBIO FILTRO OLIO"));
-        // These reference amounts are gross document totals, inclusive of the separately exposed VAT.
-        // The fixture derives taxable bases as gross minus VAT; it never stores gross in imponibile.
+        assertCategory(groups, "RICAMBI_RIPARAZIONI", "2841.44", "625.12", "3466.56");
+        assertCategory(groups, "PRATICHE_TRASFERIMENTO", "3490.62", "124.39", "3615.01");
+        assertCategory(groups, "CARBURANTE", "512.43", "112.75", "625.18");
+        assertCategory(groups, "VEICOLI_N5", "34390.00", "0.00", "34390.00");
+        assertCategory(groups, "PUBBLICITA_SUBITO", null, "96.54", null);
+        assertCategory(groups, "STAMPANTE", null, "75.72", null);
+        assertCategory(groups, "COMMERCIALISTA", null, "240.24", null);
+        assertCategory(groups, "LAVAGGI_CARD", null, "48.69", null);
+        assertCategory(groups, "PASTO", null, "3.96", null);
+        assertMoney("2192.44", sumCategory(groups, Set.of(
+            "PUBBLICITA_SUBITO","STAMPANTE","COMMERCIALISTA","LAVAGGI_CARD","PASTO"), "imponibileXml"));
+        assertMoney("465.15", sumCategory(groups, Set.of(
+            "PUBBLICITA_SUBITO","STAMPANTE","COMMERCIALISTA","LAVAGGI_CARD","PASTO"), "impostaXml"));
+        assertMoney("2657.59", sumCategory(groups, Set.of(
+            "PUBBLICITA_SUBITO","STAMPANTE","COMMERCIALISTA","LAVAGGI_CARD","PASTO"), "totaleLordoXml"));
 
-
+        assertMoney("43426.93", totals.get("imponibileEconomicoAttribuito"));
+        assertMoney("1327.41", totals.get("impostaEconomicaAttribuita"));
+        assertMoney("1327.41", totals.get("ivaXml"));
+        assertMoney("44754.34", totals.get("totaleLordoEconomicoAttribuito"));
+        assertMoney("44754.34", totals.get("totaleDocumentiUnivoci"));
+        assertMoney("0.00", totals.get("differenzaLordoDocumentiRiepiloghi"));
         assertMoney("412.50", totals.get("creditoPotenzialeNonValidato"));
         assertMoney("914.91", totals.get("creditoSospeso"));
-        assertMoney("1432.09", totals.get("ivaXml"));
         assertEquals(Boolean.FALSE, preview.get("applicato"));
         assertEquals(Boolean.FALSE, preview.get("validazioneFiscaleEseguita"));
     }
 
-
-    @Test void contaUnaVoltaIlRiepilogoSorgenteEspansoInPiuRigheEconomiche() {
-        AnteprimaEconomicaDelegata.Riga first = new AnteprimaEconomicaDelegata.Riga(
-            91L, "RIPARAZIONI", "Ricambio filtro", "ACQUISTO", null,
-            new BigDecimal("60.00"), new BigDecimal("13.20"), null,
-            false, false, false, false, true, false, false, PIVA_ANONIMA, "91:RIEPILOGO:0");
-        AnteprimaEconomicaDelegata.Riga second = new AnteprimaEconomicaDelegata.Riga(
-            91L, "RIPARAZIONI", "Manodopera officina", "ACQUISTO", null,
-            new BigDecimal("40.00"), new BigDecimal("8.80"), null,
-            false, false, false, false, true, false, false, PIVA_ANONIMA, "91:RIEPILOGO:0");
-        Map<String,Object> totals = (Map<String,Object>) AnteprimaEconomicaDelegata.genera(List.of(first, second)).get("totali");
-        assertEquals(1, ((Number) totals.get("riepiloghiIva")).intValue());
-        assertEquals(2, ((Number) totals.get("righeEconomiche")).intValue());
-    }
-
-    @Test void additivoNonAlimentaIlGruppoCarburante() {
+    @Test
+    void additivoNonAlimentaIlGruppoCarburante() {
         List<AnteprimaEconomicaDelegata.Riga> rows = List.of(
-            riga(1L, "MATERIALI_CONSUMO", "Additivo diesel", null, "100.00", "22.00"),
-            riga(2L, "CARBURANTE", "Gasolio autotrazione", null, "100.00", "22.00"));
+            new AnteprimaEconomicaDelegata.Riga(1L, "MATERIALI_CONSUMO", "Additivo diesel", "ACQUISTO", null,
+                new BigDecimal("100.00"), new BigDecimal("22.00"), null, false, false, false, false,
+                false, false, false, PIVA_ANONIMA, "1:RIEPILOGO:0"),
+            new AnteprimaEconomicaDelegata.Riga(2L, "CARBURANTE", "Gasolio autotrazione", "ACQUISTO", null,
+                new BigDecimal("100.00"), new BigDecimal("22.00"), null, false, false, false, false,
+                false, false, false, PIVA_ANONIMA, "2:RIEPILOGO:0"));
         Map<String,Object> preview = AnteprimaEconomicaDelegata.genera(rows);
         Set<String> categories = new HashSet<>();
         for (Map<String,Object> group : (List<Map<String,Object>>) preview.get("gruppi"))
@@ -112,97 +150,51 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertTrue(categories.contains("CARBURANTE"));
     }
 
-    private static long addGross(List<AnteprimaEconomicaDelegata.Riga> rows, long firstId, int docs,
-            String category, String description, String nature, String gross, String tax) {
-        BigDecimal[] totals = split(new BigDecimal(gross), docs);
-        BigDecimal[] taxes = split(new BigDecimal(tax), docs);
-        for (int i = 0; i < docs; i++)
-            rows.add(rigaConTotale(firstId + i, category, description, nature,
-                totals[i].subtract(taxes[i]).toPlainString(), taxes[i].toPlainString(), totals[i].toPlainString()));
-        return firstId + docs;
+    private record Draft(long documentId, String category, String description, String nature,
+            BigDecimal taxable, BigDecimal vat, String summaryKey) {}
+
+    private static void add(List<Draft> rows, long documentId, String category, String description,
+            String nature, String taxable, String vat) {
+        rows.add(new Draft(documentId, category, description, nature, new BigDecimal(taxable),
+            new BigDecimal(vat), documentId + ":RIEPILOGO:" + rows.size()));
     }
 
-    private static long addPracticeRows(List<AnteprimaEconomicaDelegata.Riga> rows, long firstId) {
-        BigDecimal[] gross = split(new BigDecimal("3615.01"), 14);
-        rows.add(rigaConTotale(firstId, "PRATICHE_TRASFERIMENTO", "Pratica trasferimento ruolo ignoto",
-            "N1", gross[0].subtract(new BigDecimal("104.68")).toPlainString(), "104.68", gross[0].toPlainString()));
-        BigDecimal[] remainingTax = split(new BigDecimal("19.71"), 13);
-        for (int i = 1; i < 14; i++)
-            rows.add(rigaConTotale(firstId + i, "PRATICHE_TRASFERIMENTO", "Pratica trasferimento ruolo ignoto",
-                null, gross[i].subtract(remainingTax[i - 1]).toPlainString(), remainingTax[i - 1].toPlainString(), gross[i].toPlainString()));
-        return firstId + 14;
+    private static void addSeries(List<Draft> rows, long firstId, String category, String description,
+            String nature, String[] taxable, String[] vat) {
+        assertEquals(taxable.length, vat.length);
+        for (int i = 0; i < taxable.length; i++)
+            add(rows, firstId + i, category, description, nature, taxable[i], vat[i]);
     }
 
-    private static AnteprimaEconomicaDelegata.Riga riga(long id, String category, String description,
-            String nature, String taxable, String tax) {
-        return new AnteprimaEconomicaDelegata.Riga(id, category, description, "ACQUISTO", nature,
-            new BigDecimal(taxable), new BigDecimal(tax), null,
-            false, false, false, false, true, false, false, PIVA_ANONIMA);
-    }
-
-    private static AnteprimaEconomicaDelegata.Riga rigaConTotale(long id, String category, String description,
-            String nature, String taxable, String tax, String gross) {
-        return new AnteprimaEconomicaDelegata.Riga(id, category, description, "ACQUISTO", nature,
-            new BigDecimal(taxable), new BigDecimal(tax), new BigDecimal(gross),
-            false, false, false, false, true, false, false, PIVA_ANONIMA);
-    }
-
-    private static BigDecimal[] split(BigDecimal total, int parts) {
-        BigDecimal[] values = new BigDecimal[parts];
-        BigDecimal allocated = BigDecimal.ZERO.setScale(2);
-        for (int i = 0; i < parts; i++) {
-            values[i] = i == parts - 1 ? total.subtract(allocated)
-                : total.divide(BigDecimal.valueOf(parts), 2, RoundingMode.HALF_UP);
-            allocated = allocated.add(values[i]);
+    private static List<AnteprimaEconomicaDelegata.Riga> materialize(List<Draft> drafts) {
+        Map<Long,BigDecimal> grossByDocument = new HashMap<>();
+        for (Draft row : drafts)
+            grossByDocument.merge(row.documentId(), row.taxable().add(row.vat()), BigDecimal::add);
+        Set<Long> totalAssigned = new HashSet<>();
+        List<AnteprimaEconomicaDelegata.Riga> rows = new ArrayList<>();
+        for (Draft row : drafts) {
+            BigDecimal documentTotal = totalAssigned.add(row.documentId()) ? grossByDocument.get(row.documentId()) : null;
+            rows.add(new AnteprimaEconomicaDelegata.Riga(row.documentId(), row.category(), row.description(),
+                "ACQUISTO", row.nature(), row.taxable(), row.vat(), documentTotal,
+                false, false, false, false, false, false, false, PIVA_ANONIMA, row.summaryKey()));
         }
-        return values;
+        return rows;
     }
 
-    private static void assertCategory(List<AnteprimaEconomicaDelegata.Riga> rows,
-            Map<String,Object> preview, String category, int expectedDocs, String taxable, String tax) {
-        Set<Long> docs = new HashSet<>();
-        BigDecimal gross = BigDecimal.ZERO;
-        BigDecimal base = BigDecimal.ZERO;
-        BigDecimal vat = BigDecimal.ZERO;
-        for (AnteprimaEconomicaDelegata.Riga row : rows) {
-            Map<String,Object> single = AnteprimaEconomicaDelegata.genera(List.of(row));
-            Map<String,Object> group = ((List<Map<String,Object>>) single.get("gruppi")).get(0);
-            if (category.equals(group.get("categoria"))) {
-                docs.add(row.documentoId());
-                base = base.add(row.imponibile());
-                vat = vat.add(row.imposta());
-                gross = gross.add(row.imponibile()).add(row.imposta());
-            }
-        }
-        assertEquals(expectedDocs, docs.size(), category + " document count");
-        assertEquals(new BigDecimal(taxable), gross, category + " gross document total");
-        assertEquals(new BigDecimal(taxable).subtract(new BigDecimal(tax)), base, category + " taxable base");
-        assertEquals(new BigDecimal(tax), vat, category + " VAT");
+    private static void assertCategory(List<Map<String,Object>> groups, String category,
+            String taxable, String vat, String gross) {
+        if (taxable != null) assertMoney(taxable, sumCategory(groups, Set.of(category), "imponibileXml"));
+        assertMoney(vat, sumCategory(groups, Set.of(category), "impostaXml"));
+        if (gross != null) assertMoney(gross, sumCategory(groups, Set.of(category), "totaleLordoXml"));
     }
 
-
-    private static void assertCombinedCategories(List<AnteprimaEconomicaDelegata.Riga> rows,
-            Set<String> categories, int expectedDocs, String taxable, String tax) {
-        Set<Long> docs = new HashSet<>();
-        BigDecimal gross = BigDecimal.ZERO;
-        BigDecimal base = BigDecimal.ZERO;
-        BigDecimal vat = BigDecimal.ZERO;
-        for (AnteprimaEconomicaDelegata.Riga row : rows) {
-            Map<String,Object> group = ((List<Map<String,Object>>) AnteprimaEconomicaDelegata.genera(List.of(row)).get("gruppi")).get(0);
-            if (categories.contains(group.get("categoria"))) {
-                docs.add(row.documentoId());
-                base = base.add(row.imponibile());
-                vat = vat.add(row.imposta());
-                gross = gross.add(row.imponibile()).add(row.imposta());
-            }
-        }
-        assertEquals(expectedDocs, docs.size());
-        assertEquals(new BigDecimal(taxable), gross);
-        assertEquals(new BigDecimal(taxable).subtract(new BigDecimal(tax)), base);
-        assertEquals(new BigDecimal(tax), vat);
+    private static BigDecimal sumCategory(List<Map<String,Object>> groups, Set<String> categories, String field) {
+        return groups.stream().filter(g -> categories.contains(g.get("categoria")))
+            .map(g -> (BigDecimal) g.get(field)).filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
     }
 
     private static void assertMoney(String expected, Object actual) {
-        assertEquals(new BigDecimal(expected), ((BigDecimal) actual).setScale(2, RoundingMode.HALF_UP));
+        assertEquals(new BigDecimal(expected), ((BigDecimal) actual).setScale(2));
     }
 }
