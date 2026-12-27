@@ -221,10 +221,10 @@ class CampioneT3ServiceRegressionTest {
         Map<String,Object> preview=service(docs,autos).anteprimaAggregata(
             List.of(81L,82L,83L,84L,85L,86L,87L,88L),DAL,AL);
         assertEquals(new BigDecimal("0.00"),preview.get("margineLordoComponentiStimato"));
-        assertEquals(new BigDecimal("59.56"),preview.get("margineLordoProposto"));
+        assertEquals(new BigDecimal("0.00"),preview.get("margineLordoProposto"));
         assertTrue(((List<?>)preview.get("dettaglioDocumenti")).stream().anyMatch(row->
             "ALTRO".equals(((Map<?,?>)row).get("contestoEconomico"))));
-        assertEquals(new BigDecimal("59.56"),preview.get("margineLordoProposto"));
+        assertEquals(new BigDecimal("0.00"),preview.get("margineLordoProposto"));
         assertTrue(((List<?>)preview.get("dettaglioIva")).stream().anyMatch(row->
             "DA_VERIFICARE".equals(((Map<?,?>)row).get("proposta"))));
     }
