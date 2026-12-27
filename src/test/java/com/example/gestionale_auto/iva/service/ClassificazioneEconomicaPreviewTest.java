@@ -8,6 +8,26 @@ import java.util.List;
 import com.example.gestionale_auto.iva.model.RegolaClassificazioneIva;
 
 class ClassificazioneEconomicaPreviewTest {
+    @Test void riconoscePraticheDaFornitoreEDescrizioniAggregateAncheConNatureMiste() {
+        var result = ClassificazioneEconomicaPreview.classificaDocumento(
+            "Agenzia Servizi Automobilistici Srl",
+            "Emolumenti PRA e diritti di segreteria; visura; imposta provinciale trascrizione; spese pratica",
+            List.of("N1", "22"));
+        assertEquals("PRATICHE_TRASFERIMENTO", result.categoria());
+        assertEquals(false, result.conflitto());
+    }
+
+    @Test void categorieGeneraliSpecificheRestanoDistinte() {
+        assertEquals("STAMPANTE", ClassificazioneEconomicaPreview.classificaDocumento(
+            "Office Service Srl", "Fornitura stampante multifunzione e toner", List.of("")).categoria());
+        assertEquals("COMMERCIALISTA", ClassificazioneEconomicaPreview.classificaDocumento(
+            "Studio tributario Rossi", "Tenuta contabilità e consulenza fiscale", List.of("N4")).categoria());
+        assertEquals("LAVAGGI_CARD", ClassificazioneEconomicaPreview.classificaDocumento(
+            "Wash Card Italia", "Ricarica card lavaggi auto", List.of("")).categoria());
+        assertEquals("PASTO", ClassificazioneEconomicaPreview.classificaDocumento(
+            "Ristorante", "Pasto e servizio ristorazione", List.of("")).categoria());
+    }
+
     @Test void classificaVeicoliN5ENonN5() {
         assertEquals("VEICOLO_N5", ClassificazioneEconomicaPreview.categoria("N5", "cessione autovettura"));
         assertEquals("VEICOLO_NON_N5", ClassificazioneEconomicaPreview.categoria("", "acquisto veicolo usato"));
