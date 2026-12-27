@@ -66,6 +66,7 @@ class PropostaContabileServiceTest {
         ));
 
         when(documenti.findByIdForUpdate(10L)).thenReturn(Optional.of(documento));
+        when(documenti.findById(10L)).thenReturn(Optional.of(documento));
         when(causali.findById(20L)).thenReturn(Optional.of(causale));
         when(primaNota.findByChiaveIdempotenza(anyString())).thenReturn(Optional.empty());
         when(primaNota.findFirstByDocumentoIdAndStornoDiIsNullOrderByIdDesc(10L)).thenReturn(Optional.empty());
@@ -73,6 +74,36 @@ class PropostaContabileServiceTest {
             documento.getDataDocumento(), documento.getDataDocumento())).thenReturn(Optional.of(periodoAperto()));
     }
 
+
+
+    @Test
+    void simulaLaBozzaEVerificaLaQuadraturaSenzaSalvare() {
+        var esito = service.simulaBozza(10L, 20L);
+
+        assertTrue(esito.quadrata());
+        assertEquals(2, esito.righe());
+        assertEquals(0, esito.dare().compareTo(new BigDecimal("122.00")));
+        assertEquals(0, esito.avere().compareTo(new BigDecimal("122.00")));
+        verify(primaNota, never()).save(any(PrimaNota.class));
+        verify(documenti, never()).save(any(DocumentoAmministrativo.class));
+    }
+
+    @Test
+    void simulaEBloccaLaBozzaQuandoDareEAvereNonQuadranoSenzaSalvare() {
+        causale.setRighe(List.of(
+            rigaCausale(1, conto(1L, "300", ClasseConto.COSTO, TipoPartitarioConto.NESSUNO),
+                FonteImportoContabile.TOTALE_DOCUMENTO, VersoContabile.DARE, false),
+            rigaCausale(2, conto(2L, "210", ClasseConto.PASSIVITA, TipoPartitarioConto.NESSUNO),
+                FonteImportoContabile.IMPONIBILE_DOCUMENTO, VersoContabile.AVERE, false)
+        ));
+
+        var esito = service.simulaBozza(10L, 20L);
+
+        assertFalse(esito.quadrata());
+        assertTrue(esito.blocchi().stream().anyMatch(v -> v.contains("Quadratura non rispettata")));
+        verify(primaNota, never()).save(any(PrimaNota.class));
+        verify(documenti, never()).save(any(DocumentoAmministrativo.class));
+    }
 
     @Test
     void bloccaProposteManualiEAutomaticheSuDocumentoArchiviato() {
