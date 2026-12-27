@@ -2,7 +2,10 @@ package com.example.gestionale_auto.iva.service;
 
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;\nimport static org.junit.jupiter.api.Assertions.assertNull;\nimport java.util.List;\nimport com.example.gestionale_auto.iva.model.RegolaClassificazioneIva;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import java.util.List;
+import com.example.gestionale_auto.iva.model.RegolaClassificazioneIva;
 
 class ClassificazioneEconomicaPreviewTest {
     @Test void classificaVeicoliN5ENonN5() {
