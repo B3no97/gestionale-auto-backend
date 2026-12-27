@@ -186,6 +186,139 @@ public class ArchiviazioneDocumentiService {
         return Map.of("documentoId", id, "stato", precedente.name(), "ripristinato", true, "audit", event);
     }
 
+
+    @Transactional(readOnly = true)
+    public ArchiviazioneCodaPreviewResponse anteprimaCoda(ArchiviazioneCodaPreviewRequest request) {
+        List<Long> ids = validaIds(request == null ? null : request.importazioneIds());
+        List<ArchiviazioneCodaPreviewResponse.Elemento> elementi = new ArrayList<>();
+        int archiviabili = 0;
+        for (Long id : ids) {
+            ImportazioneDocumentale item = importazioni.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Elemento coda non trovato: " + id));
+            List<String> blocchi = new ArrayList<>();
+            String[] metadata = metadataCoda(item);
+            String origine = metadata[0].isBlank() ? "ORIGINE_STORICA_NON_CLASSIFICATA" : metadata[0];
+            if (item.getDocumentoId() != null) blocchi.add("Elemento collegato a un documento: usare l'archiviazione documentale, non la pulizia coda.");
+            if (item.getStato() != ImportazioneDocumentale.Stato.ERRORE
+                    && item.getStato() != ImportazioneDocumentale.Stato.IGNORATA
+                    && item.getStato() != ImportazioneDocumentale.Stato.ARCHIVIATA) {
+                blocchi.add("Sono archiviabili separatamente solo elementi ERRORE o IGNORATA senza documento collegato.");
+            }
+            if (item.getStato() == ImportazioneDocumentale.Stato.ARCHIVIATA) blocchi.add("Elemento coda già archiviato.");
+            if (request.batchId() != null && !request.batchId().isBlank()
+                    && !request.batchId().equals(metadata[1])) blocchi.add("Elemento non appartenente al batch selezionato.");
+            String fingerprint = fingerprintCoda(item);
+            elementi.add(new ArchiviazioneCodaPreviewResponse.Elemento(item.getId(), item.getNomeOriginale(),
+                item.getStato().name(), origine, metadata[1], item.getSha256(), item.getDocumentoId(),
+                List.copyOf(blocchi), fingerprint));
+            if (blocchi.isEmpty()) archiviabili++;
+        }
+        elementi.sort(Comparator.comparing(ArchiviazioneCodaPreviewResponse.Elemento::importazioneId));
+        return new ArchiviazioneCodaPreviewResponse(tokenCoda(elementi, request.batchId()),
+            ids.size(), archiviabili, ids.size() - archiviabili, elementi);
+    }
+
+    public ArchiviazioneCodaEsito archiviaCoda(ArchiviazioneCodaExecuteRequest request) {
+        if (request == null || request.motivo() == null || request.motivo().isBlank()
+                || request.operazioneId() == null || request.operazioneId().isBlank()
+                || request.previewToken() == null || request.previewToken().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Anteprima, motivo e identificativo operazione sono obbligatori.");
+        }
+        List<Long> ids = validaIds(request.importazioneIds());
+        if (ids.size() >= 10 && !("ARCHIVIA " + ids.size() + " ELEMENTI CODA").equals(request.conferma())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Per un batch inserire la frase di conferma esatta: ARCHIVIA " + ids.size() + " ELEMENTI CODA.");
+        }
+        var preview = anteprimaCoda(new ArchiviazioneCodaPreviewRequest(ids, request.batchId()));
+        if (!MessageDigest.isEqual(preview.previewToken().getBytes(StandardCharsets.UTF_8),
+                request.previewToken().getBytes(StandardCharsets.UTF_8))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Anteprima coda scaduta: ricalcolare prima di archiviare.");
+        }
+        Map<Long, ArchiviazioneCodaPreviewResponse.Elemento> byId = new HashMap<>();
+        preview.elementi().forEach(e -> byId.put(e.importazioneId(), e));
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        List<ArchiviazioneCodaEsito.Elemento> esiti = new ArrayList<>();
+        int archiviati = 0, bloccati = 0, errori = 0;
+        for (Long id : ids) {
+            var e = byId.get(id);
+            if (e == null || !e.blocchi().isEmpty()) {
+                bloccati++;
+                esiti.add(new ArchiviazioneCodaEsito.Elemento(id, "BLOCCATO",
+                    e == null ? "Elemento assente nell'anteprima." : String.join(" ", e.blocchi())));
+                continue;
+            }
+            try {
+                String stato = tx.execute(status -> archiviaCodaUno(id, e.fingerprint(),
+                    request.operazioneId(), request.batchId(), request.motivo()));
+                if ("ARCHIVIATA".equals(stato) || "GIA_ARCHIVIATA".equals(stato)) archiviati++;
+                else bloccati++;
+                esiti.add(new ArchiviazioneCodaEsito.Elemento(id, stato, stato.equals("ARCHIVIATA")
+                    ? "Elemento coda archiviato logicamente; errore e file conservati." : "Elemento già archiviato dalla stessa operazione."));
+            } catch (RuntimeException ex) {
+                errori++;
+                esiti.add(new ArchiviazioneCodaEsito.Elemento(id, "ERRORE",
+                    ex instanceof ResponseStatusException r && r.getReason() != null ? r.getReason() : "Errore durante l'archiviazione dell'elemento coda."));
+            }
+        }
+        return new ArchiviazioneCodaEsito(request.operazioneId(), ids.size(), archiviati, bloccati, errori, Instant.now(), esiti);
+    }
+
+    private String archiviaCodaUno(Long id, String fingerprintAtteso, String operazioneId, String batchId, String motivo) {
+        ImportazioneDocumentale item = importazioni.findByIdForUpdate(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Elemento coda non trovato."));
+        ObjectNode root = snapshotCoda(item);
+        if (item.getStato() == ImportazioneDocumentale.Stato.ARCHIVIATA) {
+            if (operazioneId.equals(root.path("_vectoQueueArchive").path("operazioneId").asText())) return "GIA_ARCHIVIATA";
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Elemento coda già archiviato da un'altra operazione.");
+        }
+        if (item.getDocumentoId() != null || (item.getStato() != ImportazioneDocumentale.Stato.ERRORE
+                && item.getStato() != ImportazioneDocumentale.Stato.IGNORATA)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Elemento non più archiviabile come errore/metadato.");
+        }
+        if (!fingerprintAtteso.equals(fingerprintCoda(item))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Elemento coda modificato dopo l'anteprima.");
+        }
+        ObjectNode audit = root.putObject("_vectoQueueArchive");
+        audit.put("operazioneId", operazioneId);
+        if (batchId != null) audit.put("batchId", batchId);
+        audit.put("utente", utenteCorrente());
+        audit.put("data", Instant.now().toString());
+        audit.put("motivo", motivo);
+        audit.put("statoPrima", item.getStato().name());
+        audit.put("statoDopo", ImportazioneDocumentale.Stato.ARCHIVIATA.name());
+        item.setAnteprimaJson(scrivi(root));
+        item.setStato(ImportazioneDocumentale.Stato.ARCHIVIATA);
+        importazioni.save(item);
+        // Il file temporaneo, se presente, non viene cancellato senza una policy di retention.
+        return "ARCHIVIATA";
+    }
+
+    private ObjectNode snapshotCoda(ImportazioneDocumentale item) {
+        try {
+            JsonNode root = item.getAnteprimaJson() == null || item.getAnteprimaJson().isBlank()
+                ? mapper.createObjectNode() : mapper.readTree(item.getAnteprimaJson());
+            if (root instanceof ObjectNode object) return object;
+            return mapper.createObjectNode();
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Metadati coda non leggibili.", e);
+        }
+    }
+
+    private String fingerprintCoda(ImportazioneDocumentale item) {
+        return sha(item.getId() + "|" + item.getStato() + "|" + item.getDocumentoId() + "|"
+            + item.getSha256() + "|" + item.getPercorsoStorage() + "|" + item.getErrore() + "|"
+            + sha(item.getAnteprimaJson()));
+    }
+
+    private String tokenCoda(List<ArchiviazioneCodaPreviewResponse.Elemento> elementi, String batchId) {
+        StringBuilder raw = new StringBuilder("VECTO-QUEUE-ARCHIVE-v1|").append(batchId == null ? "" : batchId);
+        elementi.forEach(e -> raw.append('|').append(e.importazioneId()).append(':').append(e.fingerprint()));
+        return sha(raw.toString());
+    }
+
     private String archiviaUno(Long id, String fingerprintAtteso, String operazioneId, String batchId, String motivo) {
         DocumentoAmministrativo documento = documenti.findByIdForUpdate(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
