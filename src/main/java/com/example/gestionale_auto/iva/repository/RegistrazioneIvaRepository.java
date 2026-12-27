@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,6 +30,9 @@ public interface RegistrazioneIvaRepository extends JpaRepository<RegistrazioneI
 
     @EntityGraph(attributePaths = {"documento", "righe"})
     List<RegistrazioneIva> findAllByOrderByDataRegistrazioneDescIdDesc();
+
+    @EntityGraph(attributePaths = {"documento", "righe"})
+    List<RegistrazioneIva> findAllByDocumentoIdIn(Collection<Long> documentoIds);
 
     @EntityGraph(attributePaths = {"documento", "righe"})
     List<RegistrazioneIva> findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(

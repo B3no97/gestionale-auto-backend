@@ -53,6 +53,9 @@ class RevisioneIvaServiceTest {
             LiquidazionePeriodicaIvaRepository vatPeriods, LiquidazioneMargineGlobaleRepository marginPeriods) {
         AutoRepository autoRepository = mock(AutoRepository.class);
         when(autoRepository.existsById(anyLong())).thenReturn(true);
+        com.example.gestionale_auto.model.Auto vehicle = new com.example.gestionale_auto.model.Auto();
+        vehicle.setId(41L);
+        when(autoRepository.findAll()).thenReturn(List.of(vehicle));
         return new RevisioneIvaService(documents, vatPeriods, marginPeriods,
             new ObjectMapper(), mock(MargineGlobaleSimulator.class), autoRepository, configurazioneGlobaleConfermata());
     }
@@ -62,6 +65,9 @@ class RevisioneIvaServiceTest {
             MargineGlobaleSimulator simulator) {
         AutoRepository autoRepository = mock(AutoRepository.class);
         when(autoRepository.existsById(anyLong())).thenReturn(true);
+        com.example.gestionale_auto.model.Auto vehicle = new com.example.gestionale_auto.model.Auto();
+        vehicle.setId(41L);
+        when(autoRepository.findAll()).thenReturn(List.of(vehicle));
         return new RevisioneIvaService(documents, vatPeriods, marginPeriods, new ObjectMapper(), simulator,
             autoRepository, configurazioneGlobaleConfermata());
     }
@@ -587,7 +593,7 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
-    void scansioneDi50DocumentiUsaPagineDa5SenzaCaricareTuttoInUnBlocco() {
+    void scansioneDi50DocumentiUsaPaginaDa50PerRidurreRoundTrip() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         List<DocumentoAmministrativo> all = new java.util.ArrayList<>();
         for (long id = 100; id < 150; id++) {
@@ -614,7 +620,7 @@ class RevisioneIvaServiceTest {
 
         assertEquals(50, result.get("totaleDocumenti"));
         assertEquals(50, ((List<?>) result.get("documenti")).size());
-        verify(documents, times(10)).findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+        verify(documents, times(1)).findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class));
     }
 
