@@ -1803,11 +1803,23 @@ public class RevisioneIvaService {
             .filter(rule -> blankOrEquals(rule.getTipoDocumento(), tipo))
             .filter(rule -> blankOrEquals(rule.getNatura(), nature))
             .filter(rule -> rule.getAliquota() == null || (rate != null && rate.compareTo(rule.getAliquota()) == 0))
-            .filter(rule -> rule.getPivaFornitore() == null || rule.getPivaFornitore().isBlank() || supplier.contains(rule.getPivaFornitore()))
+            .filter(rule -> rule.getPivaFornitore() == null || rule.getPivaFornitore().isBlank()
+                || rule.getPivaFornitore().replaceAll("\\s","").equals(partitaIvaControparte(root, direction)))
             .filter(rule -> rule.getDescrizioneContiene() == null || rule.getDescrizioneContiene().isBlank()
                 || (!description.isBlank() && description.contains(rule.getDescrizioneContiene().toLowerCase(Locale.ROOT))))
             .filter(rule -> rule.getVeicoloId() == null || root.path("prevalidazioneMargineN5").path("veicoloId").asText("").equals(rule.getVeicoloId().toString()))
             .toList();
+    }
+
+    private String partitaIvaControparte(ObjectNode root, String direction) {
+        String key = "ACQUISTO".equalsIgnoreCase(direction) ? "cedentePrestatore"
+            : "VENDITA".equalsIgnoreCase(direction) ? "cessionarioCommittente" : "";
+        if (key.isBlank()) return "";
+        JsonNode party = root.path(key);
+        if (party.isMissingNode()) party = root.path("campiDocumento").path(key);
+        String vat = party.path("partitaIva").asText("");
+        if (vat.isBlank()) vat = party.path("DatiAnagrafici").path("IdFiscaleIVA").path("IdCodice").asText("");
+        return vat.replaceAll("\\s","").trim();
     }
 
     private boolean blankOrEquals(String criterion, String actual) {
