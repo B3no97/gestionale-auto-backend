@@ -206,10 +206,10 @@ class CampioneT3ServiceRegressionTest {
     @Test
     void intestatarioIgnotoENonRegimeMargineRestanoDaVerificare() {
         DocumentoAmministrativo unknownHolder=doc(81,
-            "{\\"targa\\":\\"TEST081\\",\\"riepiloghiIva\\":[{\\"aliquotaIva\\":\\"22\\",\\"imponibile\\":\\"20.73\\",\\"imposta\\":\\"4.56\\"}]}",
+            "{\"targa\":\"TEST081\",\"riepiloghiIva\":[{\"aliquotaIva\":\"22\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}]}",
             "Pratica acquisto trasferimento proprietà","4.56","25.29");
         DocumentoAmministrativo ordinaryRegime=doc(82,
-            "{\\"targa\\":\\"TEST082\\",\\"regimeIvaVeicolo\\":\\"ORDINARIO\\",\\"regimeIvaConfermato\\":true,\\"riepiloghiIva\\":[{\\"aliquotaIva\\":\\"22\\",\\"imponibile\\":\\"250.00\\",\\"imposta\\":\\"55.00\\"}]}",
+            "{\"targa\":\"TEST082\",\"regimeIvaVeicolo\":\"ORDINARIO\",\"regimeIvaConfermato\":true,\"riepiloghiIva\":[{\"aliquotaIva\":\"22\",\"imponibile\":\"250.00\",\"imposta\":\"55.00\"}]}",
             "Riparazione veicolo e manodopera officina","55.00","305.00");
         List<DocumentoAmministrativo> candidates=new ArrayList<>(List.of(unknownHolder,ordinaryRegime));
         for(long id=83;id<=88;id++)candidates.add(doc(id,"{}","Acquisto toner stampante","0.00","0.00"));
