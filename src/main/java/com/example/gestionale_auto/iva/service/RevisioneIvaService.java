@@ -82,8 +82,11 @@ public class RevisioneIvaService {
     public Map<String, Object> elenco(LocalDate dal, LocalDate al) {
         validaPeriodo(dal, al);
         List<Map<String, Object>> items = new ArrayList<>();
+        List<com.example.gestionale_auto.model.Auto> autos = autoRepository.findAll();
+        Set<Long> autoIds = autos.stream().map(com.example.gestionale_auto.model.Auto::getId)
+            .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
         List<DocumentoAmministrativo> documentiPeriodo = new ArrayList<>();
-        Pageable pageRequest = PageRequest.of(0, 5);
+        Pageable pageRequest = PageRequest.of(0, 50);
         Page<DocumentoAmministrativo> page;
         do {
             page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
@@ -99,7 +102,7 @@ public class RevisioneIvaService {
             .thenComparing(DocumentoAmministrativo::getId));
         for (DocumentoAmministrativo documento : documentiPeriodo) {
             if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO || !documentoFiscale(documento.getTipo())) continue;
-            items.add(anteprimaDocumento(documento));
+            items.add(anteprimaDocumento(documento, autos, autoIds));
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal);
@@ -135,7 +138,10 @@ public class RevisioneIvaService {
     @Transactional(readOnly = true)
     public Map<String, Object> dettaglio(Long documentoId) {
         DocumentoAmministrativo documento = carica(documentoId);
-        return anteprimaDocumento(documento);
+        List<com.example.gestionale_auto.model.Auto> autos = autoRepository.findAll();
+        Set<Long> autoIds = autos.stream().map(com.example.gestionale_auto.model.Auto::getId)
+            .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        return anteprimaDocumento(documento, autos, autoIds);
     }
 
     @Transactional
@@ -647,7 +653,7 @@ public class RevisioneIvaService {
                             || !noUpstreamDeduction || evidenceReference.isBlank() || reason.isBlank()
                             || !metodoMargineGlobaleConfermato(d.getDataDocumento())
                             || taxable == null || tax == null || tax.signum() != 0
-                            || !"I".equalsIgnoreCase(exigibility) || vehicle == null || !autoRepository.existsById(vehicle)
+                            || !"I".equalsIgnoreCase(exigibility) || vehicle == null || !autoIds.contains(vehicle)
                             || marginRate == null || marginRate.signum() <= 0
                             || marginRate.compareTo(new BigDecimal("100")) >= 0) {
                         candidate = false;
@@ -781,7 +787,7 @@ public class RevisioneIvaService {
         ScenarioAccumulator scenarioOrdinario = new ScenarioAccumulator();
         int confermati = 0, nonConfermati = 0, documentiAnalizzati = 0;
         int riepiloghiAnalizzati = 0, righeDettaglioAnalizzate = 0, documentiConQuadraturaOk = 0, documentiConQuadraturaKo = 0;
-        Pageable pageRequest = PageRequest.of(0, 5);
+        Pageable pageRequest = PageRequest.of(0, 50);
         Page<DocumentoAmministrativo> page;
         do {
           page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
@@ -1750,7 +1756,7 @@ public class RevisioneIvaService {
             || tipo == DocumentoAmministrativo.Tipo.NOTA_DEBITO;
     }
 
-    private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d) {
+    private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d, List<com.example.gestionale_auto.model.Auto> autos, Set<Long> autoIds) {
         boolean snapshotAssente = d.getDatiEstratti() == null || d.getDatiEstratti().isBlank();
         ObjectNode root = snapshotAssente ? mapper.createObjectNode() : snapshot(d.getDatiEstratti());
         JsonNode riepiloghi = righeIvaDocumento(root);
@@ -1831,14 +1837,14 @@ public class RevisioneIvaService {
         result.put("ammessaAlMargineDocumentata", root.path("prevalidazioneMargineN5").path("ammessaAlMargine").asBoolean(
             root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false)));
         result.put("veicoloMarginePrevalidatoId", root.path("prevalidazioneMargineN5").path("veicoloId").asText(null));
-        result.put("propostaVeicoloN5", propostaVeicoloUnivoca(root));
+        result.put("propostaVeicoloN5", propostaVeicoloUnivoca(root, autos));
         result.put("aliquotaMarginePrevalidata", dec(root.path("prevalidazioneMargineN5").path("aliquotaMargine")));
         result.put("motivoPrevalidazioneMargine", root.path("prevalidazioneMargineN5").path("motivo").asText(null));
         result.put("righe", rows); result.put("totaleImpostaXml", money(xmlTax)); result.put("totaleImpostaAttesa", money(expectedTax));
         result.put("speseAccessorieDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("SpeseAccessorie").asText(null));
         result.put("arrotondamentoDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("Arrotondamento").asText(null));
         result.put("audit", root.path("auditRevisioneIva"));
-        result.putAll(valutazioneEleggibilita(d, root, riepiloghi, revision));
+        result.putAll(valutazioneEleggibilita(d, root, riepiloghi, revision, autoIds));
         return result;
     }
 
@@ -1868,10 +1874,10 @@ public class RevisioneIvaService {
         return String.join(" | ", descriptions);
     }
 
-    private Map<String, Object> propostaVeicoloUnivoca(ObjectNode root) {
+    private Map<String, Object> propostaVeicoloUnivoca(ObjectNode root, List<com.example.gestionale_auto.model.Auto> autos) {
         String evidence = root.path("campiDocumento").path("datiBeniServiziCompleti").toString().toUpperCase(Locale.ROOT);
         if (evidence.isBlank()) return Map.of("stato", "NESSUNA_PROPOSTA", "motivo", "Nessun dato identificativo veicolo rilevato nelle righe XML.");
-        List<com.example.gestionale_auto.model.Auto> matches = autoRepository.findAll().stream().filter(auto -> {
+        List<com.example.gestionale_auto.model.Auto> matches = autos.stream().filter(auto -> {
             String vin = Objects.toString(auto.getNumeroTelaio(), "").trim().toUpperCase(Locale.ROOT);
             String plate = Objects.toString(auto.getTarga(), "").trim().toUpperCase(Locale.ROOT);
             String brand = Objects.toString(auto.getMarca(), "").trim().toUpperCase(Locale.ROOT);
@@ -1894,7 +1900,7 @@ public class RevisioneIvaService {
     }
 
     private Map<String, Object> valutazioneEleggibilita(DocumentoAmministrativo documento,
-            ObjectNode root, JsonNode riepiloghi, JsonNode revisione) {
+            ObjectNode root, JsonNode riepiloghi, JsonNode revisione, Set<Long> autoIds) {
         JsonNode prevalidation = root.path("prevalidazioneMargineN5");
         String vehicleId = prevalidation.path("veicoloId").asText("");
         Long vehicle = null;
