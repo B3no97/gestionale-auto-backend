@@ -34,6 +34,20 @@ class CampioneT3ControllerTest {
     }
 
     @Test
+    void esponeContrattoVersioneRoutePeriodoEBarriereReadOnly() throws Exception {
+        mvc.perform(get("/api/iva/campione-t3/contratto"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.versioneEndpoint").value("2026-12-27.21"))
+            .andExpect(jsonPath("$.versioneContratto").value("2026-12-27.21"))
+            .andExpect(jsonPath("$.periodoCanonico").value("2026-T3"))
+            .andExpect(jsonPath("$.dal").value("2026-07-01"))
+            .andExpect(jsonPath("$.al").value("2026-09-30"))
+            .andExpect(jsonPath("$.solaLettura").value(true))
+            .andExpect(jsonPath("$.nessunaValidazioneFiscale").value(true));
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void esponeLaRouteDiSelezioneConPrefissoApiUnaSolaVolta() throws Exception {
         LocalDate dal = LocalDate.of(2026, 7, 1);
         LocalDate al = LocalDate.of(2026, 9, 30);
@@ -69,7 +83,7 @@ class CampioneT3ControllerTest {
         List<Long> ids=List.of(42L,43L,44L,45L,46L,47L,48L,49L);
         LocalDate dal=LocalDate.of(2026,7,1), al=LocalDate.of(2026,9,30);
         when(service.anteprimaAggregata(ids,dal,al))
-            .thenReturn(Map.of("documentiSelezionati",8,"natura","STIMA_PROPOSTA_NON_CONFERMATA"));
+            .thenReturn(Map.of("versioneEndpoint","2026-12-27.21","versioneContratto","2026-12-27.21","documentiSelezionati",8,"natura","STIMA_PROPOSTA_NON_CONFERMATA"));
 
         mvc.perform(post("/api/iva/campione-t3/anteprima-aggregata")
                 .contentType(MediaType.APPLICATION_JSON)
