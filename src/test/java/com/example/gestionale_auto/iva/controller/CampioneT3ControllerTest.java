@@ -1,0 +1,98 @@
+package com.example.gestionale_auto.iva.controller;
+
+import com.example.gestionale_auto.iva.service.CampioneT3Service;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+class CampioneT3ControllerTest {
+    private CampioneT3Service service;
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setup() {
+        service = mock(CampioneT3Service.class);
+        mvc = MockMvcBuilders.standaloneSetup(new CampioneT3Controller(service)).build();
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void esponeLaRouteDiSelezioneConPrefissoApiUnaSolaVolta() throws Exception {
+        LocalDate dal = LocalDate.of(2026, 7, 1);
+        LocalDate al = LocalDate.of(2026, 9, 30);
+        when(service.seleziona(dal, al)).thenReturn(Map.of(
+            "documenti", List.of(), "totale", 0, "solaLettura", true));
+
+        mvc.perform(get("/api/iva/campione-t3/documenti")
+                .param("dal", "2026-07-01").param("al", "2026-09-30"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totale").value(0))
+            .andExpect(jsonPath("$.solaLettura").value(true));
+
+        verify(service).seleziona(dal, al);
+    }
+
+    @Test
+    void esponeLeRouteDiDettaglioEAanteprima() throws Exception {
+        when(service.dettaglio(42L)).thenReturn(Map.of("documentoId", 42L, "solaLettura", true));
+        when(service.anteprima(42L, null, null, false, false))
+            .thenReturn(Map.of("documentoId", 42L, "nessunaValidazioneFiscale", true));
+
+        mvc.perform(get("/api/iva/campione-t3/documenti/42"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.documentoId").value(42));
+        mvc.perform(get("/api/iva/campione-t3/documenti/42/anteprima"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.nessunaValidazioneFiscale").value(true));
+
+        verify(service).dettaglio(42L);
+        verify(service).anteprima(42L, null, null, false, false);
+    }
+
+    @Test
+    void esponeLaRouteDiAnteprimaAggregata() throws Exception {
+        when(service.anteprimaAggregata(List.of(42L, 43L)))
+            .thenReturn(Map.of("documenti", 2, "natura", "STIMA_NON_FISCALE"));
+
+        mvc.perform(post("/api/iva/campione-t3/anteprima-aggregata")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"documentoIds\":[42,43]}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.documenti").value(2))
+            .andExpect(jsonPath("$.natura").value("STIMA_NON_FISCALE"));
+
+        verify(service).anteprimaAggregata(List.of(42L, 43L));
+    }
+
+    @Test
+    void esponeLaRouteDiConfermaSoloCampioneConUtenteAutenticato() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken("admin", "n/a"));
+        when(service.conferma(eq(42L), anyMap(), eq("admin")))
+            .thenReturn(Map.of("origine", "CAMPIONE_T3", "applicato", false));
+
+        mvc.perform(post("/api/iva/campione-t3/documenti/42/conferma-campione")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"ruoloPratica\":\"ACQUISTO\",\"provenienzaVerificata\":false}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.origine").value("CAMPIONE_T3"))
+            .andExpect(jsonPath("$.applicato").value(false));
+
+        verify(service).conferma(eq(42L), anyMap(), eq("admin"));
+    }
+}
