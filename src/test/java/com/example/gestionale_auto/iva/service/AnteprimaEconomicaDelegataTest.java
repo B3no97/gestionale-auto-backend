@@ -79,6 +79,12 @@ class AnteprimaEconomicaDelegataTest {
         assertGroup(byCategory,"STAMPANTE|ORDINARIO_FUORI_MARGINE",1,"75.72");
         assertGroup(byCategory,"COMMERCIALISTA|ORDINARIO_FUORI_MARGINE",1,"240.24");
         assertGroup(byCategory,"LAVAGGI_CARD|ORDINARIO_CONDIZIONATO_VOUCHER",6,"48.69");
+        assertGroup(byCategory,"PASTO|ECCEZIONE",1,"3.96");
+        assertEquals("POTENZIALE_NON_VALIDATO", byCategory.get("STAMPANTE|ORDINARIO_FUORI_MARGINE").get("effettoCredito"));
+        assertEquals("POTENZIALE_NON_VALIDATO", byCategory.get("COMMERCIALISTA|ORDINARIO_FUORI_MARGINE").get("effettoCredito"));
+        assertEquals("CREDITO_SOSPESO", byCategory.get("LAVAGGI_CARD|ORDINARIO_CONDIZIONATO_VOUCHER").get("effettoCredito"));
+        assertEquals("CREDITO_SOSPESO", byCategory.get("PASTO|ECCEZIONE").get("effettoCredito"));
+        assertGroup(byCategory,"LAVAGGI_CARD|ORDINARIO_CONDIZIONATO_VOUCHER",6,"48.69");
         assertGroup(byCategory,"CARBURANTE|ECCEZIONE",5,"112.75");
         assertGroup(byCategory,"PASTO|ECCEZIONE",1,"3.96");
         BigDecimal repairsTotal = byCategory.get("RICAMBI_RIPARAZIONI|COLLEGAMENTO_NON_PROVATO")

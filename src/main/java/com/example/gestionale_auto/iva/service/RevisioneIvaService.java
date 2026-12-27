@@ -17,6 +17,7 @@ import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepo
 import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaRepository;
 import com.example.gestionale_auto.iva.repository.RegolaClassificazioneIvaRepository;
 import com.example.gestionale_auto.iva.model.RegolaClassificazioneIva;
+import com.example.gestionale_auto.iva.model.EsempioApprendimentoIva;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -67,6 +68,9 @@ public class RevisioneIvaService {
     @Autowired(required = false)
     private RegolaClassificazioneIvaRepository regoleIva;
 
+    @Autowired(required = false)
+    private ApprendimentoSupervisionatoIva apprendimentoSupervisionato;
+
     private boolean metodoMargineGlobaleConfermato(LocalDate dataDocumento) {
         return metodoMargineGlobaleConfermato(dataDocumento, configurazioniIva.findById(1L).orElse(null));
     }
@@ -91,6 +95,8 @@ public class RevisioneIvaService {
             .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
         ConfigurazioneIva configurazione = configurazioniIva.findById(1L).orElse(null);
         List<RegolaClassificazioneIva> regoleAttive = caricaRegoleAttive();
+        List<EsempioApprendimentoIva> esempiApprendimento = apprendimentoSupervisionato == null
+            ? List.of() : apprendimentoSupervisionato.esempiRecenti();
         List<DocumentoAmministrativo> documentiPeriodo = new ArrayList<>();
         Pageable pageRequest = PageRequest.of(0, 50);
         Page<DocumentoAmministrativo> page;
@@ -108,7 +114,7 @@ public class RevisioneIvaService {
             .thenComparing(DocumentoAmministrativo::getId));
         for (DocumentoAmministrativo documento : documentiPeriodo) {
             if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO || !documentoFiscale(documento.getTipo())) continue;
-            items.add(anteprimaDocumento(documento, autos, autoIds, regoleAttive, configurazione));
+            items.add(anteprimaDocumento(documento, autos, autoIds, regoleAttive, configurazione, esempiApprendimento));
             righeEconomiche.addAll(righeAnteprimaEconomica(documento, regoleAttive));
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -312,7 +318,9 @@ public class RevisioneIvaService {
         Set<Long> autoIds = autos.stream().map(com.example.gestionale_auto.model.Auto::getId)
             .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
         ConfigurazioneIva configurazione = configurazioniIva.findById(1L).orElse(null);
-        return anteprimaDocumento(documento, autos, autoIds, caricaRegoleAttive(), configurazione);
+        List<EsempioApprendimentoIva> esempiApprendimento = apprendimentoSupervisionato == null
+            ? List.of() : apprendimentoSupervisionato.esempiRecenti();
+        return anteprimaDocumento(documento, autos, autoIds, caricaRegoleAttive(), configurazione, esempiApprendimento);
     }
 
     @Transactional
@@ -539,6 +547,10 @@ public class RevisioneIvaService {
         root.set("revisioneIva", revision);
         documento.setDatiEstratti(serializza(root));
         documenti.save(documento);
+        // L'apprendimento registra esclusivamente revisioni persistite e confermate da account autorizzati.
+        if (apprendimentoSupervisionato != null) {
+            apprendimentoSupervisionato.registraConferma(documento, root, revision, utenteCorrente());
+        }
         return anteprimaDocumento(documento);
     }
 
@@ -2032,10 +2044,14 @@ public class RevisioneIvaService {
         Set<Long> autoIds = autos.stream().map(com.example.gestionale_auto.model.Auto::getId)
             .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
         ConfigurazioneIva configurazione = configurazioniIva.findById(1L).orElse(null);
-        return anteprimaDocumento(d, autos, autoIds, caricaRegoleAttive(), configurazione);
+        List<EsempioApprendimentoIva> esempiApprendimento = apprendimentoSupervisionato == null
+            ? List.of() : apprendimentoSupervisionato.esempiRecenti();
+        return anteprimaDocumento(d, autos, autoIds, caricaRegoleAttive(), configurazione, esempiApprendimento);
     }
 
-    private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d, List<com.example.gestionale_auto.model.Auto> autos, Set<Long> autoIds, List<RegolaClassificazioneIva> regoleAttive, ConfigurazioneIva configurazione) {
+    private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d, List<com.example.gestionale_auto.model.Auto> autos, Set<Long> autoIds,
+            List<RegolaClassificazioneIva> regoleAttive, ConfigurazioneIva configurazione,
+            List<EsempioApprendimentoIva> esempiApprendimento) {
         boolean snapshotAssente = d.getDatiEstratti() == null || d.getDatiEstratti().isBlank();
         ObjectNode root = snapshotAssente ? mapper.createObjectNode() : snapshot(d.getDatiEstratti());
         JsonNode riepiloghi = righeIvaDocumento(root);
@@ -2075,6 +2091,12 @@ public class RevisioneIvaService {
             row.put("percentualeDetraibilitaConfermata", dec(confirmedRow.path("percentualeDetraibilita")));
             row.put("imponibileConfermato", dec(confirmedRow.path("imponibileConfermato")));
             row.put("impostaConfermata", dec(confirmedRow.path("impostaConfermata")));
+            if (apprendimentoSupervisionato != null && !snapshotAssente && n <= riepiloghi.size()) {
+                row.put("apprendimento", apprendimentoSupervisionato.proposta(d, root, original, n - 1, regoleAttive, esempiApprendimento));
+            } else {
+                row.put("apprendimento", Map.of("stato", "NON_DISPONIBILE", "confidenza", "BASSA",
+                    "spiegazione", "Motore supervisionato non disponibile o snapshot assente.", "applicato", false));
+            }
             rows.add(row);
         }
         Map<String, Object> result = new LinkedHashMap<>();
