@@ -1775,8 +1775,21 @@ public class RevisioneIvaService {
             row.put("arrotondamentoXml", dec(original.path("arrotondamento")));
             row.put("riferimentoNormativo", original.path("riferimentoNormativo").asText(null));
             row.put("classificazioneSuggerita", classificaNatura(original.path("natura").asText(null), rate));
-            row.put("calcoloCoerente", expected != null && delta != null && delta.abs().compareTo(TOLLERANZA) <= 0);
-            row.put("trattamentoConfermato", revision.path("righe").path(n - 1).path("trattamento").asText(null));
+            String descrizioniDettaglio = descrizioniDettaglioPerRiepilogo(root, original);
+            String categoriaEconomica = ClassificazioneEconomicaPreview.categoria(
+                original.path("natura").asText(null), descrizioniDettaglio);
+            String tipoXml = root.path("campiDocumento").path("tipoDocumento").asText(
+                root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText("")));
+            row.put("categoriaEconomicaSuggerita", categoriaEconomica);
+            row.put("certezzaCategoriaEconomica", ClassificazioneEconomicaPreview.certezza(categoriaEconomica, descrizioniDettaglio));
+            row.put("tipologiaSpecialeDocumento", ClassificazioneEconomicaPreview.tipologiaSpeciale(
+                tipoXml, original.path("natura").asText(null)));
+            JsonNode confirmedRow = revision.path("righe").path(n - 1);
+            row.put("trattamentoConfermato", confirmedRow.path("trattamento").asText(null));
+            row.put("classificazioneConfermata", confirmedRow.path("classificazione").asText(null));
+            row.put("percentualeDetraibilitaConfermata", dec(confirmedRow.path("percentualeDetraibilita")));
+            row.put("imponibileConfermato", dec(confirmedRow.path("imponibileConfermato")));
+            row.put("impostaConfermata", dec(confirmedRow.path("impostaConfermata")));
             rows.add(row);
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -1827,6 +1840,32 @@ public class RevisioneIvaService {
         result.put("audit", root.path("auditRevisioneIva"));
         result.putAll(valutazioneEleggibilita(d, root, riepiloghi, revision));
         return result;
+    }
+
+    private String descrizioniDettaglioPerRiepilogo(ObjectNode root, JsonNode riepilogo) {
+        JsonNode fields = root.path("campiDocumento");
+        JsonNode lines = fields.path("datiBeniServiziCompleti").path("DettaglioLinee");
+        if (lines.isMissingNode() || lines.isNull()) {
+            JsonNode body = fields.path("xmlCompleto").path("FatturaElettronicaBody");
+            if (body.isArray() && body.size() == 1) body = body.get(0);
+            lines = body.path("DatiBeniServizi").path("DettaglioLinee");
+        }
+        List<String> descriptions = new ArrayList<>();
+        if (lines.isArray()) {
+            for (JsonNode line : lines) {
+                if (stessaChiaveIva(riepilogo.path("aliquotaIva"), riepilogo.path("natura"),
+                        line.path("AliquotaIVA"), line.path("Natura"))) {
+                    String description = line.path("Descrizione").asText("").trim();
+                    if (!description.isBlank()) descriptions.add(description);
+                }
+            }
+        } else if (lines.isObject()
+                && stessaChiaveIva(riepilogo.path("aliquotaIva"), riepilogo.path("natura"),
+                    lines.path("AliquotaIVA"), lines.path("Natura"))) {
+            String description = lines.path("Descrizione").asText("").trim();
+            if (!description.isBlank()) descriptions.add(description);
+        }
+        return String.join(" | ", descriptions);
     }
 
     private Map<String, Object> propostaVeicoloUnivoca(ObjectNode root) {
