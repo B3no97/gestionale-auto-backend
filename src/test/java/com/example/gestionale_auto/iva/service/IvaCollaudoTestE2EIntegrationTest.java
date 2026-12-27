@@ -321,7 +321,7 @@ class IvaCollaudoTestE2EIntegrationTest {
         Map<String, Object> cleanupCounts = (Map<String, Object>) cleanupPreview.get("conteggi");
         @SuppressWarnings("unchecked")
         List<Long> cleanupIds = (List<Long>) cleanupPreview.get("documentoIdsEleggibili");
-        assertEquals(12L, cleanupCounts.get("documentiTestTotali"));
+        assertEquals(12, cleanupCounts.get("documentiTestTotali"));
         assertTrue(((Number) cleanupCounts.get("bloccati")).longValue() > 0,
             "Le fatture TEST con registrazioni ancora valide devono restare bloccate");
         assertTrue(cleanupIds.contains(orfano.getId()));
