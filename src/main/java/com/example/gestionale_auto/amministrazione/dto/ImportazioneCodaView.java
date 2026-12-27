@@ -11,5 +11,8 @@ public record ImportazioneCodaView(
     Long documentoId,
     Instant creatoIl,
     String sha256,
-    long dimensioneBytes
+    long dimensioneBytes,
+    String origine,
+    String batchId,
+    String percorsoEntry
 ) {}
