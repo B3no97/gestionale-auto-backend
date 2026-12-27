@@ -446,9 +446,9 @@ public class ArchiviazioneDocumentiService {
         if (Set.of("CONTABILIZZATA", "IN_CORSO", "BOZZA_GENERATA").contains(statoAutomazione)) {
             blocchi.add("Automazione contabile attiva o già contabilizzata: verificare e annullare/stornare tramite il flusso contabile, senza cancellazioni a cascata.");
         }
-        if (!iva.isEmpty() && iva.stream().anyMatch(r -> r.getStato() != StatoRegistrazioneIva.STORNATA)) {
+        if (!iva.isEmpty() && iva.stream().anyMatch(r -> r.getStato() != StatoRegistrazioneIva.STORNATA && r.getStato() != StatoRegistrazioneIva.ANNULLATA)) {
             blocchi.add("Esiste una registrazione IVA non stornata: annullarla/stornarla con motivazione prima di archiviare.");
-        } else if (!iva.isEmpty()) avvisi.add("È presente una registrazione IVA stornata: rimane conservata nello storico.");
+        } else if (!iva.isEmpty()) avvisi.add("Sono presenti registrazioni IVA annullate/stornate: rimangono conservate nello storico.");
         if (margineDoc.stream().anyMatch(r -> r.getStato() != StatoOperazioneMargineIva.STORNATA)) {
             blocchi.add("Esiste un'operazione margine non stornata: stornarla con motivazione prima di archiviare.");
         } else if (!margineDoc.isEmpty()) avvisi.add("Sono presenti operazioni margine stornate: rimangono conservate nello storico.");
