@@ -146,7 +146,7 @@ public final class AnteprimaEconomicaDelegata {
         totals.put("creditoSospeso", sommaGruppiEffetto(groups, "CREDITO_SOSPESO", impostaCompleta));
         totals.put("creditoConfermato", BigDecimal.ZERO.setScale(2));
         Map<String,Object> result = new LinkedHashMap<>();
-        result.put("versioneMotore", "Q3-DELEGATO-6");
+        result.put("versioneMotore", "Q3-DELEGATO-7");
         result.put("soloAnteprima", true);
         result.put("applicato", false);
         result.put("validazioneFiscaleEseguita", false);
@@ -172,7 +172,7 @@ public final class AnteprimaEconomicaDelegata {
         String desc = norm(r.descrizione());
         String nature = norm(r.natura());
         String category = norm(r.categoria());
-        if ("N5".equals(nature) || category.contains("VEICOLO_N5")) {
+        if (category.contains("CONFLITTO_CLASSIFICAZIONE")) return exception("CLASSIFICAZIONE_DOCUMENTO_IN_CONFLITTO",\n            "Pattern economici discordanti a livello documento: classificazione primaria sospesa e verifica manuale richiesta.");\n        if (category.contains("VEICOLO_N5")) {
             boolean evidence = r.veicoloUnivoco() && r.provenienzaVerificata() && r.mancataDetrazioneDocumentata();
             return new Esito("VEICOLI_N5", "VEICOLO_MARGINE_GLOBALE",
                 "MARGINE_GLOBALE_COSTO_LORDO_PROPOSTO", "NON_DETRAIBILE_PROPOSTO",
@@ -220,7 +220,7 @@ public final class AnteprimaEconomicaDelegata {
                 "Pratica trasferimento non attribuita automaticamente a acquisto, vendita o prestazione agenzia.",
                 "Identificare intestatario, fase acquisto/vendita e natura dell'eventuale prestazione agenzia.");
         }
-        if ("N1".equals(nature) || "N4".equals(nature)) {
+        if ("N5".equals(nature)) {\n            String retained = categoriaEconomicaRiconosciuta(category, desc);\n            if (retained == null) retained = category;\n            return new Esito(retained, "NATURA_N5", "NEUTRO_NON_DETRAIBILE_DA_SOLO",\n                "NEUTRA", "NESSUN_CREDITO_IVA_PREVISTO",\n                "Natura N5 rilevata su una componente del documento: mantenuta la categoria economica primaria del documento.",\n                "Verificare il collegamento al veicolo e la coerenza complessiva del documento.");\n        }\n        if ("N1".equals(nature) || "N4".equals(nature)) {
             String recognizedCategory = categoriaEconomicaRiconosciuta(category, desc);
             if (recognizedCategory != null) {
                 return new Esito(recognizedCategory, "NATURA_"+nature,
