@@ -159,7 +159,14 @@ public class CampioneT3Service {
             BigDecimal totale=d.getTotale()==null?BigDecimal.ZERO:d.getTotale();
             String contesto=contestoEconomico(d,root);
             List<JsonNode> riepiloghi=raccogliRiepiloghi(root);
-            boolean riepilogoIncerto=riepiloghiInConflitto(root);
+            BigDecimal dichiarata=d.getImposta();
+            BigDecimal impostaRiepiloghiAttesa=riepiloghi.stream()
+                .map(r->decimalDiretto(r,"imposta","Imposta")).filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO,BigDecimal::add);
+            boolean margineDocumentale=Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto);
+            boolean quadraturaDichiarataIncoerente=dichiarata!=null&&!margineDocumentale
+                &&dichiarata.subtract(impostaRiepiloghiAttesa).abs().compareTo(new BigDecimal("0.01"))>0;
+            boolean riepilogoIncerto=riepiloghiInConflitto(root)||quadraturaDichiarataIncoerente;
             boolean documentoN5=false;
             BigDecimal impostaRiepiloghi=BigDecimal.ZERO;
             if(riepiloghi.isEmpty()) {
@@ -198,16 +205,11 @@ public class CampioneT3Service {
                         aliquota,imponibile,imposta,proposta,contesto));
                 }
             }
-            BigDecimal dichiarata=d.getImposta();
             if(dichiarata!=null) {
                 impostaDichiarataDocumenti=impostaDichiarataDocumenti.add(dichiarata);
                 if(!Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto))
                     impostaDichiarataIvaRiconciliata=impostaDichiarataIvaRiconciliata.add(dichiarata);
-                if(!Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto)
-                        &&dichiarata.subtract(impostaRiepiloghi).abs().compareTo(new BigDecimal("0.01"))>0) {
-                    quadraturaDocumenti=false;
-                    riepilogoIncerto=true;
-                }
+                if(quadraturaDichiarataIncoerente)quadraturaDocumenti=false;
             }
             if(documentoN5)n5++;
             boolean tipoNonDirezionale=d.getTipo()!=DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
@@ -225,7 +227,7 @@ public class CampioneT3Service {
                 margineLordoRiparazioni=margineLordoRiparazioni.add(margine);
                 if(margine.compareTo(BigDecimal.ZERO)>0) dettaglioMargini.add(Map.of("documentoId",id,
                     "numeroDocumento",Objects.toString(d.getNumeroDocumento(),""),"componente","RIPARAZIONE",
-                    "importo",margine,"concorreTotaleIva",false,"fonte","RIEPILOGO_IVA_CANONICO"));
+                    "importo",margine,"concorreTotaleIva",false,"fonte","IMPOSTA_DOCUMENTO_O_RIEPILOGO_CANONICO"));
             }
             if("PRATICA_ACQUISTO".equals(contesto)) {
                 BigDecimal margine=dichiarata!=null&&dichiarata.signum()!=0?dichiarata:dettaglio.stream()
@@ -235,7 +237,7 @@ public class CampioneT3Service {
                 margineLordoPraticheAcquisto=margineLordoPraticheAcquisto.add(margine);
                 if(margine.compareTo(BigDecimal.ZERO)>0) dettaglioMargini.add(Map.of("documentoId",id,
                     "numeroDocumento",Objects.toString(d.getNumeroDocumento(),""),"componente","PRATICA_ACQUISTO",
-                    "importo",margine,"concorreTotaleIva",false,"fonte","RIEPILOGO_IVA_CANONICO"));
+                    "importo",margine,"concorreTotaleIva",false,"fonte","IMPOSTA_DOCUMENTO_O_RIEPILOGO_CANONICO"));
             }
             dettaglioDocumenti.add(Map.ofEntries(
                 Map.entry("documentoId",id),Map.entry("numeroDocumento",Objects.toString(d.getNumeroDocumento(),"")),
