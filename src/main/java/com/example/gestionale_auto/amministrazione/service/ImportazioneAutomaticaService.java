@@ -43,6 +43,10 @@ public class ImportazioneAutomaticaService {
      */
     public DocumentoAmministrativo riprova(Long documentoId) {
         DocumentoAmministrativo documento = transazioni.caricaDocumento(documentoId);
+        if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) {
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                "Documento archiviato: ripristinarlo con il flusso controllato prima di riprovare l'automazione.");
+        }
         JsonNode precedente = leggiSnapshot(documento.getDatiEstratti());
         String stato = precedente.path("automazioneContabile").path("stato").asText();
         if (!"DA_VERIFICARE".equals(stato)) {
@@ -69,6 +73,10 @@ public class ImportazioneAutomaticaService {
 
     private DocumentoAmministrativo automatizzaContabilita(Long documentoId) {
         DocumentoAmministrativo documento = transazioni.caricaDocumento(documentoId);
+        if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) {
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                "Documento archiviato: l'automazione contabile è disabilitata.");
+        }
         ObjectNode snapshot = snapshot(documento.getDatiEstratti());
         ObjectNode esito = objectMapper.createObjectNode();
         esito.put("stato", "DA_VERIFICARE");
