@@ -11,6 +11,7 @@ import com.example.gestionale_auto.contabilita.model.StatoPrimaNota;
 import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
 import com.example.gestionale_auto.iva.model.OperazioneMargineIva;
 import com.example.gestionale_auto.iva.model.RegistrazioneIva;
+import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
 import com.example.gestionale_auto.iva.repository.OperazioneMargineIvaRepository;
 import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
 import com.example.gestionale_auto.model.Auto;
@@ -137,12 +138,18 @@ public class AuditAnomalieService {
         Instant protocolloIvaCutoff = Instant.parse("2026-12-27T12:15:01Z");
         long registrazioniIvaProtocollate = iva.stream().filter(r -> r.getRegistroProtocollo() != null
             && r.getAnnoProtocollo() != null && r.getNumeroProtocollo() != null).count();
-        long protocolliIvaMancantiStorici = iva.stream().filter(r -> r.getRegistroProtocollo() == null
-            || r.getAnnoProtocollo() == null || r.getNumeroProtocollo() == null)
-            .filter(r -> r.getCreatoIl() == null || r.getCreatoIl().isBefore(protocolloIvaCutoff)).count();
-        long protocolliIvaMancantiRecenti = iva.stream().filter(r -> r.getRegistroProtocollo() == null
-            || r.getAnnoProtocollo() == null || r.getNumeroProtocollo() == null)
-            .filter(r -> r.getCreatoIl() != null && !r.getCreatoIl().isBefore(protocolloIvaCutoff)).count();
+        long registrazioniIvaNonValidateSenzaProtocollo = iva.stream()
+            .filter(r -> r.getStato() == StatoRegistrazioneIva.DA_VERIFICARE)
+            .filter(r -> r.getRegistroProtocollo() == null || r.getAnnoProtocollo() == null || r.getNumeroProtocollo() == null)
+            .count();
+        long protocolliIvaMancantiStorici = iva.stream()
+            .filter(r -> r.getStato() == StatoRegistrazioneIva.VALIDATA || r.getStato() == StatoRegistrazioneIva.CONTABILIZZATA)
+            .filter(r -> r.getRegistroProtocollo() == null || r.getAnnoProtocollo() == null || r.getNumeroProtocollo() == null)
+            .filter(r -> r.getModificatoIl() == null || r.getModificatoIl().isBefore(protocolloIvaCutoff)).count();
+        long protocolliIvaMancantiRecenti = iva.stream()
+            .filter(r -> r.getStato() == StatoRegistrazioneIva.VALIDATA || r.getStato() == StatoRegistrazioneIva.CONTABILIZZATA)
+            .filter(r -> r.getRegistroProtocollo() == null || r.getAnnoProtocollo() == null || r.getNumeroProtocollo() == null)
+            .filter(r -> r.getModificatoIl() != null && !r.getModificatoIl().isBefore(protocolloIvaCutoff)).count();
 
         Map<String, Object> protocolloImplementato = new LinkedHashMap<>();
         protocolloImplementato.put("ambito", "IVA_REGISTRI");
@@ -161,7 +168,8 @@ public class AuditAnomalieService {
         protocolloStorico.put("statoFunzione", "IMPLEMENTATA");
         protocolloStorico.put("conteggio", protocolliIvaMancantiStorici);
         protocolloStorico.put("registrazioniIvaProtocollate", registrazioniIvaProtocollate);
-        protocolloStorico.put("messaggio", "Registrazioni IVA create prima dell'introduzione dei progressivi o con data creazione non disponibile: numeri non retroassegnati intenzionalmente. Richiedono una decisione separata di Simone e una procedura di ricostruzione verificabile.");
+        protocolloStorico.put("registrazioniIvaNonValidateSenzaProtocollo", registrazioniIvaNonValidateSenzaProtocollo);
+        protocolloStorico.put("messaggio", "Registrazioni VALIDATE/CONTABILIZZATE senza progressivo e modificate prima del rilascio (o con timestamp assente): numeri non retroassegnati intenzionalmente. Le bozze DA_VERIFICARE senza protocollo sono conteggiate separatamente e non sono un errore.");
         protocolloStorico.put("documentoIds", List.of());
         anomalie.add(protocolloStorico);
 
