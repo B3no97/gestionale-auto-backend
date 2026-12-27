@@ -62,7 +62,7 @@ public class CampioneT3Service {
         Map<String,Object> risultato = new LinkedHashMap<>();
         risultato.put("documentoId",d.getId()); risultato.put("tipo",d.getTipo());
         risultato.put("numeroDocumento",d.getNumeroDocumento()); risultato.put("dataDocumento",d.getDataDocumento());
-        risultato.put("intestatario",d.getAnagrafica()==null?null:d.getAnagrafica().getRagioneSociale());
+        risultato.put("intestatario",d.getAnagrafica()==null?null:d.getAnagrafica().getDenominazione());
         risultato.put("descrizioneDocumento",d.getDescrizione());
         risultato.put("righeXml",righe); risultato.put("riepiloghiIva",primaArray(root,"riepiloghiIva","DatiRiepilogo"));
         risultato.put("suggerimentoVeicolo",Map.of("targaRilevata",Objects.toString(targa,""),
