@@ -363,7 +363,7 @@ class IvaCollaudoTestE2EIntegrationTest {
             approvazioneAggregataService.approva(Map.of(
                 "dal", dal.toString(), "al", al.toString(),
                 "documentoIds", preview.get("documentoIds"),
-                "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.25",
+                "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.26",
                 "ttlMinuti", 60, "motivo", motivo));
         } finally {
             SecurityContextHolder.clearContext();
