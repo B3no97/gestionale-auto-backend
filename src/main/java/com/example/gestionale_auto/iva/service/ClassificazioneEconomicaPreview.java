@@ -16,8 +16,22 @@ public final class ClassificazioneEconomicaPreview {
         Set<String> categorie = new LinkedHashSet<>();
         if (contiene(d, "RIPARAZ", "MANODOPERA", "OFFICINA", "RICAMBIO", "PNEUMATIC", "CARROZZER", "TAGLIANDO"))
             categorie.add("RIPARAZIONI");
-        if (contiene(d, "SPESE ACCESSORIE", "TRASPORTO", "TRASFERIMENTO", "PROVVIG", "COMMISSION", "PASSAGGIO PROPRIETA"))
+        if (contiene(d, "SPESE ACCESSORIE", "TRASPORTO", "TRASFERIMENTO", "PROVVIG", "COMMISSION",
+                "PASSAGGIO PROPRIETA", "PASSAGGIO DI PROPRIETA", "PRATICA AUTO", "PRATICHE AUTO",
+                "AGENZIA", "DIRITTI MOTORIZZAZIONE", "DIRITTI PRA"))
             categorie.add("SPESE_ACCESSORIE");
+        if (contiene(d, "SUBITO", "PUBBLICITA", "INSERZION", "ANNUNCIO"))
+            categorie.add("PUBBLICITA_SUBITO");
+        if (contiene(d, "STAMPANTE", "TONER", "CARTA STAMP"))
+            categorie.add("STAMPANTE");
+        if (contiene(d, "COMMERCIALISTA", "CONSULENZA CONTABILE", "TENUTA CONTABIL"))
+            categorie.add("COMMERCIALISTA");
+        if (contiene(d, "LAVAGG", "AUTOLAVAGG", "CARD LAVAGG", "VOUCHER LAVAGG"))
+            categorie.add("LAVAGGI_CARD");
+        if (contiene(d, "CARBURANTE", "BENZINA", "GASOLIO", "DIESEL", "GPL"))
+            categorie.add("CARBURANTE");
+        if (contiene(d, "PASTO", "RISTORANTE", "BAR", "PRANZO", "CENA"))
+            categorie.add("PASTO");
         if (contiene(d, "AUTOVETTURA", "AUTOCARRO", "AUTOMOBILE", "VEICOLO USATO", "ACQUISTO VEICOLO", "VENDITA VEICOLO"))
             categorie.add("VEICOLO_NON_N5");
 
