@@ -1239,7 +1239,7 @@ public class RevisioneIvaService {
     private Map<String, Object> elaboraRianalisiSnapshot(LocalDate dal, LocalDate al, boolean persisti) {
         validaPeriodo(dal, al);
         int analizzati = 0, corretti = 0, invariati = 0, nonRianalizzabili = 0;
-        int snapshotParserObsoleti = 0, differenzeReali = 0, rumoreTecnico = 0, hashMancanti = 0;
+        int snapshotParserObsoleti = 0, differenzeReali = 0, rumoreTecnico = 0, hashDaAggiornare = 0;
         Map<String, BigDecimal> primaImponibili = new TreeMap<>(), primaImposte = new TreeMap<>();
         Map<String, Integer> primaConteggi = new TreeMap<>();
         Map<String, BigDecimal> dopoImponibili = new TreeMap<>(), dopoImposte = new TreeMap<>();
@@ -1297,7 +1297,7 @@ public class RevisioneIvaService {
                 boolean qChanged = !quadraturaSnapshotUguale(fields.path("quadraturaIva"), quadratura);
                 String hashRiepiloghi = hashRiepiloghiIva(recovered);
                 boolean hashChanged = !hashRiepiloghi.equals(fields.path("hashRiepiloghiIva").asText(""));
-                if (!fields.hasNonNull("hashRiepiloghiIva")) hashMancanti++;
+                if (hashChanged) hashDaAggiornare++;
 
                 if (valuesChanged || versionChanged || qChanged || hashChanged) {
                     if (persisti) {
@@ -1331,7 +1331,7 @@ public class RevisioneIvaService {
                 ? "Rianalisi parziale: alcuni snapshot legacy non contengono DatiRiepilogo e DettaglioLinee sufficienti."
                 : differenzeReali > 0
                     ? "Rianalisi completata: sono presenti differenze sostanziali tra snapshot e XML sorgente."
-                    : snapshotParserObsoleti > 0 || hashMancanti > 0 || rumoreTecnico > 0
+                    : snapshotParserObsoleti > 0 || hashDaAggiornare > 0 || rumoreTecnico > 0
                         ? "Rianalisi completata: aggiornamento tecnico parser/fingerprint; nessuna differenza fiscale sostanziale rilevata."
                         : "Snapshot già allineati: nessuna modifica necessaria.");
         esito.put("anteprimaPrima", riepilogoRianalisi(primaImponibili, primaImposte, primaConteggi));
@@ -1344,7 +1344,7 @@ public class RevisioneIvaService {
         esito.put("snapshotParserObsoleti", snapshotParserObsoleti);
         esito.put("differenzeReali", differenzeReali);
         esito.put("rumoreTecnicoOrdinamentoFormatoDefault", rumoreTecnico);
-        esito.put("hashMancantiODiversi", hashMancanti);
+        esito.put("hashMancantiODiversi", hashDaAggiornare);
         esito.put("documentiDaAggiornare", corretti);
         esito.put("rianalizzati", persisti ? corretti : 0);
         esito.put("soloSnapshot", true);
@@ -1355,10 +1355,11 @@ public class RevisioneIvaService {
 
     private boolean riepiloghiUguali(JsonNode current, JsonNode recovered) {
         if (!current.isArray() || !recovered.isArray() || current.size() != recovered.size()) return false;
-        List<String> left = current.findParents("imponibile").stream()
-            .map(node -> firmaRiepilogo(node)).sorted().toList();
-        List<String> right = recovered.findParents("imponibile").stream()
-            .map(node -> firmaRiepilogo(node)).sorted().toList();
+        List<String> left = new ArrayList<>(), right = new ArrayList<>();
+        current.forEach(node -> left.add(firmaRiepilogo(node)));
+        recovered.forEach(node -> right.add(firmaRiepilogo(node)));
+        Collections.sort(left);
+        Collections.sort(right);
         return left.equals(right);
     }
 
