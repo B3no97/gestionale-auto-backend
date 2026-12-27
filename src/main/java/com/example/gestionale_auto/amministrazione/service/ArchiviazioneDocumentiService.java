@@ -406,10 +406,15 @@ public class ArchiviazioneDocumentiService {
 
         String origine = "IMPORTAZIONE_STORICA_NON_CLASSIFICATA";
         String batchRilevato = null;
+        String percorsoEntry = null;
         for (ImportazioneDocumentale q : queue) {
             String[] metadata = metadataCoda(q);
             if ("ZIP".equals(metadata[0])) origine = "ZIP";
             if (metadata[1] != null && !metadata[1].isBlank()) batchRilevato = metadata[1];
+            if (metadata.length > 2 && metadata[2] != null && !metadata[2].isBlank()) percorsoEntry = metadata[2];
+        }
+        if ("IMPORTAZIONE_STORICA_NON_CLASSIFICATA".equals(origine)) {
+            avvisi.add("Provenienza ZIP/batch non presente nei metadati storici: confrontare manualmente hash SHA-256 e nome/percorso entry con il manifest ZIP originale prima di confermare un batch.");
         }
         if (batchId != null && !batchId.isBlank()
                 && (batchRilevato == null || !batchId.equals(batchRilevato))) {
@@ -480,7 +485,7 @@ public class ArchiviazioneDocumentiService {
         var elemento = new ArchiviazioneDocumentiPreviewResponse.Elemento(
             documento.getId(), documento.getTipo().name(), documento.getNumeroDocumento(),
             documento.getDataDocumento(), documento.getTotale(), documento.getValuta(),
-            documento.getStato().name(), origine, batchRilevato, queueIds, hashes, files.size(),
+            documento.getStato().name(), origine, batchRilevato, percorsoEntry, queueIds, hashes, files.size(),
             List.copyOf(collegamenti), List.copyOf(blocchi), List.copyOf(avvisi), fingerprint);
         return new Valutazione(elemento);
     }
@@ -527,8 +532,9 @@ public class ArchiviazioneDocumentiService {
             JsonNode meta = root.path("_vectoMetadata");
             String origine = campi.path("_vectoOrigine").asText(meta.path("origine").asText(""));
             String batch = campi.path("_vectoBatchId").asText(meta.path("batchId").asText(null));
-            return new String[]{origine, batch};
-        } catch (Exception e) { return new String[]{"", null}; }
+            String entry = campi.path("_vectoPercorsoEntry").asText(meta.path("percorsoEntry").asText(null));
+            return new String[]{origine, batch, entry};
+        } catch (Exception e) { return new String[]{"", null, null}; }
     }
 
     private String fingerprint(DocumentoAmministrativo d, List<ImportazioneDocumentale> q,
