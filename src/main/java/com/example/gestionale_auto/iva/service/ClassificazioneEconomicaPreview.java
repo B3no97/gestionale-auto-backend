@@ -3,6 +3,9 @@ package com.example.gestionale_auto.iva.service;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.List;
+import java.util.TreeSet;
+import com.example.gestionale_auto.iva.model.RegolaClassificazioneIva;
 import java.text.Normalizer;
 
 /** Deterministic economic-category recognition, independent from VAT treatment and deductibility. */
@@ -47,6 +50,28 @@ public final class ClassificazioneEconomicaPreview {
         return "ALTRI_SERVIZI_GENERALI";
     }
 
+    /** Returns an economic category only when active approved rule patterns agree unambiguously. */
+    public static String categoriaDaRegole(List<RegolaClassificazioneIva> regole, String piva,
+            String direzione, String natura, String descrizione) {
+        if (regole == null || regole.isEmpty()) return null;
+        String pivaNorm = normalizzaPartitaIva(piva);
+        String descNorm = normalizzaDescrizione(descrizione);
+        Set<String> matches = new TreeSet<>();
+        for (RegolaClassificazioneIva rule : regole) {
+            if (rule.getStato() != RegolaClassificazioneIva.Stato.ATTIVA) continue;
+            String rulePiva = normalizzaPartitaIva(rule.getPivaFornitore());
+            if (!rulePiva.isBlank() && !rulePiva.equals(pivaNorm)) continue;
+            if (rule.getDirezione() != null && !rule.getDirezione().isBlank() && !rule.getDirezione().equalsIgnoreCase(direzione)) continue;
+            if (rule.getNatura() != null && !rule.getNatura().isBlank() && !rule.getNatura().equalsIgnoreCase(java.util.Objects.toString(natura, ""))) continue;
+            String pattern = normalizzaDescrizione(rule.getDescrizioneContiene());
+            if (pattern.isBlank() || !descNorm.contains(pattern)) continue;
+            String classification = java.util.Objects.toString(rule.getClassificazione(), "").toUpperCase(Locale.ROOT);
+            if (classification.contains("RIPARAZIONE")) matches.add("RIPARAZIONI");
+            else if (classification.contains("ACCESSORIA") || classification.contains("TRASFER")) matches.add("PRATICHE_TRASFERIMENTO");
+            else if (classification.contains("ACQUISTO_VEICOLO") || classification.contains("VENDITA_VEICOLO")) matches.add("VEICOLO_NON_N5");
+        }
+        return matches.size() == 1 ? matches.iterator().next() : null;
+    }
     public static String tipologiaSpeciale(String tipoDocumentoXml, String natura) {
         String td = normalizzaDescrizione(tipoDocumentoXml);
         String n = normalizzaDescrizione(natura);
