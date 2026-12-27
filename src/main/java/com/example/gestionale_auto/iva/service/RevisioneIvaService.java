@@ -183,6 +183,11 @@ public class RevisioneIvaService {
         for (RigaRevisioneIvaRequest row : request.righe()) {
             JsonNode original = riepiloghi.get(index);
             int expectedNumber = index + 1;
+            if (row == null) {
+                blockers.add("Classificazione mancante alla riga " + expectedNumber + ".");
+                index++;
+                continue;
+            }
             String natureCode = original.path("natura").asText("");
             BigDecimal xmlRate = dec(original.path("aliquotaIva"));
             if (natureCode.toUpperCase(Locale.ROOT).startsWith("N1") && xmlRate != null && xmlRate.signum() > 0) {
@@ -219,7 +224,7 @@ public class RevisioneIvaService {
                     && !Set.of("TD16", "TD17", "TD18", "TD19").contains(tipoDocumentoXml)) {
                 blockers.add("Reverse charge senza Natura N6: indicare un tipo documento integrativo coerente (TD16-TD19).");
             }
-            if (row == null || (row.numeroRiga() != null && row.numeroRiga() != expectedNumber)) {
+            if (row.numeroRiga() != null && row.numeroRiga() != expectedNumber) {
                 blockers.add("Numerazione non coerente alla riga " + expectedNumber + ".");
                 index++;
                 continue;

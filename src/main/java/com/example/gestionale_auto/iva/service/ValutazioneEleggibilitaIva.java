@@ -15,7 +15,7 @@ public final class ValutazioneEleggibilitaIva {
         QUADRATURA, SNAPSHOT_STALE, DIREZIONE, TIPO_DOCUMENTO, VEICOLO,
         PROVENIENZA, DETRAIBILITA, REVERSE_CHARGE, NOTE_CREDITO_DEBITO,
         PERMUTA, ACCONTO, UE_EXTRAUE, PERIODO_CHIUSO, DUPLICATO, METODO_MARGINE_NON_CONFERMATO,
-        REGOLA_ASSENTE, REGOLA_CONFLITTO, NATURA_NON_COHERENTE, ESIGIBILITA
+        REGOLA_ASSENTE, REGOLA_CONFLITTO, NATURA_NON_COHERENTE, ESIGIBILITA, NON_N5_REVISIONE_MANUALE
     }
 
     public record Riga(
@@ -64,7 +64,13 @@ public final class ValutazioneEleggibilitaIva {
         if (!fatturaSupportata) blockers.add(Motivo.TIPO_DOCUMENTO);
 
         boolean n5Only = documento.righe() != null && !documento.righe().isEmpty()
-            && documento.righe().stream().allMatch(r -> "N5".equalsIgnoreCase(Objects.toString(r.natura(), "").trim()));
+            && documento.righe().stream().allMatch(r -> r != null
+                && "N5".equalsIgnoreCase(Objects.toString(r.natura(), "").trim()));
+        if (documento.righe() != null && documento.righe().stream().anyMatch(Objects::isNull)) blockers.add(Motivo.QUADRATURA);
+        if (!n5Only && documento.righe() != null && documento.righe().stream()
+                .anyMatch(r -> r == null || !"N5".equalsIgnoreCase(Objects.toString(r.natura(), "").trim()))) {
+            blockers.add(Motivo.NON_N5_REVISIONE_MANUALE);
+        }
         if (n5Only && !documento.metodoMargineGlobaleConfermato()) blockers.add(Motivo.METODO_MARGINE_NON_CONFERMATO);
         boolean veicoloProvenienza = documento.veicoloCollegato() && documento.veicoloEsistente()
             && documento.provenienzaVerificata() && documento.mancataDetrazioneDocumentata()
@@ -81,11 +87,18 @@ public final class ValutazioneEleggibilitaIva {
         for (Riga row : documento.righe() == null ? List.<Riga>of() : documento.righe()) {
             index++;
             List<Motivo> rowBlockers = new ArrayList<>();
+            if (row == null) {
+                allRowsEligible = false;
+                proposals.add(new PropostaRiga(index, "DA_VERIFICARE", "DA_DECIDERE",
+                    "Riga IVA nulla o non leggibile: ricostruire il dato originale.", List.of(Motivo.QUADRATURA)));
+                continue;
+            }
             String nature = Objects.toString(row.natura(), "").trim().toUpperCase(Locale.ROOT);
             String treatment = "DA_VERIFICARE";
             String confidence = "DA_DECIDERE";
             String reason = "La classificazione fiscale richiede valutazione umana o regola approvata.";
             if (row.reverseCharge() || nature.startsWith("N6")) rowBlockers.add(Motivo.REVERSE_CHARGE);
+            if (nature.startsWith("N3")) rowBlockers.add(Motivo.NATURA_NON_COHERENTE);
             if (row.notaNonRiconciliata()) rowBlockers.add(Motivo.NOTE_CREDITO_DEBITO);
             if (row.imponibile() == null || row.imposta() == null) rowBlockers.add(Motivo.QUADRATURA);
             if ("D".equalsIgnoreCase(row.esigibilita()) || "S".equalsIgnoreCase(row.esigibilita())
@@ -133,7 +146,7 @@ public final class ValutazioneEleggibilitaIva {
             blockers.addAll(rowBlockers);
         }
 
-        boolean eligible = blockers.isEmpty() && allRowsEligible && fatturaSupportata;
+        boolean eligible = blockers.isEmpty() && allRowsEligible && fatturaSupportata && n5Only;
         return new Esito(eligible, eligible ? (n5Only ? "ELEGIBILE_N5_CON_PROVE" : "ELEGIBILE_REGOLA_APPROVATA") : "ECCEZIONE_UMANA",
             List.copyOf(blockers.stream().distinct().toList()), List.copyOf(proposals));
     }
