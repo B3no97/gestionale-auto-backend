@@ -1719,7 +1719,7 @@ public class RevisioneIvaService {
             ? "Quadratura totale ambigua sulle componenti bollo/cassa."
             : "ImportoTotaleDocumento non riconciliato con imponibili, imposte, arrotondamenti, bollo e cassa espliciti.");
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("versione", 3);
+        result.put("versione", 4);
         result.put("numeroRiepiloghi", summaries.size());
         result.put("numeroRigheDettaglio", lines.size());
         result.put("imponibileRiepiloghi", taxable);
