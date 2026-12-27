@@ -1,0 +1,200 @@
+package com.example.gestionale_auto.iva.service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.*;
+
+/**
+ * Anteprima economica delegata, deterministica e read-only.
+ * Non assegna trattamenti fiscali definitivi e non alimenta registri/liquidazioni.
+ */
+public final class AnteprimaEconomicaDelegata {
+    private AnteprimaEconomicaDelegata() {}
+
+    public record Riga(Long documentoId, String categoria, String descrizione, String direzione,
+            String natura, BigDecimal imponibile, BigDecimal imposta, BigDecimal totaleDocumento,
+            boolean veicoloUnivoco, boolean provenienzaVerificata, boolean mancataDetrazioneDocumentata,
+            boolean collegamentoStockUnivoco, boolean costoSostenutoDaMc,
+            boolean riaddebitatoComeAnticipazione, boolean voucherVerificato) {}
+
+    private record Esito(String categoria, String sottogruppo, String trattamento, String detraibilita,
+            String effetto, String motivazione, String eccezione) {}
+
+    public static Map<String,Object> genera(List<Riga> righe) {
+        Map<String,MutableGroup> grouped = new TreeMap<>();
+        Map<String,Long> docsByCategory = new TreeMap<>();
+        Map<Long,String> categoryByDocument = new HashMap<>();
+        Map<String,Map<String,Object>> campionePerCategoria = new TreeMap<>();
+        List<Riga> ordered = new ArrayList<>(righe == null ? List.of() : righe);
+        ordered.sort(Comparator.comparing((Riga r) -> Objects.toString(r.categoria(), ""))
+            .thenComparing(r -> Objects.toString(r.descrizione(), "")));
+        for (Riga row : ordered) {
+            Esito e = valuta(row);
+            String key = String.join("|", e.categoria(), e.sottogruppo(), e.trattamento(), e.detraibilita());
+            MutableGroup g = grouped.computeIfAbsent(key, k -> new MutableGroup(e));
+            g.add(row);
+            if (row.documentoId() != null) categoryByDocument.put(row.documentoId(), e.categoria());
+            if (row.documentoId() != null) docsByCategory.put(e.categoria(), docsByCategory.getOrDefault(e.categoria(), 0L) + 1);
+            if (!campionePerCategoria.containsKey(e.categoria())) {
+                Map<String,Object> sample = new LinkedHashMap<>();
+                sample.put("categoria", e.categoria());
+                sample.put("sottogruppo", e.sottogruppo());
+                sample.put("trattamentoProposto", e.trattamento());
+                sample.put("motivazione", e.motivazione());
+                sample.put("verifiche", e.eccezione() == null ? List.of() : List.of(e.eccezione()));
+                sample.put("soloCampione", true);
+                campionePerCategoria.put(e.categoria(), sample);
+            }
+        }
+        List<Map<String,Object>> campione = new ArrayList<>();
+        List<String> samplePriority = List.of("VEICOLI_N5","RICAMBI_RIPARAZIONI","PRATICHE_TRASFERIMENTO",
+            "PUBBLICITA_SUBITO","CARBURANTE","STAMPANTE","COMMERCIALISTA","LAVAGGI_CARD","PASTO");
+        for (String category : samplePriority) {
+            if (campione.size() < 5 && campionePerCategoria.containsKey(category))
+                campione.add(campionePerCategoria.get(category));
+        }
+        for (Map.Entry<String,Map<String,Object>> entry : campionePerCategoria.entrySet()) {
+            if (campione.size() >= 5) break;
+            if (campione.stream().noneMatch(s -> entry.getKey().equals(s.get("categoria"))))
+                campione.add(entry.getValue());
+        }
+        List<Map<String,Object>> groups = grouped.values().stream().map(MutableGroup::toMap).toList();
+        List<Map<String,Object>> exceptions = new ArrayList<>();
+        for (Map<String,Object> g : groups) {
+            int n = ((Number) g.get("documenti")).intValue();
+            String exception = Objects.toString(g.get("eccezione"), "");
+            if (!exception.isBlank()) exceptions.add(Map.of("categoria",g.get("categoria"),
+                "sottogruppo",g.get("sottogruppo"),"documenti",n,"motivo",exception));
+        }
+        Map<String,Object> totals = new LinkedHashMap<>();
+        totals.put("documenti", categoryByDocument.size());
+        totals.put("gruppi", groups.size());
+        totals.put("ivaXml", money(groups.stream().map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
+        totals.put("creditoPotenzialeNonValidato", money(groups.stream()
+            .filter(g -> "POTENZIALE_NON_VALIDATO".equals(g.get("effettoCredito")))
+            .map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
+        totals.put("creditoConfermato", BigDecimal.ZERO.setScale(2));
+        Map<String,Object> result = new LinkedHashMap<>();
+        result.put("versioneMotore", "Q3-DELEGATO-1");
+        result.put("soloAnteprima", true);
+        result.put("applicato", false);
+        result.put("validazioneFiscaleEseguita", false);
+        result.put("gruppi", groups);
+        result.put("eccezioni", exceptions);
+        result.put("campione5", campione);
+        result.put("totali", totals);
+        result.put("nota", "Proposte delegate Simone/Muse. Nessuna classificazione confermata, detrazione riconosciuta o scrittura fiscale eseguita.");
+        return result;
+    }
+
+    private static Esito valuta(Riga r) {
+        String desc = norm(r.descrizione());
+        String nature = norm(r.natura());
+        String category = norm(r.categoria());
+        if ("N5".equals(nature) || category.contains("VEICOLO_N5")) {
+            boolean evidence = r.veicoloUnivoco() && r.provenienzaVerificata() && r.mancataDetrazioneDocumentata();
+            return new Esito("VEICOLI_N5", "VEICOLO_MARGINE_GLOBALE",
+                "MARGINE_GLOBALE_COSTO_LORDO_PROPOSTO", "NON_DETRAIBILE_PROPOSTO",
+                "NESSUN_CREDITO_IVA_PREVISTO", "N5: costo lordo nel margine globale; prezzo di acquisto senza detrazione IVA.",
+                evidence ? null : "Documentare identità veicolo, provenienza e mancata detrazione; non associare automaticamente al margine.");
+        }
+        if (category.contains("RIPAR") || has(desc,"RICAMB","RIPAR","OFFICINA","MANODOPERA","PNEUMATIC","CARROZZER","TAGLIANDO")) {
+            boolean linked = r.collegamentoStockUnivoco();
+            return new Esito("RICAMBI_RIPARAZIONI", linked ? "COLLEGAMENTO_STOCK_UNIVOCO" : "COLLEGAMENTO_NON_PROVATO",
+                linked ? "MARGINE_GLOBALE_CONDIZIONATO" : "ECCEZIONE_DA_VERIFICARE",
+                "NESSUNA_DETRAZIONE_AUTOMATICA", "CREDITO_SOSPESO",
+                "Costo lordo; accessorio al margine solo con collegamento univoco a veicolo in stock destinato al margine.",
+                linked ? null : "Collegamento univoco al veicolo di stock non documentato: eccezione, niente credito automatico.");
+        }
+        if (category.contains("TRASFER") || has(desc,"PASSAGGIO DI PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE","TRASFERIMENTO","AGENZIA")) {
+            String transferRole = has(desc,"AGENZIA","DIRITTI AGENZIA","PRESTAZIONE AGENZIA") ? "AGENZIA_ORDINARIA"
+                : has(desc,"ACQUISTO","VEICOLO IN INGRESSO","INTESTAZIONE M&C","INTESTATO M&C") ? "ACCESSORIO_ACQUISTO_MARGINE"
+                : has(desc,"VENDITA","CLIENTE","VEICOLO IN USCITA") ? "PRATICA_VENDITA_CLIENTE" : "RUOLO_NON_DISAMBIGUATO";
+            if ("N1".equals(nature) || "N4".equals(nature))
+                return new Esito("PRATICHE_TRASFERIMENTO",transferRole+"|NATURA_"+nature,
+                    "NEUTRO_NON_DETRAIBILE_DA_SOLO","NEUTRA","NESSUN_CREDITO_IVA_PREVISTO",
+                    "Natura "+nature+" neutra: non genera credito IVA e non decide da sola la collocazione nel margine.",
+                    "Verificare intestatario e ruolo della pratica; N1/N4 restano neutrali.");
+            if (has(desc,"AGENZIA","DIRITTI AGENZIA","PRESTAZIONE AGENZIA")) {
+                boolean borne = r.costoSostenutoDaMc() && !r.riaddebitatoComeAnticipazione();
+                return new Esito("PRATICHE_TRASFERIMENTO","AGENZIA_ORDINARIA",
+                    "ORDINARIO_POTENZIALMENTE_DETRAIBILE", "DA_VERIFICARE",
+                    borne ? "POTENZIALE_NON_VALIDATO" : "CREDITO_SOSPESO",
+                    "IVA agenzia ordinaria potenzialmente detraibile se costo sostenuto da M&C e non riaddebitato come anticipazione.",
+                    borne ? "Verificare fattura, inerenza e prova che il costo non sia anticipazione riaddebitata." :
+                        "Verificare intestazione M&C e assenza di riaddebito come anticipazione.");
+            }
+            if ("ACCESSORIO_ACQUISTO_MARGINE".equals(transferRole))
+                return new Esito("PRATICHE_TRASFERIMENTO","ACCESSORIO_ACQUISTO_MARGINE",
+                    "MARGINE_COSTO_LORDO_PROPOSTO","NON_DETRAIBILE_PROPOSTO","NESSUN_CREDITO_IVA_PREVISTO",
+                    "Pratica intestata a M&C accessoria all'acquisto del veicolo in margine: costo lordo.",
+                    "Verificare intestazione M&C e collegamento al veicolo in stock.");
+            if ("PRATICA_VENDITA_CLIENTE".equals(transferRole))
+                return new Esito("PRATICHE_TRASFERIMENTO","PRATICA_VENDITA_CLIENTE",
+                    "FUORI_COSTO_MARGINE","NEUTRA_N1_N4_SE_PRESENTI","NESSUN_EFFETTO_SUL_COSTO_MARGINE",
+                    "Pratica riferita alla vendita al cliente: esclusa dal costo del margine.",
+                    "Verificare se si tratta di anticipazione in nome e per conto del cliente.");
+            return new Esito("PRATICHE_TRASFERIMENTO","RUOLO_NON_DISAMBIGUATO",
+                "ECCEZIONE_DA_VERIFICARE","NEUTRA_N1_N4_SE_PRESENTI","CREDITO_SOSPESO",
+                "Pratica trasferimento non attribuita automaticamente a acquisto, vendita o prestazione agenzia.",
+                "Identificare intestatario, fase acquisto/vendita e natura dell'eventuale prestazione agenzia.");
+        }
+        if ("N1".equals(nature) || "N4".equals(nature))
+            return new Esito("NATURE_NEUTRE","NATURA_"+nature,"NEUTRO_NON_DETRAIBILE_DA_SOLO",
+                "NEUTRA","NESSUN_CREDITO_IVA_PREVISTO","N1/N4 non generano da soli IVA detraibile né decidono la collocazione nel margine.",null);
+        if (category.contains("PUBBLIC") || has(desc,"SUBITO","PUBBLICIT","INSERZION","ANNUNCIO"))
+            return ordinary("PUBBLICITA_SUBITO","ORDINARIO_POTENZIALMENTE_DETRAIBILE",
+                "Potenziale credito ordinario, fuori dal margine; subordinato a fattura e inerenza.");
+        if (category.contains("STAMP") || has(desc,"STAMPANTE","TONER","CARTA STAMP"))
+            return ordinary("STAMPANTE","ORDINARIO_POTENZIALMENTE_DETRAIBILE","Bene/consumo ordinario fuori dal margine; verificare intestazione e inerenza.");
+        if (category.contains("COMMERCIAL") || has(desc,"COMMERCIALISTA","CONSULENZA CONTABILE","TENUTA CONTABIL"))
+            return ordinary("COMMERCIALISTA","ORDINARIO_POTENZIALMENTE_DETRAIBILE","Servizio professionale ordinario fuori dal margine; verificare fattura e inerenza.");
+        if (category.contains("LAVAG") || has(desc,"LAVAGG","AUTOLAVAGG","CARD LAVAGG","VOUCHER"))
+            return new Esito("LAVAGGI_CARD","ORDINARIO_CONDIZIONATO_VOUCHER","ORDINARIO_DA_VERIFICARE",
+                "DA_VERIFICARE","CREDITO_SOSPESO","Fuori margine; verificare voucher/card, intestazione e momento di effettuazione.",
+                r.voucherVerificato() ? "Voucher verificato: controllare comunque documento fiscale e momento di effettuazione." :
+                    "Verificare voucher/card, soggetto che acquista il servizio e momento di effettuazione.");
+        if (category.contains("CARBUR") || has(desc,"CARBURANTE","BENZINA","GASOLIO","DIESEL","GPL"))
+            return exception("CARBURANTE","Uso e inerenza da qualificare; nessuna detrazione integrale automatica.");
+        if (category.contains("PAST") || has(desc,"PASTO","RISTORANTE","BAR","PRANZO","CENA"))
+            return exception("PASTO","Verificare natura della spesa, inerenza e limiti applicabili; nessuna detrazione integrale automatica.");
+        return new Esito("DA_CLASSIFICARE","NON_DISAMBIGUATO","ECCEZIONE_DA_VERIFICARE","NON_DETERMINATA",
+            "CREDITO_SOSPESO","Categoria economica non riconosciuta dal criterio delegato.",
+            "Descrizione e documentazione insufficienti per una proposta specifica.");
+    }
+
+    private static Esito ordinary(String category,String treatment,String reason) {
+        return new Esito(category,"ORDINARIO_FUORI_MARGINE",treatment,"POTENZIALE_NON_VALIDATO",
+            "POTENZIALE_NON_VALIDATO",reason,"Verificare intestazione, inerenza e requisiti di detrazione prima di riconoscere il credito.");
+    }
+    private static Esito exception(String category,String reason) {
+        return new Esito(category,"ECCEZIONE", "ECCEZIONE_DA_VERIFICARE","NON_DETERMINATA",
+            "CREDITO_SOSPESO",reason,reason);
+    }
+    private static boolean has(String text,String... terms) { for(String t:terms) if(text.contains(t)) return true; return false; }
+    private static String norm(String s) { return s == null ? "" : s.toUpperCase(Locale.ROOT).replace('À','A').replace('È','E').replace('É','E').replace('Ì','I').replace('Ò','O').replace('Ù','U'); }
+    private static BigDecimal money(BigDecimal v) { return v.setScale(2, RoundingMode.HALF_UP); }
+
+    private static final class MutableGroup {
+        final Esito e; final Set<Long> docs = new HashSet<>();
+        BigDecimal imponibile=BigDecimal.ZERO, imposta=BigDecimal.ZERO, totale=BigDecimal.ZERO;
+        boolean totaleKnown=false;
+        MutableGroup(Esito e){this.e=e;}
+        void add(Riga r) {
+            if(r.documentoId()!=null) docs.add(r.documentoId());
+            if(r.imponibile()!=null) imponibile=imponibile.add(r.imponibile());
+            if(r.imposta()!=null) imposta=imposta.add(r.imposta());
+            if(r.totaleDocumento()!=null){totale=totale.add(r.totaleDocumento());totaleKnown=true;}
+        }
+        Map<String,Object> toMap(){
+            Map<String,Object> m=new LinkedHashMap<>();
+            m.put("categoria",e.categoria());m.put("sottogruppo",e.sottogruppo());
+            m.put("trattamentoProposto",e.trattamento());m.put("detraibilitaProposta",e.detraibilita());
+            m.put("documenti",docs.size());m.put("imponibileXml",money(imponibile));m.put("impostaXml",money(imposta));
+            m.put("totaleDocumenti",totaleKnown?money(totale):null);m.put("effettoCredito",e.effetto());
+            m.put("effettoMargine",e.trattamento().contains("MARGINE")?"COSTO LORDO/CONDIZIONATO":"FUORI MARGINE O SOSPESO");
+            m.put("motivazione",e.motivazione());m.put("eccezione",e.eccezione());
+            m.put("soloAnteprima",true);return m;
+        }
+    }
+}

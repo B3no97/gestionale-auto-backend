@@ -63,7 +63,7 @@ class AuditAnomalieServiceTest {
             && ((Number)a.get("conteggio")).longValue() == 1));
         assertTrue(anomalies.stream().anyMatch(a -> "DOCUMENTI_SENZA_REGISTRAZIONE_IVA".equals(a.get("codice"))));
         assertEquals(true, result.get("solaLettura"));
-        assertEquals("2026-12-27.4", result.get("versioneEndpoint"));
+        assertEquals("2026-12-27.5", result.get("versioneEndpoint"));
         assertTrue(result.containsKey("backendCommit"));
         assertTrue(result.containsKey("backendBuildVersion"));
         assertTrue(result.containsKey("build"));
