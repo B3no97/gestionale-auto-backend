@@ -37,6 +37,12 @@ Queste API accettano esclusivamente elementi `ERRORE` o `IGNORATA` senza `docume
 - Se tutti i precedenti collegamenti allo stesso SHA sono archiviati, lo stesso XML può essere acquisito nuovamente e riceve un nuovo elemento coda.
 - I metadati AdE vengono ignorati dal parser ZIP e conteggiati nell'anteprima; non sono documenti e non diventano fatture.
 
+## Snapshot live di partenza (dichiarato dall'operatore)
+
+- 54 documenti totali: 53 attivi (3 preesistenti + 50 acquisiti dal ZIP) e 1 TEST archiviato.
+- 100 elementi coda: 50 registrati e 50 errori/metadati o residui.
+- La PR non legge né modifica questi dati live. Il numero e la provenienza delle righe coda errore vanno verificati in preview prima di archiviare.
+
 ## Limite storico da non nascondere
 
 Le righe coda create prima dell'introduzione dei metadati batch non hanno un batch ID ZIP persistito. Per queste righe la UI deve mostrare `IMPORTAZIONE_STORICA_NON_CLASSIFICATA`; non deve dedurre che siano ZIP dal solo nome file o dalla vicinanza temporale. Per il batch live preesistente, Muse deve selezionare manualmente i 50 documenti verificando gli ID, la coda collegata e gli hash mostrati; il server verifica che i 50 siano archiviabili e che gli altri 4 selezionati/esclusi non entrino nel batch. Se la preview non mostra esattamente 50 archiviabili e zero blocchi, interrompere.
@@ -60,6 +66,8 @@ Le righe coda create prima dell'introduzione dei metadati batch non hanno un bat
 7. Archiviare separatamente eventuali elementi `ERRORE` con anteprima coda dedicata. Non includere metadati AdE già ignorati dal parser come documenti.
 8. Selezionare lo ZIP originale e chiamare l'anteprima ZIP riepilogativa. Per il pacchetto atteso verificare 50 XML, 50 metadati ignorati e zero errori di parsing prima dell'acquisizione.
 9. Solo dopo verifica, acquisire lo ZIP. La deduplicazione consente il reimport perché i vecchi documenti sono archiviati, ma impedisce duplicati se trova un documento attivo con lo stesso hash.
-10. Verificare 50 nuovi elementi coda, 50 nuovi documenti attivi e quadratura parser aggiornata; controllare che i 3 preesistenti e il TEST non siano cambiati.
+10. Dopo acquisizione, verificare 50 nuovi elementi coda `DA_REVISIONARE`, non 50 documenti già registrati: l'acquisizione ZIP non crea né conferma automaticamente i documenti.
+11. Muse esamina le 50 anteprime e gli XML; soltanto dopo la verifica manuale può procedere con la normale conferma di importazione. Questa PR non esegue tale conferma.
+12. Dopo la conferma manuale, verificare 50 nuovi documenti attivi, 50 vecchi documenti archiviati, i 3 preesistenti invariati, il TEST sempre archiviato e quadratura parser aggiornata.
 
 Nessun passo di questa procedura è eseguito automaticamente dalla PR. Non è stato effettuato alcun accesso a TiDB o a dati live.
