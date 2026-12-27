@@ -77,8 +77,8 @@ class RegoleClassificazioneIvaServiceTest {
         active.setPriorita(10); active.setValidaDal(java.time.LocalDate.of(2026,6,1));
         active.setValidaAl(java.time.LocalDate.of(2027,5,31)); active.setNatura("N4");
         when(rules.findById(9L)).thenReturn(Optional.of(approved));
-        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(any(), any()))
-            .thenReturn(List.of());
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(any(), any(), any()))
+            .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0,50), 0));
         when(rules.findAllByStatoOrderByPrioritaAsc(RegolaClassificazioneIva.Stato.ATTIVA)).thenReturn(List.of(active));
         String fingerprint = service.anteprima(9L).get("fingerprint").toString();
         assertThrows(ResponseStatusException.class, () -> service.attiva(9L, fingerprint));
