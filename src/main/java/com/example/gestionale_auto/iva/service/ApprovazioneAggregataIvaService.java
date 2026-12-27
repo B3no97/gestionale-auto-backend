@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,9 @@ public class ApprovazioneAggregataIvaService {
     private final DocumentoAmministrativoRepository documenti;
     private final ObjectMapper mapper;
 
+    @Value("${vecto.iva.aggregate-approval.enabled:false}")
+    private boolean enabled;
+
     @Transactional(readOnly = true)
     public Map<String, Object> anteprima(LocalDate dal, LocalDate al) {
         validaPeriodo(dal, al);
@@ -58,11 +62,17 @@ public class ApprovazioneAggregataIvaService {
         return Map.of("dal", dal, "al", al, "documentoIds", ids, "documenti", ids.size(),
             "snapshotHash", hash, "stato", stati.stream().allMatch(s -> Boolean.TRUE.equals(s.get("approvato")))
                 ? "APPROVATA" : "DA_APPROVARE", "dettaglio", stati,
-            "nessunaScritturaFiscale", true, "schemaModificato", false);
+            "nessunaScritturaFiscale", true, "schemaModificato", false,
+            "abilitata", enabled, "bloccoAmbiente", enabled ? "" :
+                "Approvazione disabilitata: attivarla solo dopo aver configurato un backend/database di staging isolato.");
     }
 
     @Transactional
     public Map<String, Object> approva(Map<String, Object> request) {
+        if (!enabled) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Approvazione aggregata disabilitata su questo backend: configurare prima un ambiente/database di staging isolato.");
+        }
         LocalDate dal = data(request.get("dal"), "dal");
         LocalDate al = data(request.get("al"), "al");
         validaPeriodo(dal, al);
