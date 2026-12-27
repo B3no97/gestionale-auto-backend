@@ -5,6 +5,8 @@ import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo
 import com.example.gestionale_auto.amministrazione.repository.*;
 import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
 import com.example.gestionale_auto.iva.repository.*;
+import com.example.gestionale_auto.iva.model.RegistrazioneIva;
+import java.time.Instant;
 import com.example.gestionale_auto.repository.AutoRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -30,7 +32,11 @@ class AuditAnomalieServiceTest {
         invoice.setDataDocumento(LocalDate.of(2026, 7, 10));
         when(documents.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
             any(), any(), eq(DocumentoAmministrativo.Stato.ARCHIVIATO))).thenReturn(List.of(invoice));
-        when(vat.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(any(), any())).thenReturn(List.of());
+        var legacyRegistration = new RegistrazioneIva();
+        legacyRegistration.setDataRegistrazione(LocalDate.of(2026, 7, 10));
+        legacyRegistration.setCreatoIl(Instant.parse("2026-07-10T10:00:00Z"));
+        when(vat.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(any(), any()))
+            .thenReturn(List.of(legacyRegistration));
         when(entries.findAllByOrderByDataRegistrazioneDescIdDesc()).thenReturn(List.of());
         when(margin.findAllByDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(any(), any())).thenReturn(List.of());
         when(cars.findAll()).thenReturn(List.of());
@@ -45,9 +51,15 @@ class AuditAnomalieServiceTest {
             && ((Number)a.get("conteggio")).longValue() == 1));
         assertTrue(anomalies.stream().anyMatch(a -> "DOCUMENTI_SENZA_REGISTRAZIONE_IVA".equals(a.get("codice"))));
         assertEquals(true, result.get("solaLettura"));
-        assertEquals("2026-12-27.3", result.get("versioneEndpoint"));
+        assertEquals("2026-12-27.4", result.get("versioneEndpoint"));
         assertTrue(result.containsKey("backendCommit"));
         assertTrue(result.containsKey("backendBuildVersion"));
         assertTrue(result.containsKey("build"));
+        assertTrue(anomalies.stream().anyMatch(a -> "PROGRESSIVI_REGISTRI_IVA_IMPLEMENTATI".equals(a.get("codice"))
+            && "IMPLEMENTATA".equals(a.get("statoFunzione"))));
+        assertTrue(anomalies.stream().anyMatch(a -> "PROTOCOLLI_IVA_STORICI_MANCANTI".equals(a.get("codice"))
+            && ((Number) a.get("conteggio")).longValue() == 1));
+        assertTrue(anomalies.stream().anyMatch(a -> "PROTOCOLLO_DOCUMENTALE_PROGRESSIVO_NON_IMPLEMENTATO".equals(a.get("codice"))
+            && "DOCUMENTALE_GENERALE".equals(a.get("ambito"))));
     }
 }
