@@ -11,6 +11,7 @@ import com.example.gestionale_auto.amministrazione.dto.ImportazioneCodaView;
 import com.example.gestionale_auto.amministrazione.service.CodaImportazioniService;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipElemento;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipAnteprimaResponse;
 import com.example.gestionale_auto.amministrazione.service.ImportazioneDocumentoService;
 import com.example.gestionale_auto.amministrazione.service.ImportazioneAutomaticaService;
 import com.example.gestionale_auto.amministrazione.service.ImportazioneZipService;
@@ -121,6 +122,11 @@ public class AmministrazioneController {
     public ResponseEntity<ImportazioneCodaView> acquisisciImportazione(
             @RequestPart("file") MultipartFile file) throws IOException {
         return ResponseEntity.status(201).body(codaImportazioni.acquisisci(file));
+    }
+
+    @PostMapping(value = "/importazioni/anteprima-zip-riepilogo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ImportazioneZipAnteprimaResponse anteprimaZipRiepilogo(@RequestPart("file") MultipartFile archivio) throws IOException {
+        return codaImportazioni.anteprimaZip(archivio);
     }
 
     @PostMapping(value = "/importazioni/acquisisci-zip", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
