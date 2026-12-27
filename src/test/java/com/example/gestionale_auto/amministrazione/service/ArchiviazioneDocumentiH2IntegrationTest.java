@@ -5,6 +5,16 @@ import com.example.gestionale_auto.amministrazione.model.*;
 import com.example.gestionale_auto.amministrazione.repository.*;
 import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
 import com.example.gestionale_auto.iva.repository.*;
+import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.multipart.MultipartFile;
+import java.io.IOException;
+import java.util.Map;
+import java.util.function.Consumer;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,9 +40,14 @@ import static org.junit.jupiter.api.Assertions.*;
  "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import(ArchiviazioneDocumentiService.class)
+@Import({ArchiviazioneDocumentiService.class, CodaImportazioniService.class})
 class ArchiviazioneDocumentiH2IntegrationTest {
  @Autowired private ArchiviazioneDocumentiService service;
+ @Autowired private CodaImportazioniService codaService;
+ @MockBean private ImportazioneDocumentoService parser;
+ @MockBean private ImportazioneZipService zip;
+ @MockBean private ImportazioneAutomaticaService automazione;
+ @MockBean private StorageDocumentiService storage;
  @Autowired private DocumentoAmministrativoRepository documenti;
  @Autowired private ImportazioneDocumentaleRepository importazioni;
  @Autowired private AllegatoAmministrativoRepository allegati;
@@ -44,6 +59,72 @@ class ArchiviazioneDocumentiH2IntegrationTest {
  @BeforeEach void pulizia() {
   primeNote.deleteAll(); margine.deleteAll(); registrazioni.deleteAll(); allegati.deleteAll();
   importazioni.deleteAll(); documenti.deleteAll(); anagrafiche.deleteAll();
+ }
+
+
+ @Test
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ void stessoZipEConsentitoDopoArchiveMaBloccatoSeDocumentoRestaAttivo() throws Exception {
+  byte[] xml = "<FatturaElettronica/>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+  byte[] zipBytes = "zip-sintetico".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+  MockMultipartFile archivio = new MockMultipartFile("file", "fatture.zip", "application/zip", zipBytes);
+  MockMultipartFile xmlFile = new MockMultipartFile("file", "fattura.xml", "application/xml", xml);
+  ImportazionePreview previewZip = new ImportazionePreview("XML_FATTURAPA", "XML", "FATTURA_ACQUISTO",
+      new java.util.LinkedHashMap<>(), Map.of(), Map.of(), List.of(), List.of(), List.of(), Map.of(), null, List.of());
+  when(storage.salva(any(MultipartFile.class))).thenReturn("/private/xml/reimport.xml");
+  doAnswer(invocation -> {
+   Consumer<ImportazioneZipService.VoceZip> consumer = invocation.getArgument(1);
+   consumer.accept(new ImportazioneZipService.VoceZip("fattura.xml", "fattura.xml", xmlFile, previewZip, null));
+   return new ImportazioneZipService.Statistiche(1, 1, 0, 1, 0, xml.length, xml.length);
+  }).when(zip).processa(any(MultipartFile.class), any());
+
+  var primaAcquisizione = codaService.acquisisciZip(archivio);
+  assertEquals(1, primaAcquisizione.size());
+  Long queueId = primaAcquisizione.get(0).id();
+  String xmlHash = primaAcquisizione.get(0).sha256();
+
+  DocumentoAmministrativo documento = new DocumentoAmministrativo();
+  documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+  documento.setStato(DocumentoAmministrativo.Stato.REGISTRATO);
+  documento.setNumeroDocumento("ZIP-REIMPORT-1");
+  documento.setDataDocumento(LocalDate.of(2026, 6, 1));
+  documento.setTotale(new BigDecimal("122.00"));
+  documento.setValuta("EUR");
+  documento.setDatiEstratti("{\\"importazioneCodaId\\":" + queueId
+      + ",\\"importazioneCodaSha256\\":\\"" + xmlHash + "\\"}");
+  documento = documenti.saveAndFlush(documento);
+  ImportazioneDocumentale q = importazioni.findById(queueId).orElseThrow();
+  q.setStato(ImportazioneDocumentale.Stato.REGISTRATA);
+  q.setDocumentoId(documento.getId());
+  q.setPercorsoStorage(null);
+  importazioni.saveAndFlush(q);
+
+  var previewArchive = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(List.of(documento.getId()), null));
+  assertEquals(1, previewArchive.archiviabili());
+  service.esegui(new ArchiviazioneDocumentiExecuteRequest(List.of(documento.getId()), null,
+      previewArchive.previewToken(), "Test reimport dopo soft archive", java.util.UUID.randomUUID().toString(), null));
+  assertEquals(DocumentoAmministrativo.Stato.ARCHIVIATO, documenti.findById(documento.getId()).orElseThrow().getStato());
+
+  var secondaAcquisizione = codaService.acquisisciZip(archivio);
+  assertEquals(1, secondaAcquisizione.size());
+  assertNotEquals(queueId, secondaAcquisizione.get(0).id());
+  assertEquals(xmlHash, secondaAcquisizione.get(0).sha256());
+  assertEquals(2, importazioni.findAllBySha256(xmlHash).size());
+  assertEquals(1, importazioni.findAllBySha256(xmlHash).stream()
+      .filter(x -> x.getStato() == ImportazioneDocumentale.Stato.ARCHIVIATA).count());
+  assertEquals(1, importazioni.findAllBySha256(xmlHash).stream()
+      .filter(x -> x.getStato() == ImportazioneDocumentale.Stato.DA_REVISIONARE).count());
+
+  // Se lo stesso documento torna attivo, la stessa entry non deve creare una terza coda.
+  DocumentoAmministrativo riattivo = documenti.findById(documento.getId()).orElseThrow();
+  riattivo.setStato(DocumentoAmministrativo.Stato.REGISTRATO);
+  documenti.saveAndFlush(riattivo);
+  q = importazioni.findById(queueId).orElseThrow();
+  q.setStato(ImportazioneDocumentale.Stato.REGISTRATA);
+  importazioni.saveAndFlush(q);
+  var duplicatoAttivo = codaService.acquisisciZip(archivio);
+  assertEquals(queueId, duplicatoAttivo.get(0).id());
+  assertEquals(2, importazioni.findAllBySha256(xmlHash).size());
  }
 
  @Test
