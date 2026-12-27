@@ -10,7 +10,7 @@ import java.time.LocalDate;
 
 @Entity
 @Table(name="iva_esempi_apprendimento",
-    uniqueConstraints=@UniqueConstraint(name="uk_iva_appr_doc_rev_riga", columnNames={"documento_id","versione_revisione","numero_riga"}),
+    uniqueConstraints={@UniqueConstraint(name="uk_iva_appr_doc_rev_riga", columnNames={"documento_id","versione_revisione","numero_riga"}), @UniqueConstraint(name="uk_iva_appr_fingerprint", columnNames={"fingerprint"})},
     indexes={
         @Index(name="idx_iva_appr_pattern", columnList="pattern_key"),
         @Index(name="idx_iva_appr_fornitore", columnList="piva_fornitore,tipo_documento,natura"),
@@ -24,7 +24,7 @@ public class EsempioApprendimentoIva {
     @Column(name="versione_revisione",nullable=false) private Integer versioneRevisione;
     @Column(name="numero_riga",nullable=false) private Integer numeroRiga;
     @Column(name="versione_esempio",nullable=false) private Integer versioneEsempio;
-    @Column(name="fingerprint",nullable=false,length=64,unique=true) private String fingerprint;
+    @Column(name="fingerprint",nullable=false,length=64) private String fingerprint;
     @Column(name="snapshot_hash",nullable=false,length=64) private String snapshotHash;
     @Column(name="pattern_key",nullable=false,length=64) private String patternKey;
     @Column(name="piva_fornitore",length=16) private String pivaFornitore;
