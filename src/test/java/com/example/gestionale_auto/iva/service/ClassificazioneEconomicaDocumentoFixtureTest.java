@@ -123,4 +123,49 @@ class ClassificazioneEconomicaDocumentoFixtureTest {
             """;
         assertEquals("RICAMBI_RIPARAZIONI", classify(xml).categoria());
     }
+
+    @Test
+    void segnaliFiscaliContabiliFortiPrevalgonoSuPraticaApertura() throws Exception {
+        String xml = """
+            <FatturaElettronica><FatturaElettronicaHeader><CedentePrestatore><DatiAnagrafici><Anagrafica>
+              <Denominazione>Studio professionale anonimo</Denominazione>
+            </Anagrafica></DatiAnagrafici></CedentePrestatore></FatturaElettronicaHeader>
+            <FatturaElettronicaBody><DatiBeniServizi>
+              <DettaglioLinee><Descrizione>Elaborazioni contabili e modello unico</Descrizione></DettaglioLinee>
+              <DettaglioLinee><Descrizione>IRAP ISA e bilancio</Descrizione></DettaglioLinee>
+              <DettaglioLinee><Descrizione>Modello 770 e spese art. 15</Descrizione></DettaglioLinee>
+              <DettaglioLinee><Descrizione>PRATICA APERTURA UL</Descrizione></DettaglioLinee>
+              <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA></DatiRiepilogo>
+            </DatiBeniServizi></FatturaElettronicaBody></FatturaElettronica>
+            """;
+        assertEquals("COMMERCIALISTA", classify(xml).categoria());
+    }
+
+    @Test
+    void segnaliTecniciStampantePrevalgonoESonoRiconosciutiSenzaParolaStampante() throws Exception {
+        String xml = """
+            <FatturaElettronica><FatturaElettronicaHeader><CedentePrestatore><DatiAnagrafici><Anagrafica>
+              <Denominazione>Fornitore tecnologico anonimo</Denominazione>
+            </Anagrafica></DatiAnagrafici></CedentePrestatore></FatturaElettronicaHeader>
+            <FatturaElettronicaBody><DatiBeniServizi>
+              <DettaglioLinee><Descrizione>EPSON MF.INKJET COL ADF WIFI WF-2930</Descrizione></DettaglioLinee>
+              <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA></DatiRiepilogo>
+            </DatiBeniServizi></FatturaElettronicaBody></FatturaElettronica>
+            """;
+        assertEquals("STAMPANTE", classify(xml).categoria());
+    }
+
+    @Test
+    void praticaGenericaSenzaSegnaliSpecificiRestaPratica() throws Exception {
+        String xml = """
+            <FatturaElettronica><FatturaElettronicaHeader><CedentePrestatore><DatiAnagrafici><Anagrafica>
+              <Denominazione>Servizi amministrativi anonimi</Denominazione>
+            </Anagrafica></DatiAnagrafici></CedentePrestatore></FatturaElettronicaHeader>
+            <FatturaElettronicaBody><DatiBeniServizi>
+              <DettaglioLinee><Descrizione>Pratica apertura generica</Descrizione></DettaglioLinee>
+              <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA></DatiRiepilogo>
+            </DatiBeniServizi></FatturaElettronicaBody></FatturaElettronica>
+            """;
+        assertEquals("PRATICHE_TRASFERIMENTO", classify(xml).categoria());
+    }
 }
