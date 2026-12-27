@@ -150,7 +150,7 @@ public class OperazioniMargineIvaService {
                 "Il metodo del veicolo non coincide con il metodo fiscale aziendale confermato.");
         }
 
-        protocolli.assegna(operazione);
+        if (protocolli != null) protocolli.assegna(operazione);
         operazione.setMetodoMargineSnapshot(regime.getMetodoMargine());
         operazione.setRiferimentoNormativo(NormativaIvaService.riferimentiOperazioneMargine(operazione.getDataOperazione()));
         operazione.setStato(StatoOperazioneMargineIva.VALIDATA);
