@@ -106,7 +106,7 @@ public final class AnteprimaEconomicaDelegata {
                 "Costo lordo; accessorio al margine solo con collegamento univoco a veicolo in stock destinato al margine.",
                 linked ? null : "Collegamento univoco al veicolo di stock non documentato: eccezione, niente credito automatico.");
         }
-        if (category.contains("TRASFER") || has(desc,"PASSAGGIO DI PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE","TRASFERIMENTO","AGENZIA")) {
+        if (category.contains("TRASFER") || has(desc,"PASSAGGIO DI PROPRIETA","PASSAGGIO PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE","TRASFERIMENTO","AGENZIA")) {
             String transferRole = has(desc,"AGENZIA","DIRITTI AGENZIA","PRESTAZIONE AGENZIA") ? "AGENZIA_ORDINARIA"
                 : has(desc,"ACQUISTO","VEICOLO IN INGRESSO","INTESTAZIONE M&C","INTESTATO M&C") ? "ACCESSORIO_ACQUISTO_MARGINE"
                 : has(desc,"VENDITA","CLIENTE","VEICOLO IN USCITA") ? "PRATICA_VENDITA_CLIENTE" : "RUOLO_NON_DISAMBIGUATO";
@@ -192,7 +192,17 @@ public final class AnteprimaEconomicaDelegata {
             m.put("trattamentoProposto",e.trattamento());m.put("detraibilitaProposta",e.detraibilita());
             m.put("documenti",docs.size());m.put("imponibileXml",money(imponibile));m.put("impostaXml",money(imposta));
             m.put("totaleDocumenti",totaleKnown?money(totale):null);m.put("effettoCredito",e.effetto());
-            m.put("effettoMargine",e.trattamento().contains("MARGINE")?"COSTO LORDO/CONDIZIONATO":"FUORI MARGINE O SOSPESO");
+            String marginEffect;
+            if (e.sottogruppo().contains("ACCESSORIO_ACQUISTO_MARGINE"))
+                marginEffect = "COSTO ACCESSORIO MARGINE LORDO (N1/N4 NEUTRI)";
+            else if (e.sottogruppo().contains("PRATICA_VENDITA_CLIENTE"))
+                marginEffect = "FUORI COSTO MARGINE";
+            else if ("RICAMBI_RIPARAZIONI".equals(e.categoria()))
+                marginEffect = "MARGINE SOLO CON COLLEGAMENTO UNIVOCO A STOCK";
+            else if (e.trattamento().contains("MARGINE"))
+                marginEffect = "COSTO LORDO/CONDIZIONATO";
+            else marginEffect = "FUORI MARGINE O SOSPESO";
+            m.put("effettoMargine",marginEffect);
             m.put("motivazione",e.motivazione());m.put("eccezione",e.eccezione());
             m.put("soloAnteprima",true);return m;
         }
