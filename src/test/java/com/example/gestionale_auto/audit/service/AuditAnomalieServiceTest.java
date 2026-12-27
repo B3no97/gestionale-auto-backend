@@ -38,7 +38,10 @@ class AuditAnomalieServiceTest {
         when(vat.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(any(), any()))
             .thenReturn(List.of(legacyRegistration));
         when(entries.findAllByOrderByDataRegistrazioneDescIdDesc()).thenReturn(List.of());
+        when(entries.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(any(), any())).thenReturn(List.of());
+        when(entries.findAllByDocumentoIdIn(anyCollection())).thenReturn(List.of());
         when(margin.findAllByDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(any(), any())).thenReturn(List.of());
+        when(margin.findAllByDocumentoIdIn(anyCollection())).thenReturn(List.of());
         when(cars.findAll()).thenReturn(List.of());
         when(parties.findAllByOrderByDenominazioneAsc()).thenReturn(List.of());
         when(imports.countByStato(any())).thenReturn(0L);
