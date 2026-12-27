@@ -68,12 +68,13 @@ public class ArchiviazioneDocumentiService {
    row.put("totale",d.getTotale()); row.put("valuta",d.getValuta());
    row.put("origineImportazione",importato?"IMPORTAZIONE_COLLEGATA":"NON_DETERMINATA");
    row.put("importazioniCollegate",queue.size()); row.put("allegatiConservati",allegatiCount);
+   row.put("importazioni",queue.stream().map(q->Map.of("id",q.getId(),"stato",q.getStato().name(),"sha256",q.getSha256()==null?"":q.getSha256(),"nomeOriginale",q.getNomeOriginale())).toList());
    row.put("blocchi",blocchi); row.put("esito",archived?"GIA_ARCHIVIATO":blocchi.isEmpty()?"ARCHIVIABILE":"BLOCCATO");
    righe.add(row);
   }
   Map<String,Object> result=new LinkedHashMap<>();
   result.put("tokenAnteprima",sha256(String.join("|",versioni)));
-  result.put("documentiRichiesti",ordinati.size()); result.put("documentiTrovati",righe.size());
+  result.put("documentiRichiesti",ordinati.size()); result.put("documentiTrovati",righe.stream().filter(r->!"NON_TROVATO".equals(r.get("esito"))).count());
   result.put("archiviabili",righe.stream().filter(r->"ARCHIVIABILE".equals(r.get("esito"))).count());
   result.put("bloccati",bloccati); result.put("giaArchiviati",archiviati);
   result.put("conCodaImportazione",collegati); result.put("totaleAggregato",totale);
@@ -177,6 +178,16 @@ public class ArchiviazioneDocumentiService {
   if(registrazioni.existsByDocumentoIdAndStatoNot(id,StatoRegistrazioneIva.STORNATA)) b.add("Registrazione IVA non stornata: annullare/stornare con procedura fiscale dedicata.");
   if(margine.existsByDocumentoIdAndStatoNot(id,StatoOperazioneMargineIva.STORNATA)) b.add("Operazione margine attiva: stornare con procedura dedicata.");
   if(primeNote.existsByDocumentoId(id)) b.add("Prima nota collegata (anche bozza, contabilizzata, annullata o storno): gestire la scrittura con procedura contabile.");
+  try {
+   JsonNode snapshot=d.getDatiEstratti()==null||d.getDatiEstratti().isBlank()?mapper.createObjectNode():mapper.readTree(d.getDatiEstratti());
+   if("CONFERMATA_STAGING".equals(snapshot.path("revisioneIva").path("stato").asText()))
+    b.add("Revisione IVA confermata nello snapshot: riaprire o stornare con la procedura fiscale dedicata.");
+   String statoAutomazione=snapshot.path("automazioneContabile").path("stato").asText("");
+   if(!statoAutomazione.isBlank() && !"IN_ATTESA".equals(statoAutomazione))
+    b.add("Automazione contabile presente ("+statoAutomazione+"): completare/verificare la relativa procedura prima dell'archiviazione.");
+  } catch(Exception e) {
+   b.add("Snapshot documentale non leggibile: impossibile verificare revisione IVA e automazione.");
+  }
   return b;
  }
  private List<Long> normalizza(List<Long> ids) {
