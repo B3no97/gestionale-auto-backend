@@ -366,7 +366,7 @@ public class RegistrazioneIvaService {
     @Transactional
     public RegistrazioneIvaResponse annulla(Long id, String motivo) {
         validaMotivoAzione(motivo);
-        RegistrazioneIva registrazione = registrazioni.findById(id)
+        RegistrazioneIva registrazione = registrazioni.findByIdForUpdate(id)
             .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
         if (registrazione.getStato() == StatoRegistrazioneIva.ANNULLATA
                 && eventi.findAllByRegistrazioneIdOrderByCreatoIlDesc(id).stream()
@@ -387,7 +387,7 @@ public class RegistrazioneIvaService {
     @Transactional
     public RegistrazioneIvaResponse storna(Long id, String motivo) {
         validaMotivoAzione(motivo);
-        RegistrazioneIva registrazione = registrazioni.findById(id)
+        RegistrazioneIva registrazione = registrazioni.findByIdForUpdate(id)
             .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
         if (registrazione.getStato() == StatoRegistrazioneIva.STORNATA
                 && eventi.findAllByRegistrazioneIdOrderByCreatoIlDesc(id).stream()
