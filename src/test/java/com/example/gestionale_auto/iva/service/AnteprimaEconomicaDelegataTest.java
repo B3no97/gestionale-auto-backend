@@ -1,0 +1,77 @@
+package com.example.gestionale_auto.iva.service;
+
+import org.junit.jupiter.api.Test;
+import java.math.BigDecimal;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class AnteprimaEconomicaDelegataTest {
+    private static BigDecimal b(String v) { return new BigDecimal(v); }
+
+    @Test
+    void fixtureQ3RiproduceEsattamenteConteggiEImportiFornitiSenzaApplicareClassificazioni() {
+        List<AnteprimaEconomicaDelegata.Riga> rows = new ArrayList<>();
+        long id = 1;
+        for (int i=0;i<10;i++) rows.add(r(id++,"VEICOLO_N5","acquisto veicolo N5","N5","0.00",null,"VEICOLO"));
+        for (int i=0;i<9;i++) rows.add(r(id++,"RIPARAZIONI","ricambi riparazione officina",null,
+            share("625.12",9,i),"", "RIPARAZIONI", share("3466.56",9,i)));
+        // 14 pratiche: imponibili neutrali N1/N4 e tre prestazioni agenzia ordinarie.
+        for (int i=0;i<10;i++) rows.add(r(id++,"SPESE_ACCESSORIE","pratica trasferimento acquisto", "N1",
+            "0.00",null,"PRATICHE",share("2914.80",10,i)));
+        rows.add(r(id++,"SPESE_ACCESSORIE","pratica trasferimento vendita cliente","N4","0.00",null,
+            "PRATICHE","10.40"));
+        for (int i=0;i<3;i++) rows.add(r(id++,"SPESE_ACCESSORIE","prestazione agenzia trasferimento",null,
+            share("124.39",3,i),null,"AGENZIA",share("689.81",3,i)));
+        for (int i=0;i<3;i++) rows.add(r(id++,"SERVIZI_GENERALI_DA_VERIFICARE","pubblicita Subito",null,
+            share("96.54",3,i),null,"PUBBLICITA",null));
+        rows.add(r(id++,"SERVIZI_GENERALI_DA_VERIFICARE","stampante",null,"75.72",null,"STAMPANTE",null));
+        rows.add(r(id++,"SERVIZI_GENERALI_DA_VERIFICARE","commercialista",null,"240.24",null,"COMMERCIALISTA",null));
+        for (int i=0;i<6;i++) rows.add(r(id++,"SERVIZI_GENERALI_DA_VERIFICARE","lavaggio card voucher",null,
+            share("48.69",6,i),null,"LAVAGGI",null));
+        for (int i=0;i<5;i++) rows.add(r(id++,"SERVIZI_GENERALI_DA_VERIFICARE","carburante",null,
+            share("112.75",5,i),null,"CARBURANTE",null));
+        rows.add(r(id,"SERVIZI_GENERALI_DA_VERIFICARE","pasto",null,"3.96",null,"PASTO",null));
+
+        Map<String,Object> preview = AnteprimaEconomicaDelegata.genera(rows);
+        assertEquals(50, ((Map<?,?>)preview.get("totali")).get("documenti"));
+        assertEquals(Boolean.FALSE, preview.get("applicato"));
+        assertEquals(Boolean.FALSE, preview.get("validazioneFiscaleEseguita"));
+        assertEquals(5, ((List<?>)preview.get("campione5")).size());
+        Map<String,Map<?,?>> byCategory = new HashMap<>();
+        for (Object value : (List<?>)preview.get("gruppi")) {
+            Map<?,?> g=(Map<?,?>)value; byCategory.put((String)g.get("categoria")+"|"+g.get("sottogruppo"),g);
+        }
+        assertGroup(byCategory,"VEICOLI_N5|VEICOLO_MARGINE_GLOBALE",10,"0.00");
+        assertGroup(byCategory,"RICAMBI_RIPARAZIONI|COLLEGAMENTO_NON_PROVATO",9,"625.12");
+        assertGroup(byCategory,"PUBBLICITA_SUBITO|ORDINARIO_FUORI_MARGINE",3,"96.54");
+        assertGroup(byCategory,"STAMPANTE|ORDINARIO_FUORI_MARGINE",1,"75.72");
+        assertGroup(byCategory,"COMMERCIALISTA|ORDINARIO_FUORI_MARGINE",1,"240.24");
+        assertGroup(byCategory,"LAVAGGI_CARD|ORDINARIO_CONDIZIONATO_VOUCHER",6,"48.69");
+        assertGroup(byCategory,"CARBURANTE|ECCEZIONE",5,"112.75");
+        assertGroup(byCategory,"PASTO|ECCEZIONE",1,"3.96");
+        BigDecimal repairsTotal = byCategory.get("RICAMBI_RIPARAZIONI|COLLEGAMENTO_NON_PROVATO")
+            .get("totaleDocumenti") instanceof BigDecimal v ? v : null;
+        assertEquals(b("3466.56"),repairsTotal);
+        assertEquals(b("3615.01"),byCategory.values().stream()
+            .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria")))
+            .map(g -> (BigDecimal)g.get("totaleDocumenti")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
+        assertEquals(b("124.39"),byCategory.values().stream()
+            .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria")))
+            .map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO,BigDecimal::add));
+        assertEquals(b("1327.41"),((Map<?,?>)preview.get("totali")).get("ivaXml"));
+    }
+
+    private static void assertGroup(Map<String,Map<?,?>> groups,String key,int count,String tax) {
+        assertEquals(count,groups.get(key).get("documenti"),key);
+        assertEquals(b(tax),groups.get(key).get("impostaXml"),key);
+    }
+    private static String share(String total,int n,int index) {
+        BigDecimal t=b(total), each=t.divide(b(String.valueOf(n)),2,java.math.RoundingMode.DOWN);
+        return (index==n-1?t.subtract(each.multiply(b(String.valueOf(n-1)))):each).toPlainString();
+    }
+    private static AnteprimaEconomicaDelegata.Riga r(long id,String cat,String desc,String nature,
+            String tax,String unused,String sub,String total) {
+        return new AnteprimaEconomicaDelegata.Riga(id,cat,desc,"ACQUISTO",nature,null,b(tax),
+            total==null?null:b(total),false,false,false,false,false,false,false);
+    }
+}
