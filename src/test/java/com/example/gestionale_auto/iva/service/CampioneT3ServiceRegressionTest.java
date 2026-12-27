@@ -100,9 +100,9 @@ class CampioneT3ServiceRegressionTest {
 
         assertEquals(37,preview.get("candidatiDisponibili"));
         assertEquals(8,preview.get("documentiSelezionati"));
-        assertEquals("2026-12-27.23",preview.get("versioneEndpoint"));
-        assertEquals("2026-12-27.23",preview.get("versioneContratto"));
-        assertEquals("2026-12-27.23",preview.get("versioneGate"));
+        assertEquals("2026-12-27.24",preview.get("versioneEndpoint"));
+        assertEquals("2026-12-27.24",preview.get("versioneContratto"));
+        assertEquals("2026-12-27.24",preview.get("versioneGate"));
         assertEquals(new BigDecimal("348.14"),preview.get("creditoOrdinarioStimato"));
         assertEquals(new BigDecimal("71.74"),preview.get("creditoSospesoStimato"));
         assertEquals(new BigDecimal("0.00"),preview.get("ivaDaVerificareStimata"));
