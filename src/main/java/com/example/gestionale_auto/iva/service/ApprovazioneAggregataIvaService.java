@@ -83,7 +83,7 @@ public class ApprovazioneAggregataIvaService {
     public Map<String, Object> approva(Map<String, Object> request) {
         if (!VectoBuildInfo.VERSION.equals(Objects.toString(request.get("versioneContratto"), ""))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Contratto approvazione aggregata non compatibile: richiesta versione 2026-12-27.21.");
+                "Contratto approvazione aggregata non compatibile: richiesta versione " + VectoBuildInfo.VERSION + ".");
         }
         if (!abilitata()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
