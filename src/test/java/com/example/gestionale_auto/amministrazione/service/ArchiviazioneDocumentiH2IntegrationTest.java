@@ -136,8 +136,9 @@ class ArchiviazioneDocumentiH2IntegrationTest {
       .filter(x -> x.getStato() == ImportazioneDocumentale.Stato.ARCHIVIATA).count());
   assertEquals(1, importazioni.findAllBySha256(xmlHash).stream()
       .filter(x -> x.getStato() == ImportazioneDocumentale.Stato.DA_REVISIONARE).count());
+  Long documentoIdRipristino = documento.getId();
   var restoreBlocked = assertThrows(org.springframework.web.server.ResponseStatusException.class,
-      () -> service.ripristina(documento.getId(), new RipristinoDocumentoRequest("Tentativo con reimport pendente")));
+      () -> service.ripristina(documentoIdRipristino, new RipristinoDocumentoRequest("Tentativo con reimport pendente")));
   assertEquals(409, restoreBlocked.getStatusCode().value());
   assertEquals(DocumentoAmministrativo.Stato.ARCHIVIATO,
       documenti.findById(documento.getId()).orElseThrow().getStato());
