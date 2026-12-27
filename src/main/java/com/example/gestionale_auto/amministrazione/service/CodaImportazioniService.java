@@ -15,6 +15,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -118,6 +120,34 @@ public class CodaImportazioniService {
         }
         elemento.setStato(ImportazioneDocumentale.Stato.IGNORATA);
         repository.save(elemento);
+    }
+
+
+    /** Archivia solo record di errore/metadati: non tocca documenti né file storage. */
+    @Transactional
+    public java.util.Map<String,Object> archiviaErrori(List<Long> ids, String motivo) {
+        if (ids == null || ids.isEmpty() || ids.size() > 100 || motivo == null || motivo.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selezionare da 1 a 100 errori e indicare il motivo.");
+        List<Long> unici = ids.stream().filter(java.util.Objects::nonNull).distinct().sorted().toList();
+        if (unici.size() != ids.size()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID coda nulli o duplicati.");
+        int archiviati = 0;
+        for (Long id : unici) {
+            ImportazioneDocumentale item = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Elemento coda non trovato: " + id));
+            if (item.getStato() != ImportazioneDocumentale.Stato.ERRORE)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "L'elemento " + id + " non è un errore/metadato archiviabile.");
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            String utente = auth == null ? "non-disponibile" : auth.getName();
+            String audit = "\\n[ARCHIVIAZIONE_ERRORE] utente=" + utente + " data=" + java.time.Instant.now()
+                + " motivo=" + motivo.trim();
+            String originale = item.getErrore() == null ? "" : item.getErrore();
+            item.setErrore((originale + audit).trim());
+            item.setStato(ImportazioneDocumentale.Stato.ARCHIVIATA);
+            repository.save(item);
+            archiviati++;
+        }
+        return java.util.Map.of("richiesti", ids.size(), "archiviati", archiviati,
+            "nota", "Solo coda errori/metadati: nessun documento o allegato è stato modificato.");
     }
 
     @Transactional(readOnly = true)
