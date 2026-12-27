@@ -1398,6 +1398,10 @@ public class RevisioneIvaService {
         result.put("tipoDocumentoXml", root.path("campiDocumento").path("tipoDocumento").asText(
             root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText(""))));
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
+        int versioneParser = root.path("campiDocumento").path("versioneParserIva").asInt(0);
+        result.put("versioneParserIva", versioneParser);
+        result.put("snapshotStale", !quadraturaSnapshotOk(root));
+        result.put("rianalisiSnapshotVersione", root.path("rianalisiSnapshotVersione").asInt(0));
         result.put("ammessaAlMargineDocumentata", root.path("prevalidazioneMargineN5").path("ammessaAlMargine").asBoolean(
             root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false)));
         result.put("veicoloMarginePrevalidatoId", root.path("prevalidazioneMargineN5").path("veicoloId").asText(null));
