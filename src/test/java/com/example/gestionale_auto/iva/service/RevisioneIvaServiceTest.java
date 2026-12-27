@@ -1664,10 +1664,15 @@ class RevisioneIvaServiceTest {
         assertEquals(50, preview.get("analizzati"));
         assertEquals(50, preview.get("stale"));
         assertEquals(50, preview.get("snapshotParserObsoleti"));
+        assertEquals(50, preview.get("snapshotObsoleti"));
         assertEquals(0, preview.get("differenzeReali"));
+        assertEquals(0, preview.get("differenze"));
         assertEquals(50, preview.get("rumoreTecnicoOrdinamentoFormatoDefault"));
+        assertEquals(50, preview.get("rumoreTecnico"));
         assertEquals(50, preview.get("hashMancantiODiversi"));
         assertEquals(50, preview.get("documentiDaAggiornare"));
+        assertEquals(50, preview.get("snapshotDaAggiornare"));
+        assertEquals(50, preview.get("aggiornamentiTecnici"));
         verify(documents, never()).save(any());
 
         Map<String, Object> first = service.rianalizzaSnapshot(DAL, AL);
