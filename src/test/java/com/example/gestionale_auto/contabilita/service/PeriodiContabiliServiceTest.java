@@ -22,6 +22,8 @@ class PeriodiContabiliServiceTest {
     private PrimaNotaRepository primaNota;
     private RigaPrimaNotaRepository righe;
     private ContoContabileRepository conti;
+    private com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository documenti;
+    private com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository registrazioniIva;
     private PeriodiContabiliService service;
 
     @BeforeEach
@@ -31,7 +33,11 @@ class PeriodiContabiliServiceTest {
         primaNota = mock(PrimaNotaRepository.class);
         righe = mock(RigaPrimaNotaRepository.class);
         conti = mock(ContoContabileRepository.class);
-        service = new PeriodiContabiliService(periodi, eventi, primaNota, righe, conti);
+        documenti = mock(com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository.class);
+        registrazioniIva = mock(com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository.class);
+        when(documenti.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class), any())).thenReturn(List.of());
+        service = new PeriodiContabiliService(periodi, eventi, primaNota, righe, conti, documenti, registrazioniIva);
     }
 
     @Test
@@ -63,6 +69,8 @@ class PeriodiContabiliServiceTest {
         when(periodi.findById(2026L)).thenReturn(Optional.of(periodo));
         when(primaNota.countByDataRegistrazioneBetweenAndStato(
             periodo.getDataInizio(), periodo.getDataFine(), StatoPrimaNota.BOZZA)).thenReturn(0L);
+        when(primaNota.countByDataRegistrazioneBetweenAndStato(
+            periodo.getDataInizio(), periodo.getDataFine(), StatoPrimaNota.CONTABILIZZATA)).thenReturn(1L);
         when(periodi.save(any(PeriodoContabile.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         var response = service.chiudi(2026L, "Chiusura verificata");
@@ -70,6 +78,40 @@ class PeriodiContabiliServiceTest {
         assertEquals(StatoPeriodoContabile.CHIUSO, response.stato());
         assertNotNull(response.chiusoIl());
         verify(eventi).save(any(EventoPeriodoContabile.class));
+    }
+
+    @Test
+    void bloccaChiusuraPeriodoVuotoAncheSenzaBozze() {
+        PeriodoContabile periodo = periodoAperto();
+        when(periodi.findById(2026L)).thenReturn(Optional.of(periodo));
+        when(primaNota.countByDataRegistrazioneBetweenAndStato(
+            periodo.getDataInizio(), periodo.getDataFine(), StatoPrimaNota.BOZZA)).thenReturn(0L);
+        when(primaNota.countByDataRegistrazioneBetweenAndStato(
+            periodo.getDataInizio(), periodo.getDataFine(), StatoPrimaNota.CONTABILIZZATA)).thenReturn(0L);
+        assertThrows(ResponseStatusException.class, () -> service.chiudi(2026L, "Periodo vuoto"));
+        assertEquals(StatoPeriodoContabile.APERTO, periodo.getStato());
+        verify(periodi, never()).save(any());
+    }
+
+    @Test
+    void bloccaChiusuraSeFatturaNonHaRegistrazioneIvaEPrimaNota() {
+        PeriodoContabile periodo = periodoAperto();
+        var fattura = new com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo();
+        fattura.setId(44L);
+        fattura.setTipo(com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        fattura.setDataDocumento(LocalDate.of(2026, 6, 15));
+        when(periodi.findById(2026L)).thenReturn(Optional.of(periodo));
+        when(primaNota.countByDataRegistrazioneBetweenAndStato(
+            periodo.getDataInizio(), periodo.getDataFine(), StatoPrimaNota.BOZZA)).thenReturn(0L);
+        when(primaNota.countByDataRegistrazioneBetweenAndStato(
+            periodo.getDataInizio(), periodo.getDataFine(), StatoPrimaNota.CONTABILIZZATA)).thenReturn(1L);
+        when(documenti.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
+            periodo.getDataInizio(), periodo.getDataFine(),
+            com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo.Stato.ARCHIVIATO))
+            .thenReturn(List.of(fattura));
+        when(registrazioniIva.findByDocumentoId(44L)).thenReturn(Optional.empty());
+        assertThrows(ResponseStatusException.class, () -> service.chiudi(2026L, "Chiusura"));
+        verify(periodi, never()).save(any());
     }
 
     @Test
