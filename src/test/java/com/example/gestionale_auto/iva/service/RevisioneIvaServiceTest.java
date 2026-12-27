@@ -1577,4 +1577,70 @@ class RevisioneIvaServiceTest {
             .contains(ValutazioneEleggibilitaIva.Motivo.METODO_MARGINE_NON_CONFERMATO.name()));
     }
 
+
+    @Test
+    void previewErianalisiDiCinquantaSnapshotClassificaRumoreTecnicoEIdempotenza() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        List<DocumentoAmministrativo> synthetic = new java.util.ArrayList<>();
+        for (long id = 1000; id < 1050; id++) {
+            DocumentoAmministrativo d = document();
+            d.setId(id);
+            d.setDatiEstratti(snapshotRiepiloghiRiordinatiParserV2());
+            synthetic.add(d);
+        }
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), eq(PageRequest.of(0, 25))))
+            .thenReturn(new PageImpl<>(synthetic.subList(0, 25), PageRequest.of(0, 25), 50));
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), eq(PageRequest.of(1, 25))))
+            .thenReturn(new PageImpl<>(synthetic.subList(25, 50), PageRequest.of(1, 25), 50));
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+
+        Map<String, Object> preview = service.anteprimaRianalisiSnapshot(DAL, AL);
+        assertEquals(50, preview.get("analizzati"));
+        assertEquals(50, preview.get("stale"));
+        assertEquals(50, preview.get("snapshotParserObsoleti"));
+        assertEquals(0, preview.get("differenzeReali"));
+        assertEquals(50, preview.get("rumoreTecnicoOrdinamentoFormatoDefault"));
+        assertEquals(50, preview.get("hashMancantiODiversi"));
+        assertEquals(50, preview.get("documentiDaAggiornare"));
+        verify(documents, never()).save(any());
+
+        Map<String, Object> first = service.rianalizzaSnapshot(DAL, AL);
+        assertEquals(50, first.get("rianalizzati"));
+        assertEquals(0, first.get("stale"));
+        Map<String, Object> second = service.rianalizzaSnapshot(DAL, AL);
+        assertEquals(50, second.get("invariati"));
+        assertEquals(0, second.get("corretti"));
+        verify(documents, times(50)).save(any());
+    }
+
+    private String snapshotRiepiloghiRiordinatiParserV2() {
+        return """
+            {
+              "campiDocumento": {
+                "versioneParserIva": 2,
+                "importoTotaleDocumento": "172.00",
+                "datiGeneraliCompleti": {"DatiGeneraliDocumento": {}},
+                "datiBeniServiziCompleti": {
+                  "DatiRiepilogo": [
+                    {"AliquotaIVA":"22.00","ImponibileImporto":"100.00","Imposta":"22.00","EsigibilitaIVA":"I"},
+                    {"AliquotaIVA":"0.00","Natura":"N4","ImponibileImporto":"50.00","Imposta":"0.00","EsigibilitaIVA":"I"}
+                  ],
+                  "DettaglioLinee": [
+                    {"NumeroLinea":"1","PrezzoTotale":"100.00","AliquotaIVA":"22.00"},
+                    {"NumeroLinea":"2","PrezzoTotale":"50.00","AliquotaIVA":"0.00","Natura":"N4"}
+                  ]
+                }
+              },
+              "riepiloghiIva": [
+                {"aliquotaIva":"0","natura":"N4","imponibile":"50","imposta":"0","esigibilitaIva":"I"},
+                {"aliquotaIva":"22.0","imponibile":"100.0","imposta":"22","esigibilitaIva":"I"}
+              ]
+            }
+            """;
+    }
+
 }
