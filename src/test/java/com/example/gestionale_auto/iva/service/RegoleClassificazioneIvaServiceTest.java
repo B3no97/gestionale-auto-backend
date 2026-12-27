@@ -1,0 +1,90 @@
+package com.example.gestionale_auto.iva.service;
+
+import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
+import com.example.gestionale_auto.iva.dto.RegolaClassificazioneIvaRequest;
+import com.example.gestionale_auto.iva.model.RegolaClassificazioneIva;
+import com.example.gestionale_auto.iva.repository.RegolaClassificazioneIvaRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import java.time.LocalDate;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class RegoleClassificazioneIvaServiceTest {
+    private final RegolaClassificazioneIvaRepository rules = mock(RegolaClassificazioneIvaRepository.class);
+    private final DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+    private final RegoleClassificazioneIvaService service = new RegoleClassificazioneIvaService(rules, documents, new ObjectMapper());
+
+    private RegolaClassificazioneIvaRequest request() {
+        return new RegolaClassificazioneIvaRequest("Spese officina", "01234567890", "ACQUISTO",
+            "TD01", "N4", new BigDecimal("22.000"), "manutenzione", null,
+            "ORDINARIO", "SPESA_INDETRAIBILE", BigDecimal.ZERO, 10, null, null);
+    }
+
+    @Test void rifiutaTrattamentoEClassificazioneIncoerenti() {
+        var invalid = new RegolaClassificazioneIvaRequest("Regola incoerente", null, "ACQUISTO",
+            "TD01", "N4", new BigDecimal("22"), null, null, "ESENTE", "SPESA_DETRAIBILE",
+            new BigDecimal("100"), 10, null, null);
+        assertThrows(ResponseStatusException.class, () -> service.crea(invalid));
+        verify(rules, never()).save(any());
+    }
+
+    @Test void nuovaRegolaNasceSempreBozzaENonAttiva() {
+        when(rules.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        RegolaClassificazioneIva saved = service.crea(request());
+        assertEquals(RegolaClassificazioneIva.Stato.BOZZA, saved.getStato());
+        assertEquals(1, saved.getVersione());
+        assertNull(saved.getApprovataDa());
+        verify(rules, never()).findAllByStatoOrderByPrioritaAsc(RegolaClassificazioneIva.Stato.ATTIVA);
+    }
+
+    @Test void approvazioneRichiedeConfermaEsplicitaEScriveAudit() {
+        RegolaClassificazioneIva draft = new RegolaClassificazioneIva();
+        draft.setId(7L); draft.setCodiceRegola("R-7"); draft.setVersione(1);
+        draft.setNome("Regola test"); draft.setStato(RegolaClassificazioneIva.Stato.BOZZA);
+        when(rules.findById(7L)).thenReturn(Optional.of(draft));
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0,50), 0));
+        when(rules.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        assertThrows(ResponseStatusException.class, () -> service.approva(7L, "approvo"));
+        RegolaClassificazioneIva approved = service.approva(7L, "APPROVO COME SIMONE");
+        assertEquals(RegolaClassificazioneIva.Stato.APPROVATA, approved.getStato());
+        assertNotNull(approved.getApprovataIl());
+        assertTrue(approved.getAuditJson().contains("APPROVATA"));
+    }
+
+    @Test void bozzaNonAttivabileDirettamente() {
+        RegolaClassificazioneIva draft = new RegolaClassificazioneIva();
+        draft.setId(8L); draft.setStato(RegolaClassificazioneIva.Stato.BOZZA);
+        when(rules.findById(8L)).thenReturn(Optional.of(draft));
+        assertThrows(ResponseStatusException.class, () -> service.attiva(8L, null));
+        verify(rules, never()).save(any());
+    }
+
+    @Test void conflittoStessaPrioritaECriteriBloccaAttivazione() {
+        RegolaClassificazioneIva approved = new RegolaClassificazioneIva();
+        approved.setId(9L); approved.setStato(RegolaClassificazioneIva.Stato.APPROVATA);
+        approved.setPriorita(10); approved.setValidaDal(java.time.LocalDate.of(2026,1,1));
+        approved.setValidaAl(java.time.LocalDate.of(2026,12,31)); approved.setNatura("N4");
+        RegolaClassificazioneIva active = new RegolaClassificazioneIva();
+        active.setId(10L); active.setStato(RegolaClassificazioneIva.Stato.ATTIVA);
+        active.setPriorita(10); active.setValidaDal(java.time.LocalDate.of(2026,6,1));
+        active.setValidaAl(java.time.LocalDate.of(2027,5,31)); active.setNatura("N4");
+        when(rules.findById(9L)).thenReturn(Optional.of(approved));
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(any(), any(), any()))
+            .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0,50), 0));
+        when(rules.findAllByStatoOrderByPrioritaAsc(RegolaClassificazioneIva.Stato.ATTIVA)).thenReturn(List.of(active));
+        String fingerprint = service.anteprima(9L).get("fingerprint").toString();
+        assertThrows(ResponseStatusException.class, () -> service.attiva(9L, fingerprint));
+        verify(rules, never()).save(any());
+    }
+}

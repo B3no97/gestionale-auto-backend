@@ -15,6 +15,9 @@ import com.example.gestionale_auto.iva.model.StatoLiquidazioneMargineGlobale;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
 import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
 import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaRepository;
+import com.example.gestionale_auto.iva.repository.RegolaClassificazioneIvaRepository;
+import com.example.gestionale_auto.iva.model.RegolaClassificazioneIva;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -61,6 +64,9 @@ public class RevisioneIvaService {
     private final AutoRepository autoRepository;
     private final ConfigurazioneIvaRepository configurazioniIva;
 
+    @Autowired(required = false)
+    private RegolaClassificazioneIvaRepository regoleIva;
+
     private boolean metodoMargineGlobaleConfermato(LocalDate dataDocumento) {
         return configurazioniIva.findById(1L).filter(config ->
             config.getStato() == StatoConfigurazioneIva.CONFERMATA
@@ -82,8 +88,11 @@ public class RevisioneIvaService {
             page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
             for (DocumentoAmministrativo documento : page.getContent()) {
                 if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) continue;
-                JsonNode riepiloghi = righeIvaDocumento(snapshot(documento.getDatiEstratti()));
-                if (riepiloghi.isArray() && !riepiloghi.isEmpty()) items.add(anteprimaDocumento(documento));
+                ObjectNode root = snapshot(documento.getDatiEstratti());
+                JsonNode riepiloghi = righeIvaDocumento(root);
+                JsonNode detailLines = root.path("campiDocumento").path("datiBeniServiziCompleti").path("DettaglioLinee");
+                if ((riepiloghi.isArray() && !riepiloghi.isEmpty()) || (detailLines.isArray() && !detailLines.isEmpty()))
+                    items.add(anteprimaDocumento(documento));
             }
             if (page.hasNext()) pageRequest = page.nextPageable();
         } while (page.hasNext());
@@ -95,8 +104,18 @@ public class RevisioneIvaService {
         result.put("confermatiStaging", items.stream().filter(x -> "CONFERMATA_STAGING".equals(x.get("statoRevisione"))).count());
         result.put("daConfermare", items.stream().filter(x -> !"CONFERMATA_STAGING".equals(x.get("statoRevisione"))).count());
         result.put("documentiAnalizzati", items.size());
+        long coerenti = items.stream().filter(x -> "COERENTE".equals(x.get("statoQuadratura"))).count();
+        long nonCoerenti = items.stream().filter(x -> "NON_COHERENTE".equals(x.get("statoQuadratura"))).count();
+        long stale = items.stream().filter(x -> "STALE".equals(x.get("statoQuadratura"))).count();
+        long nonRianalizzabili = items.stream().filter(x -> "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
+        long differenze = items.stream().filter(x -> ((Number)x.getOrDefault("differenzaConteggioDettaglioRiepilogo", 0)).intValue() != 0
+            || Boolean.TRUE.equals(x.get("differenzeAnalitichePresenti"))
+            || "NON_COHERENTE".equals(x.get("statoQuadratura"))).count();
         result.put("quadraturaDocumenti", Map.of("totale", items.size(), "confermati", result.get("confermatiStaging"),
-            "daConfermare", result.get("daConfermare"), "coerente", items.size() == ((Number) result.get("confermatiStaging")).intValue() + ((Number) result.get("daConfermare")).intValue()));
+            "daConfermare", result.get("daConfermare"), "coerenti", coerenti, "nonCoerenti", nonCoerenti,
+            "stale", stale, "nonRianalizzabili", nonRianalizzabili, "documentiConDifferenze", differenze,
+            "quadraturaConteggi", items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili,
+            "coerente", items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili));
         result.put("nota", "Revisione isolata: i dati non sono registrazioni IVA e non alimentano registri o liquidazioni persistenti.");
         return result;
     }
@@ -1490,7 +1509,7 @@ public class RevisioneIvaService {
 
     private boolean quadraturaSnapshotOk(JsonNode root) {
         JsonNode fields = root.path("campiDocumento");
-        return fields.path("versioneParserIva").asInt(0) >= 2
+        return fields.path("versioneParserIva").asInt(0) >= 3
             && fields.path("quadraturaIva").path("coerente").asBoolean(false);
     }
 
@@ -1628,18 +1647,30 @@ public class RevisioneIvaService {
         JsonNode fields = root.path("campiDocumento");
         int parserVersion = fields.path("versioneParserIva").asInt(0);
         int snapshotVersion = root.path("rianalisiSnapshotVersione").asInt(0);
-        boolean snapshotStale = !quadraturaSnapshotOk(root);
+        boolean snapshotStale = parserVersion < 3;
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
         result.put("versioneParserSnapshot", parserVersion);
-        result.put("versioneParserCorrente", 2);
+        result.put("versioneParserCorrente", 3);
         result.put("versioneRianalisiSnapshot", snapshotVersion);
         result.put("snapshotStale", snapshotStale);
         result.put("rianalizzatoIl", root.path("rianalisiSnapshotIl").asText(null));
-        result.put("conteggioRigheDettaglio", fields.path("datiBeniServiziCompleti").path("DettaglioLinee").size());
-        result.put("conteggioRiepiloghiIva", riepiloghi.isArray() ? riepiloghi.size() : 0);
+        int detailCount = fields.path("datiBeniServiziCompleti").path("DettaglioLinee").size();
+        int summaryCount = riepiloghi.isArray() ? riepiloghi.size() : 0;
+        JsonNode q = fields.path("quadraturaIva");
+        String qState = parserVersion < 3 ? "STALE" :
+            (summaryCount == 0 ? "NON_RIANALIZZABILE" : q.path("coerente").asBoolean(false) ? "COERENTE" : "NON_COHERENTE");
+        result.put("statoQuadratura", qState);
+        result.put("conteggioRigheDettaglio", detailCount);
+        result.put("differenzaConteggioDettaglioRiepilogo", detailCount - summaryCount);
+        result.put("differenzeAnalitiche", q.path("gruppi"));
+        result.put("anomalieQuadratura", q.path("anomalie"));
+        result.put("differenzeAnalitichePresenti", !q.path("coerente").asBoolean(false)
+            || (q.path("anomalie").isArray() && !q.path("anomalie").isEmpty()));
+        result.put("conteggioRiepiloghiIva", summaryCount);
         result.put("ammessaAlMargineDocumentata", root.path("prevalidazioneMargineN5").path("ammessaAlMargine").asBoolean(
             root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false)));
         result.put("veicoloMarginePrevalidatoId", root.path("prevalidazioneMargineN5").path("veicoloId").asText(null));
+        result.put("propostaVeicoloN5", propostaVeicoloUnivoca(root));
         result.put("aliquotaMarginePrevalidata", dec(root.path("prevalidazioneMargineN5").path("aliquotaMargine")));
         result.put("motivoPrevalidazioneMargine", root.path("prevalidazioneMargineN5").path("motivo").asText(null));
         result.put("righe", rows); result.put("totaleImpostaXml", money(xmlTax)); result.put("totaleImpostaAttesa", money(expectedTax));
@@ -1648,6 +1679,31 @@ public class RevisioneIvaService {
         result.put("audit", root.path("auditRevisioneIva"));
         result.putAll(valutazioneEleggibilita(d, root, riepiloghi, revision));
         return result;
+    }
+
+    private Map<String, Object> propostaVeicoloUnivoca(ObjectNode root) {
+        String evidence = root.path("campiDocumento").path("datiBeniServiziCompleti").toString().toUpperCase(Locale.ROOT);
+        if (evidence.isBlank()) return Map.of("stato", "NESSUNA_PROPOSTA", "motivo", "Nessun dato identificativo veicolo rilevato nelle righe XML.");
+        List<com.example.gestionale_auto.model.Auto> matches = autoRepository.findAll().stream().filter(auto -> {
+            String vin = Objects.toString(auto.getNumeroTelaio(), "").trim().toUpperCase(Locale.ROOT);
+            String plate = Objects.toString(auto.getTarga(), "").trim().toUpperCase(Locale.ROOT);
+            String brand = Objects.toString(auto.getMarca(), "").trim().toUpperCase(Locale.ROOT);
+            String model = Objects.toString(auto.getModello(), "").trim().toUpperCase(Locale.ROOT);
+            boolean exactVinOrPlate = (!vin.isBlank() && evidence.contains(vin)) || (!plate.isBlank() && evidence.contains(plate));
+            boolean exactBrandModelPhrase = !brand.isBlank() && !model.isBlank() && evidence.contains(brand + " " + model);
+            return exactVinOrPlate || exactBrandModelPhrase;
+        }).toList();
+        if (matches.size() != 1) return Map.of("stato", matches.isEmpty() ? "NESSUNA_PROPOSTA" : "AMBIGUO",
+            "candidati", matches.size(), "motivo", matches.isEmpty()
+                ? "Nessuna corrispondenza esatta VIN/targa: selezione manuale obbligatoria."
+                : "Più veicoli corrispondono: collegamento bloccato.");
+        var auto = matches.get(0);
+        Map<String,Object> candidate = new LinkedHashMap<>();
+        candidate.put("stato","PROPOSTA_UNIVOCA"); candidate.put("veicoloId",auto.getId());
+        candidate.put("targa",auto.getTarga()); candidate.put("numeroTelaio",auto.getNumeroTelaio());
+        candidate.put("marca",auto.getMarca()); candidate.put("modello",auto.getModello());
+        candidate.put("motivo","Corrispondenza esatta identificativo; richiede selezione e attestazioni umane.");
+        return candidate;
     }
 
     private Map<String, Object> valutazioneEleggibilita(DocumentoAmministrativo documento,
@@ -1674,13 +1730,19 @@ public class RevisioneIvaService {
                     || Set.of("TD16", "TD17", "TD18", "TD19").contains(tipoXml.toUpperCase(Locale.ROOT));
                 boolean note = Set.of("TD04", "TD05").contains(tipoXml.toUpperCase(Locale.ROOT))
                     && confirmed.path("documentoOrigineId").asText("").isBlank();
-                int approvedRules = confirmed.path("regoleApprovateCorrispondenti").asInt(0);
-                boolean classified = "CONFERMATA_STAGING".equals(revisione.path("stato").asText())
-                    && !confirmed.path("trattamento").asText("DA_VERIFICARE").equals("DA_VERIFICARE");
-                boolean deductionExplicit = !confirmed.path("percentualeDetraibilita").isMissingNode()
-                    && !confirmed.path("percentualeDetraibilita").isNull();
-                String approvedTreatment = confirmed.path("versioneRegolaApprovata").asInt(0) > 0
-                    ? confirmed.path("trattamento").asText("") : null;
+                List<RegolaClassificazioneIva> matchedRules = regoleAttiveCorrispondenti(documento, root, original, index - 1);
+                if (!matchedRules.isEmpty()) {
+                    int highestPriority = matchedRules.stream().mapToInt(RegolaClassificazioneIva::getPriorita).min().orElse(Integer.MAX_VALUE);
+                    matchedRules = matchedRules.stream().filter(rule -> rule.getPriorita() == highestPriority).toList();
+                }
+                int approvedRules = matchedRules.size();
+                RegolaClassificazioneIva uniqueRule = approvedRules == 1 ? matchedRules.get(0) : null;
+                boolean classified = uniqueRule != null || ("CONFERMATA_STAGING".equals(revisione.path("stato").asText())
+                    && !confirmed.path("trattamento").asText("DA_VERIFICARE").equals("DA_VERIFICARE"));
+                boolean deductionExplicit = uniqueRule != null ? uniqueRule.getPercentualeDetraibilita() != null
+                    : !confirmed.path("percentualeDetraibilita").isMissingNode() && !confirmed.path("percentualeDetraibilita").isNull();
+                String approvedTreatment = uniqueRule != null ? uniqueRule.getTrattamento()
+                    : confirmed.path("versioneRegolaApprovata").asInt(0) > 0 ? confirmed.path("trattamento").asText("") : null;
                 rows.add(new ValutazioneEleggibilitaIva.Riga(
                     nature, dec(original.path("aliquotaIva")), dec(original.path("imponibile")),
                     dec(original.path("imposta")), original.path("esigibilitaIva").asText(""),
@@ -1694,7 +1756,7 @@ public class RevisioneIvaService {
             || root.path("campiDocumento").path("operazioneEstera").asBoolean(false);
         ValutazioneEleggibilitaIva.Esito outcome = ValutazioneEleggibilitaIva.valuta(
             new ValutazioneEleggibilitaIva.Documento(
-                root.path("campiDocumento").path("versioneParserIva").asInt(0), 2,
+                root.path("campiDocumento").path("versioneParserIva").asInt(0), 3,
                 quadraturaSnapshotOk(root), direzioneDocumento(documento, root), tipoXml,
                 periodClosed, root.path("duplicato").asBoolean(false),
                 vehicle != null, vehicleExists,
@@ -1718,6 +1780,34 @@ public class RevisioneIvaService {
         result.put("proposteClassificazione", proposals);
         result.put("notaEleggibilita", "Valutazione preliminare deterministica: non valida la registrazione IVA e non sostituisce la decisione fiscale.");
         return result;
+    }
+
+    private List<RegolaClassificazioneIva> regoleAttiveCorrispondenti(DocumentoAmministrativo documento, ObjectNode root, JsonNode row, int rowIndex) {
+        if (regoleIva == null) return List.of();
+        String direction = direzioneDocumento(documento, root);
+        String tipo = root.path("campiDocumento").path("tipoDocumento").asText("");
+        String nature = row.path("natura").asText("");
+        BigDecimal rate = dec(row.path("aliquotaIva"));
+        JsonNode detailLines = root.path("campiDocumento").path("datiBeniServiziCompleti").path("DettaglioLinee");
+        String description = detailLines.isArray() && rowIndex >= 0 && rowIndex < detailLines.size()
+            ? detailLines.get(rowIndex).path("Descrizione").asText("").toLowerCase(Locale.ROOT) : "";
+        String supplier = root.path("campiDocumento").path("datiGeneraliCompleti").toString();
+        return regoleIva.findAllByStatoOrderByPrioritaAsc(RegolaClassificazioneIva.Stato.ATTIVA).stream()
+            .filter(rule -> rule.getValidaDal() == null || (documento.getDataDocumento() != null && !documento.getDataDocumento().isBefore(rule.getValidaDal())))
+            .filter(rule -> rule.getValidaAl() == null || (documento.getDataDocumento() != null && !documento.getDataDocumento().isAfter(rule.getValidaAl())))
+            .filter(rule -> blankOrEquals(rule.getDirezione(), direction))
+            .filter(rule -> blankOrEquals(rule.getTipoDocumento(), tipo))
+            .filter(rule -> blankOrEquals(rule.getNatura(), nature))
+            .filter(rule -> rule.getAliquota() == null || (rate != null && rate.compareTo(rule.getAliquota()) == 0))
+            .filter(rule -> rule.getPivaFornitore() == null || rule.getPivaFornitore().isBlank() || supplier.contains(rule.getPivaFornitore()))
+            .filter(rule -> rule.getDescrizioneContiene() == null || rule.getDescrizioneContiene().isBlank()
+                || (!description.isBlank() && description.contains(rule.getDescrizioneContiene().toLowerCase(Locale.ROOT))))
+            .filter(rule -> rule.getVeicoloId() == null || root.path("prevalidazioneMargineN5").path("veicoloId").asText("").equals(rule.getVeicoloId().toString()))
+            .toList();
+    }
+
+    private boolean blankOrEquals(String criterion, String actual) {
+        return criterion == null || criterion.isBlank() || criterion.equalsIgnoreCase(Objects.toString(actual, ""));
     }
 
     private boolean coerenteClassificazione(String classification, String treatment, String direction) {

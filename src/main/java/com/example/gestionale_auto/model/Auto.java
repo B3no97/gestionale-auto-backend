@@ -35,6 +35,10 @@ public class Auto {
     @Column(length = 15, nullable = false, unique = true)
     private String targa;
 
+    /** Numero di telaio/VIN; identificativo probatorio, non obbligatorio nei dati legacy. */
+    @Column(name = "numero_telaio", length = 32, unique = true)
+    private String numeroTelaio;
+
     @NotNull(message = "La data di acquisto è obbligatoria")
     @Column(name = "data_acquisto", nullable = false)
     private LocalDate dataAcquisto;
