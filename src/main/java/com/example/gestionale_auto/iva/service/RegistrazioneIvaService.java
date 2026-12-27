@@ -332,17 +332,25 @@ public class RegistrazioneIvaService {
 
     @Transactional
     public RegistrazioneIvaResponse riapri(Long id, String motivo) {
+        if (motivo == null || motivo.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Il motivo della riapertura IVA è obbligatorio.");
+        }
+        if (motivo.trim().length() > 1000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Il motivo della riapertura IVA non può superare 1000 caratteri.");
+        }
         RegistrazioneIva registrazione = registrazioni.findById(id)
             .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
         verificaPeriodoNonChiuso(registrazione.getDataRegistrazione());
         if (registrazione.getStato() != StatoRegistrazioneIva.VALIDATA) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "È possibile riaprire solo una registrazione validata e non ancora contabilizzata.");
+                "È possibile riaprire solo una registrazione validata e non ancora contabilizzata o stornata.");
         }
         String prima = serializza(registrazione);
         registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
         RegistrazioneIva salvata = registrazioni.save(registrazione);
-        registraEvento(salvata, EventoRegistrazioneIva.Tipo.RIAPERTURA, motivo, prima, serializza(salvata));
+        registraEvento(salvata, EventoRegistrazioneIva.Tipo.RIAPERTURA, motivo.trim(), prima, serializza(salvata));
         return risposta(salvata);
     }
 
