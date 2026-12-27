@@ -19,6 +19,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -38,21 +40,25 @@ public class AuditAnomalieService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> analizza(LocalDate dal, LocalDate al) {
-        if (dal == null || al == null || dal.isAfter(al)) throw new IllegalArgumentException("Intervallo audit non valido.");
+        if (dal == null || al == null || dal.isAfter(al))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Intervallo audit non valido.");
         List<DocumentoAmministrativo> docs = documenti.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
             dal, al, DocumentoAmministrativo.Stato.ARCHIVIATO);
         List<RegistrazioneIva> iva = registrazioniIva.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(dal, al);
-        List<PrimaNota> note = primaNota.findAllByOrderByDataRegistrazioneDescIdDesc().stream()
+        List<PrimaNota> tutteLeNote = primaNota.findAllByOrderByDataRegistrazioneDescIdDesc();
+        List<PrimaNota> note = tutteLeNote.stream()
             .filter(p -> !p.getDataRegistrazione().isBefore(dal) && !p.getDataRegistrazione().isAfter(al)).toList();
-        List<OperazioneMargineIva> margine = operazioniMargine.findAllByDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(dal, al);
+        List<OperazioneMargineIva> tutteLeOperazioniMargine = operazioniMargine.findAllByOrderByDataOperazioneDescIdDesc();
+        List<OperazioneMargineIva> margine = tutteLeOperazioniMargine.stream()
+            .filter(m -> !m.getDataOperazione().isBefore(dal) && !m.getDataOperazione().isAfter(al)).toList();
         List<Auto> autos = autoRepository.findAll();
         List<AnagraficaAmministrativa> anag = anagrafiche.findAllByOrderByDenominazioneAsc();
         Map<Long, RegistrazioneIva> ivaPerDocumento = new HashMap<>();
         iva.forEach(r -> { if (r.getDocumento() != null) ivaPerDocumento.put(r.getDocumento().getId(), r); });
         Map<Long, List<PrimaNota>> notePerDocumento = new HashMap<>();
-        note.forEach(p -> { if (p.getDocumento() != null) notePerDocumento.computeIfAbsent(p.getDocumento().getId(), k -> new ArrayList<>()).add(p); });
+        tutteLeNote.forEach(p -> { if (p.getDocumento() != null) notePerDocumento.computeIfAbsent(p.getDocumento().getId(), k -> new ArrayList<>()).add(p); });
         Set<Long> documentiMargine = new HashSet<>();
-        margine.forEach(m -> { if (m.getDocumento() != null) documentiMargine.add(m.getDocumento().getId()); });
+        tutteLeOperazioniMargine.forEach(m -> { if (m.getDocumento() != null) documentiMargine.add(m.getDocumento().getId()); });
 
         List<Map<String, Object>> anomalie = new ArrayList<>();
         List<Long> venditeSenzaControparte = docs.stream()
@@ -67,7 +73,8 @@ public class AuditAnomalieService {
         List<Long> n5SenzaMargine = new ArrayList<>();
         for (DocumentoAmministrativo d : docs) {
             if (!fiscale(d.getTipo())) continue;
-            if (!ivaPerDocumento.containsKey(d.getId())) senzaIva.add(d.getId());
+            RegistrazioneIva registrazioneCollegata = registrazioniIva.findByDocumentoId(d.getId()).orElse(null);
+            if (registrazioneCollegata == null) senzaIva.add(d.getId());
             List<PrimaNota> linked = notePerDocumento.getOrDefault(d.getId(), List.of());
             if (linked.stream().noneMatch(p -> p.getStato() == StatoPrimaNota.CONTABILIZZATA)) senzaContabilita.add(d.getId());
             if (contieneN5(d.getDatiEstratti()) && !documentiMargine.contains(d.getId())) n5SenzaMargine.add(d.getId());

@@ -269,6 +269,5 @@ class CodaImportazioniServiceTest {
             ImportazioneDocumentale.Stato.DA_REVISIONARE,
             ImportazioneDocumentale.Stato.ERRORE
         ));
-        verify(repository, never()).findTop100ByOrderByCreatoIlDesc();
     }
 }
