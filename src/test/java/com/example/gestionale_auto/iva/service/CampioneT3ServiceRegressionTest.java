@@ -58,7 +58,7 @@ class CampioneT3ServiceRegressionTest {
     @Test
     void fixtureAnonimizzataQ3DeduplicaVariantiEScomponeLeProposteSenzaApplicareFisco() {
         DocumentoAmministrativo ordinary=doc(11,
-            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"1582.45\",\"imposta\":\"348.14\"}],"
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"1582.45\",\"imposta\":\"348.14\"},{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\",\"Natura\":\"DA_VERIFICARE\",\"EsigibilitaIVA\":\"S\"}],"
             +"\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\",\"Natura\":\"NON_ESPOSTA\"}]}}}",
             new BigDecimal("348.14"),new BigDecimal("1900.00"));
         DocumentoAmministrativo praticaAcquisto=doc(12,
@@ -118,7 +118,11 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(true,preview.get("quadraturaCampione"));
         assertEquals(new BigDecimal("0.00"),preview.get("differenzaQuadraturaCampione"));
         assertEquals(0,preview.get("documentiDaVerificare"));
-        assertEquals(5,preview.get("riepiloghiIvaAnalizzati"),"la fonte canonica esclude le copie annidate e le varianti di stato");\n        assertEquals(5,preview.get("righeDettaglioRiepiloghi"));\n        assertEquals(true,preview.get("conteggiDettaglioCoerenti"));\n        assertEquals(true,preview.get("classificazioneDisgiunta"));\n        assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",preview.get("statoStima"));
+        assertEquals(5,preview.get("riepiloghiIvaAnalizzati"),"la fonte canonica esclude le copie annidate e le varianti di stato");
+        assertEquals(5,preview.get("righeDettaglioRiepiloghi"));
+        assertEquals(true,preview.get("conteggiDettaglioCoerenti"));
+        assertEquals(true,preview.get("classificazioneDisgiunta"));
+        assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",preview.get("statoStima"));
         assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",preview.get("natura"));
         assertEquals(false,preview.get("applicato"));
         assertEquals(true,preview.get("nessunaValidazioneFiscale"));
