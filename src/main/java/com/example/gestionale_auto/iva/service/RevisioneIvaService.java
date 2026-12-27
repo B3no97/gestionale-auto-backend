@@ -85,6 +85,7 @@ public class RevisioneIvaService {
     public Map<String, Object> elenco(LocalDate dal, LocalDate al) {
         validaPeriodo(dal, al);
         List<Map<String, Object>> items = new ArrayList<>();
+        List<AnteprimaEconomicaDelegata.Riga> righeEconomiche = new ArrayList<>();
         List<com.example.gestionale_auto.model.Auto> autos = autoRepository.findAll();
         Set<Long> autoIds = autos.stream().map(com.example.gestionale_auto.model.Auto::getId)
             .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
@@ -108,11 +109,13 @@ public class RevisioneIvaService {
         for (DocumentoAmministrativo documento : documentiPeriodo) {
             if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO || !documentoFiscale(documento.getTipo())) continue;
             items.add(anteprimaDocumento(documento, autos, autoIds, regoleAttive, configurazione));
+            righeEconomiche.addAll(righeAnteprimaEconomica(documento));
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal);
         result.put("al", al);
         result.put("documenti", items);
+        result.put("anteprimaEconomicaDelegata", AnteprimaEconomicaDelegata.genera(righeEconomiche));
         result.put("totaleDocumenti", items.size());
         result.put("documentiElaborati", items.size());
         result.put("documentiSenzaSnapshot", documentiPeriodo.stream().filter(d -> d.getDatiEstratti() == null || d.getDatiEstratti().isBlank()).count());
@@ -137,6 +140,36 @@ public class RevisioneIvaService {
             "quadraturaConteggi", conteggiQuadraturaCoerenti,
             "coerente", conteggiQuadraturaCoerenti));
         result.put("nota", "Revisione isolata: i dati non sono registrazioni IVA e non alimentano registri o liquidazioni persistenti.");
+        return result;
+    }
+
+    /** Costruisce esclusivamente righe sintetiche per l'anteprima economica; nessuna scrittura. */
+    private List<AnteprimaEconomicaDelegata.Riga> righeAnteprimaEconomica(DocumentoAmministrativo documento) {
+        if (documento.getDatiEstratti() == null || documento.getDatiEstratti().isBlank()) return List.of();
+        ObjectNode root = snapshot(documento.getDatiEstratti());
+        JsonNode riepiloghi = righeIvaDocumento(root);
+        if (!riepiloghi.isArray() || riepiloghi.isEmpty()) return List.of();
+        JsonNode pre = root.path("prevalidazioneMargineN5");
+        List<AnteprimaEconomicaDelegata.Riga> result = new ArrayList<>();
+        String direction = direzioneDocumento(documento, root);
+        for (int i = 0; i < riepiloghi.size(); i++) {
+            JsonNode row = riepiloghi.get(i);
+            String description = descrizioniDettaglioPerRiepilogo(root, row);
+            String category = ClassificazioneEconomicaPreview.categoria(row.path("natura").asText(null), description);
+            boolean uniqueVehicle = !pre.path("veicoloId").asText("").isBlank();
+            boolean provenance = pre.path("provenienzaVerificata").asBoolean(false);
+            boolean noDeduction = pre.path("mancataDetrazioneDocumentata").asBoolean(false);
+            boolean linkedStock = root.path("collegamentoVeicoloStockUnivoco").asBoolean(false)
+                || row.path("collegamentoVeicoloStockUnivoco").asBoolean(false);
+            boolean borne = root.path("costoSostenutoDaMc").asBoolean(false);
+            boolean advance = root.path("riaddebitatoComeAnticipazione").asBoolean(false);
+            boolean voucher = root.path("voucherVerificato").asBoolean(false);
+            result.add(new AnteprimaEconomicaDelegata.Riga(
+                documento.getId(), category, description, direction, row.path("natura").asText(null),
+                dec(row.path("imponibile")), dec(row.path("imposta")),
+                i == 0 ? documento.getTotale() : null,
+                uniqueVehicle, provenance, noDeduction, linkedStock, borne, advance, voucher));
+        }
         return result;
     }
 
