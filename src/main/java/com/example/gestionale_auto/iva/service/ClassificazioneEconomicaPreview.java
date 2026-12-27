@@ -22,7 +22,7 @@ public final class ClassificazioneEconomicaPreview {
             "AGENZIA PRATICHE", "PRATICHE AUTO", "PRATICA AUTO", "PRA", "PUBBLICO REGISTRO AUTOMOBILISTICO",
             "MOTORIZZAZIONE", "VOLTURA", "TRASFERIMENTO PROPRIETA", "PASSAGGIO DI PROPRIETA",
             "PASSAGGIO PROPRIETA", "DIRITTI PRA", "DIRITTI MOTORIZZAZIONE")),
-        new PatternCategoria("RIPARAZIONI", 95, List.of(
+        new PatternCategoria("RICAMBI_RIPARAZIONI", 95, List.of(
             "RICAMBI", "RICAMBIO AUTO", "OFFICINA", "AUTORICAMBI", "RIPARAZIONE AUTO",
             "MANODOPERA", "PNEUMATICI", "GOMMISTA", "CARROZZERIA", "TAGLIANDO")),
         new PatternCategoria("PUBBLICITA_SUBITO", 100, List.of(
@@ -38,7 +38,7 @@ public final class ClassificazioneEconomicaPreview {
             "RISTORANTE", "PASTO", "PRANZO", "CENA", "SOMMINISTRAZIONE ALIMENTI")),
         new PatternCategoria("CARBURANTE", 90, List.of(
             "CARBURANTE", "BENZINA", "GASOLIO", "DIESEL", "GPL", "METANO")),
-        new PatternCategoria("RIPARAZIONI", 110, List.of(
+        new PatternCategoria("RICAMBI_RIPARAZIONI", 110, List.of(
             "ADDITIVO", "ADBLUE", "UREA", "LUBRIFICANTE", "OLIO MOTORE", "LIQUIDO REFRIGERANTE",
             "MATERIALI VEICOLO", "MATERIALI OFFICINA", "CONSUMABILI AUTO")),
         new PatternCategoria("PRATICHE_TRASFERIMENTO", 70, List.of(
@@ -121,7 +121,7 @@ public final class ClassificazioneEconomicaPreview {
             String pattern = normalizzaDescrizione(rule.getDescrizioneContiene());
             if (pattern.isBlank() || !descNorm.contains(pattern)) continue;
             String classification = Objects.toString(rule.getClassificazione(), "").toUpperCase(Locale.ROOT);
-            if (classification.contains("RIPARAZIONE") || classification.contains("RICAMB")) matches.add("RIPARAZIONI");
+            if (classification.contains("RIPARAZIONE") || classification.contains("RICAMB")) matches.add("RICAMBI_RIPARAZIONI");
             else if (classification.contains("ACCESSORIA") || classification.contains("TRASFER") || classification.contains("PRATIC")) matches.add("PRATICHE_TRASFERIMENTO");
             else if (classification.contains("ACQUISTO_VEICOLO") || classification.contains("VENDITA_VEICOLO")) matches.add("VEICOLO_NON_N5");
         }
