@@ -278,10 +278,6 @@ public class CampioneT3Service {
         return Set.of("NONESPOSTA","NONDISPONIBILE","ND","NULL","NONE").contains(n)?"":n;
     }
 
-    private String normalizza(String value) {
-        return Objects.toString(value,"").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
-    }
-
     @Transactional
     public Map<String,Object> conferma(Long id, Map<String,Object> input, String reviewer) {
         if(reviewer==null||!"admin".equalsIgnoreCase(reviewer.trim()))
