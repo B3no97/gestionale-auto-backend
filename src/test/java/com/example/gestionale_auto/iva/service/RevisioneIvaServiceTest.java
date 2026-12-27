@@ -8,8 +8,12 @@ import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest.RigaRevisioneIvaRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaMassivaRequest;
 import com.example.gestionale_auto.iva.model.StatoLiquidazioneMargineGlobale;
+import com.example.gestionale_auto.iva.model.ConfigurazioneIva;
+import com.example.gestionale_auto.iva.model.MetodoMargine;
+import com.example.gestionale_auto.iva.model.StatoConfigurazioneIva;
 import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
 import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
+import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaRepository;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -34,12 +38,23 @@ class RevisioneIvaServiceTest {
     private static final LocalDate DAL = LocalDate.of(2026, 10, 1);
     private static final LocalDate AL = LocalDate.of(2026, 12, 31);
 
+    private ConfigurazioneIvaRepository configurazioneGlobaleConfermata() {
+        ConfigurazioneIvaRepository repository = mock(ConfigurazioneIvaRepository.class);
+        ConfigurazioneIva config = new ConfigurazioneIva();
+        config.setMetodoMargine(MetodoMargine.GLOBALE);
+        config.setStato(StatoConfigurazioneIva.CONFERMATA);
+        config.setRegimeFiscale(ConfigurazioneIva.RegimeFiscale.MARGINE);
+        config.setValidaDal(LocalDate.of(2026, 1, 1));
+        when(repository.findById(1L)).thenReturn(Optional.of(config));
+        return repository;
+    }
+
     private RevisioneIvaService service(DocumentoAmministrativoRepository documents,
             LiquidazionePeriodicaIvaRepository vatPeriods, LiquidazioneMargineGlobaleRepository marginPeriods) {
         AutoRepository autoRepository = mock(AutoRepository.class);
         when(autoRepository.existsById(anyLong())).thenReturn(true);
         return new RevisioneIvaService(documents, vatPeriods, marginPeriods,
-            new ObjectMapper(), mock(MargineGlobaleSimulator.class), autoRepository);
+            new ObjectMapper(), mock(MargineGlobaleSimulator.class), autoRepository, configurazioneGlobaleConfermata());
     }
 
     private RevisioneIvaService service(DocumentoAmministrativoRepository documents,
@@ -47,7 +62,8 @@ class RevisioneIvaServiceTest {
             MargineGlobaleSimulator simulator) {
         AutoRepository autoRepository = mock(AutoRepository.class);
         when(autoRepository.existsById(anyLong())).thenReturn(true);
-        return new RevisioneIvaService(documents, vatPeriods, marginPeriods, new ObjectMapper(), simulator, autoRepository);
+        return new RevisioneIvaService(documents, vatPeriods, marginPeriods, new ObjectMapper(), simulator,
+            autoRepository, configurazioneGlobaleConfermata());
     }
 
     private DocumentoAmministrativo document() {
