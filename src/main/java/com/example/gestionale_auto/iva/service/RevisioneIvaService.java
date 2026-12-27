@@ -1292,11 +1292,14 @@ public class RevisioneIvaService {
                 if (valuesChanged) differenzeReali++;
 
                 Map<String, Object> quadratura = quadraturaSnapshot(fields, recovered, normalizedLines);
-                boolean versionChanged = fields.path("versioneParserIva").asInt(0) < 3;
+                boolean parserVersionChanged = fields.path("versioneParserIva").asInt(0) < 3;
+                boolean snapshotVersionChanged = root.path("rianalisiSnapshotVersione").asInt(0) < 3;
+                boolean versionChanged = parserVersionChanged || snapshotVersionChanged;
                 if (versionChanged) snapshotParserObsoleti++;
                 boolean qChanged = !quadraturaSnapshotUguale(fields.path("quadraturaIva"), quadratura);
                 String hashRiepiloghi = hashRiepiloghiIva(recovered);
-                boolean hashChanged = !hashRiepiloghi.equals(fields.path("hashRiepiloghiIva").asText(""));
+                boolean hashChanged = !hashRiepiloghi.equals(fields.path("hashRiepiloghiIva").asText(""))
+                    || fields.path("versioneHashRiepiloghiIva").asInt(0) < 1;
                 if (hashChanged) hashDaAggiornare++;
 
                 if (valuesChanged || versionChanged || qChanged || hashChanged) {
@@ -1581,6 +1584,7 @@ public class RevisioneIvaService {
     private boolean quadraturaSnapshotOk(JsonNode root) {
         JsonNode fields = root.path("campiDocumento");
         return fields.path("versioneParserIva").asInt(0) >= 3
+            && root.path("rianalisiSnapshotVersione").asInt(0) >= 3
             && fields.path("quadraturaIva").path("coerente").asBoolean(false);
     }
 
@@ -1726,7 +1730,7 @@ public class RevisioneIvaService {
         JsonNode fields = root.path("campiDocumento");
         int parserVersion = fields.path("versioneParserIva").asInt(0);
         int snapshotVersion = root.path("rianalisiSnapshotVersione").asInt(0);
-        boolean snapshotStale = !snapshotAssente && parserVersion < 3;
+        boolean snapshotStale = !snapshotAssente && (parserVersion < 3 || snapshotVersion < 3);
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
         result.put("versioneParserSnapshot", parserVersion);
         result.put("versioneParserCorrente", 3);
@@ -1739,7 +1743,7 @@ public class RevisioneIvaService {
         String statoRianalisi = q.path("statoRianalisi").asText("");
         String qState = snapshotAssente || summaryCount == 0 || !q.has("coerente")
             || "NON_RIANALIZZABILE".equals(statoRianalisi) ? "NON_RIANALIZZABILE"
-            : parserVersion < 3 ? "STALE"
+            : snapshotStale ? "STALE"
             : q.path("coerente").asBoolean(false) ? "COERENTE" : "NON_COHERENTE";
         result.put("statoQuadratura", qState);
         result.put("conteggioRigheDettaglio", detailCount);
