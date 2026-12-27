@@ -133,12 +133,17 @@ public class RevisioneIvaService {
             || "NON_COHERENTE".equals(x.get("statoQuadratura"))
             || "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
         boolean conteggiQuadraturaCoerenti = items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili;
+        long documentiCoerenti = Math.max(0, items.size() - differenze);
+        result.put("documentiElaborati", items.size());
+        result.put("documentiCoerenti", documentiCoerenti);
+        result.put("documentiConAnomalie", differenze);
         result.put("conteggiQuadraturaCoerenti", conteggiQuadraturaCoerenti);
-        result.put("quadraturaDocumenti", Map.of("totale", items.size(), "confermati", result.get("confermatiStaging"),
-            "daConfermare", result.get("daConfermare"), "coerenti", coerenti, "nonCoerenti", nonCoerenti,
-            "stale", stale, "nonRianalizzabili", nonRianalizzabili, "documentiConDifferenze", differenze,
-            "quadraturaConteggi", conteggiQuadraturaCoerenti,
-            "coerente", conteggiQuadraturaCoerenti));
+        result.put("quadraturaDocumenti", Map.of("totale", items.size(), "elaborati", items.size(),
+            "confermati", result.get("confermatiStaging"), "daConfermare", result.get("daConfermare"),
+            "coerenti", documentiCoerenti, "nonCoerenti", nonCoerenti, "stale", stale,
+            "nonRianalizzabili", nonRianalizzabili, "documentiConAnomalie", differenze,
+            "statiQuadraturaSommabili", conteggiQuadraturaCoerenti,
+            "rianalisiCompletataNonEquivaleAQuadratura", true));
         result.put("nota", "Revisione isolata: i dati non sono registrazioni IVA e non alimentano registri o liquidazioni persistenti.");
         return result;
     }
