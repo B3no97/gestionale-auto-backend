@@ -3,7 +3,7 @@ package com.example.gestionale_auto.iva.service;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.model.Auto;
-import com.example.gestionale_auto.model.Movimento;
+import com.example.gestionale_auto.model.Movimento;\nimport com.example.gestionale_auto.iva.model.EsempioApprendimentoIva;\nimport com.example.gestionale_auto.iva.repository.EsempioApprendimentoIvaRepository;\nimport java.nio.charset.StandardCharsets;\nimport java.security.MessageDigest;\nimport java.time.Instant;
 import com.example.gestionale_auto.repository.AutoRepository;
 import com.example.gestionale_auto.repository.MovimentoRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -30,7 +30,7 @@ public class CampioneT3Service {
     private final DocumentoAmministrativoRepository documenti;
     private final AutoRepository auto;
     private final MovimentoRepository movimenti;
-    private final ObjectMapper mapper;
+    private final ObjectMapper mapper;\n    private final EsempioApprendimentoIvaRepository esempi;
 
     @Transactional(readOnly = true)
     public Map<String,Object> seleziona(LocalDate dal, LocalDate al) {
