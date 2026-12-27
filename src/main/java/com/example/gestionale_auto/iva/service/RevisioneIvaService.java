@@ -129,17 +129,19 @@ public class RevisioneIvaService {
         long stale = items.stream().filter(x -> "STALE".equals(x.get("statoQuadratura"))).count();
         long nonRianalizzabili = items.stream().filter(x -> "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
         // Le righe di dettaglio e i riepiloghi IVA non hanno cardinalità 1:1.
-        // Avvisi analitici e differenze reali sono contatori distinti.
-        long differenze = items.stream().filter(x -> "NON_COHERENTE".equals(x.get("statoQuadratura"))
-            || "STALE".equals(x.get("statoQuadratura"))
-            || "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
+        // Differenze di quadratura, avvisi analitici e snapshot obsoleti sono metriche distinte.
         long avvisiAnalitici = items.stream().filter(x -> Boolean.TRUE.equals(x.get("avvisiAnaliticiPresenti"))).count();
         boolean conteggiQuadraturaCoerenti = items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili;
-        long documentiCoerenti = Math.max(0, items.size() - differenze);
+        long documentiCoerenti = coerenti;
+        long documentiDaRianalizzare = stale + nonRianalizzabili;
         result.put("documentiElaborati", items.size());
         result.put("documentiCoerenti", documentiCoerenti);
-        result.put("documentiConAnomalie", differenze);
+        result.put("documentiConAnomalie", nonCoerenti);
+        result.put("differenzeReali", nonCoerenti);
         result.put("documentiConAvvisiAnalitici", avvisiAnalitici);
+        result.put("snapshotObsoleti", stale);
+        result.put("nonRianalizzabili", nonRianalizzabili);
+        result.put("documentiDaRianalizzare", documentiDaRianalizzare);
         result.put("conteggiQuadraturaCoerenti", conteggiQuadraturaCoerenti);
         Map<String,Object> auditQuadratura = new LinkedHashMap<>();
         auditQuadratura.put("totale", items.size());
@@ -148,12 +150,17 @@ public class RevisioneIvaService {
         auditQuadratura.put("daConfermare", result.get("daConfermare"));
         auditQuadratura.put("coerenti", documentiCoerenti);
         auditQuadratura.put("nonCoerenti", nonCoerenti);
+        auditQuadratura.put("differenzeReali", nonCoerenti);
         auditQuadratura.put("stale", stale);
+        auditQuadratura.put("snapshotObsoleti", stale);
         auditQuadratura.put("nonRianalizzabili", nonRianalizzabili);
-        auditQuadratura.put("documentiConAnomalie", differenze);
+        auditQuadratura.put("documentiDaRianalizzare", documentiDaRianalizzare);
+        auditQuadratura.put("documentiConAnomalie", nonCoerenti);
         auditQuadratura.put("documentiConAvvisiAnalitici", avvisiAnalitici);
+        auditQuadratura.put("rumoreTecnico", null);
         auditQuadratura.put("statiQuadraturaSommabili", conteggiQuadraturaCoerenti);
         auditQuadratura.put("rianalisiCompletataNonEquivaleAQuadratura", true);
+        auditQuadratura.put("notaMetriche", "Anomalie/differenzeReali contano solo quadrature non coerenti; avvisi analitici sono informativi; snapshotObsoleti e nonRianalizzabili richiedono rianalisi. Il rumore tecnico è misurato soltanto dall'endpoint di rianalisi snapshot.");
         result.put("quadraturaDocumenti", auditQuadratura);
         result.put("nota", "Revisione isolata: i dati non sono registrazioni IVA e non alimentano registri o liquidazioni persistenti.");
         return result;
@@ -675,7 +682,7 @@ public class RevisioneIvaService {
     private String tokenMassiva(RevisioneIvaMassivaRequest request, List<DocumentoAmministrativo> documents) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            StringBuilder snapshot = new StringBuilder("PARSER=2|RULE_ENGINE=1|").append(request.dal()).append('|').append(request.al());
+            StringBuilder snapshot = new StringBuilder("PARSER=4|RULE_ENGINE=1|").append(request.dal()).append('|').append(request.al());
             for (int i = 0; i < documents.size(); i++) {
                 DocumentoAmministrativo d = documents.get(i);
                 snapshot.append('|').append(request.documentoIds().get(i)).append('|')
@@ -1376,7 +1383,7 @@ public class RevisioneIvaService {
     private Map<String, Object> elaboraRianalisiSnapshot(LocalDate dal, LocalDate al, boolean persisti) {
         validaPeriodo(dal, al);
         int analizzati = 0, corretti = 0, invariati = 0, nonRianalizzabili = 0;
-        int snapshotParserObsoleti = 0, snapshotRianalisiObsoleti = 0, parserVersioniAggiornate = 0, versioniAggiornate = 0, differenzeReali = 0, rumoreTecnico = 0, hashDaAggiornare = 0;
+        int snapshotParserObsoleti = 0, snapshotRianalisiObsoleti = 0, snapshotObsoleti = 0, parserVersioniAggiornate = 0, versioniAggiornate = 0, differenzeReali = 0, rumoreTecnico = 0, hashDaAggiornare = 0;
         int quadratureCoerenti = 0, quadratureNonCoerenti = 0;
         Map<String, Integer> codiciAnomaliaAggregati = new TreeMap<>();
         Map<String, Integer> componentiNonCoerentiAggregati = new TreeMap<>();
@@ -1395,11 +1402,12 @@ public class RevisioneIvaService {
                 ObjectNode root = snapshot(documento.getDatiEstratti());
                 JsonNode fieldsNode = root.path("campiDocumento");
                 if (!(fieldsNode instanceof ObjectNode fields)) { nonRianalizzabili++; continue; }
-                boolean parserVersionChanged = fields.path("versioneParserIva").asInt(0) < 3;
-                boolean snapshotVersionChanged = root.path("rianalisiSnapshotVersione").asInt(0) < 3;
+                boolean parserVersionChanged = fields.path("versioneParserIva").asInt(0) < 4;
+                boolean snapshotVersionChanged = root.path("rianalisiSnapshotVersione").asInt(0) < 4;
                 boolean versionChanged = parserVersionChanged || snapshotVersionChanged;
                 if (parserVersionChanged) snapshotParserObsoleti++;
                 if (snapshotVersionChanged) snapshotRianalisiObsoleti++;
+                if (versionChanged) snapshotObsoleti++;
 
                 JsonNode beni = fields.path("datiBeniServiziCompleti");
                 JsonNode sourceSummaries = beni.path("DatiRiepilogo");
@@ -1453,13 +1461,13 @@ public class RevisioneIvaService {
                 if (valuesChanged || versionChanged || qChanged || hashChanged) {
                     if (persisti) {
                         root.set("riepiloghiIva", recovered);
-                        fields.put("versioneParserIva", 3);
+                        fields.put("versioneParserIva", 4);
                         fields.put("conteggioRiepiloghiIva", recovered.size());
                         fields.put("conteggioRigheDettaglio", normalizedLines.size());
                         fields.set("quadraturaIva", mapper.valueToTree(quadratura));
                         fields.put("hashRiepiloghiIva", hashRiepiloghi);
                         fields.put("versioneHashRiepiloghiIva", 1);
-                        root.put("rianalisiSnapshotVersione", 3);
+                        root.put("rianalisiSnapshotVersione", 4);
                         root.put("rianalisiSnapshotIl", Instant.now().toString());
                         documento.setDatiEstratti(serializza(root));
                         documenti.save(documento);
@@ -1492,13 +1500,16 @@ public class RevisioneIvaService {
         esito.put("idempotente", true);
         esito.put("modalita", persisti ? "ESECUZIONE" : "ANTEPRIMA_NON_MUTANTE");
         esito.put("modifichePersistite", persisti && corretti > 0);
-        esito.put("parserVersioneRichiesta", 3);
-        esito.put("stale", persisti ? Math.max(0, snapshotParserObsoleti - parserVersioniAggiornate) : snapshotParserObsoleti);
+        esito.put("parserVersioneRichiesta", 4);
+        esito.put("stale", persisti ? Math.max(0, snapshotObsoleti - versioniAggiornate) : snapshotObsoleti);
+        esito.put("snapshotObsoleti", snapshotObsoleti);
         esito.put("snapshotParserObsoleti", snapshotParserObsoleti);
         esito.put("versioneRianalisiSnapshotObsoleta", snapshotRianalisiObsoleti);
         esito.put("versioniAggiornate", versioniAggiornate);
         esito.put("differenzeReali", differenzeReali);
+        esito.put("differenze", differenzeReali);
         esito.put("rumoreTecnicoOrdinamentoFormatoDefault", rumoreTecnico);
+        esito.put("rumoreTecnico", rumoreTecnico);
         esito.put("hashMancantiODiversi", hashDaAggiornare);
         esito.put("quadratureCoerenti", quadratureCoerenti);
         esito.put("quadratureNonCoerenti", quadratureNonCoerenti);
@@ -1507,10 +1518,12 @@ public class RevisioneIvaService {
         esito.put("gruppiIvaNonCoerentiAggregati", gruppiIvaNonCoerentiAggregati);
         esito.put("diagnosticaSenzaDatiPersonali", true);
         esito.put("documentiDaAggiornare", corretti);
+        esito.put("snapshotDaAggiornare", corretti);
+        esito.put("aggiornamentiTecnici", Math.max(0, corretti - differenzeReali));
         esito.put("rianalizzati", persisti ? corretti : 0);
         esito.put("soloSnapshot", true);
         esito.put("nessunaDuplicazione", true);
-        esito.put("nota", "Confronto semantico dei riepiloghi IVA: importi numerici normalizzati, campi testuali normalizzati e righe confrontate come insieme ordinato in modo deterministico. Hash SHA-256 limitato ai riepiloghi IVA; nessun dato identificativo incluso. Non legge né modifica registrazioni, liquidazioni o contabilità.");
+        esito.put("nota", "Semantica: differenze/differenzeReali = variazioni sostanziali dei riepiloghi; rumoreTecnico = sola differenza di ordine/formato/default; snapshotObsoleti/stale = versioni parser o rianalisi da aggiornare; snapshotDaAggiornare = snapshot che richiedono riscrittura tecnica o semantica. Le metriche non sono sinonimi. Hash SHA-256 limitato ai riepiloghi IVA; nessun dato identificativo incluso. Non legge né modifica registrazioni, liquidazioni o contabilità.");
         return esito;
     }
 
@@ -1538,7 +1551,8 @@ public class RevisioneIvaService {
                 else if (message.contains("DETTAGLIOLINEE SENZA PREZZOTOTALE")) code = "DETTAGLIO_PREZZOTOTALE_ASSENTE";
                 else if (message.contains("DATIRIEPILOGO INCOMPLETO")) code = "RIEPILOGO_CAMPI_INCOMPLETI";
                 else if (message.contains("IMPORTOBOLLO")) code = "BOLLO_NON_NUMERICO";
-                else if (message.contains("IMPORTOCONTRIBUTOCASSA")) code = "CASSA_NON_NUMERICA";
+                else if (message.contains("DATICASSAPREVIDENZIALE DUPLICATO")) code = "CASSA_PREVIDENZIALE_DUPLICATA";
+                else if (message.contains("DATICASSAPREVIDENZIALE INCOMPLETO") || message.contains("IMPORTOCONTRIBUTOCASSA")) code = "CASSA_PREVIDENZIALE_NON_ATTRIBUIBILE";
                 else if (message.contains("AMBIGUA SULLE COMPONENTI")) code = "TOTALE_COMPONENTI_AMBIGUE";
                 else if (message.contains("IMPORTOTOTALEDOCUMENTO NON RICONCILIATO")) code = "TOTALE_DOCUMENTO_NON_RICONCILIATO";
                 else code = "QUADRATURA_ANOMALIA_NON_CLASSIFICATA";
@@ -1640,20 +1654,47 @@ public class RevisioneIvaService {
             if (roundingRow != null) rounding = rounding.add(roundingRow);
             summaryTotals.merge(key, base, BigDecimal::add);
         }
-        Set<String> keys = new TreeSet<>(); keys.addAll(lineTotals.keySet()); keys.addAll(summaryTotals.keySet());
+        JsonNode general = fields.path("datiGeneraliCompleti").path("DatiGeneraliDocumento");
+        int anomaliesBeforeCassa = anomalies.size();
+        List<Map<String, Object>> cassaComponents = estraiCasseSnapshot(general.path("DatiCassaPrevidenziale"), anomalies);
+        Map<String, BigDecimal> cassaByGroup = new TreeMap<>();
+        BigDecimal cassa = ZERO;
+        boolean cassaComplete = anomalies.size() == anomaliesBeforeCassa;
+        Set<String> cassaSignatures = new HashSet<>();
+        for (Map<String, Object> component : cassaComponents) {
+            String key = Objects.toString(component.get("chiaveAliquotaNatura"), "");
+            BigDecimal amount = (BigDecimal) component.get("importo");
+            if (!cassaSignatures.add(key + "|" + amount.toPlainString())) {
+                cassaComplete = false;
+                anomalies.add("DatiCassaPrevidenziale duplicato: componente identica ripetuta; attribuzione bloccata.");
+                continue;
+            }
+            cassa = cassa.add(amount);
+            cassaByGroup.merge(key, amount, BigDecimal::add);
+        }
+        if (!cassaComplete) linesComplete = false;
+        Set<String> keys = new TreeSet<>();
+        keys.addAll(lineTotals.keySet());
+        keys.addAll(summaryTotals.keySet());
+        keys.addAll(cassaByGroup.keySet());
         List<Map<String, Object>> groups = new ArrayList<>();
         boolean linesOk = linesComplete;
         for (String key : keys) {
             BigDecimal detail = lineTotals.getOrDefault(key, ZERO);
             BigDecimal extra = expenses.getOrDefault(key, ZERO);
+            BigDecimal cassaGroup = cassaByGroup.getOrDefault(key, ZERO);
             BigDecimal summary = summaryTotals.getOrDefault(key, ZERO);
             BigDecimal deltaWithout = detail.subtract(summary);
-            BigDecimal deltaWith = detail.add(extra).subtract(summary);
+            BigDecimal deltaWithExpenses = detail.add(extra).subtract(summary);
+            BigDecimal deltaWithCassa = detail.add(extra).add(cassaGroup).subtract(summary);
             boolean expenseIncluded = deltaWithout.abs().compareTo(tolerance) <= 0;
             boolean expenseAddedToSummary = !expenseIncluded && extra.signum() != 0
-                && deltaWith.abs().compareTo(tolerance) <= 0;
-            boolean groupOk = expenseIncluded || expenseAddedToSummary;
-            BigDecimal delta = expenseIncluded ? deltaWithout : deltaWith;
+                && deltaWithExpenses.abs().compareTo(tolerance) <= 0;
+            boolean cassaAddedToSummary = !expenseIncluded && !expenseAddedToSummary
+                && cassaGroup.signum() != 0 && deltaWithCassa.abs().compareTo(tolerance) <= 0;
+            boolean groupOk = expenseIncluded || expenseAddedToSummary || cassaAddedToSummary;
+            BigDecimal delta = expenseIncluded ? deltaWithout
+                : expenseAddedToSummary ? deltaWithExpenses : deltaWithCassa;
             List<Map<String,Object>> detailEvidence = new ArrayList<>();
             for (JsonNode line : lines) {
                 String lineKey = chiaveIvaSnapshot(line.path("aliquotaIva").asText(null), line.path("natura").asText(null));
@@ -1680,21 +1721,21 @@ public class RevisioneIvaService {
             group.put("speseAccessorie", extra);
             group.put("speseAccessorieGiaIncluseNelleRighe", expenseIncluded);
             group.put("speseAccessorieAggiunteAlRiepilogo", expenseAddedToSummary);
+            group.put("cassaPrevidenzialeEsplicita", cassaGroup);
+            group.put("cassaPrevidenzialeGiaInclusaNelleRighe", expenseIncluded || expenseAddedToSummary);
+            group.put("cassaPrevidenzialeDaAggiungere", cassaAddedToSummary ? cassaGroup : ZERO);
             group.put("imponibileRiepilogo", summary);
             group.put("differenzaPrimaDelleSpeseAccessorie", deltaWithout);
             group.put("differenza", delta);
-            group.put("coerente", groupOk);
+            group.put("coerente", groupOk && cassaComplete);
             group.put("dettaglioLineeComponenti", detailEvidence);
             group.put("componentiRiepilogo", summaryEvidence);
             groups.add(group);
             if (!groupOk) linesOk = false;
         }
-        JsonNode general = fields.path("datiGeneraliCompleti").path("DatiGeneraliDocumento");
         BigDecimal bollo = sommaJsonComponent(general.path("DatiBollo"), "ImportoBollo");
-        BigDecimal cassa = sommaJsonComponent(general.path("DatiCassaPrevidenziale"), "ImportoContributoCassa");
         boolean bolloCompleto = bollo != null;
         if (bollo == null) { anomalies.add("ImportoBollo non numerico."); bollo = ZERO; }
-        if (cassa == null) { anomalies.add("ImportoContributoCassa non numerico; non viene aggiunto al totale perché deve essere incluso nei riepiloghi IVA."); cassa = ZERO; }
         BigDecimal declared = dec(fields.path("importoTotaleDocumento"));
         BigDecimal baseTotal = taxable.add(tax).add(rounding);
         List<Map<String, Object>> candidates = new ArrayList<>();
@@ -1713,7 +1754,7 @@ public class RevisioneIvaService {
             ? "Quadratura totale ambigua sulle componenti bollo/cassa."
             : "ImportoTotaleDocumento non riconciliato con imponibili, imposte, arrotondamenti, bollo e cassa espliciti.");
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("versione", 3);
+        result.put("versione", 4);
         result.put("numeroRiepiloghi", summaries.size());
         result.put("numeroRigheDettaglio", lines.size());
         result.put("imponibileRiepiloghi", taxable);
@@ -1721,6 +1762,8 @@ public class RevisioneIvaService {
         result.put("arrotondamentoRiepiloghi", rounding);
         result.put("bolloEsplicito", bollo);
         result.put("cassaEsplicita", cassa);
+        result.put("componentiCassaPrevidenziale", cassaComponents);
+        result.put("cassaPrevidenzialeAttribuzioneCompleta", cassaComplete);
         result.put("totaleCalcolato", calculated);
         result.put("totaleDichiarato", declared == null ? ZERO : declared);
         result.put("differenzaTotale", totalDelta == null ? ZERO : totalDelta);
@@ -1738,6 +1781,29 @@ public class RevisioneIvaService {
         result.put("componentiRiepilogo", summaries.deepCopy());
         result.put("anomalie", anomalies);
         result.put("motivo", anomalies.isEmpty() ? "Quadratura XML coerente entro 0,02 EUR." : String.join(" ", anomalies));
+        return result;
+    }
+
+    private List<Map<String, Object>> estraiCasseSnapshot(JsonNode source, List<String> anomalies) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        if (source == null || source.isMissingNode() || source.isNull()) return result;
+        Iterable<JsonNode> blocks = source.isArray() ? source : List.of(source);
+        for (JsonNode block : blocks) {
+            BigDecimal amount = dec(block.path("ImportoContributoCassa"));
+            BigDecimal rate = dec(block.path("AliquotaIVA"));
+            String nature = block.path("Natura").asText("");
+            if (amount == null || rate == null || (rate.signum() == 0 && nature.isBlank())) {
+                anomalies.add("DatiCassaPrevidenziale incompleto: importo/aliquota assenti o Natura mancante con aliquota zero; attribuzione bloccata.");
+                continue;
+            }
+            String key = chiaveIvaSnapshot(rate.toPlainString(), nature);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("aliquotaIva", rate);
+            item.put("natura", nature.trim().toUpperCase(Locale.ROOT));
+            item.put("chiaveAliquotaNatura", key);
+            item.put("importo", amount);
+            result.add(item);
+        }
         return result;
     }
 
@@ -1810,7 +1876,7 @@ public class RevisioneIvaService {
 
     private boolean quadraturaSnapshotOk(JsonNode root) {
         JsonNode fields = root.path("campiDocumento");
-        return fields.path("versioneParserIva").asInt(0) >= 3
+        return fields.path("versioneParserIva").asInt(0) >= 4
             && fields.path("quadraturaIva").path("coerente").asBoolean(false);
     }
 
@@ -1977,10 +2043,10 @@ public class RevisioneIvaService {
         JsonNode fields = root.path("campiDocumento");
         int parserVersion = fields.path("versioneParserIva").asInt(0);
         int snapshotVersion = root.path("rianalisiSnapshotVersione").asInt(0);
-        boolean snapshotStale = !snapshotAssente && parserVersion < 3;
+        boolean snapshotStale = !snapshotAssente && (parserVersion < 4 || snapshotVersion < 4);
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
         result.put("versioneParserSnapshot", parserVersion);
-        result.put("versioneParserCorrente", 3);
+        result.put("versioneParserCorrente", 4);
         result.put("versioneRianalisiSnapshot", snapshotVersion);
         result.put("snapshotStale", snapshotStale);
         result.put("rianalizzatoIl", root.path("rianalisiSnapshotIl").asText(null));
@@ -1990,7 +2056,7 @@ public class RevisioneIvaService {
         String statoRianalisi = q.path("statoRianalisi").asText("");
         String qState = snapshotAssente || summaryCount == 0 || !q.has("coerente")
             || "NON_RIANALIZZABILE".equals(statoRianalisi) ? "NON_RIANALIZZABILE"
-            : parserVersion < 3 ? "STALE"
+            : (parserVersion < 4 || snapshotVersion < 4) ? "STALE"
             : q.path("coerente").asBoolean(false) ? "COERENTE" : "NON_COHERENTE";
         result.put("statoQuadratura", qState);
         result.put("conteggioRigheDettaglio", detailCount);
@@ -2130,7 +2196,7 @@ public class RevisioneIvaService {
             || root.path("campiDocumento").path("operazioneEstera").asBoolean(false);
         ValutazioneEleggibilitaIva.Esito outcome = ValutazioneEleggibilitaIva.valuta(
             new ValutazioneEleggibilitaIva.Documento(
-                root.path("campiDocumento").path("versioneParserIva").asInt(0), 3,
+                root.path("campiDocumento").path("versioneParserIva").asInt(0), 4,
                 quadraturaSnapshotOk(root), direzioneDocumento(documento, root), tipoXml,
                 periodClosed, root.path("duplicato").asBoolean(false),
                 vehicle != null, vehicleExists,

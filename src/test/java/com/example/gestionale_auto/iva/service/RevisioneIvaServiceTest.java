@@ -100,9 +100,9 @@ class RevisioneIvaServiceTest {
         try {
             ObjectMapper mapper = new ObjectMapper();
             com.fasterxml.jackson.databind.node.ObjectNode root = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(json);
-            root.put("rianalisiSnapshotVersione", 3);
+            root.put("rianalisiSnapshotVersione", 4);
             com.fasterxml.jackson.databind.node.ObjectNode fields = root.with("campiDocumento");
-            fields.put("versioneParserIva", 3);
+            fields.put("versioneParserIva", 4);
             com.fasterxml.jackson.databind.node.ObjectNode quadratura = mapper.createObjectNode();
             quadratura.put("coerente", true);
             quadratura.put("coerenteRigheRiepiloghi", true);
@@ -177,7 +177,10 @@ class RevisioneIvaServiceTest {
 
         assertEquals(2, result.get("documentiElaborati"));
         assertEquals(0L, result.get("documentiCoerenti"));
-        assertEquals(2L, result.get("documentiConAnomalie"));
+        assertEquals(0L, result.get("documentiConAnomalie"));
+        assertEquals(1L, result.get("snapshotObsoleti"));
+        assertEquals(1L, result.get("nonRianalizzabili"));
+        assertEquals(2L, result.get("documentiDaRianalizzare"));
         assertEquals(true, result.get("conteggiQuadraturaCoerenti"));
         @SuppressWarnings("unchecked") List<Map<String,Object>> rows = (List<Map<String,Object>>) result.get("documenti");
         assertEquals("STALE", rows.stream().filter(row -> Long.valueOf(901L).equals(row.get("documentoId")))
@@ -322,12 +325,12 @@ class RevisioneIvaServiceTest {
     void dettaglioEsponeVersioneParserESnapshotObsoleto() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
-        d.setDatiEstratti(d.getDatiEstratti().replace("\"versioneParserIva\":3", "\"versioneParserIva\":1"));
+        d.setDatiEstratti(d.getDatiEstratti().replace("\"versioneParserIva\":4", "\"versioneParserIva\":1"));
         when(documents.findById(41L)).thenReturn(Optional.of(d));
         Map<String, Object> result = service(documents,
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class)).dettaglio(41L);
         assertEquals(1, result.get("versioneParserSnapshot"));
-        assertEquals(3, result.get("versioneParserCorrente"));
+        assertEquals(4, result.get("versioneParserCorrente"));
         assertEquals(true, result.get("snapshotStale"));
         assertEquals(1, result.get("conteggioRiepiloghiIva"));
     }
@@ -1226,7 +1229,7 @@ class RevisioneIvaServiceTest {
             var root = mapper.createObjectNode();
             var fields = root.putObject("campiDocumento");
             fields.put("direzioneSuggerita", "ACQUISTO");
-            fields.put("versioneParserIva", 3);
+            fields.put("versioneParserIva", 4);
             fields.put("conteggioRigheDettaglio", 2);
             fields.putObject("quadraturaIva").put("coerente", true);
             var summaries = root.putArray("riepiloghiIva");
@@ -1261,7 +1264,7 @@ class RevisioneIvaServiceTest {
             d.setDataDocumento(LocalDate.of(2026, 8, 1 + n));
             var root = mapper.createObjectNode();
             var fields = root.putObject("campiDocumento");
-            fields.put("direzioneSuggerita", "ACQUISTO"); fields.put("versioneParserIva", 3);
+            fields.put("direzioneSuggerita", "ACQUISTO"); fields.put("versioneParserIva", 4);
             fields.put("conteggioRigheDettaglio", 1); fields.putObject("quadraturaIva").put("coerente", true);
             var summaries = root.putArray("riepiloghiIva");
             addSummary(summaries, "0.00", "N5", new BigDecimal("3439.00"), BigDecimal.ZERO);
@@ -1275,7 +1278,7 @@ class RevisioneIvaServiceTest {
         tenPercent.setDataDocumento(LocalDate.of(2026, 9, 1));
         var tenRoot = mapper.createObjectNode();
         var tenFields = tenRoot.putObject("campiDocumento");
-        tenFields.put("direzioneSuggerita", "ACQUISTO"); tenFields.put("versioneParserIva", 3);
+        tenFields.put("direzioneSuggerita", "ACQUISTO"); tenFields.put("versioneParserIva", 4);
         tenFields.put("conteggioRigheDettaglio", 1); tenFields.putObject("quadraturaIva").put("coerente", true);
         var tenRows = tenRoot.putArray("riepiloghiIva");
         addSummary(tenRows, "10.00", null, new BigDecimal("39.64"), new BigDecimal("3.96"));
@@ -1696,10 +1699,15 @@ class RevisioneIvaServiceTest {
         assertEquals(50, preview.get("analizzati"));
         assertEquals(50, preview.get("stale"));
         assertEquals(50, preview.get("snapshotParserObsoleti"));
+        assertEquals(50, preview.get("snapshotObsoleti"));
         assertEquals(0, preview.get("differenzeReali"));
+        assertEquals(0, preview.get("differenze"));
         assertEquals(50, preview.get("rumoreTecnicoOrdinamentoFormatoDefault"));
+        assertEquals(50, preview.get("rumoreTecnico"));
         assertEquals(50, preview.get("hashMancantiODiversi"));
         assertEquals(50, preview.get("documentiDaAggiornare"));
+        assertEquals(50, preview.get("snapshotDaAggiornare"));
+        assertEquals(50, preview.get("aggiornamentiTecnici"));
         verify(documents, never()).save(any());
 
         Map<String, Object> first = service.rianalizzaSnapshot(DAL, AL);
@@ -1762,6 +1770,50 @@ class RevisioneIvaServiceTest {
               ]
             }
             """;
+    }
+
+
+    @Test
+    void rianalisiSnapshotAttribuisceLaCassaAlGruppoIvaSenzaDuplicarla() throws Exception {
+        var service = service(mock(DocumentoAmministrativoRepository.class),
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        ObjectMapper mapper = new ObjectMapper();
+        var fields = mapper.createObjectNode();
+        fields.put("importoTotaleDocumento", "1388.74");
+        fields.set("datiGeneraliCompleti", mapper.readTree("""
+            {"DatiGeneraliDocumento":{"DatiCassaPrevidenziale":{
+              "AliquotaIVA":"22.00","ImportoContributoCassa":"42.00"
+            }}}
+            """));
+        var summaries = (com.fasterxml.jackson.databind.node.ArrayNode) mapper.readTree("""
+            [{"aliquotaIva":"22.00","natura":null,"imponibile":"1092.00","imposta":"240.24"},
+             {"aliquotaIva":"0.00","natura":"N1","imponibile":"56.50","imposta":"0.00"}]
+            """);
+        var lines = (com.fasterxml.jackson.databind.node.ArrayNode) mapper.readTree("""
+            [{"aliquotaIva":"22.00","natura":null,"prezzoTotale":"1050.00"},
+             {"aliquotaIva":"0.00","natura":"N1","prezzoTotale":"56.50"}]
+            """);
+        var method = RevisioneIvaService.class.getDeclaredMethod("quadraturaSnapshot",
+            JsonNode.class, JsonNode.class, JsonNode.class);
+        method.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> q = (Map<String, Object>) method.invoke(service, fields, summaries, lines);
+        assertEquals(true, q.get("coerente"));
+        assertEquals(new BigDecimal("42.00"), q.get("cassaEsplicita"));
+        assertEquals(new BigDecimal("1388.74"), q.get("totaleCalcolato"));
+
+        var includedLines = (com.fasterxml.jackson.databind.node.ArrayNode) mapper.readTree("""
+            [{"aliquotaIva":"22.00","natura":null,"prezzoTotale":"1092.00"},
+             {"aliquotaIva":"0.00","natura":"N1","prezzoTotale":"56.50"}]
+            """);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> included = (Map<String, Object>) method.invoke(service, fields, summaries, includedLines);
+        assertEquals(true, included.get("coerente"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> groups = (List<Map<String, Object>>) included.get("gruppi");
+        Map<String, Object> group = groups.stream().filter(g -> "22|NATURA_ASSENTE".equals(g.get("chiave"))).findFirst().orElseThrow();
+        assertEquals(true, group.get("cassaPrevidenzialeGiaInclusaNelleRighe"));
+        assertEquals(new BigDecimal("0.00"), group.get("cassaPrevidenzialeDaAggiungere"));
     }
 
 }
