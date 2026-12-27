@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS iva_esempi_apprendimento (
     motivazione TEXT NULL,
     confidenza DECIMAL(5,4) NOT NULL,
     revisore VARCHAR(120) NOT NULL,
-    confermato_il DATETIME(6) NOT NULL,
+    confermato_il TIMESTAMP(6) NOT NULL,
     feature_json LONGTEXT NULL,
     PRIMARY KEY (id),
     UNIQUE KEY uk_iva_appr_fingerprint (fingerprint),
