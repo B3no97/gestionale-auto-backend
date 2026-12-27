@@ -34,6 +34,7 @@ class ApprovazioneAggregataIvaServiceTest {
         repository = mock(DocumentoAmministrativoRepository.class);
         service = new ApprovazioneAggregataIvaService(repository, new ObjectMapper());
         ReflectionTestUtils.setField(service, "enabled", true);
+        ReflectionTestUtils.setField(service, "isolated", true);
         first = documento(10L, "TEST-ACQ-1", "{\"riepiloghiIva\":[{\"imponibile\":100,\"imposta\":22}]}");
         second = documento(11L, "TEST-VEN-1", "{\"riepiloghiIva\":[{\"imponibile\":200,\"imposta\":44}]}");
         when(repository.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al))
