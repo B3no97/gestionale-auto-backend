@@ -46,6 +46,9 @@ public class PropostaContabileService {
     public PrimaNotaResponse generaBozza(Long documentoId, Long causaleId) {
         DocumentoAmministrativo documento = documenti.findByIdForUpdate(documentoId)
             .orElseThrow(() -> new NotFoundException("Documento amministrativo non trovato: " + documentoId));
+        if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Documento archiviato: ripristinarlo prima di generare una proposta contabile.");
+        }
         CausaleContabile causale = causali.findById(causaleId)
             .orElseThrow(() -> new NotFoundException("Causale contabile non trovata: " + causaleId));
 
@@ -150,6 +153,9 @@ public class PropostaContabileService {
     public PropostaContabileAutomaticaResponse generaBozzaAutomatica(Long documentoId) {
         DocumentoAmministrativo documento = documenti.findByIdForUpdate(documentoId)
             .orElseThrow(() -> new NotFoundException("Documento amministrativo non trovato: " + documentoId));
+        if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Documento archiviato: l'automazione contabile è disabilitata.");
+        }
         verificaDirezioneConfermata(leggiSnapshot(documento));
         List<CausaleContabile> candidati = causali
             .findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(documento.getTipo());
