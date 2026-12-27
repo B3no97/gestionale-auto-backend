@@ -2043,10 +2043,10 @@ public class RevisioneIvaService {
         JsonNode fields = root.path("campiDocumento");
         int parserVersion = fields.path("versioneParserIva").asInt(0);
         int snapshotVersion = root.path("rianalisiSnapshotVersione").asInt(0);
-        boolean snapshotStale = !snapshotAssente && parserVersion < 3;
+        boolean snapshotStale = !snapshotAssente && (parserVersion < 4 || snapshotVersion < 4);
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
         result.put("versioneParserSnapshot", parserVersion);
-        result.put("versioneParserCorrente", 3);
+        result.put("versioneParserCorrente", 4);
         result.put("versioneRianalisiSnapshot", snapshotVersion);
         result.put("snapshotStale", snapshotStale);
         result.put("rianalizzatoIl", root.path("rianalisiSnapshotIl").asText(null));
@@ -2056,7 +2056,7 @@ public class RevisioneIvaService {
         String statoRianalisi = q.path("statoRianalisi").asText("");
         String qState = snapshotAssente || summaryCount == 0 || !q.has("coerente")
             || "NON_RIANALIZZABILE".equals(statoRianalisi) ? "NON_RIANALIZZABILE"
-            : parserVersion < 3 ? "STALE"
+            : (parserVersion < 4 || snapshotVersion < 4) ? "STALE"
             : q.path("coerente").asBoolean(false) ? "COERENTE" : "NON_COHERENTE";
         result.put("statoQuadratura", qState);
         result.put("conteggioRigheDettaglio", detailCount);
