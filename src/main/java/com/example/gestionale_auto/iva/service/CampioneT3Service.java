@@ -131,10 +131,12 @@ public class CampioneT3Service {
             else if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA) vendite=vendite.add(totale);
             else daVerificare++;
         }
-        return Map.of("documenti",ids.size(),"acquisti",acquisti,"vendite",vendite,"margineLordoSimulato",vendite.subtract(acquisti),
-            "creditoOrdinarioStimato",ivaOrdinaria,"creditoSospesoStimato",ivaSospesa,"documentiN5",n5,
-            "documentiDaVerificare",daVerificare,"natura","STIMA_NON_FISCALE","applicato",false,
-            "nessunaRegistrazione",true,"nessunaLiquidazione",true);
+        return Map.ofEntries(Map.entry("documenti",ids.size()),Map.entry("acquisti",acquisti),
+            Map.entry("vendite",vendite),Map.entry("margineLordoSimulato",vendite.subtract(acquisti)),
+            Map.entry("creditoOrdinarioStimato",ivaOrdinaria),Map.entry("creditoSospesoStimato",ivaSospesa),
+            Map.entry("documentiN5",n5),Map.entry("documentiDaVerificare",daVerificare),
+            Map.entry("natura","STIMA_NON_FISCALE"),Map.entry("applicato",false),
+            Map.entry("nessunaRegistrazione",true),Map.entry("nessunaLiquidazione",true));
     }
 
     @Transactional
