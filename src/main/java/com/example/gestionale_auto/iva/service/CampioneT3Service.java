@@ -143,7 +143,9 @@ public class CampioneT3Service {
 
         BigDecimal acquisti=BigDecimal.ZERO, vendite=BigDecimal.ZERO;
         BigDecimal ivaOrdinaria=BigDecimal.ZERO, ivaSospesa=BigDecimal.ZERO, ivaDaVerificare=BigDecimal.ZERO;
-        BigDecimal impostaDichiarataDocumenti=BigDecimal.ZERO, margineLordoRiparazioni=BigDecimal.ZERO;
+        BigDecimal impostaDichiarataDocumenti=BigDecimal.ZERO, impostaDichiarataIvaRiconciliata=BigDecimal.ZERO;
+        BigDecimal margineLordoRiparazioni=BigDecimal.ZERO, margineLordoPraticheAcquisto=BigDecimal.ZERO;
+        List<Map<String,Object>> dettaglioMargini=new ArrayList<>();
         int n5=0, daVerificare=0, riepiloghiLetti=0;
         boolean quadraturaDocumenti=true;
         List<Map<String,Object>> dettaglio=new ArrayList<>();
@@ -187,6 +189,7 @@ public class CampioneT3Service {
                     switch(proposta) {
                         case "SOSPESO" -> { ivaSospesa=ivaSospesa.add(imposta); if(normalizzaNatura(natura).startsWith("N5"))documentoN5=true; }
                         case "ORDINARIO" -> ivaOrdinaria=ivaOrdinaria.add(imposta);
+                        case "MARGINE_LORDO" -> { /* componente economica separata, non credito IVA */ }
                         default -> { ivaDaVerificare=ivaDaVerificare.add(imposta); riepilogoIncerto=true; }
                     }
                     dettaglio.add(rigaDettaglio(id,d,numeroRiga,Objects.toString(natura,"NON_ESPOSTA"),
@@ -196,6 +199,8 @@ public class CampioneT3Service {
             BigDecimal dichiarata=d.getImposta();
             if(dichiarata!=null) {
                 impostaDichiarataDocumenti=impostaDichiarataDocumenti.add(dichiarata);
+                if(!"PRATICA_ACQUISTO".equals(contesto))
+                    impostaDichiarataIvaRiconciliata=impostaDichiarataIvaRiconciliata.add(dichiarata);
                 if(dichiarata.subtract(impostaRiepiloghi).abs().compareTo(new BigDecimal("0.01"))>0) {
                     quadraturaDocumenti=false;
                     riepilogoIncerto=true;
@@ -211,11 +216,28 @@ public class CampioneT3Service {
             else if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA)vendite=vendite.add(totale);
             if("RIPARAZIONE_MARGINE".equals(contesto)) {
                 BigDecimal margine=decimal(root,"margineLordoRiparazione","margineLordoSimulato");
-                if(margine!=null)margineLordoRiparazioni=margineLordoRiparazioni.add(margine);
+                if(margine!=null) {
+                    margineLordoRiparazioni=margineLordoRiparazioni.add(margine);
+                    dettaglioMargini.add(Map.of("documentoId",id,"numeroDocumento",Objects.toString(d.getNumeroDocumento(),""),
+                        "componente","RIPARAZIONE","importo",margine,"concorreTotaleIva",false));
+                }
+            }
+            if("PRATICA_ACQUISTO".equals(contesto)) {
+                BigDecimal margine=decimal(root,"margineLordoPraticaAcquisto","importoPraticaAcquisto");
+                if(margine!=null) {
+                    margineLordoPraticheAcquisto=margineLordoPraticheAcquisto.add(margine);
+                    dettaglioMargini.add(Map.of("documentoId",id,"numeroDocumento",Objects.toString(d.getNumeroDocumento(),""),
+                        "componente","PRATICA_ACQUISTO","importo",margine,"concorreTotaleIva",false));
+                }
             }
             dettaglioDocumenti.add(Map.ofEntries(
                 Map.entry("documentoId",id),Map.entry("numeroDocumento",Objects.toString(d.getNumeroDocumento(),"")),
                 Map.entry("contestoEconomico",contesto),Map.entry("impostaDichiarata",Objects.toString(dichiarata,"NON_DISPONIBILE")),
+                Map.entry("concorreTotaleIva",!"PRATICA_ACQUISTO".equals(contesto)),
+                Map.entry("margineLordoComponente", "PRATICA_ACQUISTO".equals(contesto)
+                    ?Objects.toString(decimal(root,"margineLordoPraticaAcquisto","importoPraticaAcquisto"),"NON_DISPONIBILE")
+                    :"RIPARAZIONE_MARGINE".equals(contesto)
+                        ?Objects.toString(decimal(root,"margineLordoRiparazione","margineLordoSimulato"),"NON_DISPONIBILE"):""),
                 Map.entry("impostaRiepiloghiDeduplicata",impostaRiepiloghi),
                 Map.entry("quadraturaDocumento",dichiarata==null?"NON_CALCOLABILE":
                     (dichiarata.subtract(impostaRiepiloghi).abs().compareTo(new BigDecimal("0.01"))<=0))));
@@ -224,7 +246,9 @@ public class CampioneT3Service {
         BigDecimal sospesa=ivaSospesa.setScale(2,RoundingMode.HALF_UP);
         BigDecimal verificare=ivaDaVerificare.setScale(2,RoundingMode.HALF_UP);
         BigDecimal totaleIva=ordinaria.add(sospesa).add(verificare).setScale(2,RoundingMode.HALF_UP);
-        BigDecimal differenza=impostaDichiarataDocumenti.subtract(totaleIva).setScale(2,RoundingMode.HALF_UP);
+        BigDecimal differenza=impostaDichiarataIvaRiconciliata.subtract(totaleIva).setScale(2,RoundingMode.HALF_UP);
+        BigDecimal margineLordoComponenti=margineLordoRiparazioni.add(margineLordoPraticheAcquisto)
+            .setScale(2,RoundingMode.HALF_UP);
         boolean quadraturaCampione=quadraturaDocumenti&&differenza.abs().compareTo(new BigDecimal("0.01"))<=0;
         return Map.ofEntries(Map.entry("versioneEndpoint","2026-12-27.21"),
             Map.entry("versioneContratto","2026-12-27.21"),Map.entry("dal",dal),Map.entry("al",al),
@@ -232,9 +256,13 @@ public class CampioneT3Service {
             Map.entry("documentoIds",List.copyOf(ids)),Map.entry("documenti",ids.size()),Map.entry("acquisti",acquisti),
             Map.entry("vendite",vendite),Map.entry("margineLordoSimulato",vendite.subtract(acquisti)),
             Map.entry("margineLordoRiparazioniStimato",margineLordoRiparazioni.setScale(2,RoundingMode.HALF_UP)),
+            Map.entry("margineLordoPraticheAcquistoStimato",margineLordoPraticheAcquisto.setScale(2,RoundingMode.HALF_UP)),
+            Map.entry("margineLordoComponentiStimato",margineLordoComponenti),
+            Map.entry("dettaglioMargini",dettaglioMargini),
             Map.entry("creditoOrdinarioStimato",ordinaria),Map.entry("creditoSospesoStimato",sospesa),
             Map.entry("ivaDaVerificareStimata",verificare),Map.entry("totaleIvaRiconciliato",totaleIva),
             Map.entry("impostaDichiarataDocumenti",impostaDichiarataDocumenti.setScale(2,RoundingMode.HALF_UP)),
+            Map.entry("impostaDichiarataIvaRiconciliata",impostaDichiarataIvaRiconciliata.setScale(2,RoundingMode.HALF_UP)),
             Map.entry("differenzaQuadraturaCampione",differenza),Map.entry("quadraturaCampione",quadraturaCampione),
             Map.entry("dettaglioIva",dettaglio),Map.entry("dettaglioDocumenti",dettaglioDocumenti),
             Map.entry("documentiN5",n5),Map.entry("documentiDaVerificare",daVerificare),
@@ -259,6 +287,9 @@ public class CampioneT3Service {
         if(n.startsWith("N5"))return "SOSPESO";
         String contesto=contestoEconomico(d,root);
         if(Set.of("PRATICA_VENDITA","CARBURANTE").contains(contesto))return "SOSPESO";
+        if("PRATICA_ACQUISTO".equals(contesto))
+            return decimal(root,"margineLordoPraticaAcquisto","importoPraticaAcquisto")!=null
+                ?"MARGINE_LORDO":"DA_VERIFICARE";
         // N1/N2/N3/N4/N6/N7 e altre Nature esplicite non sono automaticamente credito ordinario.
         if(!n.isBlank())return "DA_VERIFICARE";
         return aliquota!=null&&aliquota.compareTo(BigDecimal.ZERO)>0?"ORDINARIO":"DA_VERIFICARE";

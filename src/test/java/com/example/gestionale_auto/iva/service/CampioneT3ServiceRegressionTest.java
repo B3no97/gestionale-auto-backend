@@ -58,11 +58,11 @@ class CampioneT3ServiceRegressionTest {
     @Test
     void fixtureAnonimizzataQ3DeduplicaVariantiEScomponeLeProposteSenzaApplicareFisco() {
         DocumentoAmministrativo ordinary=doc(11,
-            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"1561.73\",\"imposta\":\"343.58\"}],"
-            +"\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1561.730\",\"Imposta\":\"343.580\",\"Natura\":\"NON_ESPOSTA\"}]}}}",
-            new BigDecimal("343.58"),new BigDecimal("1900.00"));
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"1582.45\",\"imposta\":\"348.14\"}],"
+            +"\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\",\"Natura\":\"NON_ESPOSTA\"}]}}}",
+            new BigDecimal("348.14"),new BigDecimal("1900.00"));
         DocumentoAmministrativo praticaAcquisto=doc(12,
-            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}],"
+            "{\"margineLordoPraticaAcquisto\":\"4.56\",\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}],"
             +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22\",\"ImponibileImporto\":\"20.730\",\"Imposta\":\"4.560\",\"Natura\":\"NON_ESPOSTA\"}]}}",
             new BigDecimal("4.56"),new BigDecimal("25.29"));
         praticaAcquisto.setDescrizione("Pratica acquisto");
@@ -107,6 +107,14 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(new BigDecimal("0.00"),preview.get("ivaDaVerificareStimata"));
         assertEquals(new BigDecimal("419.88"),preview.get("totaleIvaRiconciliato"));
         assertEquals(new BigDecimal("55.00"),preview.get("margineLordoRiparazioniStimato"));
+        assertEquals(new BigDecimal("4.56"),preview.get("margineLordoPraticheAcquistoStimato"));
+        assertEquals(new BigDecimal("59.56"),preview.get("margineLordoComponentiStimato"));
+        List<?> margini=(List<?>)preview.get("dettaglioMargini");
+        assertEquals(2,margini.size());
+        assertTrue(margini.stream().anyMatch(row->"PRATICA_ACQUISTO".equals(((Map<?,?>)row).get("componente"))
+            &&new BigDecimal("4.56").equals(((Map<?,?>)row).get("importo"))));
+        assertEquals(new BigDecimal("419.88"),preview.get("impostaDichiarataIvaRiconciliata"));
+        assertEquals(new BigDecimal("424.44"),preview.get("impostaDichiarataDocumenti"));
         assertEquals(true,preview.get("quadraturaCampione"));
         assertEquals(new BigDecimal("0.00"),preview.get("differenzaQuadraturaCampione"));
         assertEquals(0,preview.get("documentiDaVerificare"));
@@ -117,6 +125,9 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(8,((List<?>)preview.get("dettaglioDocumenti")).size());
         assertEquals(5L,((List<?>)preview.get("dettaglioIva")).stream()
             .map(row->((Map<?,?>)row).get("documentoId")).distinct().count());
+        assertTrue(((List<?>)preview.get("dettaglioIva")).stream().anyMatch(row->
+            "MARGINE_LORDO".equals(((Map<?,?>)row).get("proposta"))
+                &&"PRATICA_ACQUISTO".equals(((Map<?,?>)row).get("contestoEconomico"))));
     }
 
     @Test
@@ -127,6 +138,28 @@ class CampioneT3ServiceRegressionTest {
             ()->service.anteprimaAggregata(List.of(1L,2L,3L,4L,5L,6L,7L),LocalDate.of(2026,7,1),LocalDate.of(2026,9,30)));
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
             ()->service.anteprimaAggregata(List.of(1L,2L,3L,4L,5L,6L,7L,7L),LocalDate.of(2026,7,1),LocalDate.of(2026,9,30)));
+    }
+
+    @Test
+    void praticaAcquistoSenzaEvidenzaEsplicitaDelMargineNonVieneClassificataOrdinaria() {
+        DocumentoAmministrativo pratica=doc(31,
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}]}",
+            new BigDecimal("4.56"),new BigDecimal("25.29"));
+        pratica.setDescrizione("Pratica acquisto");
+        List<DocumentoAmministrativo> candidates=new java.util.ArrayList<>();
+        candidates.add(pratica);
+        for(long id=32;id<=38;id++)candidates.add(doc(id,"{}",BigDecimal.ZERO,BigDecimal.ZERO));
+        DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
+        when(docs.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
+            LocalDate.of(2026,7,1),LocalDate.of(2026,9,30),DocumentoAmministrativo.Stato.ARCHIVIATO)).thenReturn(candidates);
+        for(DocumentoAmministrativo d:candidates)when(docs.findById(d.getId())).thenReturn(Optional.of(d));
+        Map<String,Object> preview=service(docs,mock(AutoRepository.class),mock(MovimentoRepository.class))
+            .anteprimaAggregata(List.of(31L,32L,33L,34L,35L,36L,37L,38L),
+                LocalDate.of(2026,7,1),LocalDate.of(2026,9,30));
+        assertEquals(new BigDecimal("0.00"),preview.get("creditoOrdinarioStimato"));
+        assertEquals(new BigDecimal("4.56"),preview.get("ivaDaVerificareStimata"));
+        assertTrue(((List<?>)preview.get("dettaglioIva")).stream().anyMatch(row->
+            "DA_VERIFICARE".equals(((Map<?,?>)row).get("proposta"))));
     }
 
     @Test
