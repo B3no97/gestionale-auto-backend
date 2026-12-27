@@ -196,7 +196,7 @@ public class CampioneT3Service {
                     }
                     impostaRiepiloghi=impostaRiepiloghi.add(imposta);
                     String proposta=riepilogoIncerto?"DA_VERIFICARE":propostaRiepilogo(d,root,natura,aliquota,contesto);
-                    accumulaComponenteFiscale(componentiFiscali,natura,aliquota,valoreDiretto(r,"esigibilitaIva","EsigibilitaIVA"),imponibile,imposta,proposta);
+                    accumulaComponenteFiscale(componentiFiscali,natura,aliquota,valoreDiretto(r,"esigibilitaIva","EsigibilitaIVA"),imponibile,imposta,proposta,contesto);
                     switch(proposta) {
                         case "SOSPESO" -> { ivaSospesa=ivaSospesa.add(imposta); if(normalizzaNatura(natura).startsWith("N5"))documentoN5=true; }
                         case "ORDINARIO" -> ivaOrdinaria=ivaOrdinaria.add(imposta);
@@ -295,15 +295,15 @@ public class CampioneT3Service {
     }
 
     private void accumulaComponenteFiscale(Map<String,Map<String,Object>> componenti,String natura,
-            BigDecimal aliquota,String esigibilita,BigDecimal imponibile,BigDecimal imposta,String proposta) {
-        String chiave=normalizzaNatura(natura)+"|"+decimalKey(aliquota)+"|"+normalizzaNatura(esigibilita);
+            BigDecimal aliquota,String esigibilita,BigDecimal imponibile,BigDecimal imposta,String proposta,String contesto) {
+        String chiave=normalizzaNatura(natura)+"|"+decimalKey(aliquota)+"|"+normalizzaNatura(esigibilita)+"|"+contesto;
         Map<String,Object> componente=componenti.computeIfAbsent(chiave,k->{
             Map<String,Object> row=new LinkedHashMap<>();
             row.put("chiave",k);row.put("natura",Objects.toString(natura,"NON_ESPOSTA"));
             row.put("aliquota",Objects.toString(aliquota,"NON_DISPONIBILE"));
             row.put("esigibilita",Objects.toString(esigibilita,"NON_ESPOSTA"));
             row.put("imponibile",BigDecimal.ZERO);row.put("imposta",BigDecimal.ZERO);
-            row.put("documenti",0);row.put("proposta",proposta);row.put("etichetta","STIMA_PROPOSTA_NON_CONFERMATA");
+            row.put("contestoEconomico",contesto);row.put("documenti",0);row.put("proposta",proposta);row.put("etichetta","STIMA_PROPOSTA_NON_CONFERMATA");
             return row;
         });
         componente.put("imponibile",((BigDecimal)componente.get("imponibile")).add(Objects.requireNonNullElse(imponibile,BigDecimal.ZERO)));
