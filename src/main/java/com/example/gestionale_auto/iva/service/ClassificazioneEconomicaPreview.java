@@ -38,7 +38,7 @@ public final class ClassificazioneEconomicaPreview {
             "RISTORANTE", "PASTO", "PRANZO", "CENA", "SOMMINISTRAZIONE ALIMENTI")),
         new PatternCategoria("CARBURANTE", 90, List.of(
             "CARBURANTE", "BENZINA", "GASOLIO", "DIESEL", "GPL", "METANO")),
-        new PatternCategoria("RIPARAZIONI", 85, List.of(
+        new PatternCategoria("RIPARAZIONI", 110, List.of(
             "ADDITIVO", "ADBLUE", "UREA", "LUBRIFICANTE", "OLIO MOTORE", "LIQUIDO REFRIGERANTE",
             "MATERIALI VEICOLO", "MATERIALI OFFICINA", "CONSUMABILI AUTO")),
         new PatternCategoria("PRATICHE_TRASFERIMENTO", 70, List.of(
@@ -150,7 +150,11 @@ public final class ClassificazioneEconomicaPreview {
     }
 
     private static boolean containsAny(String text, List<String> patterns) {
-        for (String pattern : patterns) if (text.contains(normalizzaDescrizione(pattern))) return true;
+        String padded = " " + text + " ";
+        for (String pattern : patterns) {
+            String normalized = normalizzaDescrizione(pattern);
+            if (normalized.length() <= 3 ? padded.contains(" " + normalized + " ") : text.contains(normalized)) return true;
+        }
         return false;
     }
 }
