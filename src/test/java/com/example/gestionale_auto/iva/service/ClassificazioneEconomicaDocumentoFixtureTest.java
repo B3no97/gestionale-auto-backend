@@ -176,7 +176,7 @@ class ClassificazioneEconomicaDocumentoFixtureTest {
               <Denominazione>Servizi amministrativi anonimi</Denominazione>
             </Anagrafica></DatiAnagrafici></CedentePrestatore></FatturaElettronicaHeader>
             <FatturaElettronicaBody><DatiBeniServizi>
-              <DettaglioLinee><Descrizione>TRASF. DI PROPR. ART.56 targa XX000YY</Descrizione></DettaglioLinee>
+              <DettaglioLinee><Descrizione>TRASF. DI PROPR. ART.56</Descrizione></DettaglioLinee>
               <DettaglioLinee><Descrizione>ASSOLVIMENTO VIRTUALE IMPOSTA DM 28/12/2018</Descrizione></DettaglioLinee>
               <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA></DatiRiepilogo>
             </DatiBeniServizi></FatturaElettronicaBody></FatturaElettronica>
