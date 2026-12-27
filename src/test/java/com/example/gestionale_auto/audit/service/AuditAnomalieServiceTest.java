@@ -67,7 +67,7 @@ class AuditAnomalieServiceTest {
         assertTrue(result.containsKey("backendCommit"));
         assertTrue(result.containsKey("backendBuildVersion"));
         assertTrue(result.containsKey("build"));
-        assertEquals("2026-12-27.10", result.get("apiVersionCorrente"));
+        assertEquals("2026-12-27.12", result.get("apiVersionCorrente"));
         assertTrue(anomalies.stream().anyMatch(a -> "PROGRESSIVI_REGISTRI_IVA_IMPLEMENTATI".equals(a.get("codice"))
             && "IMPLEMENTATA".equals(a.get("statoFunzione"))));
         assertTrue(anomalies.stream().anyMatch(a -> "PROTOCOLLI_IVA_STORICI_MANCANTI".equals(a.get("codice"))
