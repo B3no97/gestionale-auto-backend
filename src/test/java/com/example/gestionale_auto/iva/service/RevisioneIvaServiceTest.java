@@ -1194,7 +1194,7 @@ class RevisioneIvaServiceTest {
             var root = mapper.createObjectNode();
             var fields = root.putObject("campiDocumento");
             fields.put("direzioneSuggerita", "ACQUISTO");
-            fields.put("versioneParserIva", 3);
+            fields.put("versioneParserIva", 4);
             fields.put("conteggioRigheDettaglio", 2);
             fields.putObject("quadraturaIva").put("coerente", true);
             var summaries = root.putArray("riepiloghiIva");
