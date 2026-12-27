@@ -43,6 +43,7 @@ public class RegistroIvaService {
                 BigDecimal detraibile = calcolaImpostaDetraibile(registrazione.getDirezione(), riga);
                 righe.add(new RegistroIvaRigaResponse(registrazione.getId(), documento.getId(),
                     documento.getNumeroDocumento(), documento.getDataDocumento(), registrazione.getDataRegistrazione(),
+                    registrazione.getRegistroProtocollo(), registrazione.getAnnoProtocollo(), registrazione.getNumeroProtocollo(),
                     registrazione.getDirezione(), registrazione.getTipoDocumentoXml(), riga.getNumeroRiga(),
                     riga.getAliquotaIva(), riga.getNatura(), riga.getImponibile(), riga.getImposta(),
                     riga.getTrattamento(), riga.getPercentualeDetraibilita(), detraibile,
