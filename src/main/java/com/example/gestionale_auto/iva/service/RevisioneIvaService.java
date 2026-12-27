@@ -166,7 +166,11 @@ public class RevisioneIvaService {
         return result;
     }
 
-    /** Classifica ogni riga economica XML separatamente; importi IVA ripartiti esattamente sul riepilogo sorgente. */
+    /**
+     * Assegna una sola categoria economica primaria al documento usando fornitore e
+     * insieme delle descrizioni. L'allocazione imponibile/IVA resta invece per aliquota/Natura
+     * e per riga XML: una Natura neutra non riclassifica il documento.
+     */
     private List<AnteprimaEconomicaDelegata.Riga> righeAnteprimaEconomica(DocumentoAmministrativo documento, List<RegolaClassificazioneIva> regoleAttive) {
         if (documento.getDatiEstratti() == null || documento.getDatiEstratti().isBlank()) return List.of();
         ObjectNode root = snapshot(documento.getDatiEstratti());
@@ -184,11 +188,45 @@ public class RevisioneIvaService {
         if (linesNode.isArray()) linesNode.forEach(detailLines::add);
         else if (linesNode.isObject()) detailLines.add(linesNode);
 
-        List<AnteprimaEconomicaDelegata.Riga> result = new ArrayList<>();
         String direction = direzioneDocumento(documento, root);
         String pivaFornitore = "ACQUISTO".equals(direction) ? partitaIvaControparte(root, direction) : null;
         if ((pivaFornitore == null || pivaFornitore.isBlank()) && "ACQUISTO".equals(direction)
                 && documento.getAnagrafica() != null) pivaFornitore = documento.getAnagrafica().getPartitaIva();
+
+        StringBuilder supplier = new StringBuilder();
+        if (documento.getAnagrafica() != null && documento.getAnagrafica().getDenominazione() != null)
+            supplier.append(documento.getAnagrafica().getDenominazione()).append(' ');
+        appendText(supplier, fields.path("cedentePrestatore").path("denominazione"));
+        appendText(supplier, fields.path("fornitore").path("denominazione"));
+        appendText(supplier, fields.path("xmlCompleto").path("FatturaElettronicaHeader")
+            .path("CedentePrestatore").path("DatiAnagrafici").path("Anagrafica").path("Denominazione"));
+        if (documento.getDescrizione() != null) supplier.append(' ').append(documento.getDescrizione());
+
+        StringBuilder allDescriptions = new StringBuilder();
+        Set<String> natures = new LinkedHashSet<>();
+        for (JsonNode line : detailLines) {
+            appendText(allDescriptions, line.has("descrizione") ? line.path("descrizione") : line.path("Descrizione"));
+            String nature = line.has("natura") ? line.path("natura").asText("") : line.path("Natura").asText("");
+            if (!nature.isBlank()) natures.add(nature);
+        }
+        for (JsonNode summary : riepiloghi) {
+            appendText(allDescriptions, summary.path("riferimentoNormativo"));
+            String nature = summary.path("natura").asText("");
+            if (!nature.isBlank()) natures.add(nature);
+        }
+        String descriptions = allDescriptions.toString();
+        ClassificazioneEconomicaPreview.EsitoDocumento esitoDocumento =
+            ClassificazioneEconomicaPreview.classificaDocumento(supplier.toString(), descriptions, natures);
+        String primaryCategory = ClassificazioneEconomicaPreview.categoriaDaRegole(
+            regoleAttive, pivaFornitore, direction, null, descriptions);
+        if (primaryCategory == null) primaryCategory = esitoDocumento.categoria();
+        if (esitoDocumento.conflitto() && (primaryCategory == null || primaryCategory.isBlank()))
+            primaryCategory = "CONFLITTO_CLASSIFICAZIONE";
+        final String documentCategory = primaryCategory;
+        final String conflictDescription = esitoDocumento.conflitto()
+            ? "CONFLITTO CLASSIFICAZIONE DOCUMENTO: " + esitoDocumento.motivazione() : "";
+
+        List<AnteprimaEconomicaDelegata.Riga> result = new ArrayList<>();
         boolean documentTotalAssigned = false;
         for (int summaryIndex = 0; summaryIndex < riepiloghi.size(); summaryIndex++) {
             JsonNode summary = riepiloghi.get(summaryIndex);
@@ -201,9 +239,8 @@ public class RevisioneIvaService {
             BigDecimal summaryTax = dec(summary.path("imposta"));
             if (matching.isEmpty()) {
                 String description = Objects.toString(summary.path("riferimentoNormativo").asText(""), "");
-                String category = ClassificazioneEconomicaPreview.categoriaDaRegole(regoleAttive, pivaFornitore, direction, summary.path("natura").asText(null), description);
-                if (category == null) category = ClassificazioneEconomicaPreview.categoria(summary.path("natura").asText(null), description);
-                result.add(new AnteprimaEconomicaDelegata.Riga(documento.getId(), category, description, direction,
+                if (!conflictDescription.isBlank()) description = conflictDescription + " " + description;
+                result.add(new AnteprimaEconomicaDelegata.Riga(documento.getId(), documentCategory, description, direction,
                     summary.path("natura").asText(null), summaryTaxable, summaryTax,
                     documentTotalAssigned ? null : documento.getTotale(),
                     !pre.path("veicoloId").asText("").isBlank(), pre.path("provenienzaVerificata").asBoolean(false),
@@ -219,8 +256,8 @@ public class RevisioneIvaService {
                     BigDecimal weight = dec(line.has("prezzoTotale") ? line.path("prezzoTotale") : line.path("PrezzoTotale"));
                     return weight == null ? BigDecimal.ONE : weight.abs();
                 }).reduce(BigDecimal.ZERO, BigDecimal::add);
-            BigDecimal allocatedTaxable = ZERO;
-            BigDecimal allocatedTax = ZERO;
+            BigDecimal allocatedTaxable = BigDecimal.ZERO;
+            BigDecimal allocatedTax = BigDecimal.ZERO;
             for (int i = 0; i < matching.size(); i++) {
                 JsonNode line = matching.get(i);
                 BigDecimal weight = dec(line.has("prezzoTotale") ? line.path("prezzoTotale") : line.path("PrezzoTotale"));
@@ -243,11 +280,10 @@ public class RevisioneIvaService {
                 }
                 String description = line.has("descrizione") ? line.path("descrizione").asText("")
                     : line.path("Descrizione").asText("");
+                if (!conflictDescription.isBlank()) description = conflictDescription + " " + description;
                 String nature = summary.path("natura").asText(null);
-                String category = ClassificazioneEconomicaPreview.categoriaDaRegole(regoleAttive, pivaFornitore, direction, nature, description);
-                if (category == null) category = ClassificazioneEconomicaPreview.categoria(nature, description);
                 result.add(new AnteprimaEconomicaDelegata.Riga(
-                    documento.getId(), category, description, direction, nature, taxablePart, taxPart,
+                    documento.getId(), documentCategory, description, direction, nature, taxablePart, taxPart,
                     documentTotalAssigned ? null : documento.getTotale(),
                     !pre.path("veicoloId").asText("").isBlank(), pre.path("provenienzaVerificata").asBoolean(false),
                     pre.path("mancataDetrazioneDocumentata").asBoolean(false),
@@ -260,6 +296,13 @@ public class RevisioneIvaService {
             }
         }
         return result;
+    }
+
+    private void appendText(StringBuilder target, JsonNode value) {
+        if (value != null && !value.isMissingNode() && !value.isNull()) {
+            String text = value.isValueNode() ? value.asText("") : "";
+            if (!text.isBlank()) target.append(' ').append(text);
+        }
     }
 
     @Transactional(readOnly = true)
