@@ -67,15 +67,14 @@ public class RevisioneIvaService {
     @Autowired(required = false)
     private RegolaClassificazioneIvaRepository regoleIva;
 
-    private boolean metodoMargineGlobaleConfermato(LocalDate dataDocumento) {
-        return configurazioniIva.findById(1L).filter(config ->
+    private boolean metodoMargineGlobaleConfermato(LocalDate dataDocumento, ConfigurazioneIva config) {
+        return config != null &&
             config.getStato() == StatoConfigurazioneIva.CONFERMATA
                 && config.getMetodoMargine() == MetodoMargine.GLOBALE
                 && (config.getRegimeFiscale() == ConfigurazioneIva.RegimeFiscale.MARGINE
                     || config.getRegimeFiscale() == ConfigurazioneIva.RegimeFiscale.MISTO)
                 && config.getValidaDal() != null
-                && !dataDocumento.isBefore(config.getValidaDal())
-        ).isPresent();
+                && dataDocumento != null && !dataDocumento.isBefore(config.getValidaDal());
     }
 
     @Transactional(readOnly = true)
@@ -85,6 +84,8 @@ public class RevisioneIvaService {
         List<com.example.gestionale_auto.model.Auto> autos = autoRepository.findAll();
         Set<Long> autoIds = autos.stream().map(com.example.gestionale_auto.model.Auto::getId)
             .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        ConfigurazioneIva configurazione = configurazioniIva.findById(1L).orElse(null);
+        List<RegolaClassificazioneIva> regoleAttive = caricaRegoleAttive();
         List<DocumentoAmministrativo> documentiPeriodo = new ArrayList<>();
         Pageable pageRequest = PageRequest.of(0, 50);
         Page<DocumentoAmministrativo> page;
@@ -102,7 +103,7 @@ public class RevisioneIvaService {
             .thenComparing(DocumentoAmministrativo::getId));
         for (DocumentoAmministrativo documento : documentiPeriodo) {
             if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO || !documentoFiscale(documento.getTipo())) continue;
-            items.add(anteprimaDocumento(documento, autos, autoIds));
+            items.add(anteprimaDocumento(documento, autos, autoIds, regoleAttive, configurazione));
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal);
@@ -141,7 +142,8 @@ public class RevisioneIvaService {
         List<com.example.gestionale_auto.model.Auto> autos = autoRepository.findAll();
         Set<Long> autoIds = autos.stream().map(com.example.gestionale_auto.model.Auto::getId)
             .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
-        return anteprimaDocumento(documento, autos, autoIds);
+        ConfigurazioneIva configurazione = configurazioniIva.findById(1L).orElse(null);
+        return anteprimaDocumento(documento, autos, autoIds, caricaRegoleAttive(), configurazione);
     }
 
     @Transactional
@@ -394,7 +396,7 @@ public class RevisioneIvaService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Il veicolo selezionato non esiste nel parco auto VECTO.");
         }
-        if (!metodoMargineGlobaleConfermato(documento.getDataDocumento())) {
+        if (!metodoMargineGlobaleConfermato(documento.getDataDocumento(), configurazione)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Prevalidazione N5 bloccata: il metodo del margine globale deve essere confermato e valido alla data del documento.");
         }
@@ -1760,10 +1762,11 @@ public class RevisioneIvaService {
         List<com.example.gestionale_auto.model.Auto> autos = autoRepository.findAll();
         Set<Long> autoIds = autos.stream().map(com.example.gestionale_auto.model.Auto::getId)
             .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
-        return anteprimaDocumento(d, autos, autoIds);
+        ConfigurazioneIva configurazione = configurazioniIva.findById(1L).orElse(null);
+        return anteprimaDocumento(d, autos, autoIds, caricaRegoleAttive(), configurazione);
     }
 
-    private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d, List<com.example.gestionale_auto.model.Auto> autos, Set<Long> autoIds) {
+    private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d, List<com.example.gestionale_auto.model.Auto> autos, Set<Long> autoIds, List<RegolaClassificazioneIva> regoleAttive, ConfigurazioneIva configurazione) {
         boolean snapshotAssente = d.getDatiEstratti() == null || d.getDatiEstratti().isBlank();
         ObjectNode root = snapshotAssente ? mapper.createObjectNode() : snapshot(d.getDatiEstratti());
         JsonNode riepiloghi = righeIvaDocumento(root);
@@ -1851,7 +1854,7 @@ public class RevisioneIvaService {
         result.put("speseAccessorieDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("SpeseAccessorie").asText(null));
         result.put("arrotondamentoDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("Arrotondamento").asText(null));
         result.put("audit", root.path("auditRevisioneIva"));
-        result.putAll(valutazioneEleggibilita(d, root, riepiloghi, revision, autoIds));
+        result.putAll(valutazioneEleggibilita(d, root, riepiloghi, revision, autoIds, regoleAttive, configurazione));
         return result;
     }
 
@@ -1907,7 +1910,8 @@ public class RevisioneIvaService {
     }
 
     private Map<String, Object> valutazioneEleggibilita(DocumentoAmministrativo documento,
-            ObjectNode root, JsonNode riepiloghi, JsonNode revisione, Set<Long> autoIds) {
+            ObjectNode root, JsonNode riepiloghi, JsonNode revisione, Set<Long> autoIds,
+            List<RegolaClassificazioneIva> regoleAttive, ConfigurazioneIva configurazione) {
         JsonNode prevalidation = root.path("prevalidazioneMargineN5");
         String vehicleId = prevalidation.path("veicoloId").asText("");
         Long vehicle = null;
@@ -1930,7 +1934,7 @@ public class RevisioneIvaService {
                     || Set.of("TD16", "TD17", "TD18", "TD19").contains(tipoXml.toUpperCase(Locale.ROOT));
                 boolean note = Set.of("TD04", "TD05").contains(tipoXml.toUpperCase(Locale.ROOT))
                     && confirmed.path("documentoOrigineId").asText("").isBlank();
-                List<RegolaClassificazioneIva> matchedRules = regoleAttiveCorrispondenti(documento, root, original, index - 1);
+                List<RegolaClassificazioneIva> matchedRules = regoleAttiveCorrispondenti(documento, root, original, index - 1, regoleAttive);
                 if (!matchedRules.isEmpty()) {
                     int highestPriority = matchedRules.stream().mapToInt(RegolaClassificazioneIva::getPriorita).min().orElse(Integer.MAX_VALUE);
                     matchedRules = matchedRules.stream().filter(rule -> rule.getPriorita() == highestPriority).toList();
@@ -1982,8 +1986,13 @@ public class RevisioneIvaService {
         return result;
     }
 
-    private List<RegolaClassificazioneIva> regoleAttiveCorrispondenti(DocumentoAmministrativo documento, ObjectNode root, JsonNode row, int rowIndex) {
-        if (regoleIva == null) return List.of();
+    private List<RegolaClassificazioneIva> caricaRegoleAttive() {
+        return regoleIva == null ? List.of()
+            : regoleIva.findAllByStatoOrderByPrioritaAsc(RegolaClassificazioneIva.Stato.ATTIVA);
+    }
+
+    private List<RegolaClassificazioneIva> regoleAttiveCorrispondenti(DocumentoAmministrativo documento, ObjectNode root, JsonNode row, int rowIndex, List<RegolaClassificazioneIva> regoleDisponibili) {
+        if (regoleDisponibili == null || regoleDisponibili.isEmpty()) return List.of();
         String direction = direzioneDocumento(documento, root);
         String tipo = root.path("campiDocumento").path("tipoDocumento").asText("");
         String nature = row.path("natura").asText("");
@@ -1992,7 +2001,7 @@ public class RevisioneIvaService {
         String description = detailLines.isArray() && rowIndex >= 0 && rowIndex < detailLines.size()
             ? detailLines.get(rowIndex).path("Descrizione").asText("").toLowerCase(Locale.ROOT) : "";
         String supplier = root.path("campiDocumento").path("datiGeneraliCompleti").toString();
-        return regoleIva.findAllByStatoOrderByPrioritaAsc(RegolaClassificazioneIva.Stato.ATTIVA).stream()
+        return regoleDisponibili.stream()
             .filter(rule -> rule.getValidaDal() == null || (documento.getDataDocumento() != null && !documento.getDataDocumento().isBefore(rule.getValidaDal())))
             .filter(rule -> rule.getValidaAl() == null || (documento.getDataDocumento() != null && !documento.getDataDocumento().isAfter(rule.getValidaAl())))
             .filter(rule -> blankOrEquals(rule.getDirezione(), direction))
