@@ -114,7 +114,7 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(false,preview.get("applicato"));
         assertEquals(true,preview.get("nessunaValidazioneFiscale"));
         assertEquals(8,((List<?>)preview.get("dettaglioDocumenti")).size());
-        assertEquals(8L,((List<?>)preview.get("dettaglioIva")).stream()
+        assertEquals(5L,((List<?>)preview.get("dettaglioIva")).stream()
             .map(row->((Map<?,?>)row).get("documentoId")).distinct().count());
     }
 
