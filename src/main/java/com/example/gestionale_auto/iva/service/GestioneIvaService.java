@@ -43,6 +43,7 @@ public class GestioneIvaService {
         entity.setPartitaIva(request.partitaIva().trim());
         entity.setRegimeFiscale(request.regimeFiscale());
         entity.setMetodoMargine(request.metodoMargine());
+        boolean periodicitaModificata = entity.getPeriodicita() != request.periodicita();
         entity.setPeriodicita(request.periodicita());
         RegimeVersamentoTrimestrale regimeVersamento = request.regimeVersamentoTrimestrale() == null
             ? RegimeVersamentoTrimestrale.OPZIONE_ART7_DPR542 : request.regimeVersamentoTrimestrale();
@@ -54,6 +55,11 @@ public class GestioneIvaService {
         if (nuovaConfigurazione || regimeModificato) {
             entity.setNote(aggiungiNotaSenzaPerdereStorico(entity.getNote(),
                 "Conferma operativa Simone: regime versamento IVA impostato a " + regimeVersamento
+                    + " (aggiornamento " + java.time.Instant.now() + ")."));
+        }
+        if (nuovaConfigurazione || periodicitaModificata) {
+            entity.setNote(aggiungiNotaSenzaPerdereStorico(entity.getNote(),
+                "Conferma operativa Simone: periodicità IVA impostata a " + request.periodicita()
                     + " (aggiornamento " + java.time.Instant.now() + ")."));
         }
         return risposta(configurazioni.save(entity));
