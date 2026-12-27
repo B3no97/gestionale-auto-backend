@@ -136,6 +136,11 @@ class ArchiviazioneDocumentiH2IntegrationTest {
       .filter(x -> x.getStato() == ImportazioneDocumentale.Stato.ARCHIVIATA).count());
   assertEquals(1, importazioni.findAllBySha256(xmlHash).stream()
       .filter(x -> x.getStato() == ImportazioneDocumentale.Stato.DA_REVISIONARE).count());
+  var restoreBlocked = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+      () -> service.ripristina(documento.getId(), new RipristinoDocumentoRequest("Tentativo con reimport pendente")));
+  assertEquals(409, restoreBlocked.getStatusCode().value());
+  assertEquals(DocumentoAmministrativo.Stato.ARCHIVIATO,
+      documenti.findById(documento.getId()).orElseThrow().getStato());
 
   // Se lo stesso documento torna attivo, la stessa entry non deve creare una terza coda.
   DocumentoAmministrativo riattivo = documenti.findById(documento.getId()).orElseThrow();
