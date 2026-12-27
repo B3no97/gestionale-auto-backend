@@ -23,6 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -134,8 +135,44 @@ public class AuditAnomalieService {
                 List.of());
         }
 
-        add(anomalie, "P1", "PROTOCOLLI_DOCUMENTALI_NON_IMPLEMENTATI", 1,
-            "Non è presente un registro protocolli documentali progressivo e verificabile.", List.of());
+        Instant protocolloIvaCutoff = Instant.parse("2026-12-27T12:15:01Z");
+        long registrazioniIvaProtocollate = iva.stream().filter(r -> r.getRegistroProtocollo() != null
+            && r.getAnnoProtocollo() != null && r.getNumeroProtocollo() != null).count();
+        long protocolliIvaMancantiStorici = iva.stream().filter(r -> r.getRegistroProtocollo() == null
+            || r.getAnnoProtocollo() == null || r.getNumeroProtocollo() == null)
+            .filter(r -> r.getCreatoIl() == null || r.getCreatoIl().isBefore(protocolloIvaCutoff)).count();
+        long protocolliIvaMancantiRecenti = iva.stream().filter(r -> r.getRegistroProtocollo() == null
+            || r.getAnnoProtocollo() == null || r.getNumeroProtocollo() == null)
+            .filter(r -> r.getCreatoIl() != null && !r.getCreatoIl().isBefore(protocolloIvaCutoff)).count();
+
+        Map<String, Object> protocolloImplementato = new LinkedHashMap<>();
+        protocolloImplementato.put("ambito", "IVA_REGISTRI");
+        protocolloImplementato.put("severita", "INFO");
+        protocolloImplementato.put("codice", "PROGRESSIVI_REGISTRI_IVA_IMPLEMENTATI");
+        protocolloImplementato.put("statoFunzione", "IMPLEMENTATA");
+        protocolloImplementato.put("conteggio", 1);
+        protocolloImplementato.put("messaggio", "Progressivi annuali distinti per acquisti, vendite e margine: assegnazione transazionale alla validazione, mantenuti su annullo/storno e mai riutilizzati. La presenza della funzione non implica la numerazione retroattiva dello storico.");
+        protocolloImplementato.put("documentoIds", List.of());
+        anomalie.add(protocolloImplementato);
+
+        Map<String, Object> protocolloStorico = new LinkedHashMap<>();
+        protocolloStorico.put("ambito", "IVA_REGISTRI");
+        protocolloStorico.put("severita", protocolliIvaMancantiStorici > 0 ? "P2" : "INFO");
+        protocolloStorico.put("codice", "PROTOCOLLI_IVA_STORICI_MANCANTI");
+        protocolloStorico.put("statoFunzione", "IMPLEMENTATA");
+        protocolloStorico.put("conteggio", protocolliIvaMancantiStorici);
+        protocolloStorico.put("registrazioniIvaProtocollate", registrazioniIvaProtocollate);
+        protocolloStorico.put("messaggio", "Registrazioni IVA create prima dell'introduzione dei progressivi o con data creazione non disponibile: numeri non retroassegnati intenzionalmente. Richiedono una decisione separata di Simone e una procedura di ricostruzione verificabile.");
+        protocolloStorico.put("documentoIds", List.of());
+        anomalie.add(protocolloStorico);
+
+        add(anomalie, protocolliIvaMancantiRecenti > 0 ? "P1" : "INFO",
+            "PROTOCOLLI_IVA_MANCANTI_POST_IMPLEMENTAZIONE", protocolliIvaMancantiRecenti,
+            "Registrazioni create dopo l'introduzione dei progressivi ma prive di protocollo: possibile mismatch di build/runtime o anomalia di assegnazione; verificare versione backend prima di intervenire.",
+            List.of());
+
+        add(anomalie, "P2", "PROTOCOLLO_DOCUMENTALE_PROGRESSIVO_NON_IMPLEMENTATO", 1,
+            "Il protocollo documentale generale (archivio documenti) è distinto dai progressivi dei registri IVA e non è incluso nell'implementazione IVA.", List.of());
         add(anomalie, "P1", "RIMANENZE_NON_RICONCILIATE", autos.size(),
             "Le rimanenze veicoli non sono ancora riconciliate con contabilità e inventario valorizzato.", List.of());
         add(anomalie, "P1", "RUOLI_AUDIT_EXPORT_CONSERVAZIONE_INCOMPLETI", 1,
@@ -151,7 +188,7 @@ public class AuditAnomalieService {
         counts.put("importazioniArchiviateStorico", archiviate);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal); result.put("al", al); result.put("statoAudit", "COMPLETATO");
-        result.put("versioneEndpoint", "2026-12-27.3");
+        result.put("versioneEndpoint", "2026-12-27.4");
         String backendCommit = primoValoreAmbiente("VECTO_BUILD_COMMIT", "RENDER_GIT_COMMIT", "GIT_COMMIT");
         String backendBuildVersion = primoValoreAmbiente("VECTO_BUILD_VERSION", "RENDER_SERVICE_ID");
         Map<String, Object> build = new LinkedHashMap<>();
@@ -200,7 +237,9 @@ public class AuditAnomalieService {
             "DOCUMENTI_SENZA_PARTITARIO_CONTROPARTE",
             "CONTABILITA_SENZA_SCRITTURE_CONTABILIZZATE"
         ).contains(code);
-        item.put("ambito", contabileFuoriAmbitoIva ? "CONTABILITA" : "IVA_DOCUMENTALE");
+        boolean protocolloDocumentale = "PROTOCOLLO_DOCUMENTALE_PROGRESSIVO_NON_IMPLEMENTATO".equals(code);
+        item.put("ambito", contabileFuoriAmbitoIva ? "CONTABILITA"
+            : protocolloDocumentale ? "DOCUMENTALE_GENERALE" : "IVA_DOCUMENTALE");
         item.put("severita", contabileFuoriAmbitoIva ? "P2" : severity);
         item.put("severitaAuditGenerale", severity);
         item.put("codice", code); item.put("conteggio", count);
