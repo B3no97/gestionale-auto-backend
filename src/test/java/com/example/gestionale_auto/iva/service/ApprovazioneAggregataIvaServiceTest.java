@@ -55,6 +55,9 @@ class ApprovazioneAggregataIvaServiceTest {
         ApprovazioneAggregataIvaService disabled = new ApprovazioneAggregataIvaService(repository, new ObjectMapper());
         Map<String, Object> preview = disabled.anteprima(dal, al);
         assertEquals(false, preview.get("abilitata"));
+        ReflectionTestUtils.setField(disabled, "enabled", true);
+        assertEquals(false, disabled.anteprima(dal, al).get("abilitata"),
+            "Il solo flag funzionale non abilita l'approvazione senza attestazione di isolamento.");
         @SuppressWarnings("unchecked")
         List<Long> ids = (List<Long>) preview.get("documentoIds");
         assertThrows(ResponseStatusException.class, () -> disabled.approva(Map.of(
