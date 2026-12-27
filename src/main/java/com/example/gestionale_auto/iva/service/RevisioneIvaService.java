@@ -1441,6 +1441,77 @@ public class RevisioneIvaService {
         result.put("speseAccessorieDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("SpeseAccessorie").asText(null));
         result.put("arrotondamentoDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("Arrotondamento").asText(null));
         result.put("audit", root.path("auditRevisioneIva"));
+        result.putAll(valutazioneEleggibilita(d, root, riepiloghi, revision));
+        return result;
+    }
+
+    private Map<String, Object> valutazioneEleggibilita(DocumentoAmministrativo documento,
+            ObjectNode root, JsonNode riepiloghi, JsonNode revisione) {
+        JsonNode prevalidation = root.path("prevalidazioneMargineN5");
+        String vehicleId = prevalidation.path("veicoloId").asText("");
+        Long vehicle = null;
+        try { if (!vehicleId.isBlank()) vehicle = Long.valueOf(vehicleId); } catch (NumberFormatException ignored) { }
+        boolean vehicleExists = vehicle != null && autoRepository.existsById(vehicle);
+        String tipoXml = root.path("campiDocumento").path("tipoDocumento").asText(
+            root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText("")));
+        boolean periodClosed = documento.getDataDocumento() != null
+            && (liquidazioni.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+                    StatoLiquidazionePeriodicaIva.CONFERMATA, documento.getDataDocumento(), documento.getDataDocumento())
+                || liquidazioniMargine.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+                    StatoLiquidazioneMargineGlobale.CONFERMATA, documento.getDataDocumento(), documento.getDataDocumento()));
+        List<ValutazioneEleggibilitaIva.Riga> rows = new ArrayList<>();
+        if (riepiloghi != null && riepiloghi.isArray()) {
+            int index = 0;
+            for (JsonNode original : riepiloghi) {
+                JsonNode confirmed = revisione.path("righe").path(index++);
+                String nature = original.path("natura").asText("");
+                boolean reverse = nature.toUpperCase(Locale.ROOT).startsWith("N6")
+                    || Set.of("TD16", "TD17", "TD18", "TD19").contains(tipoXml.toUpperCase(Locale.ROOT));
+                boolean note = Set.of("TD04", "TD05").contains(tipoXml.toUpperCase(Locale.ROOT))
+                    && confirmed.path("documentoOrigineId").asText("").isBlank();
+                int approvedRules = confirmed.path("regoleApprovateCorrispondenti").asInt(0);
+                boolean classified = "CONFERMATA_STAGING".equals(revisione.path("stato").asText())
+                    && !confirmed.path("trattamento").asText("DA_VERIFICARE").equals("DA_VERIFICARE");
+                boolean deductionExplicit = !confirmed.path("percentualeDetraibilita").isMissingNode()
+                    && !confirmed.path("percentualeDetraibilita").isNull();
+                String approvedTreatment = confirmed.path("versioneRegolaApprovata").asInt(0) > 0
+                    ? confirmed.path("trattamento").asText("") : null;
+                rows.add(new ValutazioneEleggibilitaIva.Riga(
+                    nature, dec(original.path("aliquotaIva")), dec(original.path("imponibile")),
+                    dec(original.path("imposta")), original.path("esigibilitaIva").asText(""),
+                    reverse, note, approvedRules, classified, deductionExplicit, approvedTreatment));
+            }
+        }
+        boolean permuta = "PERMUTA".equalsIgnoreCase(tipoXml)
+            || root.path("campiDocumento").path("permuta").asBoolean(false);
+        boolean acconto = Set.of("TD02", "TD03").contains(tipoXml.toUpperCase(Locale.ROOT));
+        boolean estero = Set.of("TD17", "TD18", "TD19").contains(tipoXml.toUpperCase(Locale.ROOT))
+            || root.path("campiDocumento").path("operazioneEstera").asBoolean(false);
+        ValutazioneEleggibilitaIva.Esito outcome = ValutazioneEleggibilitaIva.valuta(
+            new ValutazioneEleggibilitaIva.Documento(
+                root.path("campiDocumento").path("versioneParserIva").asInt(0), 2,
+                quadraturaSnapshotOk(root), direzioneDocumento(documento, root), tipoXml,
+                periodClosed, root.path("duplicato").asBoolean(false),
+                vehicle != null, vehicleExists,
+                prevalidation.path("provenienzaVerificata").asBoolean(false),
+                prevalidation.path("mancataDetrazioneDocumentata").asBoolean(false),
+                prevalidation.path("riferimentoProva").asText(""),
+                permuta, acconto, estero, rows));
+        List<Map<String, Object>> proposals = outcome.righe().stream().map(row -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("numeroRiga", row.numeroRiga());
+            item.put("trattamentoProposto", row.trattamentoProposto());
+            item.put("certezza", row.certezza());
+            item.put("motivazione", row.motivazione());
+            item.put("eccezioni", row.eccezioni().stream().map(Enum::name).toList());
+            return item;
+        }).toList();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("eleggibileMassiva", outcome.eleggibileMassiva());
+        result.put("statoEleggibilita", outcome.stato());
+        result.put("eccezioniEleggibilita", outcome.eccezioni().stream().map(Enum::name).toList());
+        result.put("proposteClassificazione", proposals);
+        result.put("notaEleggibilita", "Valutazione preliminare deterministica: non valida la registrazione IVA e non sostituisce la decisione fiscale.");
         return result;
     }
 
