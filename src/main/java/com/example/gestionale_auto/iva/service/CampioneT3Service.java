@@ -360,6 +360,7 @@ public class CampioneT3Service {
         String categoria=economica.categoria();
         if("CARBURANTE".equals(categoria)&&"ACQUISTO".equals(direzione))return "CARBURANTE";
         boolean targaVinPresente=(targa!=null&&!targa.isBlank())||(vin!=null&&!vin.isBlank());
+        if(regimeVeicoloOrdinarioConfermato(root))return "ALTRO";
         if("PRATICHE_TRASFERIMENTO".equals(categoria)) {
             if("VENDITA".equals(direzione))return "PRATICA_VENDITA";
             if("ACQUISTO".equals(direzione)&&intestatarioMCEsplicito(root)&&veicoloUnivoco&&veicoloInStock&&targaVinPresente)
@@ -661,6 +662,13 @@ public class CampioneT3Service {
         if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA
                 ||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA)return "VENDITA";
         return "DA_CONFERMARE";
+    }
+    private boolean regimeVeicoloOrdinarioConfermato(JsonNode root) {
+        String regime=primo(root,"regimeIvaVeicolo","regimeVeicolo","regimeIva","regime");
+        if(regime==null||!normalizza(regime).contains("ORDINARIO"))return false;
+        JsonNode confermato=findValueIgnoreCase(root,"regimeIvaConfermato");
+        if(confermato==null)confermato=findValueIgnoreCase(root,"regimeConfermato");
+        return confermato!=null&&confermato.asBoolean(false);
     }
     private boolean intestatarioMCEsplicito(JsonNode root) {
         String intestatario=primo(root,"intestatario","intestatarioVeicolo","proprietario","proprietarioVeicolo",
