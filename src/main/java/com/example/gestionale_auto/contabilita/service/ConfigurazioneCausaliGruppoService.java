@@ -142,7 +142,7 @@ public class ConfigurazioneCausaliGruppoService {
             var esito = simulazioni.get(d.getId());
             return d.getDataDocumento() + " · Dare " + esito.dare().toPlainString()
                 + " / Avere " + esito.avere().toPlainString()
-                + " · " + (esito.quadrata() ? "quadrato" : "bloccato");
+                + " · " + (esito.quadrata() ? "quadrato" : "bloccato: " + esito.blocchi().stream().findFirst().orElse("verifica richiesta"));
         }).toList();
 
         BigDecimal totale = docs.stream().map(DocumentoAmministrativo::getTotale)
@@ -154,7 +154,7 @@ public class ConfigurazioneCausaliGruppoService {
             "Prima nota: " + docs.size() + " bozze potenziali; nessuna scrittura viene creata da questa anteprima.",
             "IVA: nessuna registrazione, validazione o liquidazione viene modificata.",
             "Partitari: nessuna partita viene aperta; l'anagrafica viene solo verificata per compatibilità.",
-            "Quadratura: ogni documento dovrà superare separatamente il controllo Dare/Avere prima della creazione della propria bozza.",
+            "Quadratura: simulazione effettiva delle fonti importo e del pareggio Dare/Avere eseguita separatamente per ogni documento, senza salvataggio.",
             "Autocontabilizzazione: disattivata nella proposta; la causale esistente non viene modificata."
         );
         long idonei = docs.size() - bloccatiDocumenti.size();
