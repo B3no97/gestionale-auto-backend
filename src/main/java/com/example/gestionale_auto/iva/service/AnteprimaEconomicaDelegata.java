@@ -95,6 +95,14 @@ public final class AnteprimaEconomicaDelegata {
                 linked ? null : "Collegamento univoco al veicolo di stock non documentato: eccezione, niente credito automatico.");
         }
         if (category.contains("TRASFER") || has(desc,"PASSAGGIO DI PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE")) {
+            String transferRole = has(desc,"AGENZIA","DIRITTI AGENZIA","PRESTAZIONE AGENZIA") ? "AGENZIA_ORDINARIA"
+                : has(desc,"ACQUISTO","VEICOLO IN INGRESSO","INTESTAZIONE M&C","INTESTATO M&C") ? "ACCESSORIO_ACQUISTO_MARGINE"
+                : has(desc,"VENDITA","CLIENTE","VEICOLO IN USCITA") ? "PRATICA_VENDITA_CLIENTE" : "RUOLO_NON_DISAMBIGUATO";
+            if ("N1".equals(nature) || "N4".equals(nature))
+                return new Esito("PRATICHE_TRASFERIMENTO",transferRole+"|NATURA_"+nature,
+                    "NEUTRO_NON_DETRAIBILE_DA_SOLO","NEUTRA","NESSUN_CREDITO_IVA_PREVISTO",
+                    "Natura "+nature+" neutra: non genera credito IVA e non decide da sola la collocazione nel margine.",
+                    "Verificare intestatario e ruolo della pratica; N1/N4 restano neutrali.");
             if (has(desc,"AGENZIA","DIRITTI AGENZIA","PRESTAZIONE AGENZIA")) {
                 boolean borne = r.costoSostenutoDaMc() && !r.riaddebitatoComeAnticipazione();
                 return new Esito("PRATICHE_TRASFERIMENTO","AGENZIA_ORDINARIA",
@@ -104,12 +112,12 @@ public final class AnteprimaEconomicaDelegata {
                     borne ? "Verificare fattura, inerenza e prova che il costo non sia anticipazione riaddebitata." :
                         "Verificare intestazione M&C e assenza di riaddebito come anticipazione.");
             }
-            if (has(desc,"ACQUISTO","VEICOLO IN INGRESSO","INTESTAZIONE M&C","INTESTATO M&C"))
+            if ("ACCESSORIO_ACQUISTO_MARGINE".equals(transferRole))
                 return new Esito("PRATICHE_TRASFERIMENTO","ACCESSORIO_ACQUISTO_MARGINE",
                     "MARGINE_COSTO_LORDO_PROPOSTO","NON_DETRAIBILE_PROPOSTO","NESSUN_CREDITO_IVA_PREVISTO",
                     "Pratica intestata a M&C accessoria all'acquisto del veicolo in margine: costo lordo.",
                     "Verificare intestazione M&C e collegamento al veicolo in stock.");
-            if (has(desc,"VENDITA","CLIENTE","VEICOLO IN USCITA"))
+            if ("PRATICA_VENDITA_CLIENTE".equals(transferRole))
                 return new Esito("PRATICHE_TRASFERIMENTO","PRATICA_VENDITA_CLIENTE",
                     "FUORI_COSTO_MARGINE","NEUTRA_N1_N4_SE_PRESENTI","NESSUN_EFFETTO_SUL_COSTO_MARGINE",
                     "Pratica riferita alla vendita al cliente: esclusa dal costo del margine.",
