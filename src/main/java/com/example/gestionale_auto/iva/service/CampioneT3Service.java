@@ -152,8 +152,9 @@ public class CampioneT3Service {
         if(n5&&(!provenienza||!nonDetrazione))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"N5 richiede provenienza verificata e mancata detrazione documentata.");
         Auto selected=vehicleId==null?null:auto.findById(vehicleId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Veicolo non trovato."));
-        if(selected!=null&&!candidati(primo(root,"targa","Targa","numeroTarga","vehiclePlate"),primo(root,"vin","VIN","numeroTelaio","NumeroTelaio")).stream().anyMatch(a->a.getId().equals(vehicleId)))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Veicolo non coerente con targa/VIN dello snapshot.");
+        if(selected!=null&&!candidati(primo(root,"targa","Targa","numeroTarga","vehiclePlate"),primo(root,"vin","VIN","numeroTelaio","NumeroTelaio")).stream().anyMatch(a->a.getId().equals(vehicleId))
+                && !Boolean.TRUE.equals(input.get("confermaVeicoloManuale")))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Veicolo diverso dal suggerimento: confermare esplicitamente la correzione manuale.");
         String classificazione=Objects.toString(input.get("classificazione"),"CAMPIONE_T3_DA_VALUTARE");
         String trattamento=Objects.toString(input.get("trattamento"),"NON_APPLICATO");
         String motivazione=Objects.toString(input.get("motivazione"),"Conferma campione T3");
