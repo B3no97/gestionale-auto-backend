@@ -386,4 +386,118 @@ class ImportazioneDocumentoServiceTest {
         assertEquals(false, totalMismatchQ.get("coerenteTotaleDocumento"));
     }
 
+
+    private String fatturaCassa(String line22, String summary22, String cassaImporto, String cassaAliquota,
+            String cassaNatura, String totale, boolean duplicata, boolean bolloRitenuta) {
+        String component = "<DatiCassaPrevidenziale><TipoCassa>TC01</TipoCassa><AlCassa>4.00</AlCassa>"
+            + (cassaAliquota == null ? "" : "<AliquotaIVA>" + cassaAliquota + "</AliquotaIVA>")
+            + (cassaNatura == null ? "" : "<Natura>" + cassaNatura + "</Natura>")
+            + "<ImportoContributoCassa>" + cassaImporto + "</ImportoContributoCassa></DatiCassaPrevidenziale>";
+        String general = component + (duplicata ? component : "")
+            + (bolloRitenuta ? "<DatiBollo><BolloVirtuale>SI</BolloVirtuale><ImportoBollo>2.00</ImportoBollo></DatiBollo>"
+                + "<DatiRitenuta><TipoRitenuta>RT01</TipoRitenuta><ImportoRitenuta>20.00</ImportoRitenuta></DatiRitenuta>" : "");
+        String line = "<DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>Servizio imponibile</Descrizione>"
+            + "<Quantita>1.00</Quantita><PrezzoUnitario>" + line22 + "</PrezzoUnitario><PrezzoTotale>" + line22
+            + "</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>";
+        String lineZero = "<DettaglioLinee><NumeroLinea>2</NumeroLinea><Descrizione>Operazione N1</Descrizione>"
+            + "<Quantita>1.00</Quantita><PrezzoUnitario>56.50</PrezzoUnitario><PrezzoTotale>56.50</PrezzoTotale>"
+            + "<AliquotaIVA>0.00</AliquotaIVA><Natura>N1</Natura></DettaglioLinee>";
+        String summary = "<DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>" + summary22
+            + "</ImponibileImporto><Imposta>" + (new java.math.BigDecimal(summary22).multiply(new java.math.BigDecimal("0.22"))
+                .setScale(2, java.math.RoundingMode.HALF_UP).toPlainString())
+            + "</Imposta></DatiRiepilogo>"
+            + "<DatiRiepilogo><AliquotaIVA>0.00</AliquotaIVA><Natura>N1</Natura>"
+            + "<ImponibileImporto>56.50</ImponibileImporto><Imposta>0.00</Imposta></DatiRiepilogo>";
+        return "<FatturaElettronica><FatturaElettronicaHeader/><FatturaElettronicaBody>"
+            + "<DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2026-12-01</Data>"
+            + "<Numero>SYN-CASSA</Numero><ImportoTotaleDocumento>" + totale + "</ImportoTotaleDocumento>"
+            + general + "</DatiGeneraliDocumento></DatiGenerali><DatiBeniServizi>" + line + lineZero + summary
+            + "</DatiBeniServizi></FatturaElettronicaBody></FatturaElettronica>";
+    }
+
+    @SuppressWarnings("unchecked")
+    private java.util.Map<String, Object> quadratura(String xml) throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "cassa.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+        ImportazionePreview preview = service.analizza(file);
+        return (java.util.Map<String, Object>) preview.campiDocumento().get("quadraturaIva");
+    }
+
+    @Test
+    void attribuisceCassaAlGruppoIvaEQuadraIlCasoCommercialistaSintetico() throws Exception {
+        var q = quadratura(fatturaCassa("1050.00", "1092.00", "42.00", "22.00", null,
+            "1388.74", false, false));
+        assertEquals(true, q.get("coerenteRigheRiepiloghi"));
+        assertEquals(true, q.get("coerenteTotaleDocumento"));
+        assertEquals("COERENTE", q.get("statoQuadratura"));
+        assertEquals(new java.math.BigDecimal("42.00"), q.get("cassaEsplicita"));
+        assertEquals(true, q.get("cassaPrevidenzialeAttribuzioneCompleta"));
+        java.util.Map<String, Object> group = ((java.util.List<java.util.Map<String, Object>>) q.get("gruppi")).stream()
+            .filter(g -> "22|NATURA_ASSENTE".equals(g.get("chiaveAliquotaNatura"))).findFirst().orElseThrow();
+        assertEquals(new java.math.BigDecimal("42.00"), group.get("cassaPrevidenzialeDaAggiungere"));
+        assertEquals(new java.math.BigDecimal("1388.74"), q.get("totaleCalcolato"));
+    }
+
+    @Test
+    void nonDuplicaCassaGiaCompresaNelleRighe() throws Exception {
+        var q = quadratura(fatturaCassa("1092.00", "1092.00", "42.00", "22.00", null,
+            "1388.74", false, false));
+        assertEquals(true, q.get("coerente"));
+        java.util.Map<String, Object> group = ((java.util.List<java.util.Map<String, Object>>) q.get("gruppi")).stream()
+            .filter(g -> "22|NATURA_ASSENTE".equals(g.get("chiaveAliquotaNatura"))).findFirst().orElseThrow();
+        assertEquals(true, group.get("cassaPrevidenzialeGiaInclusaNelleRighe"));
+        assertEquals(java.math.BigDecimal.ZERO, group.get("cassaPrevidenzialeDaAggiungere"));
+    }
+
+    @Test
+    void attribuisceCassaAdAliquotaDiversaSenzaSpostarlaNelGruppoVentidue() throws Exception {
+        String xml = fatturaCassa("1050.00", "1050.00", "42.00", "10.00", null,
+            "1383.70", false, false)
+            .replace("</DatiBeniServizi>", "<DatiRiepilogo><AliquotaIVA>10.00</AliquotaIVA><ImponibileImporto>42.00</ImponibileImporto><Imposta>4.20</Imposta></DatiRiepilogo></DatiBeniServizi>");
+        var q = quadratura(xml);
+        assertEquals(true, q.get("coerenteRigheRiepiloghi"));
+        java.util.Map<String, Object> group = ((java.util.List<java.util.Map<String, Object>>) q.get("gruppi")).stream()
+            .filter(g -> "10|NATURA_ASSENTE".equals(g.get("chiaveAliquotaNatura"))).findFirst().orElseThrow();
+        assertEquals(new java.math.BigDecimal("42.00"), group.get("cassaPrevidenzialeDaAggiungere"));
+    }
+
+    @Test
+    void bloccaCassaSenzaAliquotaONaturaObbligatoria() throws Exception {
+        var q = quadratura(fatturaCassa("1050.00", "1092.00", "42.00", null, null,
+            "1388.74", false, false));
+        assertEquals(false, q.get("coerenteRigheRiepiloghi"));
+        assertEquals(false, q.get("cassaPrevidenzialeAttribuzioneCompleta"));
+    }
+
+    @Test
+    void bloccaCassaDuplicataONonNumerica() throws Exception {
+        var duplicate = quadratura(fatturaCassa("1050.00", "1092.00", "42.00", "22.00", null,
+            "1388.74", true, false));
+        assertEquals(false, duplicate.get("coerenteRigheRiepiloghi"));
+        assertTrue(duplicate.get("anomalie").toString().contains("duplicato"));
+        var invalid = quadratura(fatturaCassa("1050.00", "1092.00", "non-numerico", "22.00", null,
+            "1388.74", false, false));
+        assertEquals(false, invalid.get("coerenteRigheRiepiloghi"));
+        assertFalse((Boolean) invalid.get("cassaPrevidenzialeAttribuzioneCompleta"));
+    }
+
+    @Test
+    void mantieneBolloERitenutaFuoriDallaRiconciliazioneImponibile() throws Exception {
+        String xml = """
+            <FatturaElettronica><FatturaElettronicaHeader/><FatturaElettronicaBody>
+              <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2026-12-01</Data>
+                <Numero>SYN-BOLLO</Numero><ImportoTotaleDocumento>124.00</ImportoTotaleDocumento>
+                <DatiBollo><BolloVirtuale>SI</BolloVirtuale><ImportoBollo>2.00</ImportoBollo></DatiBollo>
+                <DatiRitenuta><TipoRitenuta>RT01</TipoRitenuta><ImportoRitenuta>20.00</ImportoRitenuta></DatiRitenuta>
+              </DatiGeneraliDocumento></DatiGenerali>
+              <DatiBeniServizi><DettaglioLinee><NumeroLinea>1</NumeroLinea><PrezzoTotale>100.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
+                <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta></DatiRiepilogo>
+              </DatiBeniServizi>
+            </FatturaElettronicaBody></FatturaElettronica>
+            """;
+        var q = quadratura(xml);
+        assertEquals(true, q.get("coerente"));
+        assertEquals(new java.math.BigDecimal("124.00"), q.get("totaleCalcolato"));
+        assertEquals(new java.math.BigDecimal("104.00"), q.get("nettoDaPagareStimato"));
+    }
+
 }
