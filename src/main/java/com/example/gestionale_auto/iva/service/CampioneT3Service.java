@@ -38,7 +38,7 @@ public class CampioneT3Service {
     private final MovimentoRepository movimenti;
     private final ObjectMapper mapper;
     private final EsempioApprendimentoIvaRepository esempi;
-    private record IntestatarioEvidence(String ruolo,String stato,List<String> fonti,List<String> impronte,boolean conflitto) {}
+    private record IntestatarioEvidence(String ruolo,String stato,List<String> fonti,boolean conflitto) {}
 
     @Transactional(readOnly = true)
     public Map<String,Object> seleziona(LocalDate dal, LocalDate al) {
@@ -448,8 +448,7 @@ public class CampioneT3Service {
         out.put("veicolo",Map.of("targaPresente",targa!=null&&!targa.isBlank(),"vinPresente",vin!=null&&!vin.isBlank(),"candidati",matches.size(),"univoco",matches.size()==1));
         out.put("regimeVeicolo",Map.of("confermato",ordinary,"stato",ordinary?"ORDINARIO_CONFERMATO":"NON_CLASSIFICATO_DA_CONFERMARE"));
         out.put("intestatario",Map.of("esplicitoPresente",holder.ruolo()!=null,"anagraficaCollegata",d.getAnagrafica()!=null,
-            "ruolo",Objects.toString(role,"DA_CONFERMARE"),"evidenza",holder.stato(),"fonti",holder.fonti(),
-            "evidenzeDistinte",holder.impronte().size(),"impronte",holder.impronte(),"conflitto",holder.conflitto()));
+            "ruolo",Objects.toString(role,"DA_CONFERMARE"),"evidenza",holder.stato(),"fonti",holder.fonti(),"conflitto",holder.conflitto()));
         out.put("categoriaEconomica",economic.categoria());
         out.put("classificazioneProposta",classificazionePubblica(context));
         out.put("statoProposta",statoProposta(context));
@@ -802,9 +801,8 @@ public class CampioneT3Service {
         boolean conflict=names.size()>1;
         String role=null;
         if(!conflict&&!names.isEmpty())role=corrispondeMcDenominazione(names.values().iterator().next())?"ACQUISTO":"VENDITA";
-        List<String> impronte=names.keySet().stream().map(value->Integer.toHexString(value.hashCode())).toList();
         return new IntestatarioEvidence(role,names.isEmpty()?"ASSENTE":conflict?"CONFLITTUALE":"RILEVATO",
-            new ArrayList<>(sources),impronte,conflict);
+            new ArrayList<>(sources),conflict);
     }
 
     private String pulisciIntestatario(String value) {
