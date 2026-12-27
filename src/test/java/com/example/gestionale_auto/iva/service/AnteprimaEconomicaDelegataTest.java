@@ -70,9 +70,10 @@ class AnteprimaEconomicaDelegataTest {
         BigDecimal repairsTotal = byCategory.get("RICAMBI_RIPARAZIONI|COLLEGAMENTO_NON_PROVATO")
             .get("totaleDocumenti") instanceof BigDecimal v ? v : null;
         assertEquals(b("3466.56"),repairsTotal);
+        assertEquals(b("3466.56"),byCategory.get("RICAMBI_RIPARAZIONI|COLLEGAMENTO_NON_PROVATO").get("totaleRiepiloghi"));
         assertEquals(b("3615.01"),byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria")))
-            .map(g -> (BigDecimal)g.get("totaleDocumenti")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
+            .map(g -> (BigDecimal)g.get("totaleRiepiloghi")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
         assertEquals(14,byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria")))
             .mapToInt(g -> ((Number)g.get("documenti")).intValue()).sum());
@@ -83,7 +84,7 @@ class AnteprimaEconomicaDelegataTest {
         assertEquals(b("10.40"),byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria"))
                 && Objects.toString(g.get("sottogruppo"),"").contains("NATURA_N4"))
-            .map(g -> (BigDecimal)g.get("totaleDocumenti")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
+            .map(g -> (BigDecimal)g.get("totaleRiepiloghi")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
         assertEquals(b("124.39"),byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria")))
             .map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO,BigDecimal::add));
@@ -111,7 +112,10 @@ class AnteprimaEconomicaDelegataTest {
     }
     private static AnteprimaEconomicaDelegata.Riga r(long id,String cat,String desc,String nature,
             String tax,String unused,String sub,String total) {
-        return new AnteprimaEconomicaDelegata.Riga(id,cat,desc,"ACQUISTO",nature,null,b(tax),
-            total==null?null:b(total),false,false,false,false,false,false,false);
+        BigDecimal vat = b(tax);
+        BigDecimal gross = total == null ? null : b(total);
+        BigDecimal taxable = gross == null ? null : gross.subtract(vat);
+        return new AnteprimaEconomicaDelegata.Riga(id,cat,desc,"ACQUISTO",nature,taxable,vat,
+            gross,false,false,false,false,false,false,false);
     }
 }
