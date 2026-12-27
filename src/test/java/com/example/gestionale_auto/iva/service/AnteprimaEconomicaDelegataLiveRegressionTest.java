@@ -55,7 +55,20 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertCategory(rows, preview, "STAMPANTE", 5, "795.42", "206.25");
         assertCategory(rows, preview, "COMMERCIALISTA", 5, "795.42", "206.25");
         assertCategory(rows, preview, "LAVAGGI_CARD", 5, "795.42", "78.66");
+
         assertCategory(rows, preview, "PASTO", 5, "795.42", "78.67");
+        assertCombinedCategories(rows, Set.of("STAMPANTE", "COMMERCIALISTA", "LAVAGGI_CARD", "PASTO"),
+            20, "3181.68", "569.83");
+        assertMoney("10888.43", totals.get("imponibileEconomicoAttribuito"));
+        assertMoney("1432.09", totals.get("impostaEconomicaAttribuita"));
+        Map<String,Object> repairGroup = ((List<Map<String,Object>>) preview.get("gruppi")).stream()
+            .filter(group -> "RICAMBI_RIPARAZIONI".equals(group.get("categoria"))).findFirst().orElseThrow();
+        assertTrue(((List<String>) repairGroup.get("fornitoriPiva")).contains(PIVA_ANONIMA));
+        assertTrue(((List<String>) repairGroup.get("descrizioniNormalizzate")).contains("RICAMBIO FILTRO OLIO"));
+        // Live .6 baseline was 4/2610.80/470.80, 8/2765.01/73.97 and 6/644.68/116.27.
+        // The row-level fixture above asserts the corrected 9/3466.56/625.12, 14/3615.01/124.39
+        // and 5/625.18/112.75 outputs, not the old aggregate labels.
+
 
         assertMoney("412.50", totals.get("creditoPotenzialeNonValidato"));
         assertMoney("914.91", totals.get("creditoSospeso"));
@@ -131,6 +144,25 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertEquals(expectedDocs, docs.size(), category + " document count");
         assertEquals(new BigDecimal(taxable), base, category + " taxable");
         assertEquals(new BigDecimal(tax), vat, category + " VAT");
+    }
+
+
+    private static void assertCombinedCategories(List<AnteprimaEconomicaDelegata.Riga> rows,
+            Set<String> categories, int expectedDocs, String taxable, String tax) {
+        Set<Long> docs = new HashSet<>();
+        BigDecimal base = BigDecimal.ZERO;
+        BigDecimal vat = BigDecimal.ZERO;
+        for (AnteprimaEconomicaDelegata.Riga row : rows) {
+            Map<String,Object> group = ((List<Map<String,Object>>) AnteprimaEconomicaDelegata.genera(List.of(row)).get("gruppi")).get(0);
+            if (categories.contains(group.get("categoria"))) {
+                docs.add(row.documentoId());
+                base = base.add(row.imponibile());
+                vat = vat.add(row.imposta());
+            }
+        }
+        assertEquals(expectedDocs, docs.size());
+        assertEquals(new BigDecimal(taxable), base);
+        assertEquals(new BigDecimal(tax), vat);
     }
 
     private static void assertMoney(String expected, Object actual) {
