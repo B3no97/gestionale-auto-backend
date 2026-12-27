@@ -79,7 +79,8 @@ class CampioneT3ParserPipelineIntegrationTest {
         CampioneT3Service service=new CampioneT3Service(repository,autos,mock(MovimentoRepository.class),mapper,mock(EsempioApprendimentoIvaRepository.class));
 
         Map<String,Object> saleDetail=service.dettaglio(2L);
-        assertEquals("VENDITA",saleDetail.get("ruoloPraticaSuggerito"));
+        assertEquals("VENDITA",saleDetail.get("ruoloPraticaSuggerito"),
+            mapper.writeValueAsString(saleDetail.get("diagnosticaAnteprima")));
         assertEquals("PRATICA_VENDITA",saleDetail.get("classificazioneProposta"));
         assertEquals("MARGINE_LORDO_PROPOSTO",service.dettaglio(4L).get("classificazioneProposta"));
         assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",service.dettaglio(4L).get("statoProposta"));
