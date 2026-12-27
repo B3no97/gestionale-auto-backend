@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.CacheControl;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
@@ -117,10 +118,34 @@ public class AuthController {
      */
     @GetMapping("/health")
     public ResponseEntity<?> health() {
-        return ResponseEntity.ok(Map.of(
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
             "status", "UP",
-            "service", "Authentication Service",
+            "service", "VECTO backend",
+            "database", "NOT_CHECKED",
+            "check", "LIGHTWEIGHT_PROCESS_ONLY",
             "timestamp", System.currentTimeMillis()
         ));
+    }
+
+    /** Provenienza runtime leggera: non apre connessioni DB e non interroga repository. */
+    @GetMapping("/version")
+    public ResponseEntity<?> version() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+            "status", "UP",
+            "service", "VECTO backend",
+            "apiVersion", "2026-12-27.4",
+            "commit", firstEnvironmentValue("RENDER_GIT_COMMIT", "VECTO_BUILD_COMMIT", "GIT_COMMIT"),
+            "serviceId", firstEnvironmentValue("RENDER_SERVICE_ID", "VECTO_BUILD_VERSION"),
+            "deployId", firstEnvironmentValue("RENDER_DEPLOY_ID", "VECTO_DEPLOY_ID"),
+            "timestamp", System.currentTimeMillis()
+        ));
+    }
+
+    private String firstEnvironmentValue(String... names) {
+        for (String name : names) {
+            String value = System.getenv(name);
+            if (value != null && !value.isBlank()) return value.trim();
+        }
+        return "unknown";
     }
 }
