@@ -195,7 +195,15 @@ public class AuditAnomalieService {
 
     private void add(List<Map<String, Object>> target, String severity, String code, long count, String message, List<Long> ids) {
         Map<String, Object> item = new LinkedHashMap<>();
-        item.put("severita", severity); item.put("codice", code); item.put("conteggio", count);
+        boolean contabileFuoriAmbitoIva = Set.of(
+            "DOCUMENTI_SENZA_PRIMA_NOTA",
+            "DOCUMENTI_SENZA_PARTITARIO_CONTROPARTE",
+            "CONTABILITA_SENZA_SCRITTURE_CONTABILIZZATE"
+        ).contains(code);
+        item.put("ambito", contabileFuoriAmbitoIva ? "CONTABILITA" : "IVA_DOCUMENTALE");
+        item.put("severita", contabileFuoriAmbitoIva ? "P2" : severity);
+        item.put("severitaAuditGenerale", severity);
+        item.put("codice", code); item.put("conteggio", count);
         item.put("messaggio", message); item.put("documentoIds", ids);
         target.add(item);
     }
