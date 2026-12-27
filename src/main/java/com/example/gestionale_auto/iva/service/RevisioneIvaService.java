@@ -65,7 +65,10 @@ public class RevisioneIvaService {
         return configurazioniIva.findById(1L).filter(config ->
             config.getStato() == StatoConfigurazioneIva.CONFERMATA
                 && config.getMetodoMargine() == MetodoMargine.GLOBALE
-                && (config.getValidaDal() == null || !dataDocumento.isBefore(config.getValidaDal()))
+                && (config.getRegimeFiscale() == ConfigurazioneIva.RegimeFiscale.MARGINE
+                    || config.getRegimeFiscale() == ConfigurazioneIva.RegimeFiscale.MISTO)
+                && config.getValidaDal() != null
+                && !dataDocumento.isBefore(config.getValidaDal())
         ).isPresent();
     }
 
