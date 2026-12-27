@@ -1493,3 +1493,28 @@ class RevisioneIvaServiceTest {
     }
 
 }
+
+    @Test
+    void N5NonEleggibileSeConfigurazioneGlobaleManca() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        ConfigurazioneIvaRepository configRepository = mock(ConfigurazioneIvaRepository.class);
+        AutoRepository autoRepository = mock(AutoRepository.class);
+        when(autoRepository.existsById(anyLong())).thenReturn(true);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01","versioneParserIva":2},
+             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22",
+               "motivo":"Fascicolo verificato","tipologiaCedente":"PRIVATO","provenienzaVerificata":true,
+               "mancataDetrazioneDocumentata":true,"riferimentoProva":"Fascicolo #41"},
+             "riepiloghiIva":[{"aliquotaIva":"0","natura":"N5","imponibile":"122","imposta":"0","esigibilitaIva":"I"}]}
+            """));
+        when(documents.findById(41L)).thenReturn(Optional.of(d));
+        when(configRepository.findById(1L)).thenReturn(Optional.empty());
+        RevisioneIvaService service = new RevisioneIvaService(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class),
+            new ObjectMapper(), mock(MargineGlobaleSimulator.class), autoRepository, configRepository);
+        Map<String, Object> detail = service.dettaglio(41L);
+        assertEquals(false, detail.get("eleggibileMassiva"));
+        assertTrue(((List<?>) detail.get("eccezioniEleggibilita"))
+            .contains(ValutazioneEleggibilitaIva.Motivo.METODO_MARGINE_NON_CONFERMATO.name()));
+    }
