@@ -1687,7 +1687,11 @@ public class RevisioneIvaService {
         List<com.example.gestionale_auto.model.Auto> matches = autoRepository.findAll().stream().filter(auto -> {
             String vin = Objects.toString(auto.getNumeroTelaio(), "").trim().toUpperCase(Locale.ROOT);
             String plate = Objects.toString(auto.getTarga(), "").trim().toUpperCase(Locale.ROOT);
-            return (!vin.isBlank() && evidence.contains(vin)) || (!plate.isBlank() && evidence.contains(plate));
+            String brand = Objects.toString(auto.getMarca(), "").trim().toUpperCase(Locale.ROOT);
+            String model = Objects.toString(auto.getModello(), "").trim().toUpperCase(Locale.ROOT);
+            boolean exactVinOrPlate = (!vin.isBlank() && evidence.contains(vin)) || (!plate.isBlank() && evidence.contains(plate));
+            boolean exactBrandModelPhrase = !brand.isBlank() && !model.isBlank() && evidence.contains(brand + " " + model);
+            return exactVinOrPlate || exactBrandModelPhrase;
         }).toList();
         if (matches.size() != 1) return Map.of("stato", matches.isEmpty() ? "NESSUNA_PROPOSTA" : "AMBIGUO",
             "candidati", matches.size(), "motivo", matches.isEmpty()
