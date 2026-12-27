@@ -89,6 +89,7 @@ public final class AnteprimaEconomicaDelegata {
         Map<String,Object> totals = new LinkedHashMap<>();
         totals.put("documenti", categoriesByDocument.size());
         totals.put("documentiDistinti", categoriesByDocument.size());
+        totals.put("righeEconomiche", ordered.size());
         totals.put("riepiloghiIva", ordered.size());
         totals.put("documentiConCategorieMultiple", categoriesByDocument.values().stream().filter(c -> c.size() > 1).count());
         totals.put("documentiPerCategoria", documentsByCategory.entrySet().stream().collect(
@@ -98,7 +99,7 @@ public final class AnteprimaEconomicaDelegata {
         totals.put("documentiSenzaTotaleAttribuito", documentsWithoutTotal.stream().filter(id -> !documentTotals.containsKey(id)).count());
         totals.put("imponibileEconomicoAttribuito", money(groups.stream().map(g -> (BigDecimal)g.get("imponibileXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
         totals.put("impostaEconomicaAttribuita", money(groups.stream().map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
-        totals.put("totaleRiepiloghiAttribuito", money(groups.stream().map(g -> (BigDecimal)g.get("totaleRiepiloghi")).reduce(BigDecimal.ZERO, BigDecimal::add)));
+        totals.put("totaleRiepiloghiAttribuito", money(groups.stream().map(g -> (BigDecimal)g.get("totaleRiepiloghi")).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add)));
         totals.put("ivaXml", money(groups.stream().map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
         totals.put("creditoPotenzialeNonValidato", money(groups.stream()
             .filter(g -> "POTENZIALE_NON_VALIDATO".equals(g.get("effettoCredito")))
