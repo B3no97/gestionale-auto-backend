@@ -141,6 +141,28 @@ class CampioneT3ServiceRegressionTest {
     }
 
     @Test
+    void praticaAcquistoSenzaEvidenzaEsplicitaDelMargineNonVieneClassificataOrdinaria() {
+        DocumentoAmministrativo pratica=doc(31,
+            "{\\"riepiloghiIva\\":[{\\"aliquotaIva\\":\\"22\\",\\"imponibile\\":\\"20.73\\",\\"imposta\\":\\"4.56\\"}]}",
+            new BigDecimal("4.56"),new BigDecimal("25.29"));
+        pratica.setDescrizione("Pratica acquisto");
+        List<DocumentoAmministrativo> candidates=new java.util.ArrayList<>();
+        candidates.add(pratica);
+        for(long id=32;id<=38;id++)candidates.add(doc(id,"{}",BigDecimal.ZERO,BigDecimal.ZERO));
+        DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
+        when(docs.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
+            LocalDate.of(2026,7,1),LocalDate.of(2026,9,30),DocumentoAmministrativo.Stato.ARCHIVIATO)).thenReturn(candidates);
+        for(DocumentoAmministrativo d:candidates)when(docs.findById(d.getId())).thenReturn(Optional.of(d));
+        Map<String,Object> preview=service(docs,mock(AutoRepository.class),mock(MovimentoRepository.class))
+            .anteprimaAggregata(List.of(31L,32L,33L,34L,35L,36L,37L,38L),
+                LocalDate.of(2026,7,1),LocalDate.of(2026,9,30));
+        assertEquals(new BigDecimal("0.00"),preview.get("creditoOrdinarioStimato"));
+        assertEquals(new BigDecimal("4.56"),preview.get("ivaDaVerificareStimata"));
+        assertTrue(((List<?>)preview.get("dettaglioIva")).stream().anyMatch(row->
+            "DA_VERIFICARE".equals(((Map<?,?>)row).get("proposta"))));
+    }
+
+    @Test
     void riconciliaCostoFatturaConMovimentiVeicoloEMostraScartoCento() {
         DocumentoAmministrativo d=doc(21,"{\"targa\":\"AA123AA\",\"riepiloghiIva\":[{\"natura\":\"N5\",\"imposta\":\"0.00\"}]}",BigDecimal.ZERO,new BigDecimal("3600.00"));
         DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
