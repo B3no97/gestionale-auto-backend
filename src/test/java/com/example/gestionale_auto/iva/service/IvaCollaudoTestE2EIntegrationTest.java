@@ -18,6 +18,8 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.test.context.transaction.AfterTransaction;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -66,6 +68,7 @@ class IvaCollaudoTestE2EIntegrationTest {
     private LiquidazionePeriodicaIvaService liquidazioneIvaService;
     private MovimentoF24Service f24Service;
     private TestDocumentCleanupService cleanupService;
+    private ApprovazioneAggregataIvaService approvazioneAggregataService;
 
     @BeforeEach
     void inizializzaServiziEVerificaDatabasePulito() {
@@ -89,6 +92,8 @@ class IvaCollaudoTestE2EIntegrationTest {
             eventiRegistrazione, liquidazioniPeriodiche, operazioniMargine, movimentiF24,
             primeNote, liquidazioniMargine);
         ReflectionTestUtils.setField(registrazioneService, "protocolli", protocolli);
+        approvazioneAggregataService = new ApprovazioneAggregataIvaService(documenti, mapper);
+        ReflectionTestUtils.setField(registrazioneService, "approvazioneAggregataIvaService", approvazioneAggregataService);
 
         operazioniService = new OperazioniMargineIvaService(operazioniMargine, eventiMargine,
             autoRepository, documenti, regimiVeicoli, configurazioni, liquidazioniMargine, mapper);
@@ -102,6 +107,7 @@ class IvaCollaudoTestE2EIntegrationTest {
             liquidazioniPeriodiche, liquidazioniMargine, registrazioni, operazioniMargine,
             configurazioni, registroService, mapper);
         f24Service = new MovimentoF24Service(movimentiF24, liquidazioniPeriodiche);
+        ReflectionTestUtils.setField(liquidazioneIvaService, "approvazioneAggregataIvaService", approvazioneAggregataService);
         cleanupService = new TestDocumentCleanupService(documenti, registrazioni,
             operazioniMargine, primeNote, mapper);
     }
@@ -167,6 +173,7 @@ class IvaCollaudoTestE2EIntegrationTest {
         assertEquals(true, campione.conferma(acquistoN5.getId(), confermaCampione, "admin").get("idempotente"));
         assertEquals(1, esempi.count(), "La conferma ripetuta deve essere idempotente");
 
+        approvaPeriodoTest(DAL, AL, "TEST approvazione iniziale prima delle validazioni");
         RegistrazioneIvaResponse regAcquistoN5 = validaRiga(acquistoN5, TrattamentoRigaIva.REGIME_MARGINE, ZERO);
         RegistrazioneIvaResponse regRiparazione = validaRiga(riparazione, TrattamentoRigaIva.REGIME_MARGINE, ZERO);
         RegistrazioneIvaResponse regVenditaN5 = validaRiga(venditaN5, TrattamentoRigaIva.REGIME_MARGINE, null);
@@ -224,6 +231,8 @@ class IvaCollaudoTestE2EIntegrationTest {
         assertEquals(StatoOperazioneMargineIva.STORNATA,
             operazioniService.storna(accessoria.id(), "TEST storno operazione duplicata").stato());
 
+        // La creazione di nuovi documenti TEST invalida l'hash precedente: approvare di nuovo il perimetro completo.
+        approvaPeriodoTest(DAL, AL, "TEST riapprovazione dopo aggiunta documento accessorio");
         RegistroIvaRiepilogoResponse registro = registroService.registro(DAL, AL);
         assertEquals(new BigDecimal("400.00"), registro.baseDocumentiAcquistoNonMargine());
         assertEquals(new BigDecimal("88.00"), registro.impostaAcquisti());
@@ -263,6 +272,8 @@ class IvaCollaudoTestE2EIntegrationTest {
 
         DocumentoAmministrativo daStornare = documento(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
             "TEST-STORNA-001", LocalDate.of(2026, 10, 5), "100.00", "22.00", "122.00", false, null);
+        approvaPeriodoTest(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31),
+            "TEST approvazione per documento propedeutico allo storno");
         RegistrazioneIvaResponse bozzaDaStornare = registrazioneService.creaBozzaDaDocumento(daStornare.getId());
         RegistrazioneIvaResponse classificata = aggiornaRiga(bozzaDaStornare, TrattamentoRigaIva.ORDINARIO,
             new BigDecimal("100.00"), RegistrazioneIva.Direzione.ACQUISTO);
@@ -326,6 +337,21 @@ class IvaCollaudoTestE2EIntegrationTest {
         assertEquals(1, esempi.count());
         assertEquals(1, movimentiF24.count());
         assertEquals(0, primeNote.count(), "Il collaudo IVA TEST non deve generare prima nota contabile");
+    }
+
+    private void approvaPeriodoTest(LocalDate dal, LocalDate al, String motivo) {
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken("admin", "n/a", List.of()));
+        try {
+            Map<String, Object> preview = approvazioneAggregataService.anteprima(dal, al);
+            approvazioneAggregataService.approva(Map.of(
+                "dal", dal.toString(), "al", al.toString(),
+                "documentoIds", preview.get("documentoIds"),
+                "snapshotHash", preview.get("snapshotHash"),
+                "ttlMinuti", 60, "motivo", motivo));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     private DocumentoAmministrativo documento(DocumentoAmministrativo.Tipo tipo, String numero,
