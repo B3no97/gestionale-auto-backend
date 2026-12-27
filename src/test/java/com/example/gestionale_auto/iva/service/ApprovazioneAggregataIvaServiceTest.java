@@ -36,6 +36,7 @@ class ApprovazioneAggregataIvaServiceTest {
         second = documento(11L, "TEST-VEN-1", "{\"riepiloghiIva\":[{\"imponibile\":200,\"imposta\":44}]}");
         when(repository.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al))
             .thenReturn(List.of(first, second));
+        when(repository.findAll()).thenReturn(List.of(first, second));
         when(repository.findByIdForUpdate(10L)).thenReturn(Optional.of(first));
         when(repository.findByIdForUpdate(11L)).thenReturn(Optional.of(second));
         when(repository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
@@ -72,6 +73,20 @@ class ApprovazioneAggregataIvaServiceTest {
         second.setTotale(new BigDecimal("999.00"));
         assertFalse(service.documentoApprovato(first), "La modifica a un documento invalida l'intero perimetro.");
         assertFalse(service.documentoApprovato(second));
+    }
+
+    @Test
+    void expiredApprovalIsRejected() throws Exception {
+        Map<String, Object> preview = service.anteprima(dal, al);
+        @SuppressWarnings("unchecked")
+        List<Long> ids = (List<Long>) preview.get("documentoIds");
+        service.approva(Map.of("dal", dal.toString(), "al", al.toString(), "documentoIds", ids,
+            "snapshotHash", preview.get("snapshotHash"), "motivo", "Test scadenza"));
+        var mapper = new ObjectMapper();
+        var root = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(first.getDatiEstratti());
+        root.with("approvazioneAggregataIva").put("expiresAt", java.time.Instant.now().minusSeconds(10).toString());
+        first.setDatiEstratti(mapper.writeValueAsString(root));
+        assertFalse(service.documentoApprovato(first));
     }
 
     @Test
