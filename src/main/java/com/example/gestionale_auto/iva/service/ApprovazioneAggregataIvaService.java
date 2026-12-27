@@ -67,6 +67,7 @@ public class ApprovazioneAggregataIvaService {
         boolean stessaApprovazione = stati.stream().map(s -> Objects.toString(s.get("approvalId"), ""))
             .filter(id -> !id.isBlank()).distinct().count() == 1;
         return Map.ofEntries(
+            Map.entry("versioneEndpoint", "2026-12-27.21"), Map.entry("versioneContratto", "2026-12-27.21"),
             Map.entry("dal", dal), Map.entry("al", al), Map.entry("documentoIds", ids),
             Map.entry("documenti", ids.size()), Map.entry("snapshotHash", hash),
             Map.entry("stato", stessaApprovazione && stati.stream().allMatch(s -> Boolean.TRUE.equals(s.get("approvato")))
@@ -79,6 +80,10 @@ public class ApprovazioneAggregataIvaService {
 
     @Transactional
     public Map<String, Object> approva(Map<String, Object> request) {
+        if (!"2026-12-27.21".equals(Objects.toString(request.get("versioneContratto"), ""))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Contratto approvazione aggregata non compatibile: richiesta versione 2026-12-27.21.");
+        }
         if (!abilitata()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "Approvazione aggregata disabilitata su questo backend: configurare prima un ambiente/database di staging isolato.");
@@ -140,6 +145,7 @@ public class ApprovazioneAggregataIvaService {
         }
         documenti.saveAll(locked);
         return Map.ofEntries(
+            Map.entry("versioneEndpoint", "2026-12-27.21"), Map.entry("versioneContratto", "2026-12-27.21"),
             Map.entry("id", approvalId), Map.entry("dal", dal), Map.entry("al", al),
             Map.entry("documentoIds", richiesti), Map.entry("documenti", richiesti.size()),
             Map.entry("snapshotHash", hashCorrente), Map.entry("approvedBy", reviewer),
