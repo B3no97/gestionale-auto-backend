@@ -14,7 +14,7 @@ La risposta espone conti/versi/fonti importo proposti, conteggi, esempi aggregat
 - Nessuna configurazione reale viene applicata dalla UX.
 - L'autocontabilizzazione è sempre proposta disattivata.
 - Nessun dato identificativo di controparte o documento è incluso negli esempi.
-- Le versioni causale sono confrontate per rilevare modifiche concorrenti; i gruppi vengono ricostruiti a ogni anteprima.
+- La versione causale, il fingerprint dei documenti/classificazione IVA e il conteggio atteso sono confrontati per rilevare modifiche concorrenti; i gruppi vengono ricostruiti a ogni anteprima.
 - I documenti con direzione/trattamento incerti, importi mancanti, prima nota già collegata o incompatibilità partitario sono bloccati.
 
 ## Procedura utente
