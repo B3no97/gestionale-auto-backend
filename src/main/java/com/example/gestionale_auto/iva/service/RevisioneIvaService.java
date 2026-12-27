@@ -138,12 +138,19 @@ public class RevisioneIvaService {
         result.put("documentiCoerenti", documentiCoerenti);
         result.put("documentiConAnomalie", differenze);
         result.put("conteggiQuadraturaCoerenti", conteggiQuadraturaCoerenti);
-        result.put("quadraturaDocumenti", Map.of("totale", items.size(), "elaborati", items.size(),
-            "confermati", result.get("confermatiStaging"), "daConfermare", result.get("daConfermare"),
-            "coerenti", documentiCoerenti, "nonCoerenti", nonCoerenti, "stale", stale,
-            "nonRianalizzabili", nonRianalizzabili, "documentiConAnomalie", differenze,
-            "statiQuadraturaSommabili", conteggiQuadraturaCoerenti,
-            "rianalisiCompletataNonEquivaleAQuadratura", true));
+        Map<String,Object> auditQuadratura = new LinkedHashMap<>();
+        auditQuadratura.put("totale", items.size());
+        auditQuadratura.put("elaborati", items.size());
+        auditQuadratura.put("confermati", result.get("confermatiStaging"));
+        auditQuadratura.put("daConfermare", result.get("daConfermare"));
+        auditQuadratura.put("coerenti", documentiCoerenti);
+        auditQuadratura.put("nonCoerenti", nonCoerenti);
+        auditQuadratura.put("stale", stale);
+        auditQuadratura.put("nonRianalizzabili", nonRianalizzabili);
+        auditQuadratura.put("documentiConAnomalie", differenze);
+        auditQuadratura.put("statiQuadraturaSommabili", conteggiQuadraturaCoerenti);
+        auditQuadratura.put("rianalisiCompletataNonEquivaleAQuadratura", true);
+        result.put("quadraturaDocumenti", auditQuadratura);
         result.put("nota", "Revisione isolata: i dati non sono registrazioni IVA e non alimentano registri o liquidazioni persistenti.");
         return result;
     }
