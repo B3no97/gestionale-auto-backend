@@ -543,44 +543,69 @@ public class ImportazioneDocumentoService {
             if (rounding != null) arrotondamenti = arrotondamenti.add(rounding);
             imponibiliRiepiloghi.merge(key, base, BigDecimal::add);
         }
+        List<Map<String, Object>> componentiCassa = estraiCassePrevidenziali(datiGeneraliDocumento, anomalie);
+        Map<String, BigDecimal> cassaPerGruppo = new LinkedHashMap<>();
+        BigDecimal cassa = BigDecimal.ZERO;
+        boolean cassaCompleta = true;
+        Set<String> firmeCassa = new LinkedHashSet<>();
+        for (Map<String, Object> componente : componentiCassa) {
+            String key = Objects.toString(componente.get("chiaveAliquotaNatura"), "");
+            BigDecimal amount = (BigDecimal) componente.get("importo");
+            String signature = key + "|" + amount.toPlainString();
+            if (!firmeCassa.add(signature)) {
+                cassaCompleta = false;
+                anomalie.add("DatiCassaPrevidenziale duplicato: componente identica ripetuta; attribuzione bloccata.");
+                continue;
+            }
+            cassa = cassa.add(amount);
+            cassaPerGruppo.merge(key, amount, BigDecimal::add);
+        }
+        if (!cassaCompleta) righeCoerenti = false;
         Set<String> chiavi = new LinkedHashSet<>();
         chiavi.addAll(imponibiliRighe.keySet());
         chiavi.addAll(imponibiliRiepiloghi.keySet());
+        chiavi.addAll(cassaPerGruppo.keySet());
         List<Map<String, Object>> gruppi = new ArrayList<>();
         boolean righeCoerenti = righeValide == righe.size() && !righe.isEmpty();
         for (String key : chiavi) {
             BigDecimal righeNetto = imponibiliRighe.getOrDefault(key, BigDecimal.ZERO);
             BigDecimal spese = spesePerGruppo.getOrDefault(key, BigDecimal.ZERO);
+            BigDecimal cassaGruppo = cassaPerGruppo.getOrDefault(key, BigDecimal.ZERO);
             BigDecimal riepilogo = imponibiliRiepiloghi.getOrDefault(key, BigDecimal.ZERO);
-            BigDecimal deltaSenzaSpese = righeNetto.subtract(riepilogo);
-            BigDecimal deltaConSpese = righeNetto.add(spese).subtract(riepilogo);
-            boolean speseGiaNelleRighe = deltaSenzaSpese.abs().compareTo(tolleranza) <= 0;
-            boolean speseDaAggiungere = deltaConSpese.abs().compareTo(tolleranza) <= 0;
-            boolean gruppoCoerente = speseGiaNelleRighe || speseDaAggiungere;
-            BigDecimal delta = speseGiaNelleRighe ? deltaSenzaSpese : deltaConSpese;
+            BigDecimal deltaBase = righeNetto.subtract(riepilogo);
+            BigDecimal deltaSpese = righeNetto.add(spese).subtract(riepilogo);
+            BigDecimal deltaCassa = righeNetto.add(spese).add(cassaGruppo).subtract(riepilogo);
+            boolean baseGiaInclusa = deltaBase.abs().compareTo(tolleranza) <= 0;
+            boolean speseGiaIncluse = !baseGiaInclusa && deltaSpese.abs().compareTo(tolleranza) <= 0;
+            boolean cassaDaAggiungere = !baseGiaInclusa && !speseGiaIncluse
+                && deltaCassa.abs().compareTo(tolleranza) <= 0;
+            boolean gruppoCoerente = baseGiaInclusa || speseGiaIncluse || cassaDaAggiungere;
+            BigDecimal delta = baseGiaInclusa ? deltaBase : speseGiaIncluse ? deltaSpese : deltaCassa;
             Map<String, Object> gruppo = new LinkedHashMap<>();
             gruppo.put("chiaveAliquotaNatura", key);
             gruppo.put("imponibileDettaglioLinee", righeNetto);
             gruppo.put("speseAccessorieRiepilogo", spese);
-            gruppo.put("speseAccessorieGiaIncluseNelleRighe", speseGiaNelleRighe);
+            gruppo.put("speseAccessorieGiaIncluseNelleRighe", baseGiaInclusa);
+            gruppo.put("cassaPrevidenzialeEsplicita", cassaGruppo);
+            gruppo.put("cassaPrevidenzialeGiaInclusaNelleRighe", baseGiaInclusa || speseGiaIncluse);
+            gruppo.put("cassaPrevidenzialeDaAggiungere", cassaDaAggiungere ? cassaGruppo : BigDecimal.ZERO);
             gruppo.put("imponibileRiepilogo", riepilogo);
             gruppo.put("differenza", delta);
-            gruppo.put("coerente", gruppoCoerente);
+            gruppo.put("coerente", gruppoCoerente && cassaCompleta);
             gruppi.add(gruppo);
             if (!gruppoCoerente) {
                 righeCoerenti = false;
                 anomalie.add("Gruppo " + key + ": DettaglioLinee " + righeNetto.toPlainString()
-                    + " con o senza spese accessorie " + spese.toPlainString() + " non quadra con DatiRiepilogo "
-                    + riepilogo.toPlainString() + " (delta senza spese " + deltaSenzaSpese.toPlainString()
-                    + ", con spese " + deltaConSpese.toPlainString() + ").");
+                    + ", spese accessorie " + spese.toPlainString() + " e cassa " + cassaGruppo.toPlainString()
+                    + " non quadra con DatiRiepilogo " + riepilogo.toPlainString()
+                    + " (delta base " + deltaBase.toPlainString() + ", con spese " + deltaSpese.toPlainString()
+                    + ", con cassa " + deltaCassa.toPlainString() + ").");
             }
         }
-        if (!riepiloghiCompleti) righeCoerenti = false;
+        if (!riepiloghiCompleti || !cassaCompleta) righeCoerenti = false;
         BigDecimal bollo = sommaComponenti(datiGeneraliDocumento, "DatiBollo", "ImportoBollo");
-        BigDecimal cassa = sommaComponenti(datiGeneraliDocumento, "DatiCassaPrevidenziale", "ImportoContributoCassa");
         boolean bolloCompleto = bollo != null;
         if (!bolloCompleto) { anomalie.add("ImportoBollo presente ma non numerico."); bollo = BigDecimal.ZERO; }
-        if (cassa == null) { anomalie.add("ImportoContributoCassa presente ma non numerico; componente esposta ma non riaggiunta al totale perché deve risultare nei riepiloghi."); cassa = BigDecimal.ZERO; }
         BigDecimal totale = decimaleEstratto(totaleDichiarato);
         BigDecimal baseTotale = imponibileRiepiloghi.add(impostaRiepiloghi).add(arrotondamenti);
         List<Map<String, Object>> candidatiTotale = new ArrayList<>();
@@ -638,7 +663,7 @@ public class ImportazioneDocumentoService {
         result.put("arrotondamentoRiepiloghi", arrotondamenti);
         result.put("speseAccessorieRiepiloghi", speseAccessorie);
         result.put("bolloEsplicito", bollo);
-        result.put("cassaEsplicita", cassa);
+        result.put("cassaEsplicita", cassa);\n        result.put("componentiCassaPrevidenziale", componentiCassa);\n        result.put("cassaPrevidenzialeAttribuzioneCompleta", cassaCompleta);
         result.put("ritenutePresenti", ritenutePresenti);
         result.put("ritenute", ritenute);
         result.put("nettoDaPagareStimato", nettoDaPagare);
@@ -658,6 +683,27 @@ public class ImportazioneDocumentoService {
         result.put("tolleranzaDocumentata", "0,02 EUR assoluti per gruppo IVA e totale documento; non compensa differenze superiori e non forza mai lo stato coerente.");
         result.put("anomalie", anomalie);
         result.put("motivo", anomalie.isEmpty() ? "Quadratura XML coerente entro 0,02 EUR." : String.join(" ", anomalie));
+        return result;
+    }
+
+    private List<Map<String, Object>> estraiCassePrevidenziali(Element general, List<String> anomalie) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Element block : elements(general, "DatiCassaPrevidenziale")) {
+            BigDecimal amount = decimaleEstratto(value(block, "ImportoContributoCassa"));
+            BigDecimal rate = decimaleEstratto(value(block, "AliquotaIVA"));
+            String nature = value(block, "Natura");
+            if (amount == null || rate == null || (rate.signum() == 0 && (nature == null || nature.isBlank()))) {
+                anomalie.add("DatiCassaPrevidenziale incompleto: ImportoContributoCassa, AliquotaIVA e Natura per aliquota zero devono essere numerici/presenti; attribuzione bloccata.");
+                continue;
+            }
+            String key = chiaveIva(rate, nature);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("aliquotaIva", rate);
+            item.put("natura", nature == null ? "" : nature.trim().toUpperCase(Locale.ROOT));
+            item.put("chiaveAliquotaNatura", key);
+            item.put("importo", amount);
+            result.add(item);
+        }
         return result;
     }
 
