@@ -49,7 +49,7 @@ Livelli: DETERMINISTICO_DOCUMENTALE (fatti estratti e quadrati), PROPOSTA_CONDIZ
 ## 7. Regime del margine: N5 e casi non-N5
 
 ### N5
-N5 è un segnale documentale, non prova conclusiva: può riguardare fattispecie diverse dai veicoli. Massiva solo se tutte le righe sono N5, imposta zero, esigibilità immediata; documento/direzione/soggetto coerenti; bene usato identificato (VIN/targa) collegato a veicolo VECTO esistente; provenienza e mancata detrazione a monte documentate con riferimenti verificabili; esclusi agenzie viaggio/servizi, note non riconciliate, permute, acconti, reverse, export/import extra-UE; periodo aperto, snapshot corrente e nessun duplicato. Se veicolo/prova mancano o sono ambigui: eccezione umana; non si inventa né crea un veicolo per far passare la fattura.
+N5 è un segnale documentale, non prova conclusiva: può riguardare fattispecie diverse dai veicoli. Massiva solo se tutte le righe sono N5, imposta zero, esigibilità immediata; la configurazione fiscale dell'impresa è CONFERMATA, metodo margine GLOBALE e valida alla data documento; documento/direzione/soggetto coerenti; bene usato identificato (VIN/targa) collegato a veicolo VECTO esistente; provenienza e mancata detrazione a monte documentate con riferimenti verificabili; esclusi agenzie viaggio/servizi, note non riconciliate, permute, acconti, reverse, export/import extra-UE; periodo aperto, snapshot corrente e nessun duplicato. Se veicolo/prova mancano o sono ambigui: eccezione umana; non si inventa né crea un veicolo per far passare la fattura.
 
 ### Non-N5: 22%, 10%, 4%, N1, N4 e altre Nature
 Nessuna regola automatica attiva senza approvazione esplicita di Simone. Il motore può proporre regole candidate e mostrare impatto, ma la classificazione resta manuale fino ad approvazione. Regole approvate: versionate, audit, data inizio/fine validità, criteri non sovrapposti; zero o più match deterministici diventano eccezioni. La scelta margine/ordinario non è una libera opzione per fattura se il bene rientra nel metodo globale adottato.
@@ -87,7 +87,7 @@ Il backend ora espone una valutazione conservativa per riga con codici eccezione
 
 Restano da completare prima dell'automazione massiva fiscale:
 - il contratto massivo è ora una preview tokenizzata e un'esecuzione atomica di sola classificazione nello snapshot; non valida registrazioni IVA;
-- prevalidazione N5 richiede ora tipologia cedente, attestazione di provenienza, attestazione di mancata detrazione e riferimento a prova, oltre a veicolo/motivo; il riferimento è ancora un identificativo testuale e non una verifica automatica dell'allegato probatorio;
+- prevalidazione N5 richiede ora tipologia cedente, attestazione di provenienza, attestazione di mancata detrazione e riferimento a prova, oltre a veicolo/motivo; il server verifica anche che la configurazione singleton sia CONFERMATA con metodo GLOBALE e valida alla data del documento; il riferimento è ancora un identificativo testuale e non una verifica automatica dell'allegato probatorio;
 - manca registro persistente versionato di regole non-N5 con approvazione Simone, validità, preview impatto e conflitti;
 - la coda eccezioni deve esporre codici strutturati e azioni guidate;
 - la massiva di sola classificazione ha preview token SHA-256 legato agli snapshot, lock, preflight atomico e operazioneId idempotente; questi controlli non sono ancora il workflow di validazione delle registrazioni IVA persistenti. Per quest'ultimo restano necessari audit regola/versione, rollback compensativo e transazioni dedicate;

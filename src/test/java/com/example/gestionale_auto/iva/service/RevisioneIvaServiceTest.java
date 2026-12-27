@@ -8,8 +8,12 @@ import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest.RigaRevisioneIvaRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaMassivaRequest;
 import com.example.gestionale_auto.iva.model.StatoLiquidazioneMargineGlobale;
+import com.example.gestionale_auto.iva.model.ConfigurazioneIva;
+import com.example.gestionale_auto.iva.model.MetodoMargine;
+import com.example.gestionale_auto.iva.model.StatoConfigurazioneIva;
 import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
 import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
+import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaRepository;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -34,12 +38,23 @@ class RevisioneIvaServiceTest {
     private static final LocalDate DAL = LocalDate.of(2026, 10, 1);
     private static final LocalDate AL = LocalDate.of(2026, 12, 31);
 
+    private ConfigurazioneIvaRepository configurazioneGlobaleConfermata() {
+        ConfigurazioneIvaRepository repository = mock(ConfigurazioneIvaRepository.class);
+        ConfigurazioneIva config = new ConfigurazioneIva();
+        config.setMetodoMargine(MetodoMargine.GLOBALE);
+        config.setStato(StatoConfigurazioneIva.CONFERMATA);
+        config.setRegimeFiscale(ConfigurazioneIva.RegimeFiscale.MARGINE);
+        config.setValidaDal(LocalDate.of(2026, 1, 1));
+        when(repository.findById(1L)).thenReturn(Optional.of(config));
+        return repository;
+    }
+
     private RevisioneIvaService service(DocumentoAmministrativoRepository documents,
             LiquidazionePeriodicaIvaRepository vatPeriods, LiquidazioneMargineGlobaleRepository marginPeriods) {
         AutoRepository autoRepository = mock(AutoRepository.class);
         when(autoRepository.existsById(anyLong())).thenReturn(true);
         return new RevisioneIvaService(documents, vatPeriods, marginPeriods,
-            new ObjectMapper(), mock(MargineGlobaleSimulator.class), autoRepository);
+            new ObjectMapper(), mock(MargineGlobaleSimulator.class), autoRepository, configurazioneGlobaleConfermata());
     }
 
     private RevisioneIvaService service(DocumentoAmministrativoRepository documents,
@@ -47,7 +62,8 @@ class RevisioneIvaServiceTest {
             MargineGlobaleSimulator simulator) {
         AutoRepository autoRepository = mock(AutoRepository.class);
         when(autoRepository.existsById(anyLong())).thenReturn(true);
-        return new RevisioneIvaService(documents, vatPeriods, marginPeriods, new ObjectMapper(), simulator, autoRepository);
+        return new RevisioneIvaService(documents, vatPeriods, marginPeriods, new ObjectMapper(), simulator,
+            autoRepository, configurazioneGlobaleConfermata());
     }
 
     private DocumentoAmministrativo document() {
@@ -1474,6 +1490,32 @@ class RevisioneIvaServiceTest {
         assertThrows(ResponseStatusException.class, () -> service.confermaMassiva(
             new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L), token, "batch-stale-1")));
         verify(documents, never()).save(any());
+    }
+
+
+    @Test
+    void N5NonEleggibileSeConfigurazioneGlobaleManca() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        ConfigurazioneIvaRepository configRepository = mock(ConfigurazioneIvaRepository.class);
+        AutoRepository autoRepository = mock(AutoRepository.class);
+        when(autoRepository.existsById(anyLong())).thenReturn(true);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01","versioneParserIva":2},
+             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22",
+               "motivo":"Fascicolo verificato","tipologiaCedente":"PRIVATO","provenienzaVerificata":true,
+               "mancataDetrazioneDocumentata":true,"riferimentoProva":"Fascicolo #41"},
+             "riepiloghiIva":[{"aliquotaIva":"0","natura":"N5","imponibile":"122","imposta":"0","esigibilitaIva":"I"}]}
+            """));
+        when(documents.findById(41L)).thenReturn(Optional.of(d));
+        when(configRepository.findById(1L)).thenReturn(Optional.empty());
+        RevisioneIvaService service = new RevisioneIvaService(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class),
+            new ObjectMapper(), mock(MargineGlobaleSimulator.class), autoRepository, configRepository);
+        Map<String, Object> detail = service.dettaglio(41L);
+        assertEquals(false, detail.get("eleggibileMassiva"));
+        assertTrue(((List<?>) detail.get("eccezioniEleggibilita"))
+            .contains(ValutazioneEleggibilitaIva.Motivo.METODO_MARGINE_NON_CONFERMATO.name()));
     }
 
 }

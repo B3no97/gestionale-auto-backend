@@ -14,7 +14,7 @@ public final class ValutazioneEleggibilitaIva {
     public enum Motivo {
         QUADRATURA, SNAPSHOT_STALE, DIREZIONE, TIPO_DOCUMENTO, VEICOLO,
         PROVENIENZA, DETRAIBILITA, REVERSE_CHARGE, NOTE_CREDITO_DEBITO,
-        PERMUTA, ACCONTO, UE_EXTRAUE, PERIODO_CHIUSO, DUPLICATO,
+        PERMUTA, ACCONTO, UE_EXTRAUE, PERIODO_CHIUSO, DUPLICATO, METODO_MARGINE_NON_CONFERMATO,
         REGOLA_ASSENTE, REGOLA_CONFLITTO, NATURA_NON_COHERENTE, ESIGIBILITA
     }
 
@@ -31,7 +31,7 @@ public final class ValutazioneEleggibilitaIva {
         boolean veicoloCollegato, boolean veicoloEsistente, boolean provenienzaVerificata,
         boolean mancataDetrazioneDocumentata, String riferimentoProva,
         boolean permuta, boolean acconto, boolean operazioneEstera,
-        List<Riga> righe
+        boolean metodoMargineGlobaleConfermato, List<Riga> righe
     ) {}
 
     public record PropostaRiga(
@@ -65,6 +65,7 @@ public final class ValutazioneEleggibilitaIva {
 
         boolean n5Only = documento.righe() != null && !documento.righe().isEmpty()
             && documento.righe().stream().allMatch(r -> "N5".equalsIgnoreCase(Objects.toString(r.natura(), "").trim()));
+        if (n5Only && !documento.metodoMargineGlobaleConfermato()) blockers.add(Motivo.METODO_MARGINE_NON_CONFERMATO);
         boolean veicoloProvenienza = documento.veicoloCollegato() && documento.veicoloEsistente()
             && documento.provenienzaVerificata() && documento.mancataDetrazioneDocumentata()
             && documento.riferimentoProva() != null && !documento.riferimentoProva().isBlank();
@@ -101,9 +102,12 @@ public final class ValutazioneEleggibilitaIva {
                     if (!documento.veicoloCollegato() || !documento.veicoloEsistente()) rowBlockers.add(Motivo.VEICOLO);
                     if (!documento.provenienzaVerificata() || !documento.mancataDetrazioneDocumentata()
                             || documento.riferimentoProva() == null || documento.riferimentoProva().isBlank()) rowBlockers.add(Motivo.PROVENIENZA);
-                } else {
+                } else if (documento.metodoMargineGlobaleConfermato()) {
                     confidence = "DETERMINISTICO_DOCUMENTALE";
-                    reason = "N5 coerente con veicolo esistente e prove documentali registrate; la validazione resta un'azione separata.";
+                    reason = "N5 coerente con metodo globale confermato, veicolo esistente e prove documentali registrate; la validazione resta un'azione separata.";
+                } else {
+                    rowBlockers.add(Motivo.METODO_MARGINE_NON_CONFERMATO);
+                    reason = "Il metodo globale non è confermato/valido alla data del documento: serve verifica della configurazione fiscale.";
                 }
             } else {
                 int matches = row.regoleApprovateCorrispondenti();
@@ -120,7 +124,7 @@ public final class ValutazioneEleggibilitaIva {
                 }
             }
             if (!row.detraibilitaEsplicita() && !"N5".equals(nature)) rowBlockers.add(Motivo.DETRAIBILITA);
-            boolean rowEligible = rowBlockers.isEmpty() && (nature.equals("N5") ? veicoloProvenienza
+            boolean rowEligible = rowBlockers.isEmpty() && (nature.equals("N5") ? veicoloProvenienza && documento.metodoMargineGlobaleConfermato()
                 : row.regoleApprovateCorrispondenti() == 1 && row.classificazioneConfermata()
                     && row.detraibilitaEsplicita() && row.trattamentoRegolaApprovata() != null
                     && !row.trattamentoRegolaApprovata().isBlank());

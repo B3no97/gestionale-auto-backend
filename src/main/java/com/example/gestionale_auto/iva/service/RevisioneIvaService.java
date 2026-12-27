@@ -8,9 +8,13 @@ import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaMassivaRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest.RigaRevisioneIvaRequest;
 import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
+import com.example.gestionale_auto.iva.model.ConfigurazioneIva;
+import com.example.gestionale_auto.iva.model.MetodoMargine;
+import com.example.gestionale_auto.iva.model.StatoConfigurazioneIva;
 import com.example.gestionale_auto.iva.model.StatoLiquidazioneMargineGlobale;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
 import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
+import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -55,6 +59,18 @@ public class RevisioneIvaService {
     private final ObjectMapper mapper;
     private final MargineGlobaleSimulator simulatoreMargine;
     private final AutoRepository autoRepository;
+    private final ConfigurazioneIvaRepository configurazioniIva;
+
+    private boolean metodoMargineGlobaleConfermato(LocalDate dataDocumento) {
+        return configurazioniIva.findById(1L).filter(config ->
+            config.getStato() == StatoConfigurazioneIva.CONFERMATA
+                && config.getMetodoMargine() == MetodoMargine.GLOBALE
+                && (config.getRegimeFiscale() == ConfigurazioneIva.RegimeFiscale.MARGINE
+                    || config.getRegimeFiscale() == ConfigurazioneIva.RegimeFiscale.MISTO)
+                && config.getValidaDal() != null
+                && !dataDocumento.isBefore(config.getValidaDal())
+        ).isPresent();
+    }
 
     @Transactional(readOnly = true)
     public Map<String, Object> elenco(LocalDate dal, LocalDate al) {
@@ -328,6 +344,10 @@ public class RevisioneIvaService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Il veicolo selezionato non esiste nel parco auto VECTO.");
         }
+        if (!metodoMargineGlobaleConfermato(documento.getDataDocumento())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Prevalidazione N5 bloccata: il metodo del margine globale deve essere confermato e valido alla data del documento.");
+        }
         if (request == null || request.veicoloId() == null || request.veicoloId().isBlank()
                 || request.aliquotaMargine() == null || request.aliquotaMargine().signum() <= 0
                 || request.aliquotaMargine().compareTo(new BigDecimal("100")) >= 0
@@ -481,6 +501,11 @@ public class RevisioneIvaService {
                     .append(d.getStato()).append('|').append(d.getDataDocumento()).append('|')
                     .append(Objects.toString(d.getDatiEstratti(), ""));
             }
+            ConfigurazioneIva config = configurazioniIva.findById(1L).orElse(null);
+            snapshot.append("|CONFIG|").append(config == null ? "MISSING" : config.getRegimeFiscale())
+                .append('|').append(config == null ? "MISSING" : config.getMetodoMargine())
+                .append('|').append(config == null ? "MISSING" : config.getStato())
+                .append('|').append(config == null ? "MISSING" : Objects.toString(config.getValidaDal(), ""));
             return HexFormat.of().formatHex(digest.digest(snapshot.toString().getBytes(StandardCharsets.UTF_8)));
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 non disponibile", e);
@@ -571,6 +596,7 @@ public class RevisioneIvaService {
                             || !Set.of("PRIVATO", "RIVENDITORE_MARGINE", "FRANCHIGIA_UE", "ESENTE_NON_DETRAIBILITA").contains(sourceType)
                             || !provenanceVerified
                             || !noUpstreamDeduction || evidenceReference.isBlank() || reason.isBlank()
+                            || !metodoMargineGlobaleConfermato(d.getDataDocumento())
                             || taxable == null || tax == null || tax.signum() != 0
                             || !"I".equalsIgnoreCase(exigibility) || vehicle == null || !autoRepository.existsById(vehicle)
                             || marginRate == null || marginRate.signum() <= 0
@@ -1654,7 +1680,7 @@ public class RevisioneIvaService {
                 prevalidation.path("provenienzaVerificata").asBoolean(false),
                 prevalidation.path("mancataDetrazioneDocumentata").asBoolean(false),
                 prevalidation.path("riferimentoProva").asText(""),
-                permuta, acconto, estero, rows));
+                permuta, acconto, estero, metodoMargineGlobaleConfermato(documento.getDataDocumento()), rows));
         List<Map<String, Object>> proposals = outcome.righe().stream().map(row -> {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("numeroRiga", row.numeroRiga());
