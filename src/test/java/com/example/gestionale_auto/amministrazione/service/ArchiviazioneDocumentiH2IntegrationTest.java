@@ -177,10 +177,10 @@ class ArchiviazioneDocumentiH2IntegrationTest {
    q.setStato(ImportazioneDocumentale.Stato.REGISTRATA); q.setDocumentoId(d.getId());
    importazioni.saveAndFlush(q); ids.add(d.getId());
    if (i == 2) {
-    RegistrazioneIva iva = new RegistrazioneIva();
+    com.example.gestionale_auto.iva.model.RegistrazioneIva iva = new com.example.gestionale_auto.iva.model.RegistrazioneIva();
     iva.setDocumento(d); iva.setDataRegistrazione(d.getDataDocumento());
-    iva.setDirezione(RegistrazioneIva.Direzione.ACQUISTO);
-    iva.setStato(StatoRegistrazioneIva.VALIDATA);
+    iva.setDirezione(com.example.gestionale_auto.iva.model.RegistrazioneIva.Direzione.ACQUISTO);
+    iva.setStato(com.example.gestionale_auto.iva.model.StatoRegistrazioneIva.VALIDATA);
     registrazioni.saveAndFlush(iva);
    }
   }
