@@ -50,7 +50,7 @@ class CodaImportazioniServiceTest {
             "file", "fattura.xml", "application/xml", "<FatturaElettronica/>".getBytes()
         );
         when(parser.analizza(file)).thenReturn(preview);
-        when(repository.findFirstBySha256OrderByCreatoIlDesc(anyString())).thenReturn(Optional.empty());
+        when(repository.findFirstBySha256AndStatoNotOrderByCreatoIlDesc(anyString(), any())) .thenReturn(Optional.empty());
         when(storage.salva(file)).thenReturn("amministrazione/00000000-0000-0000-0000-000000000001/fattura.xml");
         when(repository.save(any(ImportazioneDocumentale.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -81,8 +81,12 @@ class CodaImportazioniServiceTest {
         StorageDocumentiService storage = mock(StorageDocumentiService.class);
         DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
         Map<String, ImportazioneDocumentale> archiviate = new HashMap<>();
-        when(repository.findFirstBySha256OrderByCreatoIlDesc(anyString()))
-            .thenAnswer(invocation -> Optional.ofNullable(archiviate.get(invocation.getArgument(0))));
+        when(repository.findFirstBySha256AndStatoNotOrderByCreatoIlDesc(anyString(), any()))
+            .thenAnswer(invocation -> {
+                ImportazioneDocumentale found = archiviate.get(invocation.getArgument(0));
+                ImportazioneDocumentale.Stato excluded = invocation.getArgument(1);
+                return found != null && found.getStato() != excluded ? Optional.of(found) : Optional.empty();
+            });
         when(repository.save(any(ImportazioneDocumentale.class))).thenAnswer(invocation -> {
             ImportazioneDocumentale entity = invocation.getArgument(0);
             archiviate.put(entity.getSha256(), entity);
