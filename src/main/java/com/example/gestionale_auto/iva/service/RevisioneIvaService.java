@@ -82,24 +82,32 @@ public class RevisioneIvaService {
     public Map<String, Object> elenco(LocalDate dal, LocalDate al) {
         validaPeriodo(dal, al);
         List<Map<String, Object>> items = new ArrayList<>();
+        List<DocumentoAmministrativo> documentiPeriodo = new ArrayList<>();
         Pageable pageRequest = PageRequest.of(0, 5);
         Page<DocumentoAmministrativo> page;
         do {
-            page = documenti.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
-                dal, al, DocumentoAmministrativo.Stato.ARCHIVIATO, pageRequest);
-            for (DocumentoAmministrativo documento : page.getContent()) {
-                if (!documentoFiscale(documento.getTipo())) continue;
-                // Non scartare documenti senza righe/riepiloghi: devono comparire come NON_RIANALIZZABILE.
-                items.add(anteprimaDocumento(documento));
-            }
+            page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
+            documentiPeriodo.addAll(page.getContent());
             if (page.hasNext()) pageRequest = page.nextPageable();
         } while (page.hasNext());
+        // I documenti senza snapshot non devono sparire dai conteggi: sono visibili come NON_RIANALIZZABILE.
+        List<DocumentoAmministrativo> senzaSnapshot = documenti
+            .findAllByDataDocumentoBetweenAndStatoNotAndDatiEstrattiIsNullOrderByDataDocumentoAscIdAsc(
+                dal, al, DocumentoAmministrativo.Stato.ARCHIVIATO);
+        if (senzaSnapshot != null) documentiPeriodo.addAll(senzaSnapshot);
+        documentiPeriodo.sort(Comparator.comparing(DocumentoAmministrativo::getDataDocumento)
+            .thenComparing(DocumentoAmministrativo::getId));
+        for (DocumentoAmministrativo documento : documentiPeriodo) {
+            if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO || !documentoFiscale(documento.getTipo())) continue;
+            items.add(anteprimaDocumento(documento));
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal);
         result.put("al", al);
         result.put("documenti", items);
         result.put("totaleDocumenti", items.size());
         result.put("documentiElaborati", items.size());
+        result.put("documentiSenzaSnapshot", documentiPeriodo.stream().filter(d -> d.getDatiEstratti() == null || d.getDatiEstratti().isBlank()).count());
         result.put("statoElaborazione", "COMPLETATA");
         result.put("erroreTecnico", false);
         result.put("confermatiStaging", items.stream().filter(x -> "CONFERMATA_STAGING".equals(x.get("statoRevisione"))).count());

@@ -111,9 +111,10 @@ class RevisioneIvaServiceTest {
         d.setId(900L); d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
         d.setDataDocumento(DAL); d.setDatiEstratti(null);
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
-        when(documents.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
-            eq(DAL), eq(AL), eq(DocumentoAmministrativo.Stato.ARCHIVIATO), any(Pageable.class)))
-            .thenReturn(new PageImpl<>(List.of(d), PageRequest.of(0, 5), 1));
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 5), 0));
+        when(documents.findAllByDataDocumentoBetweenAndStatoNotAndDatiEstrattiIsNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), eq(DocumentoAmministrativo.Stato.ARCHIVIATO))).thenReturn(List.of(d));
         RevisioneIvaService service = service(documents,
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
         Map<String,Object> result = service.elenco(DAL, AL);
