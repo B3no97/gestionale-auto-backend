@@ -476,12 +476,34 @@ public class RevisioneIvaService {
 
     @Transactional
     public Map<String, Object> confermaMassiva(RevisioneIvaMassivaRequest request) {
-        if (request == null || request.dal() == null || request.al() == null || request.dal().isAfter(request.al())
-                || request.documentoIds() == null || request.documentoIds().isEmpty()
-                || request.documentoIds().size() > 5 || request.documentoIds().stream().anyMatch(Objects::isNull)
-                || new HashSet<>(request.documentoIds()).size() != request.documentoIds().size()) {
+        validaRichiestaMassiva(request);
+        if (request.previewToken() == null || !request.previewToken().matches("[a-f0-9]{64}")
+                || request.operazioneId() == null || request.operazioneId().isBlank()
+                || request.operazioneId().length() > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "La conferma massiva accetta da 1 a 5 documenti distinti per blocco.");
+                "Esecuzione massiva: previewToken valido e operazioneId sono obbligatori.");
+        }
+        List<DocumentoAmministrativo> lockedDocuments = new ArrayList<>();
+        boolean allAlreadyExecuted = true;
+        for (Long id : request.documentoIds()) {
+            DocumentoAmministrativo locked = documenti.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento #" + id + " non trovato."));
+            lockedDocuments.add(locked);
+            ObjectNode snapshot = snapshot(locked.getDatiEstratti());
+            boolean sameOperation = "CONFERMATA_STAGING".equals(snapshot.path("revisioneIva").path("stato").asText())
+                && request.operazioneId().equals(snapshot.path("revisioneIva").path("operazioneId").asText());
+            allAlreadyExecuted &= sameOperation;
+        }
+        if (allAlreadyExecuted) {
+            return Map.of("richiesti", request.documentoIds().size(), "confermatiStaging", 0,
+                "giaConfermati", request.documentoIds().size(), "bloccati", 0, "atomico", true,
+                "idempotente", true, "operazioneId", request.operazioneId(),
+                "nota", "Operazione già eseguita: nessuna seconda scrittura.");
+        }
+        String currentToken = tokenMassiva(request, lockedDocuments);
+        if (!currentToken.equals(request.previewToken())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Anteprima scaduta: documento, XML, classificazione, parser o periodo sono cambiati. Generare una nuova anteprima.");
         }
 
         // Fase 1: preflight completo con lock. Nessun documento viene scritto se anche un solo elemento è bloccato.
@@ -503,9 +525,7 @@ public class RevisioneIvaService {
                 continue;
             }
             if ("CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
-                giaConfermati++;
-                esiti.add(Map.of("documentoId", id, "esito", "GIA_CONFERMATO",
-                    "motivo", "Revisione staging già confermata; nessuna duplicazione."));
+                blockers.add("Documento #" + id + ": già confermato con un'altra operazione; non viene sovrascritto.");
                 continue;
             }
             JsonNode riepiloghi = righeIvaDocumento(root);
@@ -567,13 +587,30 @@ public class RevisioneIvaService {
         int confermati = 0;
         for (Map.Entry<Long, RevisioneIvaDocumentoRequest> entry : piano.entrySet()) {
             conferma(entry.getKey(), entry.getValue());
+            DocumentoAmministrativo savedDocument = documenti.findByIdForUpdate(entry.getKey())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato dopo la classificazione."));
+            ObjectNode savedRoot = snapshot(savedDocument.getDatiEstratti());
+            ObjectNode revision = (ObjectNode) savedRoot.path("revisioneIva");
+            revision.put("operazioneId", request.operazioneId());
+            ArrayNode audit = savedRoot.withArray("auditRevisioneIva");
+            ObjectNode event = mapper.createObjectNode();
+            event.put("utente", utenteCorrente());
+            event.put("data", Instant.now().toString());
+            event.put("azione", "CONFERMA_MASSIVA_STAGING");
+            event.put("operazioneId", request.operazioneId());
+            event.put("motivo", "Classificazione N5 massiva dopo preview token.");
+            event.set("dopo", revision.deepCopy());
+            audit.add(event);
+            savedDocument.setDatiEstratti(serializza(savedRoot));
+            documenti.save(savedDocument);
             confermati++;
             esiti.add(Map.of("documentoId", entry.getKey(), "esito", "CONFERMATO_STAGING",
+                "operazioneId", request.operazioneId(),
                 "motivo", "Classificazione N5 prevalidata con prova strutturata. Nessuna registrazione IVA validata o liquidazione alimentata."));
         }
         return Map.of("richiesti", request.documentoIds().size(), "confermatiStaging", confermati,
             "giaConfermati", giaConfermati, "bloccati", 0, "atomico", true,
-            "elementi", esiti,
+            "idempotente", false, "operazioneId", request.operazioneId(), "elementi", esiti,
             "nota", "Operazione atomica di sola classificazione nello snapshot; non è validazione IVA, registrazione, liquidazione o contabilizzazione.");
     }
 
