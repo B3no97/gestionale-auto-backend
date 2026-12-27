@@ -7,6 +7,8 @@ import com.example.gestionale_auto.iva.repository.RegolaClassificazioneIvaReposi
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -39,8 +41,8 @@ class RegoleClassificazioneIvaServiceTest {
         draft.setId(7L); draft.setCodiceRegola("R-7"); draft.setVersione(1);
         draft.setNome("Regola test"); draft.setStato(RegolaClassificazioneIva.Stato.BOZZA);
         when(rules.findById(7L)).thenReturn(Optional.of(draft));
-        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(any(), any()))
-            .thenReturn(List.of());
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(any(), any(), any()))
+            .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0,50), 0));
         when(rules.save(any())).thenAnswer(inv -> inv.getArgument(0));
         assertThrows(ResponseStatusException.class, () -> service.approva(7L, "approvo"));
         RegolaClassificazioneIva approved = service.approva(7L, "APPROVO COME SIMONE");

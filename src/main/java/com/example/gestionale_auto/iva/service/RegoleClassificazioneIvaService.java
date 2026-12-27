@@ -9,6 +9,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -49,24 +52,29 @@ public class RegoleClassificazioneIvaService {
         RegolaClassificazioneIva rule=carica(id);
         List<Map<String,Object>> matches=new ArrayList<>();
         int docs=0, lines=0;
-        for(DocumentoAmministrativo d:documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+        Pageable pageable=PageRequest.of(0,50);
+        Page<DocumentoAmministrativo> page;
+        do {
+            page=documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
                 rule.getValidaDal()==null?LocalDate.of(1900,1,1):rule.getValidaDal(),
-                rule.getValidaAl()==null?LocalDate.of(2999,12,31):rule.getValidaAl())){
-            if(d.getStato()==DocumentoAmministrativo.Stato.ARCHIVIATO) continue;
-            try {
-                JsonNode root=mapper.readTree(d.getDatiEstratti());
-                JsonNode summaries=root.path("riepiloghiIva");
-                int matched=0;
-                int rowIndex=0;
-                for(JsonNode row:summaries){
-                    if(match(rule,d,root,row,rowIndex)){ matched++; lines++; }
-                    rowIndex++;
-                }
-                if(matched>0){ docs++; matches.add(Map.of("documentoId",d.getId(),"righeCoinvolte",matched,
-                    "quadraturaOk",root.path("campiDocumento").path("quadraturaIva").path("coerente").asBoolean(false),
-                    "parserVersione",root.path("campiDocumento").path("versioneParserIva").asInt(0))); }
-            } catch(Exception ignored) { }
-        }
+                rule.getValidaAl()==null?LocalDate.of(2999,12,31):rule.getValidaAl(),pageable);
+            for(DocumentoAmministrativo d:page.getContent()){
+                if(d.getStato()==DocumentoAmministrativo.Stato.ARCHIVIATO) continue;
+                try {
+                    JsonNode root=mapper.readTree(d.getDatiEstratti());
+                    JsonNode summaries=root.path("riepiloghiIva");
+                    int matched=0, rowIndex=0;
+                    for(JsonNode row:summaries){
+                        if(match(rule,d,root,row,rowIndex)){ matched++; lines++; }
+                        rowIndex++;
+                    }
+                    if(matched>0){ docs++; matches.add(Map.of("documentoId",d.getId(),"righeCoinvolte",matched,
+                        "quadraturaOk",root.path("campiDocumento").path("quadraturaIva").path("coerente").asBoolean(false),
+                        "parserVersione",root.path("campiDocumento").path("versioneParserIva").asInt(0))); }
+                } catch(Exception ignored) { }
+            }
+            if(page.hasNext()) pageable=page.nextPageable();
+        } while(page.hasNext());
         Map<String,Object> result=new LinkedHashMap<>();
         result.put("regolaId",id); result.put("stato",rule.getStato()); result.put("documentiCoinvolti",docs);
         result.put("righeCoinvolte",lines); result.put("anteprima",matches);
