@@ -2196,7 +2196,7 @@ public class RevisioneIvaService {
             || root.path("campiDocumento").path("operazioneEstera").asBoolean(false);
         ValutazioneEleggibilitaIva.Esito outcome = ValutazioneEleggibilitaIva.valuta(
             new ValutazioneEleggibilitaIva.Documento(
-                root.path("campiDocumento").path("versioneParserIva").asInt(0), 3,
+                root.path("campiDocumento").path("versioneParserIva").asInt(0), 4,
                 quadraturaSnapshotOk(root), direzioneDocumento(documento, root), tipoXml,
                 periodClosed, root.path("duplicato").asBoolean(false),
                 vehicle != null, vehicleExists,
