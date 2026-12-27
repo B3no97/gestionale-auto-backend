@@ -58,7 +58,8 @@ public final class AnteprimaEconomicaDelegata {
             String summaryIdentity = Objects.toString(row.documentoId(), "SENZA_DOCUMENTO") + "|" + summaryKey;
             riepiloghiIvaUnivoci.add(summaryIdentity);
             Esito e = valuta(row);
-            primaryCategories.computeIfAbsent(e.categoria(), MutablePrimaryCategory::new).add(row, summaryIdentity);
+            String primaryCategory = categoriaPrimaria(e.categoria());
+            primaryCategories.computeIfAbsent(primaryCategory, MutablePrimaryCategory::new).add(row, summaryIdentity);
             String key = String.join("|", e.categoria(), e.sottogruppo(), e.trattamento(), e.detraibilita());
             MutableGroup g = grouped.computeIfAbsent(key, k -> new MutableGroup(e));
             g.add(row, summaryIdentity);
@@ -67,8 +68,8 @@ public final class AnteprimaEconomicaDelegata {
             if (row.documentoId() != null && row.totaleDocumento() == null)
                 documentsWithoutTotal.add(row.documentoId());
             if (row.documentoId() != null) {
-                categoriesByDocument.computeIfAbsent(row.documentoId(), k -> new TreeSet<>()).add(e.categoria());
-                documentsByCategory.computeIfAbsent(e.categoria(), k -> new TreeSet<>()).add(row.documentoId());
+                categoriesByDocument.computeIfAbsent(row.documentoId(), k -> new TreeSet<>()).add(primaryCategory);
+                documentsByCategory.computeIfAbsent(primaryCategory, k -> new TreeSet<>()).add(row.documentoId());
             }
             if (!campionePerCategoria.containsKey(e.categoria())) {
                 Map<String,Object> sample = new LinkedHashMap<>();
@@ -161,6 +162,15 @@ public final class AnteprimaEconomicaDelegata {
         result.put("totali", totals);
         result.put("nota", "Proposte delegate Simone/Muse. Nessuna classificazione confermata, detrazione riconosciuta o scrittura fiscale eseguita.");
         return result;
+    }
+
+    private static String categoriaPrimaria(String categoriaAnalitica) {
+        return switch (Objects.toString(categoriaAnalitica, "")) {
+            case "PUBBLICITA_SUBITO", "STAMPANTE", "COMMERCIALISTA", "LAVAGGI_CARD", "PASTO",
+                 "ALTRI_SERVIZI_GENERALI", "SERVIZI_GENERALI_DA_VERIFICARE", "DA_CLASSIFICARE" ->
+                "ALTRI_SERVIZI_GENERALI";
+            default -> categoriaAnalitica;
+        };
     }
 
     private static BigDecimal sommaGruppi(List<Map<String,Object>> groups, String field) {
