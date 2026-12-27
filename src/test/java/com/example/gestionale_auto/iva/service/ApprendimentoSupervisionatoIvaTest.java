@@ -8,6 +8,9 @@ import com.example.gestionale_auto.iva.repository.RegolaClassificazioneIvaReposi
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -30,9 +33,13 @@ class ApprendimentoSupervisionatoIvaTest {
         ReflectionTestUtils.setField(service,"approvatoreUsername","simone");
         ReflectionTestUtils.setField(service,"sogliaEsempi",2);
         ReflectionTestUtils.setField(service,"consistenzaMinima",new BigDecimal("0.90"));
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken("simone", "", List.of()));
         when(examples.countByPatternKey(anyString())).thenReturn(0L);
         when(examples.save(any())).thenAnswer(inv->inv.getArgument(0));
     }
+
+    @AfterEach void clearSecurityContext(){ SecurityContextHolder.clearContext(); }
 
     private DocumentoAmministrativo document(String number){
         DocumentoAmministrativo d=new DocumentoAmministrativo();
