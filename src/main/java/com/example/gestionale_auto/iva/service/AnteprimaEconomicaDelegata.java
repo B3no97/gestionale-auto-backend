@@ -127,6 +127,9 @@ public final class AnteprimaEconomicaDelegata {
                 "Pratica trasferimento non attribuita automaticamente a acquisto, vendita o prestazione agenzia.",
                 "Identificare intestatario, fase acquisto/vendita e natura dell'eventuale prestazione agenzia.");
         }
+        if ("N1".equals(nature) || "N4".equals(nature))
+            return new Esito("NATURE_NEUTRE","NATURA_"+nature,"NEUTRO_NON_DETRAIBILE_DA_SOLO",
+                "NEUTRA","NESSUN_CREDITO_IVA_PREVISTO","N1/N4 non generano da soli IVA detraibile né decidono la collocazione nel margine.",null);
         if (category.contains("PUBBLIC") || has(desc,"SUBITO","PUBBLICIT","INSERZION","ANNUNCIO"))
             return ordinary("PUBBLICITA_SUBITO","ORDINARIO_POTENZIALMENTE_DETRAIBILE",
                 "Potenziale credito ordinario, fuori dal margine; subordinato a fattura e inerenza.");
@@ -143,9 +146,6 @@ public final class AnteprimaEconomicaDelegata {
             return exception("CARBURANTE","Uso e inerenza da qualificare; nessuna detrazione integrale automatica.");
         if (category.contains("PAST") || has(desc,"PASTO","RISTORANTE","BAR","PRANZO","CENA"))
             return exception("PASTO","Verificare natura della spesa, inerenza e limiti applicabili; nessuna detrazione integrale automatica.");
-        if ("N1".equals(nature) || "N4".equals(nature))
-            return new Esito("NATURE_NEUTRE","NATURA_"+nature,"NEUTRO_NON_DETRAIBILE_DA_SOLO",
-                "NEUTRA","NESSUN_CREDITO_IVA_PREVISTO","N1/N4 non generano da soli IVA detraibile né decidono la collocazione nel margine.",null);
         return new Esito("DA_CLASSIFICARE","NON_DISAMBIGUATO","ECCEZIONE_DA_VERIFICARE","NON_DETERMINATA",
             "CREDITO_SOSPESO","Categoria economica non riconosciuta dal criterio delegato.",
             "Descrizione e documentazione insufficienti per una proposta specifica.");
