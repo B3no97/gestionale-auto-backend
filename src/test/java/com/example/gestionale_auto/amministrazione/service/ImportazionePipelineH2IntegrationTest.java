@@ -11,6 +11,9 @@ import com.example.gestionale_auto.contabilita.model.*;
 import com.example.gestionale_auto.contabilita.repository.*;
 import com.example.gestionale_auto.contabilita.service.ContabilitaService;
 import com.example.gestionale_auto.contabilita.service.PropostaContabileService;
+import com.example.gestionale_auto.contabilita.simulazione.MargineGlobaleSimulator;
+import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
+import com.example.gestionale_auto.iva.service.RevisioneIvaService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +51,8 @@ import static org.mockito.Mockito.when;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({ImportazioneDocumentoService.class, ImportazioneTransazioniService.class,
     ImportazioneAutomaticaService.class, PropostaContabileService.class,
-    ContabilitaService.class, AmministrazioneService.class, RiconoscimentoAnagraficaService.class, ImportazionePipelineH2IntegrationTest.Config.class})
+    ContabilitaService.class, AmministrazioneService.class, RiconoscimentoAnagraficaService.class,
+    RevisioneIvaService.class, ImportazionePipelineH2IntegrationTest.Config.class})
 class ImportazionePipelineH2IntegrationTest {
     @Autowired private ImportazioneDocumentoService parser;
     @Autowired private ImportazioneAutomaticaService automazione;
@@ -59,8 +63,10 @@ class ImportazionePipelineH2IntegrationTest {
     @Autowired private CausaleContabileRepository causali;
     @Autowired private PeriodoContabileRepository periodi;
     @Autowired private PrimaNotaRepository primeNote;
+    @Autowired private RevisioneIvaService revisioneIva;
 
     @MockBean private StorageDocumentiService storage;
+    @MockBean private MargineGlobaleSimulator simulatoreMargine;
 
     @BeforeEach
     void pulisceArchivioH2() {
@@ -70,6 +76,52 @@ class ImportazionePipelineH2IntegrationTest {
         documenti.deleteAll();
         conti.deleteAll();
         anagrafiche.deleteAll();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void pipelineSinteticaImportazioneRevisioneIvaAnteprimaTrimestraleSenzaLiquidazionePersistente() throws Exception {
+        Configurazione cfg = configuraContabilita(true);
+        creaPeriodoAperto();
+        when(simulatoreMargine.simula(any(MargineGlobaleSimulator.Richiesta.class))).thenReturn(
+            new MargineGlobaleSimulator.Risultato(false, "ANTEPRIMA_NON_PERSISTENTE", 2026, 4,
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                List.of(), List.of(), List.of(), List.of(), "simulazione sintetica"));
+
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> quadratura = (java.util.Map<String, Object>) preview.campiDocumento().get("quadraturaIva");
+        assertEquals(Boolean.TRUE, quadratura.get("coerente"));
+        DocumentoAmministrativo documento = automazione.conferma(richiesta(preview, cfg.fornitore().getId()));
+        assertEquals("CONTABILIZZATA", stato(documento));
+        Long primaNotaId = primaNotaId(documento);
+        assertNotNull(primaNotaId);
+        assertEquals(1, primeNote.count());
+
+        RevisioneIvaDocumentoRequest revisione = new RevisioneIvaDocumentoRequest("ACQUISTO",
+            "Classificazione sintetica verificata su documento di test", List.of(
+                new RevisioneIvaDocumentoRequest.RigaRevisioneIvaRequest(1, "ORDINARIO",
+                    new BigDecimal("100.00"), new BigDecimal("22.00"), new BigDecimal("100.00"),
+                    new BigDecimal("22.00"), "SPESA_DETRAIBILE", false, null, null, null, null)));
+        var conferma = revisioneIva.conferma(documento.getId(), revisione);
+        assertEquals("CONFERMATA_STAGING", conferma.get("statoRevisione"));
+        assertEquals(1, primeNote.count()); // La revisione IVA non duplica la scrittura contabile.
+
+        var anteprima = revisioneIva.anteprimaAggregata(LocalDate.of(2026, 10, 1),
+            LocalDate.of(2026, 12, 31), BigDecimal.ZERO, BigDecimal.ZERO);
+        assertEquals(1, anteprima.get("documentiAnalizzati"));
+        assertEquals(1, anteprima.get("documentiConfermati"));
+        assertEquals(0, anteprima.get("documentiDaConfermare"));
+        assertEquals(Boolean.TRUE, anteprima.get("quadraturaXmlAggregataCoerente"));
+        assertEquals(Boolean.TRUE, anteprima.get("anteprimaCompleta"));
+        assertEquals(Boolean.TRUE, anteprima.get("soloAnteprima"));
+        assertEquals(new BigDecimal("22.00"), anteprima.get("ivaCreditoDetraibile"));
+        assertEquals(new BigDecimal("0.00"), anteprima.get("f24Proposto"));
+        assertEquals(new BigDecimal("22.00"), anteprima.get("creditoDaRiportareProposto"));
+        assertEquals(1, documenti.count());
+        assertEquals(1, primeNote.count());
     }
 
     @Test
