@@ -4,7 +4,7 @@
 
 Questa suite è un collaudo di servizi reali su H2 (`create-drop`) e transazione di test con rollback. Non usa `DATABASE_URL`, TiDB, Render, storage, credenziali runtime o dati delle 50 fatture. Non introduce tabelle o colonne: Hibernate crea lo schema effimero H2 dal modello già esistente.
 
-Ogni documento ha numero `TEST-` e descrizione di test. Il test verifica i conteggi iniziali a zero e, dopo il rollback, verifica di nuovo a zero documenti, registrazioni, operazioni margine, liquidazioni, F24 ed esempi di apprendimento.
+Ogni documento ha numero `TEST-` e descrizione di test. Il test verifica i conteggi iniziali a zero e, dopo il rollback, verifica di nuovo a zero documenti, veicoli, regimi veicolo, configurazione, registrazioni ed eventi, operazioni margine ed eventi, liquidazioni, F24, esempi di apprendimento e prima nota.
 
 La conferma campione scrive esclusivamente nella tabella già esistente degli esempi di apprendimento H2 e mantiene `applicato=false`. Non attiva regole, non modifica documenti, veicoli o movimenti. La fixture di collaudo preimposta `liquidazioneAggregataApprovata=true` sui documenti del percorso principale per esercitare i servizi a valle; una regressione separata verifica che senza quel flag la validazione venga bloccata.
 
