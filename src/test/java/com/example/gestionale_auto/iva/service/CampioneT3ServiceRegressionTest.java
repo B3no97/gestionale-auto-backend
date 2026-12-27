@@ -58,7 +58,7 @@ class CampioneT3ServiceRegressionTest {
     @Test
     void fixtureAnonimizzataQ3DeduplicaVariantiEScomponeLeProposteSenzaApplicareFisco() {
         DocumentoAmministrativo ordinary=doc(11,
-            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"1582.45\",\"imposta\":\"348.14\"},{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\",\"Natura\":\"DA_VERIFICARE\",\"EsigibilitaIVA\":\"S\"}],"
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"1582.45\",\"imposta\":\"348.14\"},{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\",\"Natura\":\"DA_VERIFICARE\"}],"
             +"\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\",\"Natura\":\"NON_ESPOSTA\"}]}}}",
             new BigDecimal("348.14"),new BigDecimal("1900.00"));
         DocumentoAmministrativo praticaAcquisto=doc(12,
