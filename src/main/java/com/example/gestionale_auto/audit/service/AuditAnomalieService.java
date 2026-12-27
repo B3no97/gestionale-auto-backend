@@ -70,19 +70,30 @@ public class AuditAnomalieService {
 
         List<Long> senzaIva = new ArrayList<>();
         List<Long> senzaContabilita = new ArrayList<>();
+        List<Long> senzaPartitario = new ArrayList<>();
         List<Long> n5SenzaMargine = new ArrayList<>();
         for (DocumentoAmministrativo d : docs) {
             if (!fiscale(d.getTipo())) continue;
             RegistrazioneIva registrazioneCollegata = registrazioniIva.findByDocumentoId(d.getId()).orElse(null);
             if (registrazioneCollegata == null) senzaIva.add(d.getId());
             List<PrimaNota> linked = notePerDocumento.getOrDefault(d.getId(), List.of());
-            if (linked.stream().noneMatch(p -> p.getStato() == StatoPrimaNota.CONTABILIZZATA)) senzaContabilita.add(d.getId());
+            List<PrimaNota> posted = linked.stream().filter(p -> p.getStato() == StatoPrimaNota.CONTABILIZZATA).toList();
+            if (posted.isEmpty()) senzaContabilita.add(d.getId());
+            boolean partita = d.getAnagrafica() != null && posted.stream()
+                .flatMap(p -> p.getRighe().stream())
+                .anyMatch(r -> r.getAnagrafica() != null
+                    && d.getAnagrafica().getId().equals(r.getAnagrafica().getId())
+                    && r.getConto() != null
+                    && r.getConto().getTipoPartitario() != com.example.gestionale_auto.contabilita.model.TipoPartitarioConto.NESSUNO);
+            if (!partita) senzaPartitario.add(d.getId());
             if (contieneN5(d.getDatiEstratti()) && !documentiMargine.contains(d.getId())) n5SenzaMargine.add(d.getId());
         }
         add(anomalie, "P0", "DOCUMENTI_SENZA_REGISTRAZIONE_IVA", senzaIva.size(),
             "Documenti fiscali non raccordati a una registrazione IVA persistente.", senzaIva);
         add(anomalie, "P0", "DOCUMENTI_SENZA_PRIMA_NOTA", senzaContabilita.size(),
             "Documenti fiscali senza scrittura di prima nota contabilizzata collegata.", senzaContabilita);
+        add(anomalie, "P0", "DOCUMENTI_SENZA_PARTITARIO_CONTROPARTE", senzaPartitario.size(),
+            "Documenti fiscali senza riga di partitario cliente/fornitore collegata alla controparte della prima nota.", senzaPartitario);
         add(anomalie, "P0", "N5_NON_ALIMENTA_REGISTRO_MARGINE", n5SenzaMargine.size(),
             "Documenti con Natura N5 senza operazione di margine collegata. Non generare movimenti automatici senza veicolo e prove.",
             n5SenzaMargine);

@@ -93,12 +93,25 @@ public class PeriodiContabiliService {
                 blocchiDocumenti.add("Documento #" + documento.getId() + ": registrazione IVA assente o non validata.");
                 continue;
             }
-            boolean primaNotaContabilizzata = primaNota.existsByDocumentoIdAndStatoIn(
-                documento.getId(), List.of(StatoPrimaNota.CONTABILIZZATA));
+            List<com.example.gestionale_auto.contabilita.model.PrimaNota> scrittureDocumento =
+                primaNota.findAllByDocumentoId(documento.getId());
+            boolean primaNotaContabilizzata = scrittureDocumento.stream()
+                .anyMatch(n -> n.getStato() == StatoPrimaNota.CONTABILIZZATA);
             if (!primaNotaContabilizzata)
                 blocchiDocumenti.add("Documento #" + documento.getId() + ": prima nota non contabilizzata.");
-            if (documento.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA && documento.getAnagrafica() == null)
-                blocchiDocumenti.add("Documento #" + documento.getId() + ": vendita senza controparte cliente.");
+            if (documento.getAnagrafica() == null) {
+                blocchiDocumenti.add("Documento #" + documento.getId() + ": controparte amministrativa assente.");
+            } else {
+                boolean partitaControparte = scrittureDocumento.stream()
+                    .filter(n -> n.getStato() == StatoPrimaNota.CONTABILIZZATA)
+                    .flatMap(n -> n.getRighe().stream())
+                    .anyMatch(r -> r.getAnagrafica() != null
+                        && documento.getAnagrafica().getId().equals(r.getAnagrafica().getId())
+                        && r.getConto() != null
+                        && r.getConto().getTipoPartitario() != com.example.gestionale_auto.contabilita.model.TipoPartitarioConto.NESSUNO);
+                if (!partitaControparte)
+                    blocchiDocumenti.add("Documento #" + documento.getId() + ": partita cliente/fornitore non raccordata alla prima nota.");
+            }
         }
         if (!blocchiDocumenti.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
