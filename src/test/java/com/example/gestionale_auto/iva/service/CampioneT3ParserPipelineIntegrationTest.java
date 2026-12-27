@@ -98,4 +98,34 @@ class CampioneT3ParserPipelineIntegrationTest {
         Map<?,?> diagnostic=(Map<?,?>)((Map<?,?>)perDocumento.get(3)).get("diagnostica");
         assertEquals("NON_CLASSIFICATO_DA_CONFERMARE",((Map<?,?>)diagnostic.get("regimeVeicolo")).get("stato"));
     }
+
+    @Test
+    void parserFatturaPaTelaioVieneUsatoComeVINNelSuggerimentoVeicolo() throws Exception {
+        String vin="WVWZZZ1JZXW000001";
+        String xml=xml("Riparazione veicolo", "Officina", "M&C AUTO S.N.C.", "100.00", "22.00", "122.00", null, true)
+            .replace(" AA123BB", " "+vin);
+        ImportazioneDocumentoService parser=new ImportazioneDocumentoService(mock(AmministrazioneService.class));
+        var preview=parser.analizza(new MockMultipartFile("file","vin.xml","application/xml",xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertEquals(vin,preview.veicolo().get("telaio"));
+        DocumentoAmministrativo d=new DocumentoAmministrativo();
+        d.setId(99L); d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        d.setStato(DocumentoAmministrativo.Stato.REGISTRATO); d.setNumeroDocumento("ANON-VIN");
+        d.setDataDocumento(LocalDate.of(2026,7,15)); d.setDescrizione("Riparazione veicolo");
+        d.setTotale(new BigDecimal("122.00")); d.setImposta(new BigDecimal("22.00"));
+        d.setDatiEstratti(mapper.writeValueAsString(preview));
+        AnagraficaAmministrativa anagrafica=new AnagraficaAmministrativa();
+        anagrafica.setDenominazione("Officina"); anagrafica.setRuolo(AnagraficaAmministrativa.Ruolo.FORNITORE); d.setAnagrafica(anagrafica);
+        Auto vehicle=stock(); vehicle.setTarga(null); vehicle.setNumeroTelaio(vin);
+        AutoRepository autos=mock(AutoRepository.class); when(autos.findByNumeroTelaioIgnoreCase(vin)).thenReturn(Optional.of(vehicle));
+        DocumentoAmministrativoRepository documents=mock(DocumentoAmministrativoRepository.class);
+        when(documents.findById(99L)).thenReturn(Optional.of(d));
+        CampioneT3Service service=new CampioneT3Service(documents,autos,mock(MovimentoRepository.class),mapper,mock(EsempioApprendimentoIvaRepository.class));
+        Map<String,Object> detail=service.dettaglio(99L);
+        Map<?,?> diagnostic=(Map<?,?>)detail.get("diagnosticaAnteprima");
+        Map<?,?> vehicleEvidence=(Map<?,?>)diagnostic.get("veicolo");
+        assertEquals(Boolean.FALSE,vehicleEvidence.get("targaPresente"));
+        assertEquals(Boolean.TRUE,vehicleEvidence.get("vinPresente"));
+        assertEquals(1,vehicleEvidence.get("candidati"));
+        assertEquals(Boolean.TRUE,vehicleEvidence.get("univoco"));
+    }
 }

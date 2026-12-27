@@ -676,7 +676,17 @@ public class CampioneT3Service {
         if(vin!=null)auto.findByNumeroTelaioIgnoreCase(vin).ifPresent(a->found.put(a.getId(),a));
         return new ArrayList<>(found.values());
     }
-    private Map<String,Object> autoView(Auto a){return Map.ofEntries(Map.entry("id",a.getId()),Map.entry("targa",a.getTarga()),Map.entry("vin",Objects.toString(a.getNumeroTelaio(),"")),Map.entry("marca",a.getMarca()),Map.entry("modello",a.getModello()),Map.entry("regimeIva","NON_CLASSIFICATO_DA_CONFERMARE"),Map.entry("regimeIvaConfermato",false));}
+    private Map<String,Object> autoView(Auto a){
+        Map<String,Object> view=new LinkedHashMap<>();
+        view.put("id",a.getId());
+        view.put("targa",Objects.toString(a.getTarga(),""));
+        view.put("vin",Objects.toString(a.getNumeroTelaio(),""));
+        view.put("marca",Objects.toString(a.getMarca(),""));
+        view.put("modello",Objects.toString(a.getModello(),""));
+        view.put("regimeIva","NON_CLASSIFICATO_DA_CONFERMARE");
+        view.put("regimeIvaConfermato",false);
+        return view;
+    }
     private String ruolo(DocumentoAmministrativo d,JsonNode root){
         JsonNode cedente=root.findValue("cedentePrestatore");
         if(cedente==null)cedente=root.findValue("CedentePrestatore");
