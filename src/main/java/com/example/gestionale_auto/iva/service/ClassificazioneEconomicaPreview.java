@@ -42,7 +42,10 @@ public final class ClassificazioneEconomicaPreview {
             "ADDITIVO", "ADBLUE", "UREA", "LUBRIFICANTE", "OLIO MOTORE", "LIQUIDO REFRIGERANTE",
             "MATERIALI VEICOLO", "MATERIALI OFFICINA", "CONSUMABILI AUTO")),
         new PatternCategoria("PRATICHE_TRASFERIMENTO", 70, List.of(
-            "DIRITTI AGENZIA", "PRESTAZIONE AGENZIA", "PRATICHE AMMINISTRATIVE AUTO"))
+            "DIRITTI AGENZIA", "PRESTAZIONE AGENZIA", "PRATICHE AMMINISTRATIVE AUTO")),
+        new PatternCategoria("VEICOLO_NON_N5", 75, List.of(
+            "ACQUISTO VEICOLO", "VENDITA VEICOLO", "AUTOVETTURA USATA", "AUTOCARRO USATO")),
+        new PatternCategoria("SPESE_ACCESSORIE", 50, List.of("TRASPORTO DOCUMENTI", "SPESE ACCESSORIE"))
     );
 
     public static String normalizzaDescrizione(String value) {
