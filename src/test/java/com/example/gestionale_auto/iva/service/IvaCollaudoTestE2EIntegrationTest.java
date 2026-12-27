@@ -283,6 +283,11 @@ class IvaCollaudoTestE2EIntegrationTest {
             StatoRegistrazioneIva.VALIDATA, DAL, AL).size());
         assertEquals(3, operazioniMargine.findAllByStatoAndDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(
             StatoOperazioneMargineIva.VALIDATA, DAL, AL).size());
+        assertEquals(11, documenti.count(), "Seeding H2: solo 11 documenti sintetici TEST-");
+        assertTrue(documenti.findAll().stream().allMatch(d -> d.getNumeroDocumento() != null
+            && d.getNumeroDocumento().startsWith("TEST-")), "Nessun documento reale può entrare nella fixture");
+        assertEquals(8, registrazioni.count());
+        assertEquals(4, operazioniMargine.count());
         assertEquals(1, liquidazioniPeriodiche.count());
         assertEquals(1, liquidazioniMargine.count());
         assertEquals(1, esempi.count());
