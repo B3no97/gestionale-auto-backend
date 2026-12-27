@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ImportazioneDocumentaleRepository extends JpaRepository<ImportazioneDocumentale, Long> {
-    List<ImportazioneDocumentale> findTop100ByOrderByCreatoIlDesc();
+    List<ImportazioneDocumentale> findTop100ByStatoInOrderByCreatoIlDesc(List<ImportazioneDocumentale.Stato> stati);
     @Query("SELECT i.id FROM ImportazioneDocumentale i ORDER BY i.creatoIl DESC")
     List<Long> findRecentIds(org.springframework.data.domain.Pageable pageable);
 
