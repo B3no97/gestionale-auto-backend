@@ -61,7 +61,7 @@ class CampioneT3ServiceRegressionTest {
                 +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22\",\"ImponibileImporto\":\"20.730\",\"Imposta\":\"4.560\",\"Natura\":\"NON_ESPOSTA\"}]}}",
             "Pratica acquisto trasferimento proprietà intestatario M&C AUTO S.N.C.","4.56","25.29");
         DocumentoAmministrativo practiceSell=doc(3,
-            "{\"targa\":\"TEST002\",\"intestatario\":\"Cliente Test\",\"cedentePrestatore\":{\"partitaIva\":\"02774460204\",\"denominazione\":\"M&C AUTO S.N.C.\"},"
+            "{\"targa\":\"TEST002\",\"intestatario\":\"Cliente Test\",\"cessionarioCommittente\":{\"partitaIva\":\"02774460204\",\"denominazione\":\"M&C AUTO S.N.C.\"},"
                 +"\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"37.55\",\"imposta\":\"8.26\"}],"
                 +"\"snapshotAlternativo\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"37.550\",\"Imposta\":\"8.260\",\"Natura\":\"NON_ESPOSTA\"}]}}",
             "Pratica vendita trasferimento proprietà","8.26","45.81");
