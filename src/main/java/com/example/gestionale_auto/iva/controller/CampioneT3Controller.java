@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 @RestController
@@ -35,8 +36,24 @@ public class CampioneT3Controller {
     }
 
     @PostMapping("/anteprima-aggregata")
-    public Map<String,Object> anteprimaAggregata(@RequestBody Map<String,List<Long>> body) {
-        return service.anteprimaAggregata(body.get("documentoIds"));
+    public Map<String,Object> anteprimaAggregata(@RequestBody Map<String,Object> body) {
+        Object rawIds=body.get("documentoIds");
+        if(!(rawIds instanceof List<?> values))
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.BAD_REQUEST,"documentoIds deve essere una lista di 8 ID.");
+        List<Long> ids=new java.util.ArrayList<>();
+        try { for(Object value:values) ids.add(value==null?null:Long.valueOf(value.toString())); }
+        catch(Exception ex) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.BAD_REQUEST,"Gli ID documento devono essere interi.");
+        }
+        LocalDate dal,al;
+        try { dal=LocalDate.parse(Objects.toString(body.get("dal"),"")); al=LocalDate.parse(Objects.toString(body.get("al"),"")); }
+        catch(Exception ex) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.BAD_REQUEST,"Periodo dal/al obbligatorio in formato ISO.");
+        }
+        return service.anteprimaAggregata(ids,dal,al);
     }
 
     @PostMapping("/documenti/{id}/conferma-campione")

@@ -129,14 +129,24 @@ public class CampioneT3Service {
 
 
     @Transactional(readOnly = true)
-    public Map<String,Object> anteprimaAggregata(List<Long> ids) {
-        if(ids==null||ids.isEmpty()||ids.size()>100||new HashSet<>(ids).size()!=ids.size())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Selezionare da 1 a 100 documenti distinti.");
+    public Map<String,Object> anteprimaAggregata(List<Long> ids, LocalDate dal, LocalDate al) {
+        validaPeriodo(dal, al);
+        if(ids==null||ids.size()!=8||new HashSet<>(ids).size()!=ids.size()||ids.stream().anyMatch(Objects::isNull))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Il campione deve contenere esattamente 8 ID distinti.");
+        Set<Long> candidati=documenti.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
+            dal,al,DocumentoAmministrativo.Stato.ARCHIVIATO).stream().filter(this::ammesso)
+            .map(DocumentoAmministrativo::getId).collect(java.util.stream.Collectors.toSet());
+        if(!candidati.containsAll(ids))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Ogni ID selezionato deve appartenere ai candidati del periodo; ricaricare la selezione.");
         BigDecimal acquisti=BigDecimal.ZERO, vendite=BigDecimal.ZERO;
         BigDecimal ivaOrdinaria=BigDecimal.ZERO, ivaSospesa=BigDecimal.ZERO, ivaDaVerificare=BigDecimal.ZERO;
         int n5=0, daVerificare=0, riepiloghiLetti=0;
+        List<Map<String,Object>> dettaglio=new ArrayList<>();
         for(Long id:ids){
-            DocumentoAmministrativo d=documento(id); JsonNode root=snapshot(d);
+            DocumentoAmministrativo d=documento(id);
+            if(d.getDataDocumento()==null||d.getDataDocumento().isBefore(dal)||d.getDataDocumento().isAfter(al))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Documento fuori dal periodo selezionato.");
+            JsonNode root=snapshot(d);
             BigDecimal totale=d.getTotale()==null?BigDecimal.ZERO:d.getTotale();
             List<JsonNode> riepiloghi=raccogliRiepiloghi(root);
             boolean riepilogoIncerto=riepiloghi.isEmpty();
@@ -144,16 +154,37 @@ public class CampioneT3Service {
             if(riepiloghi.isEmpty()) {
                 BigDecimal imposta=d.getImposta()==null?BigDecimal.ZERO:d.getImposta();
                 if(contieneN5(root)){documentoN5=true;ivaSospesa=ivaSospesa.add(imposta);}
-                else {ivaOrdinaria=ivaOrdinaria.add(imposta); riepilogoIncerto=true;}
+                else {ivaDaVerificare=ivaDaVerificare.add(imposta);riepilogoIncerto=true;}
+                dettaglio.add(Map.ofEntries(Map.entry("documentoId",id),Map.entry("numeroDocumento",Objects.toString(d.getNumeroDocumento(),"")),
+                    Map.entry("riga",0),Map.entry("natura","NON_DISPONIBILE"),Map.entry("aliquota",BigDecimal.ZERO),
+                    Map.entry("imponibile",BigDecimal.ZERO),Map.entry("imposta",imposta),
+                    Map.entry("proposta",documentoN5?"SOSPESO":"DA_VERIFICARE"),
+                    Map.entry("etichetta","STIMA_PROPOSTA_NON_CONFERMATA")));
             } else {
                 riepiloghiLetti+=riepiloghi.size();
+                int numeroRiga=0;
                 for(JsonNode r:riepiloghi) {
+                    numeroRiga++;
                     BigDecimal imposta=decimal(r,"imposta","Imposta");
-                    if(imposta==null){riepilogoIncerto=true;continue;}
+                    BigDecimal aliquota=decimal(r,"aliquotaIva","AliquotaIVA","aliquota","Aliquota");
+                    BigDecimal imponibile=decimal(r,"imponibile","ImponibileImporto");
                     String natura=primo(r,"natura","Natura");
-                    if(natura==null||natura.isBlank()) {ivaDaVerificare=ivaDaVerificare.add(imposta);riepilogoIncerto=true;}
-                    else if(natura.toUpperCase(Locale.ROOT).startsWith("N5")) {documentoN5=true;ivaSospesa=ivaSospesa.add(imposta);}
-                    else ivaOrdinaria=ivaOrdinaria.add(imposta);
+                    String proposta;
+                    if(imposta==null) {
+                        riepilogoIncerto=true;proposta="DA_VERIFICARE";
+                    } else if(natura!=null&&natura.toUpperCase(Locale.ROOT).startsWith("N5")) {
+                        documentoN5=true;ivaSospesa=ivaSospesa.add(imposta);proposta="SOSPESO";
+                    } else if((natura!=null&&!natura.isBlank())||(aliquota!=null&&aliquota.compareTo(BigDecimal.ZERO)>0)) {
+                        ivaOrdinaria=ivaOrdinaria.add(imposta);proposta="ORDINARIO";
+                    } else {
+                        ivaDaVerificare=ivaDaVerificare.add(imposta);riepilogoIncerto=true;proposta="DA_VERIFICARE";
+                    }
+                    dettaglio.add(Map.ofEntries(Map.entry("documentoId",id),Map.entry("numeroDocumento",Objects.toString(d.getNumeroDocumento(),"")),
+                        Map.entry("riga",numeroRiga),Map.entry("natura",Objects.toString(natura,"NON_ESPOSTA")),
+                        Map.entry("aliquota",Objects.toString(aliquota,"NON_DISPONIBILE")),
+                        Map.entry("imponibile",Objects.toString(imponibile,"NON_DISPONIBILE")),
+                        Map.entry("imposta",Objects.toString(imposta,"NON_DISPONIBILE")),
+                        Map.entry("proposta",proposta),Map.entry("etichetta","STIMA_PROPOSTA_NON_CONFERMATA")));
                 }
             }
             if(documentoN5)n5++;
@@ -161,19 +192,23 @@ public class CampioneT3Service {
                 &&d.getTipo()!=DocumentoAmministrativo.Tipo.ATTO_ACQUISTO
                 &&d.getTipo()!=DocumentoAmministrativo.Tipo.FATTURA_VENDITA
                 &&d.getTipo()!=DocumentoAmministrativo.Tipo.ATTO_VENDITA;
-            if(richiedeVerifica(d,root)||riepilogoIncerto||tipoNonDirezionale) daVerificare++;
-            if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO) acquisti=acquisti.add(totale);
-            else if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA) vendite=vendite.add(totale);
+            if(richiedeVerifica(d,root)||riepilogoIncerto||tipoNonDirezionale)daVerificare++;
+            if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO)acquisti=acquisti.add(totale);
+            else if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA)vendite=vendite.add(totale);
         }
-        return Map.ofEntries(Map.entry("documenti",ids.size()),Map.entry("acquisti",acquisti),
+        BigDecimal ordinaria=ivaOrdinaria.setScale(2,RoundingMode.HALF_UP);
+        BigDecimal sospesa=ivaSospesa.setScale(2,RoundingMode.HALF_UP);
+        BigDecimal verificare=ivaDaVerificare.setScale(2,RoundingMode.HALF_UP);
+        return Map.ofEntries(Map.entry("versioneEndpoint","2026-12-27.20"),Map.entry("dal",dal),Map.entry("al",al),
+            Map.entry("candidatiDisponibili",candidati.size()),Map.entry("documentiSelezionati",ids.size()),
+            Map.entry("documentoIds",List.copyOf(ids)),Map.entry("documenti",ids.size()),Map.entry("acquisti",acquisti),
             Map.entry("vendite",vendite),Map.entry("margineLordoSimulato",vendite.subtract(acquisti)),
-            Map.entry("creditoOrdinarioStimato",ivaOrdinaria.setScale(2,RoundingMode.HALF_UP)),
-            Map.entry("creditoSospesoStimato",ivaSospesa.setScale(2,RoundingMode.HALF_UP)),
-            Map.entry("ivaDaVerificareStimata",ivaDaVerificare.setScale(2,RoundingMode.HALF_UP)),
-            Map.entry("documentiN5",n5),Map.entry("documentiDaVerificare",daVerificare),
-            Map.entry("riepiloghiIvaAnalizzati",riepiloghiLetti),
-            Map.entry("natura","STIMA_NON_FISCALE"),Map.entry("applicato",false),
-            Map.entry("nessunaRegistrazione",true),Map.entry("nessunaLiquidazione",true));
+            Map.entry("creditoOrdinarioStimato",ordinaria),Map.entry("creditoSospesoStimato",sospesa),
+            Map.entry("ivaDaVerificareStimata",verificare),Map.entry("totaleIvaRiconciliato",ordinaria.add(sospesa).add(verificare)),
+            Map.entry("dettaglioIva",dettaglio),Map.entry("documentiN5",n5),Map.entry("documentiDaVerificare",daVerificare),
+            Map.entry("riepiloghiIvaAnalizzati",riepiloghiLetti),Map.entry("natura","STIMA_PROPOSTA_NON_CONFERMATA"),
+            Map.entry("applicato",false),Map.entry("nessunaRegistrazione",true),Map.entry("nessunaValidazioneFiscale",true),
+            Map.entry("nessunaLiquidazione",true));
     }
 
     @Transactional
@@ -275,19 +310,35 @@ public class CampioneT3Service {
     private void raccogliRiepiloghi(JsonNode node,Map<String,JsonNode> found) {
         if(node==null)return;
         if(node.isObject()) {
-            JsonNode imposta=node.get("imposta"); if(imposta==null)imposta=node.get("Imposta");
-            JsonNode natura=node.get("natura"); if(natura==null)natura=node.get("Natura");
-            JsonNode aliquota=node.get("aliquotaIva"); if(aliquota==null)aliquota=node.get("AliquotaIVA");
-            if(imposta!=null&&(natura!=null||aliquota!=null)) {
-                String semantic=Objects.toString(natura==null?"":natura.asText(),"").toUpperCase(Locale.ROOT)+"|"
+            JsonNode imposta=campoDiretto(node,"imposta");
+            JsonNode natura=campoDiretto(node,"natura");
+            JsonNode aliquota=campoDiretto(node,"aliquotaIva");
+            JsonNode imponibile=campoDiretto(node,"imponibile");
+            if(imposta!=null&&(natura!=null||aliquota!=null||imponibile!=null)) {
+                String semantic=Objects.toString(natura==null?"":natura.asText(),"").trim().toUpperCase(Locale.ROOT)+"|"
                     +decimalKey(decimal(node,"aliquotaIva","AliquotaIVA"))+"|"
                     +decimalKey(decimal(node,"imponibile","ImponibileImporto"))+"|"
                     +decimalKey(decimal(node,"imposta","Imposta"))+"|"
-                    +Objects.toString(primo(node,"esigibilitaIva","EsigibilitaIVA"),"");
+                    +Objects.toString(primo(node,"esigibilitaIva","EsigibilitaIVA"),"").trim().toUpperCase(Locale.ROOT);
                 found.putIfAbsent(semantic,node);
             }
             node.elements().forEachRemaining(child->raccogliRiepiloghi(child,found));
         } else if(node.isArray())node.forEach(child->raccogliRiepiloghi(child,found));
+    }
+    private JsonNode campoDiretto(JsonNode node,String key) {
+        if(node==null||!node.isObject())return null;
+        Iterator<Map.Entry<String,JsonNode>> fields=node.fields();
+        while(fields.hasNext()){Map.Entry<String,JsonNode> entry=fields.next();if(entry.getKey().equalsIgnoreCase(key))return entry.getValue();}
+        return null;
+    }
+    private JsonNode findValueIgnoreCase(JsonNode node,String key) {
+        if(node==null)return null;
+        if(node.isObject()) {
+            Iterator<Map.Entry<String,JsonNode>> fields=node.fields();
+            while(fields.hasNext()){Map.Entry<String,JsonNode> entry=fields.next();if(entry.getKey().equalsIgnoreCase(key))return entry.getValue();}
+            Iterator<JsonNode> children=node.elements();while(children.hasNext()){JsonNode found=findValueIgnoreCase(children.next(),key);if(found!=null)return found;}
+        } else if(node.isArray())for(JsonNode child:node){JsonNode found=findValueIgnoreCase(child,key);if(found!=null)return found;}
+        return null;
     }
     private BigDecimal decimal(JsonNode node,String... keys) {
         String raw=primo(node,keys);
@@ -318,7 +369,7 @@ public class CampioneT3Service {
         return reasons;
     }
     private JsonNode primaArray(JsonNode root,String... keys){for(String k:keys){JsonNode n=root.path(k);if(n.isArray())return n;}return mapper.createArrayNode();}
-    private String primo(JsonNode root,String... keys){for(String k:keys){JsonNode n=root.findValue(k);if(n!=null&&!n.isNull()&&!n.asText().isBlank())return n.asText().trim();}return null;}
+    private String primo(JsonNode root,String... keys){for(String k:keys){JsonNode n=findValueIgnoreCase(root,k);if(n!=null&&!n.isNull()&&!n.asText().isBlank())return n.asText().trim();}return null;}
     private List<Auto> candidati(String targa,String vin){
         Map<Long,Auto> found=new LinkedHashMap<>();
         if(targa!=null)auto.findByTargaIgnoreCase(targa).ifPresent(a->found.put(a.getId(),a));
