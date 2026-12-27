@@ -45,9 +45,13 @@ public class ConfigurazioneCausaliGruppoService {
             if (NON_DEFINITO.equals(parti[2])) blocchi.add("Trattamento IVA non classificato o non univoco.");
             List<CausaleContabile> candidate = causali.findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(
                 DocumentoAmministrativo.Tipo.valueOf(parti[0]));
-            List<CausaleContabile> specifiche = docs.get(0).getAnagrafica() == null ? List.of()
+            Set<Long> anagraficheGruppo = docs.stream().map(DocumentoAmministrativo::getAnagrafica)
+                .filter(Objects::nonNull).map(a -> a.getId()).collect(Collectors.toSet());
+            boolean controparteUnica = anagraficheGruppo.size() == 1
+                && docs.stream().allMatch(d -> d.getAnagrafica() != null);
+            List<CausaleContabile> specifiche = !controparteUnica ? List.of()
                 : candidate.stream().filter(c -> c.getAnagrafica() != null
-                    && c.getAnagrafica().getId().equals(docs.get(0).getAnagrafica().getId())).toList();
+                    && c.getAnagrafica().getId().equals(anagraficheGruppo.iterator().next())).toList();
             List<CausaleContabile> generiche = candidate.stream().filter(c -> c.getAnagrafica() == null).toList();
             CausaleContabile suggerita = specifiche.size() == 1 ? specifiche.get(0)
                 : specifiche.isEmpty() && generiche.size() == 1 ? generiche.get(0) : null;
@@ -57,7 +61,7 @@ public class ConfigurazioneCausaliGruppoService {
             List<String> esempi = docs.stream().limit(3).map(d ->
                 d.getDataDocumento() + " · " + (d.getTotale() == null ? "importo assente" : d.getTotale().toPlainString() + " " + d.getValuta()))
                 .toList();
-            long bloccati = docs.stream().filter(d -> d.getTotale() == null || d.getAnagrafica() == null
+            long bloccati = docs.stream().filter(d -> d.getTotale() == null
                 || NON_DEFINITO.equals(parte(d, 1)) || NON_DEFINITO.equals(parte(d, 2))).count();
             return new GruppoCausaleDocumentoResponse(entry.getKey(), parti[0], parti[1], parti[2],
                 docs.size(), bloccati, totale, valuta(docs), suggerita == null ? null : suggerita.getId(),
@@ -84,6 +88,10 @@ public class ConfigurazioneCausaliGruppoService {
 
         List<String> blocchi = new ArrayList<>();
         List<String> conti = new ArrayList<>();
+        if (NON_DEFINITO.equals(parte(docs.get(0), 1)))
+            blocchi.add("Direzione non confermata: nessuna proposta contabile può essere applicata.");
+        if (NON_DEFINITO.equals(parte(docs.get(0), 2)) || "MULTIPLO".equals(parte(docs.get(0), 2)))
+            blocchi.add("Trattamento IVA assente o non univoco: completare la revisione fiscale.");
         for (RigaCausaleContabile riga : causale.getRighe()) {
             ContoContabile conto = riga.getConto();
             conti.add(riga.getNumeroRiga() + ". " + conto.getCodice() + " · " + conto.getDescrizione()
@@ -97,10 +105,16 @@ public class ConfigurazioneCausaliGruppoService {
                 && docs.stream().anyMatch(d -> d.getAnagrafica() == null))
                 blocchi.add("Almeno un documento non ha un'anagrafica per il partitario.");
         }
+        Set<Long> bloccatiDocumenti = new HashSet<>();
         long giaCollegati = docs.stream().filter(d ->
-            primaNota.findFirstByDocumentoIdAndStornoDiIsNullOrderByIdDesc(d.getId()).isPresent()).count();
+            primaNota.findFirstByDocumentoIdAndStornoDiIsNullOrderByIdDesc(d.getId()).isPresent()).peek(d -> bloccatiDocumenti.add(d.getId())).count();
         if (giaCollegati > 0) blocchi.add(giaCollegati + " documenti hanno già una prima nota collegata.");
+        docs.stream().filter(d -> d.getTotale() == null).forEach(d -> bloccatiDocumenti.add(d.getId()));
         if (docs.stream().anyMatch(d -> d.getTotale() == null)) blocchi.add("Importo totale mancante su uno o più documenti.");
+        if (causale.getRighe().stream().anyMatch(r -> r.getConto().getTipoPartitario() != TipoPartitarioConto.NESSUNO
+            && r.isAssociaAnagraficaDocumento())) {
+            docs.stream().filter(d -> d.getAnagrafica() == null).forEach(d -> bloccatiDocumenti.add(d.getId()));
+        }
         if (docs.stream().anyMatch(d -> !chiave(d).equals(request.chiaveGruppo()))) blocchi.add("Il gruppo è cambiato durante la verifica.");
 
         BigDecimal totale = docs.stream().map(DocumentoAmministrativo::getTotale)
@@ -115,9 +129,9 @@ public class ConfigurazioneCausaliGruppoService {
             "Quadratura: ogni documento dovrà superare separatamente il controllo Dare/Avere prima della creazione della propria bozza.",
             "Autocontabilizzazione: disattivata nella proposta; la causale esistente non viene modificata."
         );
-        long idonei = docs.size() - Math.min(docs.size(), giaCollegati);
+        long idonei = docs.size() - bloccatiDocumenti.size();
         return new AnteprimaConfigurazioneCausaleResponse(request.chiaveGruppo(), docs.size(), idonei,
-            docs.size() - idonei, totale, valuta(docs), causale.getId(), causale.getCodice(),
+            bloccatiDocumenti.size(), totale, valuta(docs), causale.getId(), causale.getCodice(),
             causale.getVersione(), false, conti, esempi, effetti, blocchi, blocchi.isEmpty());
     }
 
