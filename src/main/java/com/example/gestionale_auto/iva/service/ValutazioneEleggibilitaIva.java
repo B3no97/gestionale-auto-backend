@@ -22,7 +22,7 @@ public final class ValutazioneEleggibilitaIva {
         String natura, BigDecimal aliquota, BigDecimal imponibile, BigDecimal imposta,
         String esigibilita, boolean reverseCharge, boolean notaNonRiconciliata,
         int regoleApprovateCorrispondenti, boolean classificazioneConfermata,
-        boolean detraibilitaEsplicita
+        boolean detraibilitaEsplicita, String trattamentoRegolaApprovata
     ) {}
 
     public record Documento(
@@ -75,6 +75,7 @@ public final class ValutazioneEleggibilitaIva {
         }
 
         List<PropostaRiga> proposals = new ArrayList<>();
+        boolean allRowsEligible = documento.righe() != null && !documento.righe().isEmpty();
         int index = 0;
         for (Riga row : documento.righe() == null ? List.<Riga>of() : documento.righe()) {
             index++;
@@ -109,7 +110,9 @@ public final class ValutazioneEleggibilitaIva {
                 if (matches == 0) rowBlockers.add(Motivo.REGOLA_ASSENTE);
                 if (matches > 1) rowBlockers.add(Motivo.REGOLA_CONFLITTO);
                 if (matches == 1 && row.classificazioneConfermata() && row.detraibilitaEsplicita()
+                        && row.trattamentoRegolaApprovata() != null && !row.trattamentoRegolaApprovata().isBlank()
                         && rowBlockers.isEmpty()) {
+                    treatment = row.trattamentoRegolaApprovata();
                     confidence = "DETERMINISTICO_DOCUMENTALE";
                     reason = "Unica regola approvata applicabile e classificazione/detraibilità esplicitamente confermate.";
                 } else {
@@ -117,12 +120,17 @@ public final class ValutazioneEleggibilitaIva {
                 }
             }
             if (!row.detraibilitaEsplicita() && !"N5".equals(nature)) rowBlockers.add(Motivo.DETRAIBILITA);
+            boolean rowEligible = rowBlockers.isEmpty() && (nature.equals("N5") ? veicoloProvenienza
+                : row.regoleApprovateCorrispondenti() == 1 && row.classificazioneConfermata()
+                    && row.detraibilitaEsplicita() && row.trattamentoRegolaApprovata() != null
+                    && !row.trattamentoRegolaApprovata().isBlank());
+            if (!rowEligible) allRowsEligible = false;
             proposals.add(new PropostaRiga(index, treatment, confidence, reason, List.copyOf(rowBlockers)));
             blockers.addAll(rowBlockers);
         }
 
-        boolean eligible = blockers.isEmpty() && n5Only && veicoloProvenienza && fatturaSupportata;
-        return new Esito(eligible, eligible ? "ELEGIBILE_N5_CON_PROVE" : "ECCEZIONE_UMANA",
+        boolean eligible = blockers.isEmpty() && allRowsEligible && fatturaSupportata;
+        return new Esito(eligible, eligible ? (n5Only ? "ELEGIBILE_N5_CON_PROVE" : "ELEGIBILE_REGOLA_APPROVATA") : "ECCEZIONE_UMANA",
             List.copyOf(blockers.stream().distinct().toList()), List.copyOf(proposals));
     }
 }
