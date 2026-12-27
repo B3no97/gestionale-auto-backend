@@ -29,7 +29,8 @@ class TestDocumentCleanupServiceTest {
         d.setStato(DocumentoAmministrativo.Stato.REGISTRATO);
         d.setDatiEstratti("{\"campiDocumento\":{\"numeroDocumento\":\"TEST-IVA-20261226-V1\"}}");
         when(documents.findByIdForUpdate(54L)).thenReturn(Optional.of(d));
-        when(registrations.existsByDocumentoIdAndStatoNot(54L, StatoRegistrazioneIva.STORNATA)).thenReturn(false);
+        when(registrations.existsByDocumentoIdAndStatoNotIn(54L,
+            java.util.Set.of(StatoRegistrazioneIva.STORNATA, StatoRegistrazioneIva.ANNULLATA))).thenReturn(false);
         when(operations.existsByDocumentoIdAndStatoNot(54L, StatoOperazioneMargineIva.STORNATA)).thenReturn(false);
         when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -65,7 +66,8 @@ class TestDocumentCleanupServiceTest {
         d.setId(54L); d.setNumeroDocumento("TEST-IVA-20261226-V1");
         d.setStato(DocumentoAmministrativo.Stato.REGISTRATO);
         when(documents.findByIdForUpdate(54L)).thenReturn(Optional.of(d));
-        when(registrations.existsByDocumentoIdAndStatoNot(54L, StatoRegistrazioneIva.STORNATA)).thenReturn(true);
+        when(registrations.existsByDocumentoIdAndStatoNotIn(54L,
+            java.util.Set.of(StatoRegistrazioneIva.STORNATA, StatoRegistrazioneIva.ANNULLATA))).thenReturn(true);
         var service = new TestDocumentCleanupService(documents, registrations,
             mock(OperazioneMargineIvaRepository.class), mock(PrimaNotaRepository.class), new ObjectMapper());
 
