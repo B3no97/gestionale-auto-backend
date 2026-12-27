@@ -682,7 +682,7 @@ public class RevisioneIvaService {
     private String tokenMassiva(RevisioneIvaMassivaRequest request, List<DocumentoAmministrativo> documents) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            StringBuilder snapshot = new StringBuilder("PARSER=2|RULE_ENGINE=1|").append(request.dal()).append('|').append(request.al());
+            StringBuilder snapshot = new StringBuilder("PARSER=4|RULE_ENGINE=1|").append(request.dal()).append('|').append(request.al());
             for (int i = 0; i < documents.size(); i++) {
                 DocumentoAmministrativo d = documents.get(i);
                 snapshot.append('|').append(request.documentoIds().get(i)).append('|')
