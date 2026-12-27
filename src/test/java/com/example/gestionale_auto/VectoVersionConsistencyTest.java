@@ -25,6 +25,6 @@ class VectoVersionConsistencyTest {
                 }).toList();
         }
         assertTrue(offenders.isEmpty(), "Versioni backend hardcoded fuori da VectoBuildInfo: " + offenders);
-        assertEquals("2026-12-27.24", VectoBuildInfo.VERSION);
+        assertEquals("2026-12-27.25", VectoBuildInfo.VERSION);
     }
 }

@@ -55,7 +55,7 @@ class ApprovazioneAggregataIvaServiceTest {
         ApprovazioneAggregataIvaService disabled = new ApprovazioneAggregataIvaService(repository, new ObjectMapper());
         Map<String, Object> preview = disabled.anteprima(dal, al);
         assertEquals(false, preview.get("abilitata"));
-        assertEquals("2026-12-27.24", preview.get("versioneContratto"));
+        assertEquals("2026-12-27.25", preview.get("versioneContratto"));
         ReflectionTestUtils.setField(disabled, "enabled", true);
         assertEquals(false, disabled.anteprima(dal, al).get("abilitata"),
             "Il solo flag funzionale non abilita l'approvazione senza attestazione di isolamento.");
@@ -63,7 +63,7 @@ class ApprovazioneAggregataIvaServiceTest {
         List<Long> ids = (List<Long>) preview.get("documentoIds");
         assertThrows(ResponseStatusException.class, () -> disabled.approva(Map.of(
             "dal", dal.toString(), "al", al.toString(), "documentoIds", ids,
-            "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.24", "motivo", "Test blocco default")));
+            "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.25", "motivo", "Test blocco default")));
     }
 
     @Test
@@ -85,7 +85,7 @@ class ApprovazioneAggregataIvaServiceTest {
         List<Long> ids = (List<Long>) preview.get("documentoIds");
         Map<String, Object> approval = service.approva(Map.of(
             "dal", dal.toString(), "al", al.toString(), "documentoIds", ids,
-            "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.24", "ttlMinuti", 60, "motivo", "Verifica campione TEST"));
+            "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.25", "ttlMinuti", 60, "motivo", "Verifica campione TEST"));
         assertEquals("APPROVATA", approval.get("stato"));
         assertTrue(service.documentoApprovato(first));
         assertTrue(service.documentoApprovato(second));
@@ -107,7 +107,7 @@ class ApprovazioneAggregataIvaServiceTest {
         @SuppressWarnings("unchecked")
         List<Long> ids = (List<Long>) preview.get("documentoIds");
         service.approva(Map.of("dal", dal.toString(), "al", al.toString(), "documentoIds", ids,
-            "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.24", "motivo", "Approvazione TEST"));
+            "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.25", "motivo", "Approvazione TEST"));
         second.setTotale(new BigDecimal("999.00"));
         assertFalse(service.documentoApprovato(first), "La modifica a un documento invalida l'intero perimetro.");
         assertFalse(service.documentoApprovato(second));
@@ -119,7 +119,7 @@ class ApprovazioneAggregataIvaServiceTest {
         @SuppressWarnings("unchecked")
         List<Long> ids = (List<Long>) preview.get("documentoIds");
         service.approva(Map.of("dal", dal.toString(), "al", al.toString(), "documentoIds", ids,
-            "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.24", "motivo", "Test scadenza"));
+            "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.25", "motivo", "Test scadenza"));
         var mapper = new ObjectMapper();
         var root = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(first.getDatiEstratti());
         root.with("approvazioneAggregataIva").put("expiresAt", java.time.Instant.now().minusSeconds(10).toString());
@@ -132,10 +132,10 @@ class ApprovazioneAggregataIvaServiceTest {
         Map<String, Object> preview = service.anteprima(dal, al);
         assertThrows(ResponseStatusException.class, () -> service.approva(Map.of(
             "dal", dal.toString(), "al", al.toString(), "documentoIds", List.of(10L),
-            "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.24", "motivo", "Perimetro incompleto")));
+            "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.25", "motivo", "Perimetro incompleto")));
         assertThrows(ResponseStatusException.class, () -> service.approva(Map.of(
             "dal", dal.toString(), "al", al.toString(), "documentoIds", preview.get("documentoIds"),
-            "snapshotHash", "hash-obsoleto", "versioneContratto", "2026-12-27.24", "motivo", "Hash non valido")));
+            "snapshotHash", "hash-obsoleto", "versioneContratto", "2026-12-27.25", "motivo", "Hash non valido")));
     }
 
     @Test
@@ -144,7 +144,7 @@ class ApprovazioneAggregataIvaServiceTest {
         @SuppressWarnings("unchecked")
         List<Long> ids = (List<Long>) preview.get("documentoIds");
         Map<String, Object> approved = service.approva(Map.of("dal", dal.toString(), "al", al.toString(),
-            "documentoIds", ids, "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.24", "motivo", "Test"));
+            "documentoIds", ids, "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.25", "motivo", "Test"));
         service.revoca((String) approved.get("id"), "Revoca di collaudo");
         assertFalse(service.documentoApprovato(first));
         assertTrue(first.getDatiEstratti().contains("REVOCA"));
