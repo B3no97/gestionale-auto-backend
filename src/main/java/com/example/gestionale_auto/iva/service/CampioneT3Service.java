@@ -387,7 +387,7 @@ public class CampioneT3Service {
 
     private String descrizioniDocumento(DocumentoAmministrativo d,JsonNode root) {
         StringBuilder descriptions=new StringBuilder(Objects.toString(d.getDescrizione(),""));
-        String snapshot=primo(root,"descrizione","causale","tipoPratica","categoria");
+        String snapshot=primo(root,"descrizione","causale","tipoPratica");
         if(snapshot!=null)descriptions.append(' ').append(snapshot);
         List<JsonNode> lines=new ArrayList<>();raccogliDettaglioLinee(root,lines);
         for(JsonNode line:lines) {
@@ -426,7 +426,7 @@ public class CampioneT3Service {
         String role=ruolo(d,root);
         List<JsonNode> lines=new ArrayList<>();raccogliDettaglioLinee(root,lines);
         String descriptions=descrizioniDocumento(d,root);
-        String snapshotDescription=primo(root,"descrizione","causale","tipoPratica","categoria");
+        String snapshotDescription=primo(root,"descrizione","causale","tipoPratica");
         List<String> nature=raccogliRiepiloghi(root).stream().map(x->Objects.toString(valoreDiretto(x,"natura","Natura"),"")).toList();
         var economic=ClassificazioneEconomicaPreview.classificaDocumento(fornitoreDocumento(d,root),descriptions,nature);
         String context=contestoEconomico(d,root);
