@@ -164,7 +164,8 @@ public class CampioneT3Service {
             BigDecimal impostaRiepiloghi=BigDecimal.ZERO;
             if(riepiloghi.isEmpty()) {
                 BigDecimal imposta=d.getImposta()==null?BigDecimal.ZERO:d.getImposta();
-                if(imposta.compareTo(BigDecimal.ZERO)>0) {
+                if(imposta.compareTo(BigDecimal.ZERO)>0
+                        &&!Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto)) {
                     ivaDaVerificare=ivaDaVerificare.add(imposta);
                     riepilogoIncerto=true;
                     dettaglio.add(rigaDettaglio(id,d,0,"NON_DISPONIBILE",BigDecimal.ZERO,BigDecimal.ZERO,
@@ -202,7 +203,8 @@ public class CampioneT3Service {
                 impostaDichiarataDocumenti=impostaDichiarataDocumenti.add(dichiarata);
                 if(!Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto))
                     impostaDichiarataIvaRiconciliata=impostaDichiarataIvaRiconciliata.add(dichiarata);
-                if(dichiarata.subtract(impostaRiepiloghi).abs().compareTo(new BigDecimal("0.01"))>0) {
+                if(!Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto)
+                        &&dichiarata.subtract(impostaRiepiloghi).abs().compareTo(new BigDecimal("0.01"))>0) {
                     quadraturaDocumenti=false;
                     riepilogoIncerto=true;
                 }
@@ -216,7 +218,7 @@ public class CampioneT3Service {
             if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO)acquisti=acquisti.add(totale);
             else if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA)vendite=vendite.add(totale);
             if("RIPARAZIONE_MARGINE".equals(contesto)) {
-                BigDecimal margine=dettaglio.stream()
+                BigDecimal margine=dichiarata!=null?dichiarata:dettaglio.stream()
                     .filter(row -> Objects.equals(row.get("documentoId"),id))
                     .map(row -> parseDecimal(Objects.toString(row.get("imposta"),"")))
                     .filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add);
@@ -226,7 +228,7 @@ public class CampioneT3Service {
                     "importo",margine,"concorreTotaleIva",false,"fonte","RIEPILOGO_IVA_CANONICO"));
             }
             if("PRATICA_ACQUISTO".equals(contesto)) {
-                BigDecimal margine=dettaglio.stream()
+                BigDecimal margine=dichiarata!=null?dichiarata:dettaglio.stream()
                     .filter(row -> Objects.equals(row.get("documentoId"),id))
                     .map(row -> parseDecimal(Objects.toString(row.get("imposta"),"")))
                     .filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add);
