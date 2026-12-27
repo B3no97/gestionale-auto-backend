@@ -94,6 +94,7 @@ class IvaCollaudoTestE2EIntegrationTest {
         ReflectionTestUtils.setField(registrazioneService, "protocolli", protocolli);
         approvazioneAggregataService = new ApprovazioneAggregataIvaService(documenti, mapper);
         ReflectionTestUtils.setField(approvazioneAggregataService, "enabled", true);
+        ReflectionTestUtils.setField(approvazioneAggregataService, "isolated", true);
         ReflectionTestUtils.setField(registrazioneService, "approvazioneAggregataIvaService", approvazioneAggregataService);
 
         operazioniService = new OperazioniMargineIvaService(operazioniMargine, eventiMargine,
