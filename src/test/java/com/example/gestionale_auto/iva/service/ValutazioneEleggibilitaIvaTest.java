@@ -22,6 +22,17 @@ class ValutazioneEleggibilitaIvaTest {
                 false, false, 0, false, false, null)));
     }
 
+
+    @Test
+    void rigaIvaNullaBloccaSenzaGenerareEccezioneTecnica() {
+        var input = new ValutazioneEleggibilitaIva.Documento(2, 2, true, "ACQUISTO", "TD01",
+            false, false, false, false, false, false, "", false, false, false, true,
+            java.util.Arrays.asList((ValutazioneEleggibilitaIva.Riga) null));
+        var result = ValutazioneEleggibilitaIva.valuta(input);
+        assertFalse(result.eleggibileMassiva());
+        assertTrue(result.eccezioni().contains(ValutazioneEleggibilitaIva.Motivo.QUADRATURA));
+    }
+
     @Test
     void n5ConVeicoloProvenienzaEProvaEleggibileMaNonValidaRegistrazione() {
         var result = ValutazioneEleggibilitaIva.valuta(documento(true, true, true));
