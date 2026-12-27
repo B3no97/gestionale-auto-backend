@@ -39,8 +39,14 @@ class CampioneT3ParserPipelineIntegrationTest {
         return d;
     }
 
+    private String escape(String value) {
+        return value.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;");
+    }
+
     private String xml(String description,String supplier,String customer,String taxable,String tax,
             String total,String nature,boolean summary) {
+        description=escape(description); supplier=escape(supplier); customer=escape(customer);
+        nature=nature==null?null:escape(nature);
         String summaryXml=summary?"<DatiRiepilogo><AliquotaIVA>"+(nature==null?"22.00":"0.00")+
             "</AliquotaIVA>"+(nature==null?"":"<Natura>"+nature+"</Natura>")+
             "<ImponibileImporto>"+taxable+"</ImponibileImporto><Imposta>"+tax+"</Imposta></DatiRiepilogo>":"";
