@@ -1,16 +1,52 @@
 package com.example.gestionale_auto.iva.service;
 
-import java.util.LinkedHashSet;
-import java.util.Locale;
-import java.util.Set;
-import java.util.List;
-import java.util.TreeSet;
-import com.example.gestionale_auto.iva.model.RegolaClassificazioneIva;
 import java.text.Normalizer;
+import java.util.*;
+import com.example.gestionale_auto.iva.model.RegolaClassificazioneIva;
 
-/** Deterministic economic-category recognition, independent from VAT treatment and deductibility. */
+/**
+ * Classificazione economica primaria a livello documento.
+ * La Natura/aliquota IVA non determina la categoria economica: resta un dato fiscale
+ * separato, attribuito ai riepiloghi e alle righe XML.
+ */
 public final class ClassificazioneEconomicaPreview {
     private ClassificazioneEconomicaPreview() {}
+
+    public record EsitoDocumento(String categoria, boolean conflitto, String motivazione) {}
+
+    private record PatternCategoria(String categoria, int priorita, List<String> pattern) {}
+
+    private static final List<PatternCategoria> DIZIONARIO = List.of(
+        // Identità del fornitore e descrittori specifici hanno precedenza sui termini generici.
+        new PatternCategoria("PRATICHE_TRASFERIMENTO", 100, List.of(
+            "AGENZIA PRATICHE", "PRATICHE AUTO", "PRATICA AUTO", "PRA", "PUBBLICO REGISTRO AUTOMOBILISTICO",
+            "MOTORIZZAZIONE", "VOLTURA", "TRASFERIMENTO PROPRIETA", "PASSAGGIO DI PROPRIETA",
+            "PASSAGGIO PROPRIETA", "DIRITTI PRA", "DIRITTI MOTORIZZAZIONE")),
+        new PatternCategoria("RICAMBI_RIPARAZIONI", 95, List.of(
+            "RICAMBI", "RICAMBIO", "RICAMBIO AUTO", "OFFICINA", "AUTORICAMBI", "RIPARAZIONE AUTO",
+            "MANODOPERA", "PNEUMATICI", "GOMMISTA", "CARROZZERIA", "TAGLIANDO")),
+        new PatternCategoria("PUBBLICITA_SUBITO", 100, List.of(
+            "SUBITO", "PUBBLICITA", "INSERZIONI", "ANNUNCI ONLINE", "ANNUNCIO", "PROMOZIONE ANNUNCI")),
+        new PatternCategoria("COMMERCIALISTA", 100, List.of(
+            "COMMERCIALISTA", "CONSULENZA FISCALE", "CONSULENZA TRIBUTARIA", "TENUTA CONTABILITA",
+            "CASSA PREVIDENZIALE", "CONTRIBUTO CASSA", "SERVIZI CONTABILI")),
+        new PatternCategoria("STAMPANTE", 100, List.of(
+            "STAMPANTE", "TONER", "CARTUCCIA", "CARTUCCE", "FUSORE STAMPANTE", "TAMBURO STAMPANTE")),
+        new PatternCategoria("LAVAGGI_CARD", 100, List.of(
+            "AUTOLAVAGGIO", "LAVAGGIO AUTO", "LAVAGGI", "CARD LAVAGGIO", "VOUCHER LAVAGGIO")),
+        new PatternCategoria("PASTO", 100, List.of(
+            "RISTORANTE", "RISTORAZIONE", "BAR", "PASTO", "PRANZO", "CENA", "SOMMINISTRAZIONE ALIMENTI")),
+        new PatternCategoria("CARBURANTE", 90, List.of(
+            "CARBURANTE", "BENZINA", "GASOLIO", "DIESEL", "GPL", "METANO")),
+        new PatternCategoria("RICAMBI_RIPARAZIONI", 110, List.of(
+            "ADDITIVO", "ADBLUE", "UREA", "LUBRIFICANTE", "OLIO MOTORE", "LIQUIDO REFRIGERANTE",
+            "MATERIALI VEICOLO", "MATERIALI OFFICINA", "CONSUMABILI AUTO")),
+        new PatternCategoria("PRATICHE_TRASFERIMENTO", 70, List.of(
+            "DIRITTI AGENZIA", "PRESTAZIONE AGENZIA", "PRATICHE AMMINISTRATIVE AUTO")),
+        new PatternCategoria("VEICOLO_NON_N5", 75, List.of(
+            "ACQUISTO VEICOLO", "VENDITA VEICOLO", "AUTOVETTURA USATA", "AUTOCARRO USATO")),
+        new PatternCategoria("SPESE_ACCESSORIE", 50, List.of("TRASPORTO DOCUMENTI", "SPESE ACCESSORIE"))
+    );
 
     public static String normalizzaDescrizione(String value) {
         if (value == null) return "";
@@ -22,35 +58,52 @@ public final class ClassificazioneEconomicaPreview {
         return value == null ? "" : value.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
     }
 
-    public static String categoria(String natura, String descrizioni) {
-        String n = normalizzaDescrizione(natura);
-        String d = normalizzaDescrizione(descrizioni);
-        if ("N5".equals(n)) return "VEICOLO_N5";
+    /**
+     * Classifica l'intero documento su fornitore + insieme delle descrizioni.
+     * Le Nature N1/N4/N2/N3/N6 non spostano mai la categoria; N5 è categoria primaria
+     * solo quando tutti i riepiloghi/righe fiscali del documento sono N5.
+     */
+    public static EsitoDocumento classificaDocumento(String fornitore, String descrizioni, Collection<String> nature) {
+        String supplier = normalizzaDescrizione(fornitore);
+        String descriptions = normalizzaDescrizione(descrizioni);
+        String all = (supplier + " " + descriptions).trim();
+        Set<String> normalizedNature = new HashSet<>();
+        if (nature != null) for (String n : nature) {
+            String value = normalizzaDescrizione(n);
+            if (!value.isBlank()) normalizedNature.add(value);
+        }
+        if (!normalizedNature.isEmpty() && normalizedNature.stream().allMatch("N5"::equals))
+            return new EsitoDocumento("VEICOLO_N5", false, "Tutti i riepiloghi del documento hanno Natura N5.");
 
-        // Specific exclusions must precede generic fuel tokens.
-        if (contiene(d, "ADDITIVO", "ADBLUE", "UREA", "LUBRIFICANTE", "OLIO MOTORE", "LIQUIDO REFRIGERANTE"))
-            return "MATERIALI_CONSUMO";
-        if (contiene(d, "RICAMB", "RIPARAZ", "MANODOPERA", "OFFICINA", "PNEUMATIC", "CARROZZER", "TAGLIANDO"))
-            return "RIPARAZIONI";
-        if (contiene(d, "PASSAGGIO DI PROPRIETA", "PASSAGGIO PROPRIETA", "PRATICHE AUTO",
-                "PRATICA AUTO", "PRATICA TRASFERIMENTO", "AGENZIA PRATICHE", "DIRITTI MOTORIZZAZIONE",
-                "DIRITTI PRA", "TRASFERIMENTO PROPRIETA"))
-            return "PRATICHE_TRASFERIMENTO";
-        if (contiene(d, "AGENZIA", "PROVVIG", "COMMISSION", "SPESE ACCESSORIE", "TRASPORTO"))
-            return "SPESE_ACCESSORIE";
-        if (contiene(d, "SUBITO", "PUBBLICITA", "INSERZION", "ANNUNCIO")) return "PUBBLICITA_SUBITO";
-        if (contiene(d, "STAMPANTE", "TONER", "CARTA STAMP", "CARTUCCIA", "CARTUCCE")) return "STAMPANTE";
-        if (contiene(d, "COMMERCIALISTA", "CONSULENZA CONTABILE", "TENUTA CONTABIL")) return "COMMERCIALISTA";
-        if (contiene(d, "LAVAGG", "AUTOLAVAGG", "CARD LAVAGG", "VOUCHER LAVAGG")) return "LAVAGGI_CARD";
-        if (contiene(d, "CARBURANTE", "BENZINA", "GASOLIO", "DIESEL", "GPL", "METANO")) return "CARBURANTE";
-        if (contiene(d, "PASTO", "RISTORANTE", "BAR", "PRANZO", "CENA")) return "PASTO";
-        if (contiene(d, "AUTOVETTURA", "AUTOCARRO", "AUTOMOBILE", "VEICOLO USATO",
-                "ACQUISTO VEICOLO", "VENDITA VEICOLO")) return "VEICOLO_NON_N5";
-        if (d.isBlank()) return "SERVIZI_GENERALI_DA_VERIFICARE";
-        return "ALTRI_SERVIZI_GENERALI";
+        Map<String,Integer> scores = new TreeMap<>();
+        for (PatternCategoria rule : DIZIONARIO) {
+            boolean supplierMatch = containsAny(supplier, rule.pattern());
+            boolean descriptionMatch = containsAny(descriptions, rule.pattern());
+            if (supplierMatch) scores.merge(rule.categoria(), rule.priorita() + 20, Math::max);
+            if (descriptionMatch) scores.merge(rule.categoria(), rule.priorita(), Math::max);
+        }
+        if (scores.isEmpty()) {
+            if (all.isBlank()) return new EsitoDocumento("SERVIZI_GENERALI_DA_VERIFICARE", false,
+                "Fornitore e descrizioni non disponibili.");
+            return new EsitoDocumento("ALTRI_SERVIZI_GENERALI", false,
+                "Nessun pattern specifico riconosciuto; categoria generale provvisoria.");
+        }
+        int max = scores.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        List<String> winners = scores.entrySet().stream().filter(e -> e.getValue() == max)
+            .map(Map.Entry::getKey).toList();
+        if (winners.size() != 1) return new EsitoDocumento("CONFLITTO_CLASSIFICAZIONE", true,
+            "Pattern economici discordanti con pari priorità: " + String.join(", ", winners)
+                + ". Necessaria verifica manuale; nessuna categoria primaria assegnata.");
+        return new EsitoDocumento(winners.get(0), false,
+            "Categoria assegnata a livello documento da identità fornitore e insieme delle descrizioni; priorità " + max + ".");
     }
 
-    /** Returns an economic category only when active approved rule patterns agree unambiguously. */
+    /** Compatibilità per i chiamanti legacy: la classificazione usa comunque il contesto aggregato fornito. */
+    public static String categoria(String natura, String descrizioni) {
+        return classificaDocumento("", descrizioni, natura == null ? List.of() : List.of(natura)).categoria();
+    }
+
+    /** Regole approvate: applicate una sola volta sul documento, mai su singole righe. */
     public static String categoriaDaRegole(List<RegolaClassificazioneIva> regole, String piva,
             String direzione, String natura, String descrizione) {
         if (regole == null || regole.isEmpty()) return null;
@@ -61,17 +114,20 @@ public final class ClassificazioneEconomicaPreview {
             if (rule.getStato() != RegolaClassificazioneIva.Stato.ATTIVA) continue;
             String rulePiva = normalizzaPartitaIva(rule.getPivaFornitore());
             if (!rulePiva.isBlank() && !rulePiva.equals(pivaNorm)) continue;
-            if (rule.getDirezione() != null && !rule.getDirezione().isBlank() && !rule.getDirezione().equalsIgnoreCase(direzione)) continue;
-            if (rule.getNatura() != null && !rule.getNatura().isBlank() && !rule.getNatura().equalsIgnoreCase(java.util.Objects.toString(natura, ""))) continue;
+            if (rule.getDirezione() != null && !rule.getDirezione().isBlank()
+                    && !rule.getDirezione().equalsIgnoreCase(direzione)) continue;
+            if (rule.getNatura() != null && !rule.getNatura().isBlank()
+                    && !rule.getNatura().equalsIgnoreCase(Objects.toString(natura, ""))) continue;
             String pattern = normalizzaDescrizione(rule.getDescrizioneContiene());
             if (pattern.isBlank() || !descNorm.contains(pattern)) continue;
-            String classification = java.util.Objects.toString(rule.getClassificazione(), "").toUpperCase(Locale.ROOT);
-            if (classification.contains("RIPARAZIONE")) matches.add("RIPARAZIONI");
-            else if (classification.contains("ACCESSORIA") || classification.contains("TRASFER")) matches.add("PRATICHE_TRASFERIMENTO");
+            String classification = Objects.toString(rule.getClassificazione(), "").toUpperCase(Locale.ROOT);
+            if (classification.contains("RIPARAZIONE") || classification.contains("RICAMB")) matches.add("RICAMBI_RIPARAZIONI");
+            else if (classification.contains("ACCESSORIA") || classification.contains("TRASFER") || classification.contains("PRATIC")) matches.add("PRATICHE_TRASFERIMENTO");
             else if (classification.contains("ACQUISTO_VEICOLO") || classification.contains("VENDITA_VEICOLO")) matches.add("VEICOLO_NON_N5");
         }
         return matches.size() == 1 ? matches.iterator().next() : null;
     }
+
     public static String tipologiaSpeciale(String tipoDocumentoXml, String natura) {
         String td = normalizzaDescrizione(tipoDocumentoXml);
         String n = natura == null ? "" : natura.trim().toUpperCase(Locale.ROOT).replace(',', '.');
@@ -88,12 +144,17 @@ public final class ClassificazioneEconomicaPreview {
     public static String certezza(String categoria, String descrizioni) {
         if ("VEICOLO_N5".equals(categoria)) return "PROPOSTA_N5_DA_PROVARE";
         if ("SERVIZI_GENERALI_DA_VERIFICARE".equals(categoria)
-                || "ALTRI_SERVIZI_GENERALI".equals(categoria)) return "BASSA";
+                || "ALTRI_SERVIZI_GENERALI".equals(categoria)
+                || "CONFLITTO_CLASSIFICAZIONE".equals(categoria)) return "BASSA";
         return descrizioni == null || descrizioni.isBlank() ? "BASSA" : "MEDIA";
     }
 
-    private static boolean contiene(String testo, String... parole) {
-        for (String parola : parole) if (testo.contains(parola)) return true;
+    private static boolean containsAny(String text, List<String> patterns) {
+        String padded = " " + text + " ";
+        for (String pattern : patterns) {
+            String normalized = normalizzaDescrizione(pattern);
+            if (normalized.length() <= 3 ? padded.contains(" " + normalized + " ") : text.contains(normalized)) return true;
+        }
         return false;
     }
 }

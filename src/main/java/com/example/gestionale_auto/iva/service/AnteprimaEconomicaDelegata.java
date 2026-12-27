@@ -146,7 +146,7 @@ public final class AnteprimaEconomicaDelegata {
         totals.put("creditoSospeso", sommaGruppiEffetto(groups, "CREDITO_SOSPESO", impostaCompleta));
         totals.put("creditoConfermato", BigDecimal.ZERO.setScale(2));
         Map<String,Object> result = new LinkedHashMap<>();
-        result.put("versioneMotore", "Q3-DELEGATO-6");
+        result.put("versioneMotore", "Q3-DELEGATO-7");
         result.put("soloAnteprima", true);
         result.put("applicato", false);
         result.put("validazioneFiscaleEseguita", false);
@@ -172,7 +172,9 @@ public final class AnteprimaEconomicaDelegata {
         String desc = norm(r.descrizione());
         String nature = norm(r.natura());
         String category = norm(r.categoria());
-        if ("N5".equals(nature) || category.contains("VEICOLO_N5")) {
+        if (category.contains("CONFLITTO_CLASSIFICAZIONE")) return exception("CLASSIFICAZIONE_DOCUMENTO_IN_CONFLITTO",
+            "Pattern economici discordanti a livello documento: classificazione primaria sospesa e verifica manuale richiesta.");
+        if (category.contains("VEICOLO_N5")) {
             boolean evidence = r.veicoloUnivoco() && r.provenienzaVerificata() && r.mancataDetrazioneDocumentata();
             return new Esito("VEICOLI_N5", "VEICOLO_MARGINE_GLOBALE",
                 "MARGINE_GLOBALE_COSTO_LORDO_PROPOSTO", "NON_DETRAIBILE_PROPOSTO",
@@ -180,6 +182,11 @@ public final class AnteprimaEconomicaDelegata {
                 evidence ? null : "Documentare identità veicolo, provenienza e mancata detrazione; non associare automaticamente al margine.");
         }
         if (category.contains("RIPAR") || has(desc,"RICAMB","RIPAR","OFFICINA","MANODOPERA","PNEUMATIC","CARROZZER","TAGLIANDO")) {
+            if ("N1".equals(nature) || "N4".equals(nature))
+                return new Esito("RICAMBI_RIPARAZIONI", "NATURA_"+nature,
+                    "NEUTRO_NON_DETRAIBILE_DA_SOLO", "NEUTRA", "NESSUN_CREDITO_IVA_PREVISTO",
+                    "Categoria economica ricambi/riparazioni mantenuta; Natura "+nature+" non sposta il documento né determina detraibilità.",
+                    "Verificare il collegamento al veicolo e il trattamento fiscale senza riclassificare il documento.");
             boolean linked = r.collegamentoStockUnivoco();
             return new Esito("RICAMBI_RIPARAZIONI", linked ? "COLLEGAMENTO_STOCK_UNIVOCO" : "COLLEGAMENTO_NON_PROVATO",
                 linked ? "MARGINE_GLOBALE_CONDIZIONATO" : "ECCEZIONE_DA_VERIFICARE",
@@ -187,7 +194,7 @@ public final class AnteprimaEconomicaDelegata {
                 "Costo lordo; accessorio al margine solo con collegamento univoco a veicolo in stock destinato al margine.",
                 linked ? null : "Collegamento univoco al veicolo di stock non documentato: eccezione, niente credito automatico.");
         }
-        if (category.contains("TRASFER") || category.contains("ACCESSOR") || category.contains("PRATIC") || has(desc,"PASSAGGIO DI PROPRIETA","PASSAGGIO PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE","TRASFERIMENTO","AGENZIA")) {
+        if (category.contains("TRASFER") || category.contains("PRATIC") || has(desc,"PASSAGGIO DI PROPRIETA","PASSAGGIO PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE","TRASFERIMENTO","AGENZIA")) {
             String transferRole = has(desc,"AGENZIA","DIRITTI AGENZIA","PRESTAZIONE AGENZIA") ? "AGENZIA_ORDINARIA"
                 : has(desc,"ACQUISTO","VEICOLO IN INGRESSO","INTESTAZIONE M&C","INTESTATO M&C") ? "ACCESSORIO_ACQUISTO_MARGINE"
                 : has(desc,"VENDITA","CLIENTE","VEICOLO IN USCITA") ? "PRATICA_VENDITA_CLIENTE" : "RUOLO_NON_DISAMBIGUATO";
@@ -220,6 +227,14 @@ public final class AnteprimaEconomicaDelegata {
                 "Pratica trasferimento non attribuita automaticamente a acquisto, vendita o prestazione agenzia.",
                 "Identificare intestatario, fase acquisto/vendita e natura dell'eventuale prestazione agenzia.");
         }
+        if ("N5".equals(nature)) {
+            String retained = categoriaEconomicaRiconosciuta(category, desc);
+            if (retained == null) retained = category;
+            return new Esito(retained, "NATURA_N5", "NEUTRO_NON_DETRAIBILE_DA_SOLO",
+                "NEUTRA", "NESSUN_CREDITO_IVA_PREVISTO",
+                "Natura N5 rilevata su una componente del documento: mantenuta la categoria economica primaria del documento.",
+                "Verificare il collegamento al veicolo e la coerenza complessiva del documento.");
+        }
         if ("N1".equals(nature) || "N4".equals(nature)) {
             String recognizedCategory = categoriaEconomicaRiconosciuta(category, desc);
             if (recognizedCategory != null) {
@@ -249,6 +264,10 @@ public final class AnteprimaEconomicaDelegata {
             return exception("CARBURANTE","Uso e inerenza da qualificare; nessuna detrazione integrale automatica.");
         if (category.contains("PAST") || has(desc,"PASTO","RISTORANTE","BAR","PRANZO","CENA"))
             return exception("PASTO","Verificare natura della spesa, inerenza e limiti applicabili; nessuna detrazione integrale automatica.");
+        if (category.contains("SPESE_ACCESSORIE"))
+            return exception("SPESE_ACCESSORIE","Spesa accessoria non ricondotta a una categoria specifica: verificare documento e inerenza.");
+        if (category.contains("VEICOLO_NON_N5"))
+            return exception("VEICOLO_NON_N5","Documento relativo a veicolo non N5: verificare natura e collegamento prima del trattamento fiscale.");
         return new Esito(category.contains("SERVIZI_GENERALI") || category.contains("ALTRI_SERVIZI")
                 ? "ALTRI_SERVIZI_GENERALI" : "DA_CLASSIFICARE",
             "NON_DISAMBIGUATO","ECCEZIONE_DA_VERIFICARE","NON_DETERMINATA",
@@ -259,8 +278,8 @@ public final class AnteprimaEconomicaDelegata {
     private static String categoriaEconomicaRiconosciuta(String category, String description) {
         // Category recognition remains independent from the neutral VAT nature.
         // Additives/lubricants must win over generic fuel wording.
-        if (category.contains("MATERIALI") || has(description,"ADDITIVO","ADBLUE","UREA","LUBRIFICANTE","OLIO MOTORE","LIQUIDO REFRIGERANTE"))
-            return "MATERIALI_CONSUMO";
+        if (category.contains("MATERIALI") || category.contains("RIPAR") || has(description,"ADDITIVO","ADBLUE","UREA","LUBRIFICANTE","OLIO MOTORE","LIQUIDO REFRIGERANTE","RICAMB","OFFICINA","PNEUMATIC","MANODOPERA"))
+            return "RICAMBI_RIPARAZIONI";
         if (category.contains("PUBBLIC") || has(description,"SUBITO","PUBBLICIT","INSERZION","ANNUNCIO"))
             return "PUBBLICITA_SUBITO";
         if (category.contains("STAMP") || has(description,"STAMPANTE","TONER","CARTA STAMP","CARTUCCIA","CARTUCCE"))
@@ -273,6 +292,8 @@ public final class AnteprimaEconomicaDelegata {
             return "CARBURANTE";
         if (category.contains("PAST") || has(description,"PASTO","RISTORANTE","BAR","PRANZO","CENA"))
             return "PASTO";
+        if (category.contains("SPESE_ACCESSORIE")) return "SPESE_ACCESSORIE";
+        if (category.contains("VEICOLO_NON_N5")) return "VEICOLO_NON_N5";
         if (category.contains("ALTRI_SERVIZI") || category.contains("SERVIZI_GENERALI"))
             return "ALTRI_SERVIZI_GENERALI";
         return null;

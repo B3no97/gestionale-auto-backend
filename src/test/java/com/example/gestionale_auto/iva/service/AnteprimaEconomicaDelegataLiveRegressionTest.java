@@ -80,7 +80,7 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         List<Map<String,Object>> groups = (List<Map<String,Object>>) preview.get("gruppi");
         Map<String,Integer> docsByCategory = (Map<String,Integer>) totals.get("documentiPerCategoria");
 
-        assertEquals("Q3-DELEGATO-6", preview.get("versioneMotore"));
+        assertEquals("Q3-DELEGATO-7", preview.get("versioneMotore"));
         assertEquals(50, ((Number) totals.get("documentiDistinti")).intValue());
         assertEquals(50, ((Number) totals.get("documenti")).intValue());
         assertEquals(66, ((Number) totals.get("riepiloghiIva")).intValue());
