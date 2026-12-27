@@ -25,6 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
@@ -330,6 +332,11 @@ public class RevisioneIvaService {
                 || request.aliquotaMargine() == null || request.aliquotaMargine().signum() <= 0
                 || request.aliquotaMargine().compareTo(new BigDecimal("100")) >= 0
                 || request.motivo() == null || request.motivo().isBlank()
+                || request.tipologiaCedente() == null || !Set.of("PRIVATO", "RIVENDITORE_MARGINE",
+                    "FRANCHIGIA_UE", "ESENTE_NON_DETRAIBILITA", "ALTRO").contains(request.tipologiaCedente())
+                || !Boolean.TRUE.equals(request.provenienzaVerificata())
+                || !Boolean.TRUE.equals(request.mancataDetrazioneDocumentata())
+                || request.riferimentoProva() == null || request.riferimentoProva().isBlank()
                 || !Set.of("ACQUISTO", "VENDITA").contains(direction)
                 || !Set.of("TD01", "TD24", "TD25").contains(tipoDocumentoXml)
                 || (documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
@@ -355,6 +362,10 @@ public class RevisioneIvaService {
         validated.put("utente", utenteCorrente());
         validated.put("data", Instant.now().toString());
         validated.put("motivo", request.motivo());
+        validated.put("tipologiaCedente", request.tipologiaCedente());
+        validated.put("provenienzaVerificata", request.provenienzaVerificata());
+        validated.put("mancataDetrazioneDocumentata", request.mancataDetrazioneDocumentata());
+        validated.put("riferimentoProva", request.riferimentoProva());
         root.set("prevalidazioneMargineN5", validated);
         ArrayNode audit = root.withArray("auditRevisioneIva");
         ObjectNode event = mapper.createObjectNode();
@@ -362,6 +373,10 @@ public class RevisioneIvaService {
         event.put("data", Instant.now().toString());
         event.put("azione", "PREVALIDAZIONE_N5_MARGINE");
         event.put("motivo", request.motivo());
+        event.put("tipologiaCedente", request.tipologiaCedente());
+        event.put("riferimentoProva", request.riferimentoProva());
+        event.put("provenienzaVerificata", request.provenienzaVerificata());
+        event.put("mancataDetrazioneDocumentata", request.mancataDetrazioneDocumentata());
         if (!previous.isMissingNode() && !previous.isNull()) event.set("prima", previous.deepCopy());
         event.set("dopo", validated.deepCopy());
         audit.add(event);
@@ -372,87 +387,247 @@ public class RevisioneIvaService {
             "nota", "Prevalidazione N5 salvata con audit; non è una conferma IVA e non alimenta registri o liquidazioni.");
     }
 
-    @Transactional
-    public Map<String, Object> confermaMassiva(RevisioneIvaMassivaRequest request) {
+    @Transactional(readOnly = true)
+    public Map<String, Object> anteprimaConfermaMassiva(RevisioneIvaMassivaRequest request) {
+        validaRichiestaMassiva(request);
+        List<DocumentoAmministrativo> selected = new ArrayList<>();
+        List<Map<String, Object>> eleggibili = new ArrayList<>();
+        List<Map<String, Object>> esclusi = new ArrayList<>();
+        Map<String, Map<String, Object>> groups = new TreeMap<>();
+        int rowsCount = 0;
+        for (Long id : request.documentoIds()) {
+            DocumentoAmministrativo d = documenti.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento #" + id + " non trovato."));
+            selected.add(d);
+            if (d.getDataDocumento().isBefore(request.dal()) || d.getDataDocumento().isAfter(request.al())) {
+                esclusi.add(Map.of("documentoId", id, "motivi", List.of("FUORI_PERIODO")));
+                continue;
+            }
+            ObjectNode root = snapshot(d.getDatiEstratti());
+            if (d.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO
+                    || "CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
+                esclusi.add(Map.of("documentoId", id, "motivi", List.of("GIA_CONFERMATO_O_ARCHIVIATO")));
+                continue;
+            }
+            Map<String, Object> assessment = valutazioneEleggibilita(d, root, righeIvaDocumento(root), root.path("revisioneIva"));
+            if (Boolean.TRUE.equals(assessment.get("eleggibileMassiva"))) {
+                eleggibili.add(Map.of("documentoId", id, "numeroDocumento", Objects.toString(d.getNumeroDocumento(), ""),
+                    "righe", righeIvaDocumento(root).size(), "esito", assessment.get("statoEleggibilita")));
+                JsonNode rows = righeIvaDocumento(root);
+                String direction = direzioneDocumento(d, root);
+                for (JsonNode row : rows) {
+                    rowsCount++;
+                    String key = direction + " | " + Objects.toString(row.path("aliquotaIva").asText(null), "—")
+                        + " | " + Objects.toString(row.path("natura").asText(null), "—")
+                        + " | REGIME_MARGINE";
+                    Map<String, Object> group = groups.computeIfAbsent(key, ignored -> {
+                        Map<String, Object> value = new LinkedHashMap<>();
+                        value.put("chiave", key); value.put("documenti", new LinkedHashSet<Long>());
+                        value.put("righe", 0); value.put("imponibile", ZERO); value.put("imposta", ZERO);
+                        return value;
+                    });
+                    @SuppressWarnings("unchecked")
+                    Set<Long> groupDocuments = (Set<Long>) group.get("documenti");
+                    groupDocuments.add(id);
+                    group.put("righe", ((Integer) group.get("righe")) + 1);
+                    group.put("imponibile", ((BigDecimal) group.get("imponibile")).add(nvl(dec(row.path("imponibile")))));
+                    group.put("imposta", ((BigDecimal) group.get("imposta")).add(nvl(dec(row.path("imposta")))));
+                }
+            } else {
+                @SuppressWarnings("unchecked")
+                List<String> reasons = (List<String>) assessment.getOrDefault("eccezioniEleggibilita", List.of("STATO_NON_ELEGGIBILE"));
+                esclusi.add(Map.of("documentoId", id, "motivi", reasons));
+            }
+        }
+        String token = tokenMassiva(request, selected);
+        List<Map<String, Object>> grouped = groups.values().stream().map(group -> {
+            Map<String, Object> value = new LinkedHashMap<>(group);
+            value.put("documenti", ((Set<?>) group.get("documenti")).size());
+            return value;
+        }).toList();
+        Map<String, Object> previewResult = new LinkedHashMap<>();
+        previewResult.put("dal", request.dal());
+        previewResult.put("al", request.al());
+        previewResult.put("documentiSelezionati", selected.size());
+        previewResult.put("documentiEleggibili", eleggibili.size());
+        previewResult.put("documentiEsclusi", esclusi.size());
+        previewResult.put("righeEleggibili", rowsCount);
+        previewResult.put("eleggibili", eleggibili);
+        previewResult.put("esclusi", esclusi);
+        previewResult.put("gruppi", grouped);
+        previewResult.put("previewToken", token);
+        previewResult.put("tokenScadeConQualsiasiModifica", true);
+        previewResult.put("effettiPrevisti", "Solo conferma classificazione nello snapshot amministrativo; nessuna registrazione IVA validata, registro, liquidazione, F24 o prima nota.");
+        return previewResult;
+    }
+
+    private void validaRichiestaMassiva(RevisioneIvaMassivaRequest request) {
         if (request == null || request.dal() == null || request.al() == null || request.dal().isAfter(request.al())
                 || request.documentoIds() == null || request.documentoIds().isEmpty()
                 || request.documentoIds().size() > 5 || request.documentoIds().stream().anyMatch(Objects::isNull)
                 || new HashSet<>(request.documentoIds()).size() != request.documentoIds().size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "La conferma massiva accetta da 1 a 5 documenti per blocco.");
+                "La conferma massiva accetta da 1 a 5 documenti distinti per blocco.");
         }
-        List<Map<String, Object>> esiti = new ArrayList<>();
-        int confermati = 0, bloccati = 0;
-        for (Long id : request.documentoIds()) {
-            try {
-                DocumentoAmministrativo d = carica(id);
-                if (d.getDataDocumento().isBefore(request.dal()) || d.getDataDocumento().isAfter(request.al())) {
-                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Documento fuori dal periodo selezionato.");
-                }
-                ObjectNode root = snapshot(d.getDatiEstratti());
-                if (!quadraturaSnapshotOk(root)) throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Quadratura XML non validata/versione parser obsoleta: rianalizzare e correggere prima della conferma massiva.");
-                if ("CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
-                    esiti.add(Map.of("documentoId", id, "esito", "GIA_CONFERMATO",
-                        "motivo", "Revisione N5 già confermata: nessuna seconda scrittura o duplicazione audit."));
-                    continue;
-                }
-                JsonNode riepiloghi = righeIvaDocumento(root);
-                String direction = direzioneDocumento(d, root);
-                boolean candidate = "ACQUISTO".equals(direction) || "VENDITA".equals(direction);
-                candidate = candidate && riepiloghi.isArray() && !riepiloghi.isEmpty()
-                    && (d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
-                        || d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
-                List<RigaRevisioneIvaRequest> rows = new ArrayList<>();
-                JsonNode prevalidation = root.path("prevalidazioneMargineN5");
-                String vehicleId = prevalidation.path("veicoloId").asText(root.path("campiDocumento").path("veicoloId").asText(""));
-                BigDecimal marginRate = dec(prevalidation.path("aliquotaMargine"));
-                if (marginRate == null) marginRate = dec(root.path("campiDocumento").path("aliquotaMargine"));
-                boolean eligibilityDocumented = prevalidation.path("ammessaAlMargine").asBoolean(
-                    root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false));
-                String reason = prevalidation.path("motivo").asText("");
-                if (candidate) {
-                    int n = 0;
-                    for (JsonNode original : riepiloghi) {
-                        n++;
-                        String nature = original.path("natura").asText("");
-                        BigDecimal taxable = dec(original.path("imponibile"));
-                        BigDecimal tax = dec(original.path("imposta"));
-                        String exigibility = original.path("esigibilitaIva").asText("I");
-                        boolean n5 = "N5".equalsIgnoreCase(nature);
-                        // Massiva esclusivamente per N5 già prevalidati da Simone: mai inferire l'ammissibilità dal solo codice.
-                        if (!n5 || !eligibilityDocumented || reason.isBlank() || taxable == null || tax == null || tax.signum() != 0
-                                || !("I".equalsIgnoreCase(exigibility)) || vehicleId.isBlank()
-                                || marginRate == null || marginRate.signum() <= 0 || marginRate.compareTo(new BigDecimal("100")) >= 0) {
-                            candidate = false;
-                            break;
-                        }
-                        String classification = "VENDITA".equals(direction)
-                            ? "VENDITA_VEICOLO_MARGINE" : "ACQUISTO_VEICOLO_MARGINE";
-                        rows.add(new RigaRevisioneIvaRequest(n, "REGIME_MARGINE", taxable, tax,
-                            "ACQUISTO".equals(direction) ? ZERO : null,
-                            null, classification, true, null, vehicleId, marginRate, null));
-                    }
-                }
-                if (!candidate) {
-                    bloccati++;
-                    esiti.add(Map.of("documentoId", id, "esito", "BLOCCATO",
-                        "motivo", "La conferma massiva è riservata a fatture N5 coerenti, con direzione certa, veicolo e aliquota margine già presenti nello snapshot. Tutte le altre fatture richiedono scelta manuale di Simone."));
-                    continue;
-                }
-                conferma(id, new RevisioneIvaDocumentoRequest(direction, "Prevalidazione N5: " + reason, rows));
-                confermati++;
-                esiti.add(Map.of("documentoId", id, "esito", "CONFERMATO_STAGING",
-                    "motivo", "N5 coerente con veicolo e aliquota margine già documentati. Nessuna liquidazione alimentata."));
-            } catch (RuntimeException e) {
-                bloccati++;
-                esiti.add(Map.of("documentoId", id, "esito", "BLOCCATO",
-                    "motivo", e.getMessage() == null ? "Errore durante la revisione." : e.getMessage()));
+    }
+
+    private String tokenMassiva(RevisioneIvaMassivaRequest request, List<DocumentoAmministrativo> documents) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            StringBuilder snapshot = new StringBuilder("PARSER=2|RULE_ENGINE=1|").append(request.dal()).append('|').append(request.al());
+            for (int i = 0; i < documents.size(); i++) {
+                DocumentoAmministrativo d = documents.get(i);
+                snapshot.append('|').append(request.documentoIds().get(i)).append('|')
+                    .append(d.getStato()).append('|').append(d.getDataDocumento()).append('|')
+                    .append(Objects.toString(d.getDatiEstratti(), ""));
             }
+            return HexFormat.of().formatHex(digest.digest(snapshot.toString().getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 non disponibile", e);
+        }
+    }
+
+    @Transactional
+    public Map<String, Object> confermaMassiva(RevisioneIvaMassivaRequest request) {
+        validaRichiestaMassiva(request);
+        if (request.previewToken() == null || !request.previewToken().matches("[a-f0-9]{64}")
+                || request.operazioneId() == null || request.operazioneId().isBlank()
+                || request.operazioneId().length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Esecuzione massiva: previewToken valido e operazioneId sono obbligatori.");
+        }
+        List<DocumentoAmministrativo> lockedDocuments = new ArrayList<>();
+        boolean allAlreadyExecuted = true;
+        for (Long id : request.documentoIds()) {
+            DocumentoAmministrativo locked = documenti.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento #" + id + " non trovato."));
+            lockedDocuments.add(locked);
+            ObjectNode snapshot = snapshot(locked.getDatiEstratti());
+            boolean sameOperation = "CONFERMATA_STAGING".equals(snapshot.path("revisioneIva").path("stato").asText())
+                && request.operazioneId().equals(snapshot.path("revisioneIva").path("operazioneId").asText());
+            allAlreadyExecuted &= sameOperation;
+        }
+        if (allAlreadyExecuted) {
+            return Map.of("richiesti", request.documentoIds().size(), "confermatiStaging", 0,
+                "giaConfermati", request.documentoIds().size(), "bloccati", 0, "atomico", true,
+                "idempotente", true, "operazioneId", request.operazioneId(),
+                "nota", "Operazione già eseguita: nessuna seconda scrittura.");
+        }
+        String currentToken = tokenMassiva(request, lockedDocuments);
+        if (!currentToken.equals(request.previewToken())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Anteprima scaduta: documento, XML, classificazione, parser o periodo sono cambiati. Generare una nuova anteprima.");
+        }
+
+        // Fase 1: preflight completo con lock. Nessun documento viene scritto se anche un solo elemento è bloccato.
+        Map<Long, RevisioneIvaDocumentoRequest> piano = new LinkedHashMap<>();
+        List<Map<String, Object>> esiti = new ArrayList<>();
+        int giaConfermati = 0;
+        List<String> blockers = new ArrayList<>();
+        for (Long id : request.documentoIds()) {
+            DocumentoAmministrativo d = documenti.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento #" + id + " non trovato."));
+            if (d.getDataDocumento().isBefore(request.dal()) || d.getDataDocumento().isAfter(request.al())) {
+                blockers.add("Documento #" + id + ": fuori dal periodo selezionato.");
+                continue;
+            }
+            verificaPeriodoAperto(d.getDataDocumento());
+            ObjectNode root = snapshot(d.getDatiEstratti());
+            if (!quadraturaSnapshotOk(root)) {
+                blockers.add("Documento #" + id + ": snapshot stale o quadratura XML non valida.");
+                continue;
+            }
+            if ("CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
+                blockers.add("Documento #" + id + ": già confermato con un'altra operazione; non viene sovrascritto.");
+                continue;
+            }
+            JsonNode riepiloghi = righeIvaDocumento(root);
+            String direction = direzioneDocumento(d, root);
+            boolean candidate = ("ACQUISTO".equals(direction) || "VENDITA".equals(direction))
+                && riepiloghi.isArray() && !riepiloghi.isEmpty()
+                && (d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+                    || d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+            JsonNode prevalidation = root.path("prevalidazioneMargineN5");
+            String vehicleId = prevalidation.path("veicoloId").asText("");
+            Long vehicle = null;
+            try { if (!vehicleId.isBlank()) vehicle = Long.valueOf(vehicleId); } catch (NumberFormatException ignored) { }
+            BigDecimal marginRate = dec(prevalidation.path("aliquotaMargine"));
+            boolean eligibilityDocumented = prevalidation.path("ammessaAlMargine").asBoolean(false);
+            String sourceType = prevalidation.path("tipologiaCedente").asText("");
+            boolean provenanceVerified = prevalidation.path("provenienzaVerificata").asBoolean(false);
+            boolean noUpstreamDeduction = prevalidation.path("mancataDetrazioneDocumentata").asBoolean(false);
+            String evidenceReference = prevalidation.path("riferimentoProva").asText("");
+            String reason = prevalidation.path("motivo").asText("");
+            List<RigaRevisioneIvaRequest> rows = new ArrayList<>();
+            if (candidate) {
+                int n = 0;
+                for (JsonNode original : riepiloghi) {
+                    n++;
+                    String nature = original.path("natura").asText("");
+                    BigDecimal taxable = dec(original.path("imponibile"));
+                    BigDecimal tax = dec(original.path("imposta"));
+                    String exigibility = original.path("esigibilitaIva").asText("I");
+                    if (!"N5".equalsIgnoreCase(nature) || !eligibilityDocumented
+                            || !Set.of("PRIVATO", "RIVENDITORE_MARGINE", "FRANCHIGIA_UE", "ESENTE_NON_DETRAIBILITA").contains(sourceType)
+                            || !provenanceVerified
+                            || !noUpstreamDeduction || evidenceReference.isBlank() || reason.isBlank()
+                            || taxable == null || tax == null || tax.signum() != 0
+                            || !"I".equalsIgnoreCase(exigibility) || vehicle == null || !autoRepository.existsById(vehicle)
+                            || marginRate == null || marginRate.signum() <= 0
+                            || marginRate.compareTo(new BigDecimal("100")) >= 0) {
+                        candidate = false;
+                        break;
+                    }
+                    String classification = "VENDITA".equals(direction)
+                        ? "VENDITA_VEICOLO_MARGINE" : "ACQUISTO_VEICOLO_MARGINE";
+                    rows.add(new RigaRevisioneIvaRequest(n, "REGIME_MARGINE", taxable, tax,
+                        "ACQUISTO".equals(direction) ? ZERO : null,
+                        null, classification, true, null, vehicleId, marginRate, null));
+                }
+            }
+            if (!candidate) {
+                blockers.add("Documento #" + id + ": massiva ammessa solo per N5 con veicolo esistente, provenienza e mancata detrazione documentate, aliquota, quadratura e periodo aperto.");
+                continue;
+            }
+            piano.put(id, new RevisioneIvaDocumentoRequest(direction, "Prevalidazione N5: " + reason, rows));
+        }
+
+        if (!blockers.isEmpty()) {
+            for (String blocker : blockers) esiti.add(Map.of("esito", "BLOCCATO", "motivo", blocker));
+            return Map.of("richiesti", request.documentoIds().size(), "confermatiStaging", 0,
+                "giaConfermati", giaConfermati, "bloccati", blockers.size(), "atomico", true,
+                "elementi", esiti, "nota", "Preflight atomico: nessuna nuova classificazione è stata salvata perché almeno un documento è bloccato.");
+        }
+
+        // Fase 2: tutte le verifiche sono passate. Qualsiasi errore non gestito annulla l'intera transazione.
+        int confermati = 0;
+        for (Map.Entry<Long, RevisioneIvaDocumentoRequest> entry : piano.entrySet()) {
+            conferma(entry.getKey(), entry.getValue());
+            DocumentoAmministrativo savedDocument = documenti.findByIdForUpdate(entry.getKey())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato dopo la classificazione."));
+            ObjectNode savedRoot = snapshot(savedDocument.getDatiEstratti());
+            ObjectNode revision = (ObjectNode) savedRoot.path("revisioneIva");
+            revision.put("operazioneId", request.operazioneId());
+            ArrayNode audit = savedRoot.withArray("auditRevisioneIva");
+            ObjectNode event = mapper.createObjectNode();
+            event.put("utente", utenteCorrente());
+            event.put("data", Instant.now().toString());
+            event.put("azione", "CONFERMA_MASSIVA_STAGING");
+            event.put("operazioneId", request.operazioneId());
+            event.put("motivo", "Classificazione N5 massiva dopo preview token.");
+            event.set("dopo", revision.deepCopy());
+            audit.add(event);
+            savedDocument.setDatiEstratti(serializza(savedRoot));
+            documenti.save(savedDocument);
+            confermati++;
+            esiti.add(Map.of("documentoId", entry.getKey(), "esito", "CONFERMATO_STAGING",
+                "operazioneId", request.operazioneId(),
+                "motivo", "Classificazione N5 prevalidata con prova strutturata. Nessuna registrazione IVA validata o liquidazione alimentata."));
         }
         return Map.of("richiesti", request.documentoIds().size(), "confermatiStaging", confermati,
-            "bloccati", bloccati, "elementi", esiti,
-            "nota", "Blocco massimo 5 documenti. Le conferme restano isolate e non alimentano registri o liquidazioni.");
+            "giaConfermati", giaConfermati, "bloccati", 0, "atomico", true,
+            "idempotente", false, "operazioneId", request.operazioneId(), "elementi", esiti,
+            "nota", "Operazione atomica di sola classificazione nello snapshot; non è validazione IVA, registrazione, liquidazione o contabilizzazione.");
     }
 
     @Transactional
@@ -1424,6 +1599,77 @@ public class RevisioneIvaService {
         result.put("speseAccessorieDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("SpeseAccessorie").asText(null));
         result.put("arrotondamentoDocumento", root.path("campiDocumento").path("datiGeneraliCompleti").path("DatiGeneraliDocumento").path("Arrotondamento").asText(null));
         result.put("audit", root.path("auditRevisioneIva"));
+        result.putAll(valutazioneEleggibilita(d, root, riepiloghi, revision));
+        return result;
+    }
+
+    private Map<String, Object> valutazioneEleggibilita(DocumentoAmministrativo documento,
+            ObjectNode root, JsonNode riepiloghi, JsonNode revisione) {
+        JsonNode prevalidation = root.path("prevalidazioneMargineN5");
+        String vehicleId = prevalidation.path("veicoloId").asText("");
+        Long vehicle = null;
+        try { if (!vehicleId.isBlank()) vehicle = Long.valueOf(vehicleId); } catch (NumberFormatException ignored) { }
+        boolean vehicleExists = vehicle != null && autoRepository.existsById(vehicle);
+        String tipoXml = root.path("campiDocumento").path("tipoDocumento").asText(
+            root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText("")));
+        boolean periodClosed = documento.getDataDocumento() != null
+            && (liquidazioni.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+                    StatoLiquidazionePeriodicaIva.CONFERMATA, documento.getDataDocumento(), documento.getDataDocumento())
+                || liquidazioniMargine.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+                    StatoLiquidazioneMargineGlobale.CONFERMATA, documento.getDataDocumento(), documento.getDataDocumento()));
+        List<ValutazioneEleggibilitaIva.Riga> rows = new ArrayList<>();
+        if (riepiloghi != null && riepiloghi.isArray()) {
+            int index = 0;
+            for (JsonNode original : riepiloghi) {
+                JsonNode confirmed = revisione.path("righe").path(index++);
+                String nature = original.path("natura").asText("");
+                boolean reverse = nature.toUpperCase(Locale.ROOT).startsWith("N6")
+                    || Set.of("TD16", "TD17", "TD18", "TD19").contains(tipoXml.toUpperCase(Locale.ROOT));
+                boolean note = Set.of("TD04", "TD05").contains(tipoXml.toUpperCase(Locale.ROOT))
+                    && confirmed.path("documentoOrigineId").asText("").isBlank();
+                int approvedRules = confirmed.path("regoleApprovateCorrispondenti").asInt(0);
+                boolean classified = "CONFERMATA_STAGING".equals(revisione.path("stato").asText())
+                    && !confirmed.path("trattamento").asText("DA_VERIFICARE").equals("DA_VERIFICARE");
+                boolean deductionExplicit = !confirmed.path("percentualeDetraibilita").isMissingNode()
+                    && !confirmed.path("percentualeDetraibilita").isNull();
+                String approvedTreatment = confirmed.path("versioneRegolaApprovata").asInt(0) > 0
+                    ? confirmed.path("trattamento").asText("") : null;
+                rows.add(new ValutazioneEleggibilitaIva.Riga(
+                    nature, dec(original.path("aliquotaIva")), dec(original.path("imponibile")),
+                    dec(original.path("imposta")), original.path("esigibilitaIva").asText(""),
+                    reverse, note, approvedRules, classified, deductionExplicit, approvedTreatment));
+            }
+        }
+        boolean permuta = "PERMUTA".equalsIgnoreCase(tipoXml)
+            || root.path("campiDocumento").path("permuta").asBoolean(false);
+        boolean acconto = Set.of("TD02", "TD03").contains(tipoXml.toUpperCase(Locale.ROOT));
+        boolean estero = Set.of("TD17", "TD18", "TD19").contains(tipoXml.toUpperCase(Locale.ROOT))
+            || root.path("campiDocumento").path("operazioneEstera").asBoolean(false);
+        ValutazioneEleggibilitaIva.Esito outcome = ValutazioneEleggibilitaIva.valuta(
+            new ValutazioneEleggibilitaIva.Documento(
+                root.path("campiDocumento").path("versioneParserIva").asInt(0), 2,
+                quadraturaSnapshotOk(root), direzioneDocumento(documento, root), tipoXml,
+                periodClosed, root.path("duplicato").asBoolean(false),
+                vehicle != null, vehicleExists,
+                prevalidation.path("provenienzaVerificata").asBoolean(false),
+                prevalidation.path("mancataDetrazioneDocumentata").asBoolean(false),
+                prevalidation.path("riferimentoProva").asText(""),
+                permuta, acconto, estero, rows));
+        List<Map<String, Object>> proposals = outcome.righe().stream().map(row -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("numeroRiga", row.numeroRiga());
+            item.put("trattamentoProposto", row.trattamentoProposto());
+            item.put("certezza", row.certezza());
+            item.put("motivazione", row.motivazione());
+            item.put("eccezioni", row.eccezioni().stream().map(Enum::name).toList());
+            return item;
+        }).toList();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("eleggibileMassiva", outcome.eleggibileMassiva());
+        result.put("statoEleggibilita", outcome.stato());
+        result.put("eccezioniEleggibilita", outcome.eccezioni().stream().map(Enum::name).toList());
+        result.put("proposteClassificazione", proposals);
+        result.put("notaEleggibilita", "Valutazione preliminare deterministica: non valida la registrazione IVA e non sostituisce la decisione fiscale.");
         return result;
     }
 

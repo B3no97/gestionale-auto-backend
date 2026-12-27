@@ -50,6 +50,11 @@ public class RevisioneIvaController {
         return service.prevalidaN5(documentoId, request);
     }
 
+    @PostMapping("/conferma-massiva/anteprima")
+    public Map<String, Object> anteprimaConfermaMassiva(@Valid @RequestBody RevisioneIvaMassivaRequest request) {
+        return service.anteprimaConfermaMassiva(request);
+    }
+
     @PostMapping("/conferma-massiva")
     public Map<String, Object> confermaMassiva(@Valid @RequestBody RevisioneIvaMassivaRequest request) {
         return service.confermaMassiva(request);

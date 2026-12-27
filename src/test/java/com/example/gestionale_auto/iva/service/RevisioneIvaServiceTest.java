@@ -574,7 +574,8 @@ class RevisioneIvaServiceTest {
         Map<String, Object> result = service(documents,
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
             .prevalidaN5(41L, new com.example.gestionale_auto.iva.dto.PrevalidazioneMargineN5Request(
-                "41", new BigDecimal("22.00"), "Fattura N5 e provenienza veicolo controllate"));
+                "41", new BigDecimal("22.00"), "Fattura N5 e provenienza veicolo controllate",
+                "PRIVATO", true, true, "Fascicolo acquisto veicolo #41"));
 
         JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
         assertEquals(true, result.get("prevalidata"));
@@ -597,7 +598,8 @@ class RevisioneIvaServiceTest {
         assertThrows(ResponseStatusException.class, () -> service(documents,
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
             .prevalidaN5(41L, new com.example.gestionale_auto.iva.dto.PrevalidazioneMargineN5Request(
-                "41", new BigDecimal("22.00"), "Documento e provenienza verificati")));
+                "41", new BigDecimal("22.00"), "Documento e provenienza verificati",
+                "PRIVATO", true, true, "Fascicolo #41")));
         verify(documents, never()).save(any());
     }
 
@@ -609,7 +611,7 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativo d = document();
         d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01","veicoloId":"41","aliquotaMargine":"22.00","ammessaAlMargine":true},
-             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22.00","motivo":"Fattura N5 verificata e collegata al VIN"},
+             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22.00","motivo":"Fattura N5 verificata e collegata al VIN","provenienzaVerificata":true,"mancataDetrazioneDocumentata":true,"riferimentoProva":"Fascicolo #41","tipologiaCedente":"PRIVATO"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00",
              "imposta":"0.00","esigibilitaIva":"I"}]}
             """));
@@ -618,8 +620,13 @@ class RevisioneIvaServiceTest {
         periodoAperto(vatPeriods, marginPeriods);
         when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Map<String, Object> result = service(documents, vatPeriods, marginPeriods)
-            .confermaMassiva(new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        RevisioneIvaService service = service(documents, vatPeriods, marginPeriods);
+        Map<String, Object> preview = service.anteprimaConfermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        assertEquals(1, preview.get("documentiEleggibili"));
+        String token = (String) preview.get("previewToken");
+        Map<String, Object> result = service.confermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L), token, "test-operazione-41"));
 
         assertEquals(1, result.get("confermatiStaging"));
         JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
@@ -627,11 +634,12 @@ class RevisioneIvaServiceTest {
         assertEquals("REGIME_MARGINE", row.path("trattamento").asText());
         assertEquals("VENDITA_VEICOLO_MARGINE", row.path("classificazione").asText());
 
-        Map<String, Object> retry = service(documents, vatPeriods, marginPeriods)
-            .confermaMassiva(new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        Map<String, Object> retry = service.confermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L), token, "test-operazione-41"));
         assertEquals(0, retry.get("confermatiStaging"));
-        assertEquals("GIA_CONFERMATO", ((Map<?, ?>) ((List<?>) retry.get("elementi")).get(0)).get("esito"));
-        assertEquals(1, saved.path("auditRevisioneIva").size());
+        assertEquals(true, retry.get("idempotente"));
+        assertEquals("test-operazione-41", saved.path("revisioneIva").path("operazioneId").asText());
+        assertEquals(2, saved.path("auditRevisioneIva").size());
     }
 
     @Test
@@ -639,13 +647,17 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
         when(documents.findById(41L)).thenReturn(Optional.of(d));
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
         d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"41","aliquotaMargine":"22"},
              "riepiloghiIva":[{"aliquotaIva":"22","natura":null,"imponibile":"100","imposta":"22","esigibilitaIva":"I"}]}
             """));
-        Map<String, Object> result = service(documents,
-            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
-            .confermaMassiva(new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        Map<String, Object> preview = service.anteprimaConfermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        Map<String, Object> result = service.confermaMassiva(new RevisioneIvaMassivaRequest(
+            DAL, AL, List.of(41L), (String) preview.get("previewToken"), "test-operazione-blocked"));
         assertEquals(0, result.get("confermatiStaging"));
         assertEquals(1, result.get("bloccati"));
         verify(documents, never()).save(any());
@@ -1393,6 +1405,75 @@ class RevisioneIvaServiceTest {
         Map<?, ?> scenarios = (Map<?, ?>) result.get("scenariStimati");
         assertEquals(new BigDecimal("10.40"), ((Map<?, ?>) scenarios.get("margine")).get("imponibileAcquistiScenario"));
         assertEquals(new BigDecimal("10.40"), ((Map<?, ?>) scenarios.get("ordinario")).get("imponibileAcquistiScenario"));
+    }
+
+
+    @Test
+    void previewMassivaRifiutaInteroBatchSeUnSoloDocumentoNonEleggibile() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vat = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository margin = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo eligible = document();
+        eligible.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01"},
+             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22",
+               "motivo":"Fascicolo verificato","tipologiaCedente":"PRIVATO","provenienzaVerificata":true,
+               "mancataDetrazioneDocumentata":true,"riferimentoProva":"Fascicolo #41"},
+             "riepiloghiIva":[{"aliquotaIva":"0","natura":"N5","imponibile":"122","imposta":"0","esigibilitaIva":"I"}]}
+            """));
+        DocumentoAmministrativo blocked = document();
+        blocked.setId(42L);
+        blocked.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01"},
+             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22",
+               "motivo":"Fascicolo verificato","tipologiaCedente":"PRIVATO","provenienzaVerificata":true,
+               "mancataDetrazioneDocumentata":true,"riferimentoProva":"Fascicolo #41"},
+             "riepiloghiIva":[{"aliquotaIva":"0","natura":"N4","imponibile":"122","imposta":"0","esigibilitaIva":"I"}]}
+            """));
+        when(documents.findById(41L)).thenReturn(Optional.of(eligible));
+        when(documents.findById(42L)).thenReturn(Optional.of(blocked));
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(eligible));
+        when(documents.findByIdForUpdate(42L)).thenReturn(Optional.of(blocked));
+        periodoAperto(vat, margin);
+        RevisioneIvaService service = service(documents, vat, margin);
+        Map<String, Object> preview = service.anteprimaConfermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L, 42L)));
+        assertEquals(1, preview.get("documentiEleggibili"));
+        assertEquals(1, preview.get("documentiEsclusi"));
+
+        Map<String, Object> result = service.confermaMassiva(new RevisioneIvaMassivaRequest(
+            DAL, AL, List.of(41L, 42L), (String) preview.get("previewToken"), "batch-atomic-1"));
+        assertEquals(0, result.get("confermatiStaging"));
+        assertEquals(1, result.get("bloccati"));
+        assertEquals(true, result.get("atomico"));
+        verify(documents, never()).save(any());
+        assertTrue(new ObjectMapper().readTree(eligible.getDatiEstratti()).path("revisioneIva").isMissingNode());
+    }
+
+    @Test
+    void previewTokenStaleBloccaEsecuzioneSenzaScritture() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vat = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository margin = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01"},
+             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22",
+               "motivo":"Fascicolo verificato","tipologiaCedente":"PRIVATO","provenienzaVerificata":true,
+               "mancataDetrazioneDocumentata":true,"riferimentoProva":"Fascicolo #41"},
+             "riepiloghiIva":[{"aliquotaIva":"0","natura":"N5","imponibile":"122","imposta":"0","esigibilitaIva":"I"}]}
+            """));
+        when(documents.findById(41L)).thenReturn(Optional.of(d));
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vat, margin);
+        RevisioneIvaService service = service(documents, vat, margin);
+        Map<String, Object> preview = service.anteprimaConfermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        String token = (String) preview.get("previewToken");
+        d.setDatiEstratti(d.getDatiEstratti().replace("\"imponibile\":\"122\"", "\"imponibile\":\"123\""));
+        assertThrows(ResponseStatusException.class, () -> service.confermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L), token, "batch-stale-1")));
+        verify(documents, never()).save(any());
     }
 
 }
