@@ -60,7 +60,7 @@ class CampioneT3ServiceRegressionTest {
         DocumentoAmministrativo ordinary=doc(11,
             "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"1582.45\",\"imposta\":\"348.14\"}],"
             +"\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\",\"Natura\":\"NON_ESPOSTA\"}]}}}",
-            new BigDecimal("343.58"),new BigDecimal("1900.00"));
+            new BigDecimal("348.14"),new BigDecimal("1900.00"));
         DocumentoAmministrativo praticaAcquisto=doc(12,
             "{\"margineLordoPraticaAcquisto\":\"4.56\",\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}],"
             +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22\",\"ImponibileImporto\":\"20.730\",\"Imposta\":\"4.560\",\"Natura\":\"NON_ESPOSTA\"}]}}",
@@ -125,6 +125,9 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(8,((List<?>)preview.get("dettaglioDocumenti")).size());
         assertEquals(5L,((List<?>)preview.get("dettaglioIva")).stream()
             .map(row->((Map<?,?>)row).get("documentoId")).distinct().count());
+        assertTrue(((List<?>)preview.get("dettaglioIva")).stream().anyMatch(row->
+            "MARGINE_LORDO".equals(((Map<?,?>)row).get("proposta"))
+                &&"PRATICA_ACQUISTO".equals(((Map<?,?>)row).get("contestoEconomico"))));
     }
 
     @Test
