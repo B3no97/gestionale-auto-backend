@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.iva.controller;
 
+import com.example.gestionale_auto.VectoBuildInfo;
 import com.example.gestionale_auto.iva.service.CampioneT3Service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -19,7 +20,7 @@ public class CampioneT3Controller {
 
     @GetMapping("/contratto")
     public Map<String,Object> contratto() {
-        return Map.of("versioneEndpoint","2026-12-27.22","versioneContratto","2026-12-27.22","versioneGate","2026-12-27.22",
+        return Map.of("versioneEndpoint",VectoBuildInfo.VERSION,"versioneContratto",VectoBuildInfo.VERSION,"versioneGate",VectoBuildInfo.VERSION,
             "anteprimaAggregata","/api/iva/campione-t3/anteprima-aggregata",
             "periodoCanonico","PERIODO_FISCALE_CONDIVISO","esempioPeriodo","2026-T3",
             "solaLettura",true,"nessunaValidazioneFiscale",true,"nessunaLiquidazione",true);

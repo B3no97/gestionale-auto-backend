@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.controller;
 
+import com.example.gestionale_auto.VectoBuildInfo;
 import com.example.gestionale_auto.dto.*;
 import com.example.gestionale_auto.service.AuthService;
 import jakarta.validation.Valid;
@@ -133,7 +134,8 @@ public class AuthController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
             "status", "UP",
             "service", "VECTO backend",
-            "apiVersion", "2026-12-27.21",
+            "apiVersion", VectoBuildInfo.VERSION,
+            "buildVersion", VectoBuildInfo.VERSION,
             "commit", firstEnvironmentValue("RENDER_GIT_COMMIT", "VECTO_BUILD_COMMIT", "GIT_COMMIT"),
             "serviceId", firstEnvironmentValue("RENDER_SERVICE_ID", "VECTO_BUILD_VERSION"),
             "deployId", firstEnvironmentValue("RENDER_DEPLOY_ID", "VECTO_DEPLOY_ID"),

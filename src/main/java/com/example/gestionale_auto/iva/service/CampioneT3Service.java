@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.iva.service;
 
+import com.example.gestionale_auto.VectoBuildInfo;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.model.Auto;
@@ -59,8 +60,8 @@ public class CampioneT3Service {
                 m.put("riepiloghiIva", raccogliRiepiloghi(root).size());
                 return m;
             }).toList();
-        return Map.ofEntries(Map.entry("versioneEndpoint","2026-12-27.22"),
-            Map.entry("versioneContratto","2026-12-27.22"),Map.entry("versioneGate","2026-12-27.22"),Map.entry("dal",dal),Map.entry("al",al),
+        return Map.ofEntries(Map.entry("versioneEndpoint",VectoBuildInfo.VERSION),
+            Map.entry("versioneContratto",VectoBuildInfo.VERSION),Map.entry("versioneGate",VectoBuildInfo.VERSION),Map.entry("dal",dal),Map.entry("al",al),
             Map.entry("documenti",rows),Map.entry("totale",rows.size()),Map.entry("solaLettura",true),
             Map.entry("percorso","CAMPIONE_T3"),Map.entry("nessunaValidazioneReale",true));
     }
@@ -250,8 +251,8 @@ public class CampioneT3Service {
         BigDecimal margineLordoComponenti=margineLordoRiparazioni.add(margineLordoPraticheAcquisto)
             .setScale(2,RoundingMode.HALF_UP);
         boolean quadraturaCampione=quadraturaDocumenti&&differenza.abs().compareTo(new BigDecimal("0.01"))<=0;
-        return Map.ofEntries(Map.entry("versioneEndpoint","2026-12-27.22"),
-            Map.entry("versioneContratto","2026-12-27.22"),Map.entry("versioneGate","2026-12-27.22"),Map.entry("dal",dal),Map.entry("al",al),
+        return Map.ofEntries(Map.entry("versioneEndpoint",VectoBuildInfo.VERSION),
+            Map.entry("versioneContratto",VectoBuildInfo.VERSION),Map.entry("versioneGate",VectoBuildInfo.VERSION),Map.entry("dal",dal),Map.entry("al",al),
             Map.entry("candidatiDisponibili",candidati.size()),Map.entry("documentiSelezionati",ids.size()),
             Map.entry("documentoIds",List.copyOf(ids)),Map.entry("documenti",ids.size()),Map.entry("acquisti",acquisti),
             Map.entry("vendite",vendite),Map.entry("margineLordoSimulato",vendite.subtract(acquisti)),

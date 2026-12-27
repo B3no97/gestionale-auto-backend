@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.audit.service;
 
+import com.example.gestionale_auto.VectoBuildInfo;
 import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale;
@@ -196,15 +197,15 @@ public class AuditAnomalieService {
         counts.put("importazioniArchiviateStorico", archiviate);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal); result.put("al", al); result.put("statoAudit", "COMPLETATO");
-        result.put("versioneEndpoint", "2026-12-27.22");
-        result.put("apiVersionCorrente", "2026-12-27.22");
-        result.put("versioneContratto", "2026-12-27.22");
-        result.put("versioneGateCampioneT3", "2026-12-27.22");
+        result.put("versioneEndpoint", VectoBuildInfo.VERSION);
+        result.put("apiVersionCorrente", VectoBuildInfo.VERSION);
+        result.put("versioneContratto", VectoBuildInfo.VERSION);
+        result.put("versioneGateCampioneT3", VectoBuildInfo.VERSION);
         String backendCommit = primoValoreAmbiente("VECTO_BUILD_COMMIT", "RENDER_GIT_COMMIT", "GIT_COMMIT");
-        String backendBuildVersion = primoValoreAmbiente("VECTO_BUILD_VERSION", "RENDER_SERVICE_ID");
+        String backendBuildVersion = VectoBuildInfo.VERSION;
         Map<String, Object> build = new LinkedHashMap<>();
         build.put("commit", backendCommit);
-        build.put("versione", backendBuildVersion);
+        build.put("versione", VectoBuildInfo.VERSION);
         build.put("fonteCommit", backendCommit.equals("unknown") ? "NON_ESPOSTA_DAL_RUNTIME" : "ENV_RUNTIME");
         result.put("build", build);
         result.put("backendCommit", backendCommit);

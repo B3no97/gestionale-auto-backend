@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.iva.service;
 
+import com.example.gestionale_auto.VectoBuildInfo;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
@@ -152,7 +153,7 @@ public final class AnteprimaEconomicaDelegata {
         totals.put("creditoConfermato", BigDecimal.ZERO.setScale(2));
         Map<String,Object> result = new LinkedHashMap<>();
         result.put("versioneMotore", "Q3-DELEGATO-8");
-        result.put("versioneContratto", "2026-12-27.21");
+        result.put("versioneContratto", VectoBuildInfo.VERSION);
         result.put("soloAnteprima", true);
         result.put("applicato", false);
         result.put("validazioneFiscaleEseguita", false);
