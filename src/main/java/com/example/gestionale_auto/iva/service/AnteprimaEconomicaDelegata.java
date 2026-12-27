@@ -15,7 +15,16 @@ public final class AnteprimaEconomicaDelegata {
             String natura, BigDecimal imponibile, BigDecimal imposta, BigDecimal totaleDocumento,
             boolean veicoloUnivoco, boolean provenienzaVerificata, boolean mancataDetrazioneDocumentata,
             boolean collegamentoStockUnivoco, boolean costoSostenutoDaMc,
-            boolean riaddebitatoComeAnticipazione, boolean voucherVerificato, String pivaFornitore) {
+            boolean riaddebitatoComeAnticipazione, boolean voucherVerificato, String pivaFornitore, String chiaveRiepilogoIva) {
+        public Riga(Long documentoId, String categoria, String descrizione, String direzione,
+                String natura, BigDecimal imponibile, BigDecimal imposta, BigDecimal totaleDocumento,
+                boolean veicoloUnivoco, boolean provenienzaVerificata, boolean mancataDetrazioneDocumentata,
+                boolean collegamentoStockUnivoco, boolean costoSostenutoDaMc,
+                boolean riaddebitatoComeAnticipazione, boolean voucherVerificato, String pivaFornitore) {
+            this(documentoId, categoria, descrizione, direzione, natura, imponibile, imposta, totaleDocumento,
+                veicoloUnivoco, provenienzaVerificata, mancataDetrazioneDocumentata, collegamentoStockUnivoco,
+                costoSostenutoDaMc, riaddebitatoComeAnticipazione, voucherVerificato, pivaFornitore, null);
+        }
         public Riga(Long documentoId, String categoria, String descrizione, String direzione,
                 String natura, BigDecimal imponibile, BigDecimal imposta, BigDecimal totaleDocumento,
                 boolean veicoloUnivoco, boolean provenienzaVerificata, boolean mancataDetrazioneDocumentata,
@@ -23,7 +32,7 @@ public final class AnteprimaEconomicaDelegata {
                 boolean riaddebitatoComeAnticipazione, boolean voucherVerificato) {
             this(documentoId, categoria, descrizione, direzione, natura, imponibile, imposta, totaleDocumento,
                 veicoloUnivoco, provenienzaVerificata, mancataDetrazioneDocumentata, collegamentoStockUnivoco,
-                costoSostenutoDaMc, riaddebitatoComeAnticipazione, voucherVerificato, null);
+                costoSostenutoDaMc, riaddebitatoComeAnticipazione, voucherVerificato, null, null);
         }
     }
 
@@ -37,14 +46,20 @@ public final class AnteprimaEconomicaDelegata {
         Set<Long> documentsWithoutTotal = new HashSet<>();
         Map<String,Set<Long>> documentsByCategory = new TreeMap<>();
         Map<String,Map<String,Object>> campionePerCategoria = new TreeMap<>();
+        Set<String> riepiloghiIvaUnivoci = new HashSet<>();
         List<Riga> ordered = new ArrayList<>(righe == null ? List.of() : righe);
         ordered.sort(Comparator.comparing((Riga r) -> Objects.toString(r.categoria(), ""))
             .thenComparing(r -> Objects.toString(r.descrizione(), "")));
-        for (Riga row : ordered) {
+        for (int rowIndex = 0; rowIndex < ordered.size(); rowIndex++) {
+            Riga row = ordered.get(rowIndex);
+            String summaryKey = row.chiaveRiepilogoIva() == null || row.chiaveRiepilogoIva().isBlank()
+                ? "ROW:" + rowIndex : row.chiaveRiepilogoIva();
+            String summaryIdentity = Objects.toString(row.documentoId(), "SENZA_DOCUMENTO") + "|" + summaryKey;
+            riepiloghiIvaUnivoci.add(summaryIdentity);
             Esito e = valuta(row);
             String key = String.join("|", e.categoria(), e.sottogruppo(), e.trattamento(), e.detraibilita());
             MutableGroup g = grouped.computeIfAbsent(key, k -> new MutableGroup(e));
-            g.add(row);
+            g.add(row, summaryIdentity);
             if (row.documentoId() != null && row.totaleDocumento() != null)
                 documentTotals.put(row.documentoId(), row.totaleDocumento());
             if (row.documentoId() != null && row.totaleDocumento() == null)
@@ -90,7 +105,7 @@ public final class AnteprimaEconomicaDelegata {
         totals.put("documenti", categoriesByDocument.size());
         totals.put("documentiDistinti", categoriesByDocument.size());
         totals.put("righeEconomiche", ordered.size());
-        totals.put("riepiloghiIva", ordered.size());
+        totals.put("riepiloghiIva", riepiloghiIvaUnivoci.size());
         totals.put("documentiConCategorieMultiple", categoriesByDocument.values().stream().filter(c -> c.size() > 1).count());
         totals.put("documentiPerCategoria", documentsByCategory.entrySet().stream().collect(
             java.util.stream.Collectors.toMap(Map.Entry::getKey, e -> e.getValue().size(), (a,b) -> a, TreeMap::new)));
@@ -228,12 +243,14 @@ public final class AnteprimaEconomicaDelegata {
         final Esito e; final Set<Long> docs = new HashSet<>();
         final Set<String> fornitori = new TreeSet<>();
         final Set<String> descrizioni = new TreeSet<>();
+        final Set<String> riepiloghi = new HashSet<>();
         BigDecimal imponibile=BigDecimal.ZERO, imposta=BigDecimal.ZERO, totaleRiepiloghi=BigDecimal.ZERO;
         boolean imponibileCompleto=true, impostaCompleta=true;
-        int riepiloghi=0;
+        int righeEconomiche=0;
         MutableGroup(Esito e){this.e=e;}
-        void add(Riga r) {
-            riepiloghi++;
+        void add(Riga r, String riepilogoKey) {
+            righeEconomiche++;
+            riepiloghi.add(riepilogoKey);
             if(r.documentoId()!=null) docs.add(r.documentoId());
             if(r.imponibile()!=null) imponibile=imponibile.add(r.imponibile()); else imponibileCompleto=false;
             if(r.imposta()!=null) imposta=imposta.add(r.imposta()); else impostaCompleta=false;
@@ -247,7 +264,7 @@ public final class AnteprimaEconomicaDelegata {
             Map<String,Object> m=new LinkedHashMap<>();
             m.put("categoria",e.categoria());m.put("sottogruppo",e.sottogruppo());
             m.put("trattamentoProposto",e.trattamento());m.put("detraibilitaProposta",e.detraibilita());
-            m.put("documenti",docs.size());m.put("righeEconomiche",riepiloghi);
+            m.put("documenti",docs.size());m.put("riepiloghiIva",riepiloghi.size());m.put("righeEconomiche",righeEconomiche);
             m.put("fornitoriPiva",List.copyOf(fornitori));
             m.put("descrizioniNormalizzate",List.copyOf(descrizioni));
             m.put("imponibileXml",money(imponibile));m.put("impostaXml",money(imposta));
