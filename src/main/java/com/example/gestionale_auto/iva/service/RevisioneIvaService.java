@@ -1737,8 +1737,8 @@ public class RevisioneIvaService {
                 }
                 int approvedRules = matchedRules.size();
                 RegolaClassificazioneIva uniqueRule = approvedRules == 1 ? matchedRules.get(0) : null;
-                boolean classified = "CONFERMATA_STAGING".equals(revisione.path("stato").asText())
-                    && !confirmed.path("trattamento").asText("DA_VERIFICARE").equals("DA_VERIFICARE");
+                boolean classified = uniqueRule != null || ("CONFERMATA_STAGING".equals(revisione.path("stato").asText())
+                    && !confirmed.path("trattamento").asText("DA_VERIFICARE").equals("DA_VERIFICARE"));
                 boolean deductionExplicit = uniqueRule != null ? uniqueRule.getPercentualeDetraibilita() != null
                     : !confirmed.path("percentualeDetraibilita").isMissingNode() && !confirmed.path("percentualeDetraibilita").isNull();
                 String approvedTreatment = uniqueRule != null ? uniqueRule.getTrattamento()

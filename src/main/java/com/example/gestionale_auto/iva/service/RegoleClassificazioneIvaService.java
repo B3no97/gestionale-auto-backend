@@ -168,10 +168,21 @@ public class RegoleClassificazioneIvaService {
         if(r==null||r.priorita()==null||r.priorita()<1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Priorità obbligatoria e positiva.");
         if(!Set.of("ORDINARIO","ESENTE","NON_IMPONIBILE","FUORI_CAMPO","REVERSE_CHARGE","ALTRO").contains(r.trattamento()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Trattamento non ammesso per una regola non-N5.");
+        if(!coerenteEsito(r.trattamento(),r.classificazione()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Trattamento e classificazione fiscale non coerenti.");
         if(r.natura()!=null&&r.natura().toUpperCase(Locale.ROOT).startsWith("N5")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"N5 segue il percorso veicolo/provenienza dedicato.");
         if(r.percentualeDetraibilita()!=null&&(r.percentualeDetraibilita().signum()<0||r.percentualeDetraibilita().compareTo(new java.math.BigDecimal("100"))>0))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Detraibilità fuori intervallo.");
     }
+    private boolean coerenteEsito(String treatment,String classification){
+        if("ESENTE".equals(treatment)) return "ESENTE".equals(classification);
+        if("NON_IMPONIBILE".equals(treatment)) return "NON_IMPONIBILE".equals(classification);
+        if("FUORI_CAMPO".equals(treatment)) return "FUORI_CAMPO".equals(classification);
+        if("REVERSE_CHARGE".equals(treatment)) return "REVERSE_CHARGE".equals(classification);
+        if("ALTRO".equals(treatment)) return "ALTRO".equals(classification);
+        return "ORDINARIO".equals(treatment) && Set.of("VENDITA_ORDINARIA","SPESA_DETRAIBILE","SPESA_INDETRAIBILE","SPESA_PARZIALE").contains(classification);
+    }
+
     private void audit(RegolaClassificazioneIva r,String action,Map<String,Object> data){
         try{List<Map<String,Object>> events=new ArrayList<>(); if(r.getAuditJson()!=null) events.addAll(mapper.readValue(r.getAuditJson(),mapper.getTypeFactory().constructCollectionType(List.class,Map.class)));
             Map<String,Object> event=new LinkedHashMap<>(); event.put("azione",action); event.put("utente",utente()); event.put("data",Instant.now().toString()); event.putAll(data); events.add(event); r.setAuditJson(mapper.writeValueAsString(events));
