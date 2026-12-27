@@ -115,7 +115,15 @@ public class ApprendimentoSupervisionatoIva {
     }
 
     @Transactional(readOnly=true)
-    public List<EsempioApprendimentoIva> esempiRecenti(){return esempi.findTop500ByOrderByConfermatoIlDescIdDesc();}
+    public List<EsempioApprendimentoIva> esempiRecenti(){
+        return autorizzatoApprendimento(actor()) ? esempi.findTop500ByOrderByConfermatoIlDescIdDesc() : List.of();
+    }
+
+    public void richiediUtenteAutorizzato(){
+        if(!autorizzatoApprendimento(actor()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Apprendimento supervisionato riservato agli username VECTO esplicitamente autorizzati.");
+    }
 
     @Transactional(readOnly=true)
     public Map<String,Object> proposta(DocumentoAmministrativo documento, JsonNode root, JsonNode original, int rowIndex,
@@ -140,6 +148,11 @@ public class ApprendimentoSupervisionatoIva {
         String practiceHolder=first(root.path("intestatarioPratica").asText(""),
             root.path("campiDocumento").path("intestatarioPratica").asText(""),
             root.path("prevalidazioneMargineN5").path("intestatarioPratica").asText(""));
+        if(!autorizzatoApprendimento(actor())){
+            return Map.of("stato","DISABILITATO","confidenza","BASSA",
+                "spiegazione","Account VECTO non presente nella allowlist dell'apprendimento supervisionato.",
+                "casiSimili",List.of(),"applicato",false);
+        }
         recent=recent==null?List.of():recent;
         Map<String,Integer> learnedWeights=calcolaPesi(recent,piva,type,nature,rate,keywords,vehicleId,practiceHolder);
         List<Map<String,Object>> similar=new ArrayList<>();
