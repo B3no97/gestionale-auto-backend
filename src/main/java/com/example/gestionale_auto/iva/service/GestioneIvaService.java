@@ -43,6 +43,17 @@ public class GestioneIvaService {
         entity.setRegimeFiscale(request.regimeFiscale());
         entity.setMetodoMargine(request.metodoMargine());
         entity.setPeriodicita(request.periodicita());
+        RegimeVersamentoTrimestrale regimeVersamento = request.regimeVersamentoTrimestrale() == null
+            ? RegimeVersamentoTrimestrale.OPZIONE_ART7_DPR542 : request.regimeVersamentoTrimestrale();
+        if (entity.getRegimeVersamentoTrimestrale() != regimeVersamento) {
+            String storico = entity.getNote();
+            String audit = (storico == null ? "" : storico.trim())
+                + (storico == null || storico.isBlank() ? "" : "\\n")
+                + "Conferma operativa Simone: regime versamento IVA impostato a " + regimeVersamento
+                + " (aggiornamento " + java.time.Instant.now() + ").";
+            entity.setNote(aggiungiNotaSenzaPerdereStorico(storico, audit));
+        }
+        entity.setRegimeVersamentoTrimestrale(regimeVersamento);
         entity.setStato(request.stato());
         entity.setValidaDal(request.validaDal());
         entity.setNote(aggiungiNotaSenzaPerdereStorico(entity.getNote(), request.note()));
@@ -172,7 +183,8 @@ public class GestioneIvaService {
 
     private ConfigurazioneIvaResponse risposta(ConfigurazioneIva e) {
         return new ConfigurazioneIvaResponse(e.getId(), e.getPartitaIva(), e.getRegimeFiscale(),
-            e.getMetodoMargine(), e.getPeriodicita(), e.getStato(), e.getValidaDal(), e.getNote(), e.getModificatoIl());
+            e.getMetodoMargine(), e.getPeriodicita(), e.getRegimeVersamentoTrimestrale(),
+            e.getStato(), e.getValidaDal(), e.getNote(), e.getModificatoIl());
     }
 
     private RegimeIvaVeicoloResponse risposta(RegimeIvaVeicolo e) {
