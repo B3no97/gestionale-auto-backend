@@ -159,7 +159,7 @@ public class CampioneT3Service {
             BigDecimal totale=d.getTotale()==null?BigDecimal.ZERO:d.getTotale();
             String contesto=contestoEconomico(d,root);
             List<JsonNode> riepiloghi=raccogliRiepiloghi(root);
-            boolean riepilogoIncerto=false;
+            boolean riepilogoIncerto=riepiloghiInConflitto(root);
             boolean documentoN5=false;
             BigDecimal impostaRiepiloghi=BigDecimal.ZERO;
             if(riepiloghi.isEmpty()) {
@@ -187,7 +187,7 @@ public class CampioneT3Service {
                         continue;
                     }
                     impostaRiepiloghi=impostaRiepiloghi.add(imposta);
-                    String proposta=propostaRiepilogo(d,root,natura,aliquota,contesto);
+                    String proposta=riepilogoIncerto?"DA_VERIFICARE":propostaRiepilogo(d,root,natura,aliquota,contesto);
                     switch(proposta) {
                         case "SOSPESO" -> { ivaSospesa=ivaSospesa.add(imposta); if(normalizzaNatura(natura).startsWith("N5"))documentoN5=true; }
                         case "ORDINARIO" -> ivaOrdinaria=ivaOrdinaria.add(imposta);
@@ -309,6 +309,8 @@ public class CampioneT3Service {
         List<JsonNode> righe=new ArrayList<>();
         raccogliDettaglioLinee(root,righe);
         StringBuilder descrizioni=new StringBuilder(Objects.toString(d.getDescrizione(),""));
+        String descrizioneSnapshot=primo(root,"descrizione","causale","tipoPratica","categoria");
+        if(descrizioneSnapshot!=null)descrizioni.append(' ').append(descrizioneSnapshot);
         for(JsonNode r:righe) {
             String descrizione=valoreDiretto(r,"descrizione","Descrizione");
             if(descrizione!=null&&!descrizione.isBlank())descrizioni.append(' ').append(descrizione);
@@ -454,10 +456,10 @@ public class CampioneT3Service {
      * ricorsivamente l'intero snapshot: dettagli, audit e copie diagnostiche non
      * possono diventare nuove righe fiscali.
      */
-    private List<JsonNode> raccogliRiepiloghi(JsonNode root) {
+    private JsonNode fonteRiepiloghi(JsonNode root) {
         // La rappresentazione XML originale è la fonte probatoria; le proiezioni
         // riepiloghiIva sono fallback e non devono duplicare/mascherare l'XML.
-        JsonNode source = primaArrayNonVuoto(
+        return primaArrayNonVuoto(
             root.path("campiDocumento").path("datiBeniServiziCompleti").path("DatiRiepilogo"),
             root.path("campiDocumento").path("datiBeniServiziCompleti").path("datiRiepilogo"),
             trovaArrayDatiRiepilogo(root.path("campiDocumento").path("xmlCompleto")),
@@ -466,6 +468,27 @@ public class CampioneT3Service {
             root.path("riepiloghiIva"),
             trovaArrayDatiRiepilogo(root)
         );
+    }
+
+    private boolean riepiloghiInConflitto(JsonNode root) {
+        JsonNode source=fonteRiepiloghi(root);
+        if(source==null||!source.isArray())return false;
+        Map<String,String> values=new HashMap<>();
+        for(JsonNode row:source) {
+            if(row==null||!row.isObject())continue;
+            String key=normalizzaNatura(valoreDiretto(row,"natura","Natura"))+"|"
+                +decimalKey(decimalDiretto(row,"aliquotaIva","AliquotaIVA","aliquota","Aliquota"))+"|"
+                +normalizzaNatura(valoreDiretto(row,"esigibilitaIva","EsigibilitaIVA"));
+            String amount=decimalKey(decimalDiretto(row,"imponibile","ImponibileImporto"))+"|"
+                +decimalKey(decimalDiretto(row,"imposta","Imposta"));
+            String previous=values.putIfAbsent(key,amount);
+            if(previous!=null&&!previous.equals(amount))return true;
+        }
+        return false;
+    }
+
+    private List<JsonNode> raccogliRiepiloghi(JsonNode root) {
+        JsonNode source=fonteRiepiloghi(root);
         if (source == null || !source.isArray()) return List.of();
         LinkedHashMap<String,JsonNode> canonical = new LinkedHashMap<>();
         for (JsonNode row : source) {
