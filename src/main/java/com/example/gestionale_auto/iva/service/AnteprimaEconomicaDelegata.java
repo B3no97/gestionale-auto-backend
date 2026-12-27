@@ -186,7 +186,7 @@ public final class AnteprimaEconomicaDelegata {
                 "NESSUN_CREDITO_IVA_PREVISTO", "N5: costo lordo nel margine globale; prezzo di acquisto senza detrazione IVA.",
                 evidence ? null : "Documentare identità veicolo, provenienza e mancata detrazione; non associare automaticamente al margine.");
         }
-        if (category.contains("RIPAR") || has(desc,"RICAMB","RIPAR","OFFICINA","MANODOPERA","PNEUMATIC","CARROZZER","TAGLIANDO")) {
+        if (category.contains("RIPAR")) {
             if ("N1".equals(nature) || "N4".equals(nature))
                 return new Esito("RICAMBI_RIPARAZIONI", "NATURA_"+nature,
                     "NEUTRO_NON_DETRAIBILE_DA_SOLO", "NEUTRA", "NESSUN_CREDITO_IVA_PREVISTO",
@@ -199,7 +199,7 @@ public final class AnteprimaEconomicaDelegata {
                 "Costo lordo; accessorio al margine solo con collegamento univoco a veicolo in stock destinato al margine.",
                 linked ? null : "Collegamento univoco al veicolo di stock non documentato: eccezione, niente credito automatico.");
         }
-        if (category.contains("TRASFER") || category.contains("PRATIC") || has(desc,"PASSAGGIO DI PROPRIETA","PASSAGGIO PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE","TRASFERIMENTO","DIRITTI PRA","MOTORIZZAZIONE")) {
+        if (category.contains("TRASFER") || category.contains("PRATIC")) {
             String transferRole = has(desc,"AGENZIA PRATICHE","DIRITTI AGENZIA","PRESTAZIONE AGENZIA") ? "AGENZIA_ORDINARIA"
                 : has(desc,"ACQUISTO","VEICOLO IN INGRESSO","INTESTAZIONE M&C","INTESTATO M&C") ? "ACCESSORIO_ACQUISTO_MARGINE"
                 : has(desc,"VENDITA","CLIENTE","VEICOLO IN USCITA") ? "PRATICA_VENDITA_CLIENTE" : "RUOLO_NON_DISAMBIGUATO";
@@ -251,23 +251,23 @@ public final class AnteprimaEconomicaDelegata {
             return new Esito("NATURE_NEUTRE","NATURA_"+nature,"NEUTRO_NON_DETRAIBILE_DA_SOLO",
                 "NEUTRA","NESSUN_CREDITO_IVA_PREVISTO","N1/N4 non generano da soli IVA detraibile né decidono la collocazione nel margine.",null);
         }
-        if (category.contains("PUBBLIC") || has(desc,"SUBITO","PUBBLICIT","INSERZION","ANNUNCIO"))
+        if (category.contains("PUBBLIC"))
             return ordinary("PUBBLICITA_SUBITO","ORDINARIO_POTENZIALMENTE_DETRAIBILE",
                 "Potenziale credito ordinario, fuori dal margine; subordinato a fattura e inerenza.");
-        if (category.contains("STAMP") || has(desc,"STAMPANTE","TONER","CARTA STAMP"))
+        if (category.contains("STAMP"))
             return ordinary("STAMPANTE","ORDINARIO_POTENZIALMENTE_DETRAIBILE","Bene/consumo ordinario fuori dal margine; verificare intestazione e inerenza.");
-        if (category.contains("COMMERCIAL") || has(desc,"COMMERCIALISTA","CONSULENZA CONTABILE","TENUTA CONTABIL"))
+        if (category.contains("COMMERCIAL"))
             return ordinary("COMMERCIALISTA","ORDINARIO_POTENZIALMENTE_DETRAIBILE","Servizio professionale ordinario fuori dal margine; verificare fattura e inerenza.");
-        if (category.contains("LAVAG") || has(desc,"LAVAGG","AUTOLAVAGG","CARD LAVAGG","VOUCHER"))
+        if (category.contains("LAVAG"))
             return new Esito("LAVAGGI_CARD","ORDINARIO_CONDIZIONATO_VOUCHER","ORDINARIO_DA_VERIFICARE",
                 "DA_VERIFICARE","CREDITO_SOSPESO","Fuori margine; verificare voucher/card, intestazione e momento di effettuazione.",
                 r.voucherVerificato() ? "Voucher verificato: controllare comunque documento fiscale e momento di effettuazione." :
                     "Verificare voucher/card, soggetto che acquista il servizio e momento di effettuazione.");
-        if (category.contains("MATERIALI") || has(desc,"ADDITIVO","ADBLUE","UREA","LUBRIFICANTE","OLIO MOTORE","LIQUIDO REFRIGERANTE"))
+        if (category.contains("MATERIALI"))
             return exception("MATERIALI_CONSUMO","Materiale/consumabile distinto dal carburante: classificazione economica riconosciuta, trattamento fiscale da verificare.");
-        if (category.contains("CARBUR") || has(desc,"CARBURANTE","BENZINA","GASOLIO","DIESEL","GPL","METANO"))
+        if (category.contains("CARBUR"))
             return exception("CARBURANTE","Uso e inerenza da qualificare; nessuna detrazione integrale automatica.");
-        if (category.contains("PAST") || has(desc,"PASTO","RISTORANTE","BAR","PRANZO","CENA"))
+        if (category.contains("PAST"))
             return exception("PASTO","Verificare natura della spesa, inerenza e limiti applicabili; nessuna detrazione integrale automatica.");
         if (category.contains("SPESE_ACCESSORIE"))
             return exception("SPESE_ACCESSORIE","Spesa accessoria non ricondotta a una categoria specifica: verificare documento e inerenza.");
@@ -281,23 +281,16 @@ public final class AnteprimaEconomicaDelegata {
     }
 
     private static String categoriaEconomicaRiconosciuta(String category, String description) {
-        // Category recognition remains independent from the neutral VAT nature.
-        // Additives/lubricants must win over generic fuel wording.
+        // La categoria è già stata calcolata sull'intero documento: la singola riga
+        // e la Natura IVA non possono riassegnarla a un'altra categoria.
         if (category.contains("PRATIC") || category.contains("TRASFER")) return "PRATICHE_TRASFERIMENTO";
-        if (category.contains("MATERIALI") || category.contains("RIPAR") || has(description,"ADDITIVO","ADBLUE","UREA","LUBRIFICANTE","OLIO MOTORE","LIQUIDO REFRIGERANTE","RICAMB","OFFICINA","PNEUMATIC","MANODOPERA"))
-            return "RICAMBI_RIPARAZIONI";
-        if (category.contains("PUBBLIC") || has(description,"SUBITO","PUBBLICIT","INSERZION","ANNUNCIO"))
-            return "PUBBLICITA_SUBITO";
-        if (category.contains("STAMP") || has(description,"STAMPANTE","TONER","CARTA STAMP","CARTUCCIA","CARTUCCE"))
-            return "STAMPANTE";
-        if (category.contains("COMMERCIAL") || has(description,"COMMERCIALISTA","CONSULENZA CONTABILE","TENUTA CONTABIL"))
-            return "COMMERCIALISTA";
-        if (category.contains("LAVAG") || has(description,"LAVAGG","AUTOLAVAGG","CARD LAVAGG","VOUCHER LAVAGG"))
-            return "LAVAGGI_CARD";
-        if (category.contains("CARBUR") || has(description,"CARBURANTE","BENZINA","GASOLIO","DIESEL","GPL","METANO"))
-            return "CARBURANTE";
-        if (category.contains("PAST") || has(description,"PASTO","RISTORANTE","BAR","PRANZO","CENA"))
-            return "PASTO";
+        if (category.contains("MATERIALI") || category.contains("RIPAR")) return "RICAMBI_RIPARAZIONI";
+        if (category.contains("PUBBLIC")) return "PUBBLICITA_SUBITO";
+        if (category.contains("STAMP")) return "STAMPANTE";
+        if (category.contains("COMMERCIAL")) return "COMMERCIALISTA";
+        if (category.contains("LAVAG")) return "LAVAGGI_CARD";
+        if (category.contains("CARBUR")) return "CARBURANTE";
+        if (category.contains("PAST")) return "PASTO";
         if (category.contains("SPESE_ACCESSORIE")) return "SPESE_ACCESSORIE";
         if (category.contains("VEICOLO_NON_N5")) return "VEICOLO_NON_N5";
         if (category.contains("ALTRI_SERVIZI") || category.contains("SERVIZI_GENERALI"))
