@@ -64,6 +64,23 @@ class ArchiviazioneDocumentiH2IntegrationTest {
  }
 
 
+
+ @Test
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ void anteprimaZipRiporta50Xml50MetadatiIgnoratiSenzaScrivereCoda() throws Exception {
+  MockMultipartFile archivio = new MockMultipartFile("file", "fatture.zip", "application/zip",
+      "zip-sintetico-50".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  when(zip.processa(any(MultipartFile.class), any())).thenReturn(
+      new ImportazioneZipService.Statistiche(100, 50, 50, 50, 0, 51200, 10485760));
+  var result = codaService.anteprimaZip(archivio);
+  assertEquals(100, result.entries());
+  assertEquals(50, result.fileXml());
+  assertEquals(50, result.metadataIgnorati());
+  assertEquals(50, result.documentiAnalizzati());
+  assertEquals(0, result.errori());
+  assertEquals(0, importazioni.count());
+ }
+
  @Test
  @Transactional(propagation = Propagation.NOT_SUPPORTED)
  void stessoZipEConsentitoDopoArchiveMaBloccatoSeDocumentoRestaAttivo() throws Exception {
