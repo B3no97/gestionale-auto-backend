@@ -24,7 +24,7 @@ public final class AnteprimaEconomicaDelegata {
         Map<String,MutableGroup> grouped = new TreeMap<>();
         Map<String,Long> docsByCategory = new TreeMap<>();
         Map<Long,String> categoryByDocument = new HashMap<>();
-        List<Map<String,Object>> campione = new ArrayList<>();
+        Map<String,Map<String,Object>> campionePerCategoria = new TreeMap<>();
         List<Riga> ordered = new ArrayList<>(righe == null ? List.of() : righe);
         ordered.sort(Comparator.comparing((Riga r) -> Objects.toString(r.categoria(), ""))
             .thenComparing(r -> Objects.toString(r.descrizione(), "")));
@@ -35,7 +35,7 @@ public final class AnteprimaEconomicaDelegata {
             g.add(row);
             if (row.documentoId() != null) categoryByDocument.put(row.documentoId(), e.categoria());
             if (row.documentoId() != null) docsByCategory.put(e.categoria(), docsByCategory.getOrDefault(e.categoria(), 0L) + 1);
-            if (campione.size() < 5 && campione.stream().noneMatch(s -> e.categoria().equals(s.get("categoria")))) {
+            if (!campionePerCategoria.containsKey(e.categoria())) {
                 Map<String,Object> sample = new LinkedHashMap<>();
                 sample.put("categoria", e.categoria());
                 sample.put("sottogruppo", e.sottogruppo());
@@ -43,8 +43,20 @@ public final class AnteprimaEconomicaDelegata {
                 sample.put("motivazione", e.motivazione());
                 sample.put("verifiche", e.eccezione() == null ? List.of() : List.of(e.eccezione()));
                 sample.put("soloCampione", true);
-                campione.add(sample);
+                campionePerCategoria.put(e.categoria(), sample);
             }
+        }
+        List<Map<String,Object>> campione = new ArrayList<>();
+        List<String> samplePriority = List.of("VEICOLI_N5","RICAMBI_RIPARAZIONI","PRATICHE_TRASFERIMENTO",
+            "PUBBLICITA_SUBITO","CARBURANTE","STAMPANTE","COMMERCIALISTA","LAVAGGI_CARD","PASTO");
+        for (String category : samplePriority) {
+            if (campione.size() < 5 && campionePerCategoria.containsKey(category))
+                campione.add(campionePerCategoria.get(category));
+        }
+        for (Map.Entry<String,Map<String,Object>> entry : campionePerCategoria.entrySet()) {
+            if (campione.size() >= 5) break;
+            if (campione.stream().noneMatch(s -> entry.getKey().equals(s.get("categoria"))))
+                campione.add(entry.getValue());
         }
         List<Map<String,Object>> groups = grouped.values().stream().map(MutableGroup::toMap).toList();
         List<Map<String,Object>> exceptions = new ArrayList<>();
