@@ -1337,7 +1337,7 @@ public class RevisioneIvaService {
                 ? "Rianalisi parziale: alcuni snapshot legacy non contengono DatiRiepilogo e DettaglioLinee sufficienti."
                 : differenzeReali > 0
                     ? "Rianalisi completata: sono presenti differenze sostanziali tra snapshot e XML sorgente."
-                    : snapshotParserObsoleti > 0 || hashDaAggiornare > 0 || rumoreTecnico > 0
+                    : snapshotParserObsoleti > 0 || snapshotRianalisiObsoleti > 0 || hashDaAggiornare > 0 || rumoreTecnico > 0
                         ? "Rianalisi completata: aggiornamento tecnico parser/fingerprint; nessuna differenza fiscale sostanziale rilevata."
                         : "Snapshot già allineati: nessuna modifica necessaria.");
         esito.put("anteprimaPrima", riepilogoRianalisi(primaImponibili, primaImposte, primaConteggi));
