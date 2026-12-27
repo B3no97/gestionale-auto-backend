@@ -49,6 +49,8 @@ public class TestDocumentCleanupService {
             .filter(this::isTest).sorted(Comparator.comparing(DocumentoAmministrativo::getId)).toList();
         List<Long> ids = testDocs.stream().filter(d -> d.getStato() != DocumentoAmministrativo.Stato.ARCHIVIATO)
             .map(DocumentoAmministrativo::getId).toList();
+        List<Long> archivedIds = testDocs.stream().filter(d -> d.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO)
+            .map(DocumentoAmministrativo::getId).toList();
         List<com.example.gestionale_auto.iva.model.RegistrazioneIva> regs = ids.isEmpty()
             ? List.of() : registrazioni.findAllByDocumentoIdIn(ids);
         List<com.example.gestionale_auto.iva.model.OperazioneMargineIva> ops = ids.isEmpty()
