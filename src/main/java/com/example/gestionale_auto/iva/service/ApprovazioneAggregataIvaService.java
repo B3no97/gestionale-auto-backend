@@ -63,11 +63,13 @@ public class ApprovazioneAggregataIvaService {
         }
         String hash = hashPerimetro(dal, al, inclusi);
         List<Long> ids = inclusi.stream().map(DocumentoAmministrativo::getId).toList();
-        List<Map<String, Object>> stati = inclusi.stream().map(d -> statoDocumento(d, hash)).toList();
+        List<Map<String, Object>> stati = inclusi.stream().map(d -> statoDocumento(d, hash, dal, al, ids)).toList();
+        boolean stessaApprovazione = stati.stream().map(s -> Objects.toString(s.get("approvalId"), ""))
+            .filter(id -> !id.isBlank()).distinct().count() == 1;
         return Map.ofEntries(
             Map.entry("dal", dal), Map.entry("al", al), Map.entry("documentoIds", ids),
             Map.entry("documenti", ids.size()), Map.entry("snapshotHash", hash),
-            Map.entry("stato", stati.stream().allMatch(s -> Boolean.TRUE.equals(s.get("approvato")))
+            Map.entry("stato", stessaApprovazione && stati.stream().allMatch(s -> Boolean.TRUE.equals(s.get("approvato")))
                 ? "APPROVATA" : "DA_APPROVARE"),
             Map.entry("dettaglio", stati), Map.entry("nessunaScritturaFiscale", true),
             Map.entry("schemaModificato", false), Map.entry("abilitata", abilitata()),
@@ -257,15 +259,34 @@ public class ApprovazioneAggregataIvaService {
         }
     }
 
-    private Map<String, Object> statoDocumento(DocumentoAmministrativo d, String hash) {
+    private Map<String, Object> statoDocumento(DocumentoAmministrativo d, String hash,
+            LocalDate dal, LocalDate al, List<Long> scopeIds) {
         try {
-            JsonNode a = mapper.readTree(d.getDatiEstratti()).path(APPROVAL);
+            JsonNode root = mapper.readTree(d.getDatiEstratti());
+            JsonNode a = root.path(APPROVAL);
             boolean ok = hash.equals(a.path("snapshotHash").asText())
                 && !a.path("revoked").asBoolean(true)
                 && a.path("expiresAt").isTextual()
-                && Instant.parse(a.path("expiresAt").asText()).isAfter(Instant.now());
+                && Instant.parse(a.path("expiresAt").asText()).isAfter(Instant.now())
+                && dal.toString().equals(a.path("dal").asText())
+                && al.toString().equals(a.path("al").asText())
+                && scopeIds.equals(ids(a.path("documentoIds")))
+                && !a.path("id").asText().isBlank();
+            List<Map<String, Object>> audit = new ArrayList<>();
+            JsonNode events = root.path(AUDIT);
+            if (events.isArray()) {
+                events.forEach(event -> audit.add(Map.of(
+                    "azione", event.path("azione").asText(""),
+                    "utente", event.path("utente").asText(""),
+                    "motivo", event.path("motivo").asText(""),
+                    "approvalId", event.path("approvalId").asText(""),
+                    "snapshotHash", event.path("snapshotHash").asText(""),
+                    "data", event.path("data").asText(""))));
+            }
             return Map.of("documentoId", d.getId(), "approvato", ok,
-                "expiresAt", a.path("expiresAt").asText(""), "approvalId", a.path("id").asText(""));
+                "expiresAt", a.path("expiresAt").asText(""), "approvalId", a.path("id").asText(""),
+                "approvedBy", a.path("approvedBy").asText(""), "approvedAt", a.path("approvedAt").asText(""),
+                "revoked", a.path("revoked").asBoolean(false), "audit", audit);
         } catch (Exception e) {
             return Map.of("documentoId", d.getId(), "approvato", false, "expiresAt", "", "approvalId", "");
         }

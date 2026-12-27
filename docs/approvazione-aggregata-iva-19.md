@@ -7,7 +7,7 @@
 - Il perimetro è costituito da tutti i documenti del periodo che contengono riepiloghiIva o riepiloghiIvaManuali. Gli ID richiesti devono coincidere esattamente con l'insieme calcolato dal backend.
 - L'approvazione è limitata a periodo, ID, hash, utente e scadenza (5–1440 minuti). È revocabile. Qualunque modifica, inserimento o rimozione di un documento nel periodo invalida l'intero perimetro.
 - La validazione IVA e la creazione/conferma della liquidazione ricalcolano l'hash corrente e verificano che tutti i documenti del periodo condividano lo stesso approval ID, hash e scadenza attiva.
-- L'endpoint di approvazione è disabilitato per default (vecto.iva.aggregate-approval.enabled=false). Abilitarlo soltanto in un backend collegato a un database isolato e dopo collaudo H2. La UI disabilita il comando se il backend non dichiara abilitata=true.
+- L'endpoint di approvazione è disabilitato per default e richiede entrambi i flag vecto.iva.aggregate-approval.enabled=true e vecto.environment.isolated=true. Il secondo flag è un'attestazione esplicita che il backend è collegato a un database isolato; abilitarli solo dopo collaudo H2. La UI disabilita il comando se il backend non dichiara abilitata=true.
 - Nessun endpoint di approvazione valida registrazioni, classifica righe o crea liquidazioni.
 
 ## Route
@@ -47,4 +47,4 @@ ApprovazioneAggregataIvaServiceTest copre perimetro, hash, cambio documento, sca
 
 ## Deploy e produzione
 
-La Pages staging continua a puntare a https://gestionale-auto-backend.onrender.com/api (backend condiviso/produzione). Perciò il flag di abilitazione resta false e la UI mostra il blocco ambiente. Non eseguire approvazioni o cleanup su dati condivisi finché non è stato predisposto e verificato un backend/database isolato. Nessun accesso TiDB, modifica schema, classificazione o validazione di fatture reali in questo lavoro.
+La Pages staging continua a puntare a https://gestionale-auto-backend.onrender.com/api (backend condiviso/produzione). Perciò entrambi i flag restano false e la UI mostra il blocco ambiente. Non eseguire approvazioni o cleanup su dati condivisi finché non è stato predisposto e verificato un backend/database isolato. Nessun accesso TiDB, modifica schema, classificazione o validazione di fatture reali in questo lavoro.
