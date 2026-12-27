@@ -9,6 +9,8 @@ import com.example.gestionale_auto.iva.model.RegistrazioneIva;
 import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
@@ -42,8 +44,9 @@ import static org.junit.jupiter.api.Assertions.*;
  "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ArchiviazioneDocumentiService.class, CodaImportazioniService.class})
+@Import({ArchiviazioneDocumentiService.class, CodaImportazioniService.class, ArchiviazioneDocumentiH2IntegrationTest.JsonConfig.class})
 class ArchiviazioneDocumentiH2IntegrationTest {
+ @TestConfiguration static class JsonConfig { @Bean ObjectMapper objectMapper() { return new ObjectMapper(); } }
  @Autowired private ArchiviazioneDocumentiService service;
  @Autowired private CodaImportazioniService codaService;
  @MockBean private ImportazioneDocumentoService parser;
