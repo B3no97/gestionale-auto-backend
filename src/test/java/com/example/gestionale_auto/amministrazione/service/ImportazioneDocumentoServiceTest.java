@@ -312,7 +312,7 @@ class ImportazioneDocumentoServiceTest {
                   <ScontoMaggiorazione><Tipo>SC</Tipo><Importo>5.00</Importo></ScontoMaggiorazione>
                   <DatiRitenuta><TipoRitenuta>RT01</TipoRitenuta><ImportoRitenuta>20.00</ImportoRitenuta></DatiRitenuta>
                   <DatiBollo><BolloVirtuale>SI</BolloVirtuale><ImportoBollo>2.00</ImportoBollo></DatiBollo>
-                  <DatiCassaPrevidenziale><TipoCassa>TC01</TipoCassa><AlCassa>4.00</AlCassa><ImportoContributoCassa>2.00</ImportoContributoCassa></DatiCassaPrevidenziale>
+                  <DatiCassaPrevidenziale><TipoCassa>TC01</TipoCassa><AlCassa>4.00</AlCassa><AliquotaIVA>22.00</AliquotaIVA><ImportoContributoCassa>2.00</ImportoContributoCassa></DatiCassaPrevidenziale>
                 </DatiGeneraliDocumento></DatiGenerali>
                 <DatiBeniServizi>
                   <DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>Servizio</Descrizione>
