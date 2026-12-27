@@ -1376,19 +1376,18 @@ public class RevisioneIvaService {
         JsonNode general = fields.path("datiGeneraliCompleti").path("DatiGeneraliDocumento");
         BigDecimal bollo = sommaJsonComponent(general.path("DatiBollo"), "ImportoBollo");
         BigDecimal cassa = sommaJsonComponent(general.path("DatiCassaPrevidenziale"), "ImportoContributoCassa");
-        boolean explicitComponentsOk = bollo != null && cassa != null;
-        if (bollo == null) bollo = ZERO;
-        if (cassa == null) cassa = ZERO;
+        boolean bolloCompleto = bollo != null;
+        if (bollo == null) { anomalies.add("ImportoBollo non numerico."); bollo = ZERO; }
+        if (cassa == null) { anomalies.add("ImportoContributoCassa non numerico; non viene aggiunto al totale perché deve essere incluso nei riepiloghi IVA."); cassa = ZERO; }
         BigDecimal declared = dec(fields.path("importoTotaleDocumento"));
         BigDecimal baseTotal = taxable.add(tax).add(rounding);
         List<Map<String, Object>> candidates = new ArrayList<>();
-        if (declared != null && explicitComponentsOk) {
+        if (declared != null && bolloCompleto) {
             boolean[] bolloOptions = bollo.signum() == 0 ? new boolean[]{false} : new boolean[]{false, true};
-            boolean[] cassaOptions = cassa.signum() == 0 ? new boolean[]{false} : new boolean[]{false, true};
-            for (boolean addBollo : bolloOptions) for (boolean addCassa : cassaOptions) {
-                BigDecimal candidate = baseTotal.add(addBollo ? bollo : ZERO).add(addCassa ? cassa : ZERO);
+            for (boolean addBollo : bolloOptions) {
+                BigDecimal candidate = baseTotal.add(addBollo ? bollo : ZERO);
                 if (candidate.subtract(declared).abs().compareTo(tolerance) <= 0)
-                    candidates.add(Map.of("totale", candidate, "bolloAggiunto", addBollo, "cassaAggiunta", addCassa));
+                    candidates.add(Map.of("totale", candidate, "bolloAggiunto", addBollo, "cassaAggiunta", false));
             }
         }
         boolean totalOk = candidates.size() == 1;

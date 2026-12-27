@@ -578,20 +578,18 @@ public class ImportazioneDocumentoService {
         if (!riepiloghiCompleti) righeCoerenti = false;
         BigDecimal bollo = sommaComponenti(datiGeneraliDocumento, "DatiBollo", "ImportoBollo");
         BigDecimal cassa = sommaComponenti(datiGeneraliDocumento, "DatiCassaPrevidenziale", "ImportoContributoCassa");
-        boolean componentiEspliciteComplete = true;
-        if (bollo == null) { componentiEspliciteComplete = false; anomalie.add("ImportoBollo presente ma non numerico."); bollo = BigDecimal.ZERO; }
-        if (cassa == null) { componentiEspliciteComplete = false; anomalie.add("ImportoContributoCassa presente ma non numerico."); cassa = BigDecimal.ZERO; }
+        boolean bolloCompleto = bollo != null;
+        if (!bolloCompleto) { anomalie.add("ImportoBollo presente ma non numerico."); bollo = BigDecimal.ZERO; }
+        if (cassa == null) { anomalie.add("ImportoContributoCassa presente ma non numerico; componente esposta ma non riaggiunta al totale perché deve risultare nei riepiloghi."); cassa = BigDecimal.ZERO; }
         BigDecimal totale = decimaleEstratto(totaleDichiarato);
         BigDecimal baseTotale = imponibileRiepiloghi.add(impostaRiepiloghi).add(arrotondamenti);
         List<Map<String, Object>> candidatiTotale = new ArrayList<>();
-        if (totale != null && componentiEspliciteComplete) {
+        if (totale != null && bolloCompleto) {
             boolean[] bolloOpzioni = bollo.signum() == 0 ? new boolean[]{false} : new boolean[]{false, true};
-            boolean[] cassaOpzioni = cassa.signum() == 0 ? new boolean[]{false} : new boolean[]{false, true};
-            for (boolean aggiungiBollo : bolloOpzioni) for (boolean aggiungiCassa : cassaOpzioni) {
-                BigDecimal candidate = baseTotale.add(aggiungiBollo ? bollo : BigDecimal.ZERO)
-                    .add(aggiungiCassa ? cassa : BigDecimal.ZERO);
+            for (boolean aggiungiBollo : bolloOpzioni) {
+                BigDecimal candidate = baseTotale.add(aggiungiBollo ? bollo : BigDecimal.ZERO);
                 if (candidate.subtract(totale).abs().compareTo(tolleranza) <= 0) {
-                    candidatiTotale.add(Map.of("totale", candidate, "bolloAggiunto", aggiungiBollo, "cassaAggiunta", aggiungiCassa));
+                    candidatiTotale.add(Map.of("totale", candidate, "bolloAggiunto", aggiungiBollo, "cassaAggiunta", false));
                 }
             }
         }
