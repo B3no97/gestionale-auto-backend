@@ -65,11 +65,11 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         add(drafts, id++, "PASTO", "Pasto ristorante", null, "39.64", "3.96");
 
         // Cinque riepiloghi N1 aggiuntivi su documenti generali già conteggiati.
-        add(drafts, firstSubito, "SERVIZI_GENERALI_DA_VERIFICARE", "Pubblicità annunci Subito", "N1", "11.30", "0.00");
-        add(drafts, firstSubito + 1, "SERVIZI_GENERALI_DA_VERIFICARE", "Pubblicità annunci Subito", "N1", "11.30", "0.00");
-        add(drafts, printer, "SERVIZI_GENERALI_DA_VERIFICARE", "Stampante e toner", "N1", "11.30", "0.00");
-        add(drafts, accountant, "SERVIZI_GENERALI_DA_VERIFICARE", "Commercialista tenuta contabilità", "N1", "11.30", "0.00");
-        add(drafts, firstWash, "SERVIZI_GENERALI_DA_VERIFICARE", "Card lavaggi auto", "N1", "11.30", "0.00");
+        add(drafts, firstSubito, "PUBBLICITA_SUBITO", "Pubblicità annunci Subito", "N1", "11.30", "0.00");
+        add(drafts, firstSubito + 1, "PUBBLICITA_SUBITO", "Pubblicità annunci Subito", "N1", "11.30", "0.00");
+        add(drafts, printer, "STAMPANTE", "Stampante e toner", "N1", "11.30", "0.00");
+        add(drafts, accountant, "COMMERCIALISTA", "Commercialista tenuta contabilità", "N1", "11.30", "0.00");
+        add(drafts, firstWash, "LAVAGGI_CARD", "Card lavaggi auto", "N1", "11.30", "0.00");
 
         assertEquals(51, id);
         List<AnteprimaEconomicaDelegata.Riga> rows = materialize(drafts);
