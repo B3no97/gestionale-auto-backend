@@ -5,6 +5,8 @@ import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministr
 import com.example.gestionale_auto.iva.dto.RegolaClassificazioneIvaRequest;
 import com.example.gestionale_auto.iva.model.RegolaClassificazioneIva;
 import com.example.gestionale_auto.iva.repository.RegolaClassificazioneIvaRepository;
+import com.example.gestionale_auto.repository.AutoRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,7 @@ public class RegoleClassificazioneIvaService {
     private final RegolaClassificazioneIvaRepository repository;
     private final DocumentoAmministrativoRepository documenti;
     private final ObjectMapper mapper;
+    @Autowired(required=false) private AutoRepository autoRepository;
     @Value("${vecto.iva.regole.approvatore.username:}")
     private String approvatoreUsername;
 
@@ -36,6 +39,16 @@ public class RegoleClassificazioneIvaService {
         valida(r);
         String code=UUID.randomUUID().toString();
         return salvaNuovaVersione(code,1,r);
+    }
+
+    @Transactional public RegolaClassificazioneIva creaCandidataSupervisionata(RegolaClassificazioneIvaRequest r,
+            String versioneCandidata,int esempi,java.math.BigDecimal coerenza){
+        RegolaClassificazioneIva draft=crea(r);
+        audit(draft,"CANDIDATO_SUPERVISIONATO_PROMOSSO_IN_BOZZA",Map.of(
+            "versioneCandidata",Objects.toString(versioneCandidata,""),
+            "esempi",esempi,"coerenza",Objects.toString(coerenza,""),
+            "statoRegola","BOZZA","richiedeApprovazioneEsplicita",true));
+        return repository.save(draft);
     }
 
     @Transactional public RegolaClassificazioneIva aggiorna(Long id, RegolaClassificazioneIvaRequest r){
@@ -191,11 +204,21 @@ public class RegoleClassificazioneIvaService {
     }
     private void valida(RegolaClassificazioneIvaRequest r){
         if(r==null||r.priorita()==null||r.priorita()<1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Priorità obbligatoria e positiva.");
-        if(!Set.of("ORDINARIO","ESENTE","NON_IMPONIBILE","FUORI_CAMPO","REVERSE_CHARGE","ALTRO").contains(r.trattamento()))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Trattamento non ammesso per una regola non-N5.");
-        if(!coerenteEsito(r.trattamento(),r.classificazione()))
+        boolean marginVehicleRule=r.trattamento()!=null && "REGIME_MARGINE".equals(r.trattamento())
+            && r.natura()!=null && r.natura().toUpperCase(Locale.ROOT).startsWith("N5")
+            && r.veicoloId()!=null && r.percentualeDetraibilita()!=null
+            && r.percentualeDetraibilita().compareTo(java.math.BigDecimal.ZERO)==0
+            && Set.of("ACQUISTO_VEICOLO_MARGINE","VENDITA_VEICOLO_MARGINE").contains(r.classificazione())
+            && (("ACQUISTO".equals(r.direzione()) && "ACQUISTO_VEICOLO_MARGINE".equals(r.classificazione()))
+                || ("VENDITA".equals(r.direzione()) && "VENDITA_VEICOLO_MARGINE".equals(r.classificazione())));
+        if(!marginVehicleRule && !Set.of("ORDINARIO","ESENTE","NON_IMPONIBILE","FUORI_CAMPO","REVERSE_CHARGE","ALTRO").contains(r.trattamento()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Trattamento non ammesso: REGIME_MARGINE è consentito soltanto con Natura N5, veicolo, direzione e detraibilità 0% espliciti.");
+        if(marginVehicleRule && (autoRepository==null || !autoRepository.existsById(r.veicoloId())))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"La regola N5 deve riferirsi a un veicolo realmente presente nel parco auto.");
+        if(!marginVehicleRule && !coerenteEsito(r.trattamento(),r.classificazione()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Trattamento e classificazione fiscale non coerenti.");
-        if(r.natura()!=null&&r.natura().toUpperCase(Locale.ROOT).startsWith("N5")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"N5 segue il percorso veicolo/provenienza dedicato.");
+        if(r.natura()!=null&&r.natura().toUpperCase(Locale.ROOT).startsWith("N5")&&!marginVehicleRule)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"N5 richiede una regola veicolo specifica, con prova documentale e detraibilità 0%.");
         if(r.percentualeDetraibilita()!=null&&(r.percentualeDetraibilita().signum()<0||r.percentualeDetraibilita().compareTo(new java.math.BigDecimal("100"))>0))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Detraibilità fuori intervallo.");
     }
