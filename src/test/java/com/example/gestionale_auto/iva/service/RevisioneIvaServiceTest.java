@@ -1081,7 +1081,7 @@ class RevisioneIvaServiceTest {
             var root = mapper.createObjectNode();
             var fields = root.putObject("campiDocumento");
             fields.put("direzioneSuggerita", "ACQUISTO");
-            fields.put("versioneParserIva", 2);
+            fields.put("versioneParserIva", 3);
             fields.put("conteggioRigheDettaglio", 2);
             fields.putObject("quadraturaIva").put("coerente", true);
             var summaries = root.putArray("riepiloghiIva");
@@ -1116,7 +1116,7 @@ class RevisioneIvaServiceTest {
             d.setDataDocumento(LocalDate.of(2026, 8, 1 + n));
             var root = mapper.createObjectNode();
             var fields = root.putObject("campiDocumento");
-            fields.put("direzioneSuggerita", "ACQUISTO"); fields.put("versioneParserIva", 2);
+            fields.put("direzioneSuggerita", "ACQUISTO"); fields.put("versioneParserIva", 3);
             fields.put("conteggioRigheDettaglio", 1); fields.putObject("quadraturaIva").put("coerente", true);
             var summaries = root.putArray("riepiloghiIva");
             addSummary(summaries, "0.00", "N5", new BigDecimal("3439.00"), BigDecimal.ZERO);
@@ -1130,7 +1130,7 @@ class RevisioneIvaServiceTest {
         tenPercent.setDataDocumento(LocalDate.of(2026, 9, 1));
         var tenRoot = mapper.createObjectNode();
         var tenFields = tenRoot.putObject("campiDocumento");
-        tenFields.put("direzioneSuggerita", "ACQUISTO"); tenFields.put("versioneParserIva", 2);
+        tenFields.put("direzioneSuggerita", "ACQUISTO"); tenFields.put("versioneParserIva", 3);
         tenFields.put("conteggioRigheDettaglio", 1); tenFields.putObject("quadraturaIva").put("coerente", true);
         var tenRows = tenRoot.putArray("riepiloghiIva");
         addSummary(tenRows, "10.00", null, new BigDecimal("39.64"), new BigDecimal("3.96"));
