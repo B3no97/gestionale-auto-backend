@@ -1637,29 +1637,63 @@ public class RevisioneIvaService {
             if (roundingRow != null) rounding = rounding.add(roundingRow);
             summaryTotals.merge(key, base, BigDecimal::add);
         }
-        Set<String> keys = new TreeSet<>(); keys.addAll(lineTotals.keySet()); keys.addAll(summaryTotals.keySet());
+        JsonNode general = fields.path("datiGeneraliCompleti").path("DatiGeneraliDocumento");
+        List<Map<String, Object>> cassaComponents = estraiCasseSnapshot(general.path("DatiCassaPrevidenziale"), anomalies);
+        Map<String, BigDecimal> cassaByGroup = new TreeMap<>();
+        BigDecimal cassa = ZERO;
+        boolean cassaComplete = true;
+        Set<String> cassaSignatures = new HashSet<>();
+        for (Map<String, Object> component : cassaComponents) {
+            String key = Objects.toString(component.get("chiaveAliquotaNatura"), "");
+            BigDecimal amount = (BigDecimal) component.get("importo");
+            if (!cassaSignatures.add(key + "|" + amount.toPlainString())) {
+                cassaComplete = false;
+                anomalies.add("DatiCassaPrevidenziale duplicato: componente identica ripetuta; attribuzione bloccata.");
+                continue;
+            }
+            cassa = cassa.add(amount);
+            cassaByGroup.merge(key, amount, BigDecimal::add);
+        }
+        if (!cassaComplete) linesComplete = false;
+        Set<String> keys = new TreeSet<>(); keys.addAll(lineTotals.keySet()); keys.addAll(summaryTotals.keySet()); keys.addAll(cassaByGroup.keySet());
         List<Map<String, Object>> groups = new ArrayList<>();
         boolean linesOk = linesComplete;
         for (String key : keys) {
             BigDecimal detail = lineTotals.getOrDefault(key, ZERO);
             BigDecimal extra = expenses.getOrDefault(key, ZERO);
+            BigDecimal cassaGroup = cassaByGroup.getOrDefault(key, ZERO);
             BigDecimal summary = summaryTotals.getOrDefault(key, ZERO);
-            BigDecimal deltaWithout = detail.subtract(summary);
-            BigDecimal deltaWith = detail.add(extra).subtract(summary);
-            boolean expenseIncluded = deltaWithout.abs().compareTo(tolerance) <= 0;
-            boolean groupOk = expenseIncluded || deltaWith.abs().compareTo(tolerance) <= 0;
-            BigDecimal delta = expenseIncluded ? deltaWithout : deltaWith;
-            groups.add(Map.of("chiave", key, "dettaglioLinee", detail, "speseAccessorie", extra,
-                "speseAccessorieGiaIncluseNelleRighe", expenseIncluded,
-                "imponibileRiepilogo", summary, "differenza", delta, "coerente", groupOk));
-            if (!groupOk) linesOk = false;
+            BigDecimal deltaBase = detail.subtract(summary);
+            BigDecimal deltaExpenses = detail.add(extra).subtract(summary);
+            BigDecimal deltaCassa = detail.add(extra).add(cassaGroup).subtract(summary);
+            boolean baseIncluded = deltaBase.abs().compareTo(tolerance) <= 0;
+            boolean expensesIncluded = !baseIncluded && deltaExpenses.abs().compareTo(tolerance) <= 0;
+            boolean cassaToAdd = !baseIncluded && !expensesIncluded && deltaCassa.abs().compareTo(tolerance) <= 0;
+            boolean groupOk = baseIncluded || expensesIncluded || cassaToAdd;
+            BigDecimal delta = baseIncluded ? deltaBase : expensesIncluded ? deltaExpenses : deltaCassa;
+            Map<String, Object> group = new LinkedHashMap<>();
+            group.put("chiave", key);
+            group.put("dettaglioLinee", detail);
+            group.put("speseAccessorie", extra);
+            group.put("speseAccessorieGiaIncluseNelleRighe", baseIncluded);
+            group.put("cassaPrevidenzialeEsplicita", cassaGroup);
+            group.put("cassaPrevidenzialeGiaInclusaNelleRighe", baseIncluded || expensesIncluded);
+            group.put("cassaPrevidenzialeDaAggiungere", cassaToAdd ? cassaGroup : ZERO);
+            group.put("imponibileRiepilogo", summary);
+            group.put("differenza", delta);
+            group.put("coerente", groupOk && cassaComplete);
+            groups.add(group);
+            if (!groupOk) {
+                linesOk = false;
+                anomalies.add("Gruppo " + key + ": dettaglio " + detail.toPlainString() + ", spese " + extra.toPlainString()
+                    + " e cassa " + cassaGroup.toPlainString() + " non quadrano con riepilogo " + summary.toPlainString()
+                    + " (delta base " + deltaBase.toPlainString() + ", con spese " + deltaExpenses.toPlainString()
+                    + ", con cassa " + deltaCassa.toPlainString() + ").");
+            }
         }
-        JsonNode general = fields.path("datiGeneraliCompleti").path("DatiGeneraliDocumento");
         BigDecimal bollo = sommaJsonComponent(general.path("DatiBollo"), "ImportoBollo");
-        BigDecimal cassa = sommaJsonComponent(general.path("DatiCassaPrevidenziale"), "ImportoContributoCassa");
         boolean bolloCompleto = bollo != null;
         if (bollo == null) { anomalies.add("ImportoBollo non numerico."); bollo = ZERO; }
-        if (cassa == null) { anomalies.add("ImportoContributoCassa non numerico; non viene aggiunto al totale perché deve essere incluso nei riepiloghi IVA."); cassa = ZERO; }
         BigDecimal declared = dec(fields.path("importoTotaleDocumento"));
         BigDecimal baseTotal = taxable.add(tax).add(rounding);
         List<Map<String, Object>> candidates = new ArrayList<>();
@@ -1685,7 +1719,7 @@ public class RevisioneIvaService {
         result.put("impostaRiepiloghi", tax);
         result.put("arrotondamentoRiepiloghi", rounding);
         result.put("bolloEsplicito", bollo);
-        result.put("cassaEsplicita", cassa);
+        result.put("cassaEsplicita", cassa);\n        result.put("componentiCassaPrevidenziale", cassaComponents);\n        result.put("cassaPrevidenzialeAttribuzioneCompleta", cassaComplete);
         result.put("totaleCalcolato", calculated);
         result.put("totaleDichiarato", declared == null ? ZERO : declared);
         result.put("differenzaTotale", totalDelta == null ? ZERO : totalDelta);
@@ -1699,6 +1733,29 @@ public class RevisioneIvaService {
         result.put("tolleranzaDocumentata", "0,02 EUR assoluti per gruppo IVA e totale documento.");
         result.put("anomalie", anomalies);
         result.put("motivo", anomalies.isEmpty() ? "Quadratura XML coerente entro 0,02 EUR." : String.join(" ", anomalies));
+        return result;
+    }
+
+    private List<Map<String, Object>> estraiCasseSnapshot(JsonNode source, List<String> anomalies) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        if (source == null || source.isMissingNode() || source.isNull()) return result;
+        Iterable<JsonNode> blocks = source.isArray() ? source : List.of(source);
+        for (JsonNode block : blocks) {
+            BigDecimal amount = dec(block.path("ImportoContributoCassa"));
+            BigDecimal rate = dec(block.path("AliquotaIVA"));
+            String nature = block.path("Natura").asText("");
+            if (amount == null || rate == null || (rate.signum() == 0 && nature.isBlank())) {
+                anomalies.add("DatiCassaPrevidenziale incompleto: importo/aliquota assenti o Natura mancante con aliquota zero; attribuzione bloccata.");
+                continue;
+            }
+            String key = chiaveIvaSnapshot(rate.toPlainString(), nature);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("aliquotaIva", rate);
+            item.put("natura", nature.trim().toUpperCase(Locale.ROOT));
+            item.put("chiaveAliquotaNatura", key);
+            item.put("importo", amount);
+            result.add(item);
+        }
         return result;
     }
 
