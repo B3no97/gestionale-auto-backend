@@ -5,6 +5,8 @@ import com.example.gestionale_auto.amministrazione.model.*;
 import com.example.gestionale_auto.amministrazione.repository.*;
 import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
 import com.example.gestionale_auto.iva.repository.*;
+import com.example.gestionale_auto.iva.model.RegistrazioneIva;
+import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.mock.web.MockMultipartFile;
