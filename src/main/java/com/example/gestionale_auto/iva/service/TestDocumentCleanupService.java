@@ -93,6 +93,13 @@ public class TestDocumentCleanupService {
         List<Long> ids = idsCleanup(request.get("documentoIds"));
         if (ids.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Nessun documento TEST eleggibile da archiviare.");
         String expectedHash = Objects.toString(request.get("snapshotHash"), "");
+        // Lock ordinato dell'intero insieme TEST: la preview/hash viene ricalcolata sotto lock.
+        List<Long> allTestIds = documenti.findAll().stream().filter(this::isTest)
+            .map(DocumentoAmministrativo::getId).sorted().toList();
+        for (Long testId : allTestIds) {
+            documenti.findByIdForUpdate(testId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.CONFLICT, "Record TEST cambiato durante il cleanup."));
+        }
         Map<String, Object> preview = anteprimaCleanup();
         @SuppressWarnings("unchecked")
         List<Long> expectedIds = (List<Long>) preview.get("documentoIdsEleggibili");
@@ -155,7 +162,14 @@ public class TestDocumentCleanupService {
 
     private List<Long> idsCleanup(Object value) {
         if (!(value instanceof List<?> list)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "documentoIds non validi.");
-        return list.stream().map(v -> Long.valueOf(v.toString())).toList();
+        try {
+            List<Long> result = list.stream().map(v -> Long.valueOf(v.toString())).toList();
+            if (new java.util.HashSet<>(result).size() != result.size())
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "documentoIds duplicati.");
+            return result;
+        } catch (NumberFormatException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "documentoIds devono essere interi validi.", e);
+        }
     }
 
     private String hashCleanup(List<DocumentoAmministrativo> docs) {
