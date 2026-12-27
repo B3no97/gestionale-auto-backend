@@ -3,6 +3,7 @@ package com.example.gestionale_auto.iva.service;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.text.Normalizer;
 
 /** Heuristics for a read-only economic preview. Never confirms a fiscal treatment. */
 public final class ClassificazioneEconomicaPreview {
@@ -66,6 +67,7 @@ public final class ClassificazioneEconomicaPreview {
     }
 
     private static String normalizza(String value) {
-        return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
+        return value == null ? "" : Normalizer.normalize(value.trim().toUpperCase(Locale.ROOT), Normalizer.Form.NFD)
+            .replaceAll("\\p{M}+", "");
     }
 }
