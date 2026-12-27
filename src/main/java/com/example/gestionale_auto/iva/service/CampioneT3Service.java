@@ -160,7 +160,7 @@ public class CampioneT3Service {
         String motivazione=Objects.toString(input.get("motivazione"),"Conferma campione T3");
         Map<String,Object> sample=new LinkedHashMap<>();
         sample.put("origine","CAMPIONE_T3"); sample.put("applicato",false); sample.put("documentoId",id);
-        sample.put("snapshotOriginale",root); sample.put("veicoloId",vehicleId); sample.put("ruoloPratica",ruolo);
+        sample.put("snapshotOriginale",root); sample.put("veicoloId",vehicleId); sample.put("confermaVeicoloManuale",Boolean.TRUE.equals(input.get("confermaVeicoloManuale"))); sample.put("ruoloPratica",ruolo);
         sample.put("provenienzaVerificata",provenienza); sample.put("mancataDetrazioneDocumentata",nonDetrazione);
         sample.put("naturaN5",n5); sample.put("classificazioneCampione",classificazione);
         sample.put("trattamentoCampione",trattamento); sample.put("motivazione",motivazione);
