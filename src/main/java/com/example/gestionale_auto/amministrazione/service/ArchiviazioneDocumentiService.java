@@ -68,7 +68,7 @@ public class ArchiviazioneDocumentiService {
    row.put("totale",d.getTotale()); row.put("valuta",d.getValuta());
    row.put("origineImportazione",importato?"IMPORTAZIONE_COLLEGATA":"NON_DETERMINATA");
    row.put("importazioniCollegate",queue.size()); row.put("allegatiConservati",allegatiCount);
-   row.put("importazioni",queue.stream().map(q->Map.of("id",q.getId(),"stato",q.getStato().name(),"sha256",q.getSha256()==null?"":q.getSha256(),"nomeOriginale",q.getNomeOriginale())).toList());
+   row.put("importazioni",queue.stream().map(q->Map.of("id",q.getId(),"stato",q.getStato().name(),"sha256",q.getSha256()==null?"":q.getSha256(),"nomeOriginale",q.getNomeOriginale()==null?"":q.getNomeOriginale())).toList());
    row.put("blocchi",blocchi); row.put("esito",archived?"GIA_ARCHIVIATO":blocchi.isEmpty()?"ARCHIVIABILE":"BLOCCATO");
    righe.add(row);
   }
