@@ -54,7 +54,7 @@ class CampioneT3ParserPipelineIntegrationTest {
         return "<FatturaElettronica><FatturaElettronicaHeader>"+
             "<CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>11111111111</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>"+supplier+"</Denominazione></Anagrafica></DatiAnagrafici></CedentePrestatore>"+
             "<CessionarioCommittente><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>02774460204</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>"+customer+"</Denominazione></Anagrafica></DatiAnagrafici></CessionarioCommittente>"+
-            "</FatturaElettronicaHeader><FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2026-07-15</Data><Numero>ANON</Numero><ImportoTotaleDocumento>"+total+"</ImportoTotaleDocumento></DatiGeneraliDocumento></DatiGenerali>"+
+            "</FatturaElettronicaHeader><FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Divisa>EUR</Divisa><Data>2026-07-15</Data><Numero>ANON</Numero><ImportoTotaleDocumento>"+total+"</ImportoTotaleDocumento></DatiGeneraliDocumento></DatiGenerali>"+
             "<DatiBeniServizi><DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>"+description+" AA123BB</Descrizione><PrezzoUnitario>"+taxable+"</PrezzoUnitario><PrezzoTotale>"+taxable+"</PrezzoTotale><AliquotaIVA>"+lineRate+"</AliquotaIVA>"+(nature==null?"":"<Natura>"+nature+"</Natura>")+"</DettaglioLinee>"+summaryXml+"</DatiBeniServizi></FatturaElettronicaBody></FatturaElettronica>";
     }
 
