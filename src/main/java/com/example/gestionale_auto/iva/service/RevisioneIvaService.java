@@ -1632,7 +1632,8 @@ public class RevisioneIvaService {
     }
 
     private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d) {
-        ObjectNode root = snapshot(d.getDatiEstratti());
+        boolean snapshotAssente = d.getDatiEstratti() == null || d.getDatiEstratti().isBlank();
+        ObjectNode root = snapshotAssente ? mapper.createObjectNode() : snapshot(d.getDatiEstratti());
         JsonNode riepiloghi = righeIvaDocumento(root);
         JsonNode revision = root.path("revisioneIva");
         List<Map<String, Object>> rows = new ArrayList<>();
