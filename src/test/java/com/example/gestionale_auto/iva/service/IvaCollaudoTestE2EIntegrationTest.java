@@ -93,6 +93,7 @@ class IvaCollaudoTestE2EIntegrationTest {
             primeNote, liquidazioniMargine);
         ReflectionTestUtils.setField(registrazioneService, "protocolli", protocolli);
         approvazioneAggregataService = new ApprovazioneAggregataIvaService(documenti, mapper);
+        ReflectionTestUtils.setField(approvazioneAggregataService, "enabled", true);
         ReflectionTestUtils.setField(registrazioneService, "approvazioneAggregataIvaService", approvazioneAggregataService);
 
         operazioniService = new OperazioniMargineIvaService(operazioniMargine, eventiMargine,
