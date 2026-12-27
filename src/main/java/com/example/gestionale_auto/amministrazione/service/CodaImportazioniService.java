@@ -43,7 +43,7 @@ public class CodaImportazioniService {
     @Transactional
     public ImportazioneCodaView acquisisci(MultipartFile file) throws IOException {
         ImportazionePreview preview = parser.analizza(file);
-        return salva(file, preview, null, true, false);
+        return salva(file, preview, null, true, false, null, null);
     }
 
     /**
@@ -53,12 +53,13 @@ public class CodaImportazioniService {
      */
     public List<ImportazioneCodaView> acquisisciZip(MultipartFile archivio) throws IOException {
         List<ImportazioneCodaView> risultati = new java.util.ArrayList<>();
+        String batchId = sha256(archivio);
         zip.processa(archivio, voce -> {
             try {
                 if (voce.preview() == null || voce.file() == null) {
-                    risultati.add(salvaErrore(voce.nomeFile(), voce.errore()));
+                    risultati.add(salvaErrore(voce.nomeFile(), voce.errore(), batchId, voce.percorsoEntry()));
                 } else {
-                    risultati.add(salva(voce.file(), voce.preview(), null, true, true));
+                    risultati.add(salva(voce.file(), voce.preview(), null, true, true, batchId, voce.percorsoEntry()));
                 }
             } catch (RuntimeException e) {
                 Throwable causa = e;
@@ -68,7 +69,7 @@ public class CodaImportazioniService {
                     e instanceof ResponseStatusException response ? response.getStatusCode().value() : 0);
                 String messaggio = e instanceof ResponseStatusException response && response.getReason() != null
                     ? response.getReason() : "Impossibile archiviare il file XML estratto: verificare i log tecnici Storage/DB.";
-                risultati.add(salvaErrore(voce.nomeFile(), messaggio));
+                risultati.add(salvaErrore(voce.nomeFile(), messaggio, batchId, voce.percorsoEntry()));
             }
         });
         return risultati;
@@ -135,11 +136,27 @@ public class CodaImportazioniService {
         ));
     }
 
-    private ImportazioneCodaView salva(MultipartFile file, ImportazionePreview preview, String errore, boolean includiPreview, boolean compattaPreview) {
+    private ImportazioneCodaView salva(MultipartFile file, ImportazionePreview preview, String errore,
+            boolean includiPreview, boolean compattaPreview, String batchId, String percorsoEntry) {
         try {
             String hash = sha256(file);
-            var duplicato = repository.findFirstBySha256OrderByCreatoIlDesc(hash);
-            if (duplicato.isPresent()) return vista(duplicato.get(), includiPreview, compattaPreview);
+            for (ImportazioneDocumentale duplicato : repository.findAllBySha256(hash)) {
+                if (duplicato.getStato() == ImportazioneDocumentale.Stato.DA_REVISIONARE) {
+                    return vista(duplicato, includiPreview, compattaPreview);
+                }
+                if (duplicato.getStato() == ImportazioneDocumentale.Stato.REGISTRATA && duplicato.getDocumentoId() != null) {
+                    DocumentoAmministrativo documentoEsistente = documenti.findById(duplicato.getDocumentoId()).orElse(null);
+                    if (documentoEsistente != null && documentoEsistente.getStato() != DocumentoAmministrativo.Stato.ARCHIVIATO) {
+                        return vista(duplicato, includiPreview, compattaPreview);
+                    }
+                }
+            }
+            String markerHash = "\\\"importazioneCodaSha256\\\":\\\"" + hash + "\\\"";
+            DocumentoAmministrativo documentoAttivo = documenti.findFirstByDatiEstrattiContaining(markerHash).orElse(null);
+            if (documentoAttivo != null && documentoAttivo.getStato() != DocumentoAmministrativo.Stato.ARCHIVIATO) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Esiste già un documento attivo con lo stesso hash XML; duplicato impedito.");
+            }
 
             String percorso = storage.salva(file);
             try {
@@ -150,7 +167,7 @@ public class CodaImportazioniService {
                 elemento.setSha256(hash);
                 elemento.setPercorsoStorage(percorso);
                 elemento.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
-                elemento.setAnteprimaJson(objectMapper.writeValueAsString(preview));
+                elemento.setAnteprimaJson(objectMapper.writeValueAsString(conMetadatiZip(preview, batchId, percorsoEntry)));
                 elemento.setErrore(errore);
                 return vista(repository.save(elemento), includiPreview, compattaPreview);
             } catch (IOException | RuntimeException e) {
@@ -162,13 +179,23 @@ public class CodaImportazioniService {
         }
     }
 
-    private ImportazioneCodaView salvaErrore(String nome, String errore) {
+    private ImportazioneCodaView salvaErrore(String nome, String errore, String batchId, String percorsoEntry) {
         ImportazioneDocumentale elemento = new ImportazioneDocumentale();
         elemento.setNomeOriginale(nomeSicuro(nome));
         elemento.setTipoContenuto("application/xml");
         elemento.setDimensioneBytes(0);
         elemento.setStato(ImportazioneDocumentale.Stato.ERRORE);
         elemento.setErrore(errore == null ? "File XML non leggibile." : errore);
+        try {
+            ObjectNode metadata = objectMapper.createObjectNode();
+            ObjectNode vecto = metadata.putObject("_vectoMetadata");
+            vecto.put("origine", "ZIP");
+            vecto.put("batchId", batchId);
+            vecto.put("percorsoEntry", percorsoEntry);
+            elemento.setAnteprimaJson(objectMapper.writeValueAsString(metadata));
+        } catch (IOException e) {
+            throw new IllegalStateException("Impossibile salvare i metadati batch dell'errore ZIP.", e);
+        }
         return vista(repository.save(elemento));
     }
 
@@ -231,6 +258,17 @@ public class CodaImportazioniService {
         }
     }
 
+    private ImportazionePreview conMetadatiZip(ImportazionePreview preview, String batchId, String percorsoEntry) {
+        if (batchId == null || preview == null) return preview;
+        java.util.Map<String, Object> campi = new java.util.LinkedHashMap<>(preview.campiDocumento());
+        campi.put("_vectoOrigine", "ZIP");
+        campi.put("_vectoBatchId", batchId);
+        campi.put("_vectoPercorsoEntry", percorsoEntry == null ? "" : percorsoEntry);
+        return new ImportazionePreview(preview.formato(), preview.metodoEstrazione(), preview.tipoSuggerito(),
+            campi, preview.cedentePrestatore(), preview.cessionarioCommittente(), preview.righe(),
+            preview.riepiloghiIva(), preview.pagamenti(), preview.veicolo(), preview.testoEstratto(), preview.avvisi());
+    }
+
     private ImportazioneCodaView vista(ImportazioneDocumentale elemento) {
         return vista(elemento, true, false);
     }
@@ -243,7 +281,8 @@ public class CodaImportazioniService {
         ImportazionePreview preview = null;
         if (includiPreview && elemento.getAnteprimaJson() != null && !elemento.getAnteprimaJson().isBlank()) {
             try {
-                preview = objectMapper.readValue(elemento.getAnteprimaJson(), ImportazionePreview.class);
+                JsonNode root = objectMapper.readTree(elemento.getAnteprimaJson());
+                if (!root.has("_vectoMetadata")) preview = objectMapper.treeToValue(root, ImportazionePreview.class);
             } catch (IOException e) {
                 throw new IllegalStateException("Anteprima importazione non leggibile.", e);
             }
