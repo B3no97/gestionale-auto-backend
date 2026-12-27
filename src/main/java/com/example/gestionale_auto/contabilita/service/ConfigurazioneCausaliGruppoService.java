@@ -1,0 +1,184 @@
+package com.example.gestionale_auto.contabilita.service;
+
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
+import com.example.gestionale_auto.contabilita.dto.AnteprimaConfigurazioneCausaleRequest;
+import com.example.gestionale_auto.contabilita.dto.AnteprimaConfigurazioneCausaleResponse;
+import com.example.gestionale_auto.contabilita.dto.GruppoCausaleDocumentoResponse;
+import com.example.gestionale_auto.contabilita.model.*;
+import com.example.gestionale_auto.contabilita.repository.CausaleContabileRepository;
+import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class ConfigurazioneCausaliGruppoService {
+    private static final String NON_DEFINITO = "DA_VERIFICARE";
+
+    private final DocumentoAmministrativoRepository documenti;
+    private final CausaleContabileRepository causali;
+    private final PrimaNotaRepository primaNota;
+    private final ObjectMapper mapper;
+
+    @Transactional(readOnly = true)
+    public List<GruppoCausaleDocumentoResponse> gruppi() {
+        Map<String, List<DocumentoAmministrativo>> raggruppati = documenti.findAllByOrderByDataDocumentoDescIdDesc()
+            .stream()
+            .filter(d -> d.getStato() != DocumentoAmministrativo.Stato.ARCHIVIATO)
+            .collect(Collectors.groupingBy(this::chiave, LinkedHashMap::new, Collectors.toList()));
+
+        return raggruppati.entrySet().stream().map(entry -> {
+            String[] parti = entry.getKey().split("\\|", -1);
+            List<DocumentoAmministrativo> docs = entry.getValue();
+            List<String> blocchi = new ArrayList<>();
+            if (NON_DEFINITO.equals(parti[1])) blocchi.add("Direzione non confermata: verificare i documenti prima di configurare la causale.");
+            if (NON_DEFINITO.equals(parti[2])) blocchi.add("Trattamento IVA non classificato o non univoco.");
+            List<CausaleContabile> candidate = causali.findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(
+                DocumentoAmministrativo.Tipo.valueOf(parti[0]));
+            List<CausaleContabile> specifiche = docs.get(0).getAnagrafica() == null ? List.of()
+                : candidate.stream().filter(c -> c.getAnagrafica() != null
+                    && c.getAnagrafica().getId().equals(docs.get(0).getAnagrafica().getId())).toList();
+            List<CausaleContabile> generiche = candidate.stream().filter(c -> c.getAnagrafica() == null).toList();
+            CausaleContabile suggerita = specifiche.size() == 1 ? specifiche.get(0)
+                : specifiche.isEmpty() && generiche.size() == 1 ? generiche.get(0) : null;
+            if (suggerita == null) blocchi.add("Causale non univoca: serve una scelta esplicita.");
+            BigDecimal totale = docs.stream().map(DocumentoAmministrativo::getTotale)
+                .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+            List<String> esempi = docs.stream().limit(3).map(d ->
+                d.getDataDocumento() + " · " + (d.getTotale() == null ? "importo assente" : d.getTotale().toPlainString() + " " + d.getValuta()))
+                .toList();
+            long bloccati = docs.stream().filter(d -> d.getTotale() == null || d.getAnagrafica() == null
+                || NON_DEFINITO.equals(parte(d, 1)) || NON_DEFINITO.equals(parte(d, 2))).count();
+            return new GruppoCausaleDocumentoResponse(entry.getKey(), parti[0], parti[1], parti[2],
+                docs.size(), bloccati, totale, valuta(docs), suggerita == null ? null : suggerita.getId(),
+                suggerita == null ? null : suggerita.getCodice(), esempi, blocchi);
+        }).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AnteprimaConfigurazioneCausaleResponse anteprima(AnteprimaConfigurazioneCausaleRequest request) {
+        CausaleContabile causale = causali.findById(request.causaleId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Causale non trovata."));
+        if (causale.getVersione() != request.versioneCausale()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La causale è stata modificata. Aggiornare l'anteprima.");
+        }
+        if (!causale.isAttiva()) throw new ResponseStatusException(HttpStatus.CONFLICT, "La causale è disattivata.");
+        List<DocumentoAmministrativo> docs = documenti.findAllByOrderByDataDocumentoDescIdDesc().stream()
+            .filter(d -> d.getStato() != DocumentoAmministrativo.Stato.ARCHIVIATO)
+            .filter(d -> chiave(d).equals(request.chiaveGruppo())).toList();
+        if (docs.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Il gruppo non esiste più o è cambiato.");
+        String tipo = docs.get(0).getTipo().name();
+        if (!causale.getTipoDocumento().name().equals(tipo)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "La causale non è compatibile con il tipo documento.");
+        }
+
+        List<String> blocchi = new ArrayList<>();
+        List<String> conti = new ArrayList<>();
+        for (RigaCausaleContabile riga : causale.getRighe()) {
+            ContoContabile conto = riga.getConto();
+            conti.add(riga.getNumeroRiga() + ". " + conto.getCodice() + " · " + conto.getDescrizione()
+                + " · " + riga.getVerso() + " · " + riga.getFonteImporto());
+            if (!conto.isAttivo() || !conto.isMovimentabile()) blocchi.add("Conto " + conto.getCodice() + " non attivo o non movimentabile.");
+            if (conto.getTipoPartitario() != TipoPartitarioConto.NESSUNO && !riga.isAssociaAnagraficaDocumento())
+                blocchi.add("Il conto " + conto.getCodice() + " richiede l'associazione al partitario.");
+            if (conto.getTipoPartitario() == TipoPartitarioConto.NESSUNO && riga.isAssociaAnagraficaDocumento())
+                blocchi.add("Il conto " + conto.getCodice() + " non prevede un partitario.");
+            if (conto.getTipoPartitario() != TipoPartitarioConto.NESSUNO
+                && docs.stream().anyMatch(d -> d.getAnagrafica() == null))
+                blocchi.add("Almeno un documento non ha un'anagrafica per il partitario.");
+        }
+        long giaCollegati = docs.stream().filter(d ->
+            primaNota.findFirstByDocumentoIdAndStornoDiIsNullOrderByIdDesc(d.getId()).isPresent()).count();
+        if (giaCollegati > 0) blocchi.add(giaCollegati + " documenti hanno già una prima nota collegata.");
+        if (docs.stream().anyMatch(d -> d.getTotale() == null)) blocchi.add("Importo totale mancante su uno o più documenti.");
+        if (docs.stream().anyMatch(d -> !chiave(d).equals(request.chiaveGruppo()))) blocchi.add("Il gruppo è cambiato durante la verifica.");
+
+        BigDecimal totale = docs.stream().map(DocumentoAmministrativo::getTotale)
+            .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<String> esempi = docs.stream().limit(3).map(d ->
+            d.getDataDocumento() + " · " + (d.getTotale() == null ? "importo assente" : d.getTotale().toPlainString() + " " + d.getValuta()))
+            .toList();
+        List<String> effetti = List.of(
+            "Prima nota: " + docs.size() + " bozze potenziali; nessuna scrittura viene creata da questa anteprima.",
+            "IVA: nessuna registrazione, validazione o liquidazione viene modificata.",
+            "Partitari: nessuna partita viene aperta; l'anagrafica viene solo verificata per compatibilità.",
+            "Quadratura: ogni documento dovrà superare separatamente il controllo Dare/Avere prima della creazione della propria bozza.",
+            "Autocontabilizzazione: disattivata nella proposta; la causale esistente non viene modificata."
+        );
+        long idonei = docs.size() - Math.min(docs.size(), giaCollegati);
+        return new AnteprimaConfigurazioneCausaleResponse(request.chiaveGruppo(), docs.size(), idonei,
+            docs.size() - idonei, totale, valuta(docs), causale.getId(), causale.getCodice(),
+            causale.getVersione(), false, conti, esempi, effetti, blocchi, blocchi.isEmpty());
+    }
+
+    private String chiave(DocumentoAmministrativo d) {
+        return d.getTipo().name() + "|" + parte(d, 1) + "|" + parte(d, 2);
+    }
+
+    private String parte(DocumentoAmministrativo d, int index) {
+        JsonNode snapshot = leggiSnapshot(d);
+        if (index == 1) {
+            String direction = trova(snapshot, Set.of("direzioneConfermata", "direzione", "direction"));
+            return "ACQUISTO".equals(direction) || "VENDITA".equals(direction) ? direction : NON_DEFINITO;
+        }
+        Set<String> valori = new TreeSet<>();
+        raccogliTrattamenti(snapshot, valori);
+        valori.remove(NON_DEFINITO);
+        if (valori.isEmpty()) return NON_DEFINITO;
+        return valori.size() == 1 ? valori.iterator().next() : "MULTIPLO";
+    }
+
+    private JsonNode leggiSnapshot(DocumentoAmministrativo d) {
+        if (d.getDatiEstratti() == null || d.getDatiEstratti().isBlank()) return mapper.createObjectNode();
+        try { return mapper.readTree(d.getDatiEstratti()); }
+        catch (Exception ignored) { return mapper.createObjectNode(); }
+    }
+
+    private String trova(JsonNode node, Set<String> keys) {
+        if (node == null || node.isMissingNode()) return null;
+        if (node.isObject()) {
+            var fields = node.fields();
+            while (fields.hasNext()) {
+                var field = fields.next();
+                if (keys.contains(field.getKey()) && field.getValue().isTextual())
+                    return field.getValue().asText().toUpperCase(Locale.ROOT);
+                String nested = trova(field.getValue(), keys);
+                if (nested != null) return nested;
+            }
+        } else if (node.isArray()) {
+            for (JsonNode child : node) {
+                String nested = trova(child, keys);
+                if (nested != null) return nested;
+            }
+        }
+        return null;
+    }
+
+    private void raccogliTrattamenti(JsonNode node, Set<String> out) {
+        if (node == null || node.isMissingNode()) return;
+        if (node.isObject()) {
+            var fields = node.fields();
+            while (fields.hasNext()) {
+                var field = fields.next();
+                if ("trattamento".equalsIgnoreCase(field.getKey()) && field.getValue().isTextual())
+                    out.add(field.getValue().asText().toUpperCase(Locale.ROOT));
+                raccogliTrattamenti(field.getValue(), out);
+            }
+        } else if (node.isArray()) for (JsonNode child : node) raccogliTrattamenti(child, out);
+    }
+
+    private String valuta(List<DocumentoAmministrativo> docs) {
+        return docs.stream().map(DocumentoAmministrativo::getValuta).filter(Objects::nonNull)
+            .distinct().count() == 1 ? docs.get(0).getValuta() : "MISTA";
+    }
+}
