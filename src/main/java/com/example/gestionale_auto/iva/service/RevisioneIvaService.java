@@ -1240,6 +1240,10 @@ public class RevisioneIvaService {
         validaPeriodo(dal, al);
         int analizzati = 0, corretti = 0, invariati = 0, nonRianalizzabili = 0;
         int snapshotParserObsoleti = 0, snapshotRianalisiObsoleti = 0, parserVersioniAggiornate = 0, versioniAggiornate = 0, differenzeReali = 0, rumoreTecnico = 0, hashDaAggiornare = 0;
+        int quadratureCoerenti = 0, quadratureNonCoerenti = 0;
+        Map<String, Integer> codiciAnomaliaAggregati = new TreeMap<>();
+        Map<String, Integer> componentiNonCoerentiAggregati = new TreeMap<>();
+        Map<String, Integer> gruppiIvaNonCoerentiAggregati = new TreeMap<>();
         Map<String, BigDecimal> primaImponibili = new TreeMap<>(), primaImposte = new TreeMap<>();
         Map<String, Integer> primaConteggi = new TreeMap<>();
         Map<String, BigDecimal> dopoImponibili = new TreeMap<>(), dopoImposte = new TreeMap<>();
@@ -1297,6 +1301,12 @@ public class RevisioneIvaService {
                 if (valuesChanged) differenzeReali++;
 
                 Map<String, Object> quadratura = quadraturaSnapshot(fields, recovered, normalizedLines);
+                if (Boolean.TRUE.equals(quadratura.get("coerente"))) quadratureCoerenti++;
+                else {
+                    quadratureNonCoerenti++;
+                    accumulaDiagnosticaQuadratura(quadratura, codiciAnomaliaAggregati,
+                        componentiNonCoerentiAggregati, gruppiIvaNonCoerentiAggregati);
+                }
                 boolean qChanged = !quadraturaSnapshotUguale(fields.path("quadraturaIva"), quadratura);
                 String hashRiepiloghi = hashRiepiloghiIva(recovered);
                 boolean hashChanged = !hashRiepiloghi.equals(fields.path("hashRiepiloghiIva").asText(""))
@@ -1353,12 +1363,51 @@ public class RevisioneIvaService {
         esito.put("differenzeReali", differenzeReali);
         esito.put("rumoreTecnicoOrdinamentoFormatoDefault", rumoreTecnico);
         esito.put("hashMancantiODiversi", hashDaAggiornare);
+        esito.put("quadratureCoerenti", quadratureCoerenti);
+        esito.put("quadratureNonCoerenti", quadratureNonCoerenti);
+        esito.put("codiciAnomaliaAggregati", codiciAnomaliaAggregati);
+        esito.put("componentiNonCoerentiAggregati", componentiNonCoerentiAggregati);
+        esito.put("gruppiIvaNonCoerentiAggregati", gruppiIvaNonCoerentiAggregati);
+        esito.put("diagnosticaSenzaDatiPersonali", true);
         esito.put("documentiDaAggiornare", corretti);
         esito.put("rianalizzati", persisti ? corretti : 0);
         esito.put("soloSnapshot", true);
         esito.put("nessunaDuplicazione", true);
         esito.put("nota", "Confronto semantico dei riepiloghi IVA: importi numerici normalizzati, campi testuali normalizzati e righe confrontate come insieme ordinato in modo deterministico. Hash SHA-256 limitato ai riepiloghi IVA; nessun dato identificativo incluso. Non legge né modifica registrazioni, liquidazioni o contabilità.");
         return esito;
+    }
+
+    private void accumulaDiagnosticaQuadratura(Map<String, Object> quadratura,
+            Map<String, Integer> codici, Map<String, Integer> componenti, Map<String, Integer> gruppi) {
+        if (!Boolean.TRUE.equals(quadratura.get("coerenteRigheRiepiloghi")))
+            componenti.merge("DETTAGLIO_LINEE_VS_RIEPILOGHI", 1, Integer::sum);
+        if (!Boolean.TRUE.equals(quadratura.get("coerenteTotaleDocumento")))
+            componenti.merge("TOTALE_DOCUMENTO_VS_COMPONENTI", 1, Integer::sum);
+        Object rawGroups = quadratura.get("gruppi");
+        if (rawGroups instanceof List<?> rows) {
+            for (Object raw : rows) {
+                if (raw instanceof Map<?, ?> row && Boolean.FALSE.equals(row.get("coerente"))) {
+                    String key = Objects.toString(row.get("chiave"), "GRUPPO_IVA_NON_CLASSIFICATO");
+                    gruppi.merge(key, 1, Integer::sum);
+                }
+            }
+        }
+        Object rawAnomalies = quadratura.get("anomalie");
+        if (rawAnomalies instanceof List<?> rows) {
+            for (Object raw : rows) {
+                String message = Objects.toString(raw, "").toUpperCase(Locale.ROOT);
+                String code;
+                if (message.contains("NATURA N1")) code = "NATURA_N1_ALIQUOTA_INCOMPATIBILE";
+                else if (message.contains("DETTAGLIOLINEE SENZA PREZZOTOTALE")) code = "DETTAGLIO_PREZZOTOTALE_ASSENTE";
+                else if (message.contains("DATIRIEPILOGO INCOMPLETO")) code = "RIEPILOGO_CAMPI_INCOMPLETI";
+                else if (message.contains("IMPORTOBOLLO")) code = "BOLLO_NON_NUMERICO";
+                else if (message.contains("IMPORTOCONTRIBUTOCASSA")) code = "CASSA_NON_NUMERICA";
+                else if (message.contains("AMBIGUA SULLE COMPONENTI")) code = "TOTALE_COMPONENTI_AMBIGUE";
+                else if (message.contains("IMPORTOTOTALEDOCUMENTO NON RICONCILIATO")) code = "TOTALE_DOCUMENTO_NON_RICONCILIATO";
+                else code = "QUADRATURA_ANOMALIA_NON_CLASSIFICATA";
+                codici.merge(code, 1, Integer::sum);
+            }
+        }
     }
 
     private boolean riepiloghiUguali(JsonNode current, JsonNode recovered) {
