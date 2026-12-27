@@ -225,8 +225,8 @@ class ArchiviazioneDocumentiH2IntegrationTest {
   assertEquals(4, preview.bloccati());
   assertEquals(new BigDecimal("6100.00"), preview.totaleArchiviabile());
   assertEquals(50, preview.elementi().stream().filter(e -> e.blocchi().isEmpty()).count());
-  assertEquals(3, preview.elementi().stream().filter(e -> ids.subList(50, 53).contains(e.documentoId()) && e.blocchi().stream().anyMatch(x -> x.contains("Origine importazione"))).count());
-  assertTrue(preview.elementi().stream().filter(e -> e.documentoId().equals(ids.get(53))).findFirst().orElseThrow().blocchi().stream().anyMatch(x -> x.contains("TEST")));
+  assertEquals(3, preview.elementi().stream().filter(e -> selezione.subList(50, 53).contains(e.documentoId()) && e.blocchi().stream().anyMatch(x -> x.contains("Origine importazione"))).count());
+  assertTrue(preview.elementi().stream().filter(e -> e.documentoId().equals(selezione.get(53))).findFirst().orElseThrow().blocchi().stream().anyMatch(x -> x.contains("TEST")));
  }
 
  @Test
