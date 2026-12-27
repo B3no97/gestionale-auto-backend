@@ -33,7 +33,7 @@ class ApprovazioneAggregataIvaControllerTest {
 
         mvc.perform(post("/api/iva/revisione/anteprima-aggregata/approvazione")
                 .contentType("application/json")
-                .content("{\"dal\":\"2026-07-01\",\"al\":\"2026-09-30\",\"documentoIds\":[1,2],\"snapshotHash\":\"sha256-test\",\"ttlMinuti\":60,\"motivo\":\"TEST\"}"))
+                .content("{\"dal\":\"2026-07-01\",\"al\":\"2026-09-30\",\"documentoIds\":[1,2],\"snapshotHash\":\"sha256-test\",\"versioneContratto\":\"2026-12-27.21\",\"ttlMinuti\":60,\"motivo\":\"TEST\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.stato").value("APPROVATA"));
 
