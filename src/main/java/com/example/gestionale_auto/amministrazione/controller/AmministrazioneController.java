@@ -50,7 +50,6 @@ public class AmministrazioneController {
     private final CodaImportazioniService codaImportazioni;
     private final com.example.gestionale_auto.amministrazione.service.ConfermaMassivaImportazioniService confermaMassiva;
     private final ArchiviazioneDocumentiService archiviazioneDocumenti;
-    private final ArchiviazioneDocumentiService archiviazioneDocumenti;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -106,13 +105,6 @@ public class AmministrazioneController {
     public ImportazioneMassivaRiepilogo riepilogoImportazioniMassivo(
             @RequestBody(required = false) Map<String, List<Long>> body) {
         return confermaMassiva.riepilogo(body == null ? null : body.get("ids"));
-    }
-
-
-    @PostMapping("/importazioni/errori/archivia")
-    @PreAuthorize("hasRole('USER')")
-    public Map<String,Object> archiviaErroriImportazione(@Valid @RequestBody ArchiviazioneCodaErroriRequest request) {
-        return codaImportazioni.archiviaErrori(request.importazioneIds(), request.motivo());
     }
 
 
