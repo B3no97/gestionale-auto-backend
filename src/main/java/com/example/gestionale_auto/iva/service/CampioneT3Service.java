@@ -73,7 +73,7 @@ public class CampioneT3Service {
         List<JsonNode> righe = new ArrayList<>();
         raccogliDettaglioLinee(root, righe);
         String targa = primo(root,"targa","Targa","numeroTarga","vehiclePlate");
-        String vin = primo(root,"vin","VIN","numeroTelaio","NumeroTelaio");
+        String vin = primo(root,"vin","VIN","telaio","numeroTelaio","NumeroTelaio");
         List<Auto> candidati = candidati(targa,vin);
         Map<String,Object> risultato = new LinkedHashMap<>();
         risultato.put("documentoId",d.getId()); risultato.put("tipo",d.getTipo());
@@ -347,7 +347,7 @@ public class CampioneT3Service {
             if(descrizione!=null&&!descrizione.isBlank())descrizioni.append(' ').append(descrizione);
         }
         String targa=primo(root,"targa","Targa","numeroTarga","vehiclePlate");
-        String vin=primo(root,"vin","VIN","numeroTelaio","NumeroTelaio");
+        String vin=primo(root,"vin","VIN","telaio","numeroTelaio","NumeroTelaio");
         List<Auto> collegamenti=candidati(targa,vin);
         boolean veicoloUnivoco=collegamenti.size()==1;
         boolean veicoloInStock=veicoloUnivoco&&collegamenti.get(0).getStato()==Auto.StatoAuto.Disponibile;
@@ -647,9 +647,8 @@ public class CampioneT3Service {
             if(intestatarioMc&&mcCedente)return "DA_CONFERMARE";
             return intestatarioMc?"ACQUISTO":"VENDITA";
         }
-        if(mcCedente&&mcCessionario)return "DA_CONFERMARE";
-        if(mcCedente)return "VENDITA";
-        if(mcCessionario)return "ACQUISTO";
+        // Il ruolo dell’anagrafica prevale sulla controparte della fattura accessoria
+        // quando non esiste un intestatario veicolo esplicito nello snapshot.
         if(d.getAnagrafica()!=null&&d.getAnagrafica().getRuolo()!=null) {
             switch(d.getAnagrafica().getRuolo()) {
                 case CLIENTE -> { return "VENDITA"; }
@@ -657,6 +656,9 @@ public class CampioneT3Service {
                 case ENTRAMBI, ALTRO -> { return "DA_CONFERMARE"; }
             }
         }
+        if(mcCedente&&mcCessionario)return "DA_CONFERMARE";
+        if(mcCedente)return "VENDITA";
+        if(mcCessionario)return "ACQUISTO";
         if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
                 ||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO)return "ACQUISTO";
         if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA
