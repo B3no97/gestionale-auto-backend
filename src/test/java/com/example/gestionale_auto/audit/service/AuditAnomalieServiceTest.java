@@ -45,6 +45,7 @@ class AuditAnomalieServiceTest {
         draftRegistration.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
         when(vat.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(any(), any()))
             .thenReturn(List.of(legacyRegistration, draftRegistration));
+        when(vat.findAllByDocumentoIdIn(anyCollection())).thenReturn(List.of());
         when(entries.findAllByOrderByDataRegistrazioneDescIdDesc()).thenReturn(List.of());
         when(entries.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(any(), any())).thenReturn(List.of());
         when(entries.findAllByDocumentoIdIn(anyCollection())).thenReturn(List.of());
