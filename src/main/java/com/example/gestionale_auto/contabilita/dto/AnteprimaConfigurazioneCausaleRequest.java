@@ -6,5 +6,6 @@ import jakarta.validation.constraints.NotNull;
 public record AnteprimaConfigurazioneCausaleRequest(
     @NotBlank String chiaveGruppo,
     @NotNull Long causaleId,
-    @NotNull Integer versioneCausale
+    @NotNull Integer versioneCausale,
+    @NotNull Integer documentiAttesi
 ) {}
