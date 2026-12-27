@@ -270,6 +270,11 @@ public class ArchiviazioneDocumentiService {
         ImportazioneDocumentale item = importazioni.findByIdForUpdate(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Elemento coda non trovato."));
         ObjectNode root = snapshotCoda(item);
+        if (root.has("campiDocumento")) {
+            ObjectNode wrapper = mapper.createObjectNode();
+            wrapper.set("_vectoOriginalPreview", root.deepCopy());
+            root = wrapper;
+        }
         if (item.getStato() == ImportazioneDocumentale.Stato.ARCHIVIATA) {
             if (operazioneId.equals(root.path("_vectoQueueArchive").path("operazioneId").asText())) return "GIA_ARCHIVIATA";
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Elemento coda già archiviato da un'altra operazione.");
@@ -482,7 +487,11 @@ public class ArchiviazioneDocumentiService {
         try {
             JsonNode root = q.getAnteprimaJson() == null ? mapper.createObjectNode() : mapper.readTree(q.getAnteprimaJson());
             JsonNode campi = root.path("campiDocumento");
-            return new String[]{campi.path("_vectoOrigine").asText(""), campi.path("_vectoBatchId").asText(null)};
+            if (campi.isMissingNode()) campi = root.path("_vectoOriginalPreview").path("campiDocumento");
+            JsonNode meta = root.path("_vectoMetadata");
+            String origine = campi.path("_vectoOrigine").asText(meta.path("origine").asText(""));
+            String batch = campi.path("_vectoBatchId").asText(meta.path("batchId").asText(null));
+            return new String[]{origine, batch};
         } catch (Exception e) { return new String[]{"", null}; }
     }
 
