@@ -1726,7 +1726,9 @@ public class RevisioneIvaService {
         result.put("impostaRiepiloghi", tax);
         result.put("arrotondamentoRiepiloghi", rounding);
         result.put("bolloEsplicito", bollo);
-        result.put("cassaEsplicita", cassa);\n        result.put("componentiCassaPrevidenziale", cassaComponents);\n        result.put("cassaPrevidenzialeAttribuzioneCompleta", cassaComplete);
+        result.put("cassaEsplicita", cassa);
+        result.put("componentiCassaPrevidenziale", cassaComponents);
+        result.put("cassaPrevidenzialeAttribuzioneCompleta", cassaComplete);
         result.put("totaleCalcolato", calculated);
         result.put("totaleDichiarato", declared == null ? ZERO : declared);
         result.put("differenzaTotale", totalDelta == null ? ZERO : totalDelta);
