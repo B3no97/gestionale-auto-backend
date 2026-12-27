@@ -1541,8 +1541,8 @@ public class RevisioneIvaService {
                 else if (message.contains("DETTAGLIOLINEE SENZA PREZZOTOTALE")) code = "DETTAGLIO_PREZZOTOTALE_ASSENTE";
                 else if (message.contains("DATIRIEPILOGO INCOMPLETO")) code = "RIEPILOGO_CAMPI_INCOMPLETI";
                 else if (message.contains("IMPORTOBOLLO")) code = "BOLLO_NON_NUMERICO";
-                else if (message.contains("DATI CASSA PREVIDENZIALE DUPLICATO")) code = "CASSA_PREVIDENZIALE_DUPLICATA";
-                else if (message.contains("DATI CASSA PREVIDENZIALE INCOMPLETO") || message.contains("IMPORTOCONTRIBUTOCASSA")) code = "CASSA_PREVIDENZIALE_NON_ATTRIBUIBILE";
+                else if (message.contains("DATICASSAPREVIDENZIALE DUPLICATO")) code = "CASSA_PREVIDENZIALE_DUPLICATA";
+                else if (message.contains("DATICASSAPREVIDENZIALE INCOMPLETO") || message.contains("IMPORTOCONTRIBUTOCASSA")) code = "CASSA_PREVIDENZIALE_NON_ATTRIBUIBILE";
                 else if (message.contains("AMBIGUA SULLE COMPONENTI")) code = "TOTALE_COMPONENTI_AMBIGUE";
                 else if (message.contains("IMPORTOTOTALEDOCUMENTO NON RICONCILIATO")) code = "TOTALE_DOCUMENTO_NON_RICONCILIATO";
                 else code = "QUADRATURA_ANOMALIA_NON_CLASSIFICATA";
