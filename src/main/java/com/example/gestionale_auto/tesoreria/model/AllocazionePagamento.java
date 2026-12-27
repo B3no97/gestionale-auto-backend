@@ -9,10 +9,8 @@ import java.time.Instant;
 
 @Entity
 @Table(name = "tesoreria_allocazioni_pagamento", schema = "gestionale_auto",
-    uniqueConstraints = {
-        @UniqueConstraint(name = "uk_tesoreria_allocazione_movimento_partita", columnNames = {"movimento_id", "partita_id"}),
-        @UniqueConstraint(name = "uk_tesoreria_allocazione_idempotenza", columnNames = "chiave_idempotenza")
-    }, indexes = @Index(name = "idx_tesoreria_allocazione_partita", columnList = "partita_id"))
+    uniqueConstraints = @UniqueConstraint(name = "uk_tesoreria_allocazione_idempotenza", columnNames = "chiave_idempotenza"),
+    indexes = @Index(name = "idx_tesoreria_allocazione_partita", columnList = "partita_id"))
 @Getter @Setter @NoArgsConstructor
 public class AllocazionePagamento {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
