@@ -50,13 +50,14 @@ public class ArchiviazioneDocumentiService {
   for(Long id:ordinati) {
    DocumentoAmministrativo d=documenti.findById(id).orElse(null);
    if(d==null) { righe.add(Map.of("documentoId",id,"esito","NON_TROVATO","blocchi",List.of("Documento non trovato"))); bloccati++; continue; }
-   List<String> blocchi=blocchi(d);
+   List<String> blocchi=blocchi(d, false);
    boolean archived=d.getStato()==DocumentoAmministrativo.Stato.ARCHIVIATO;
    if(archived) archiviati++;
    if(!blocchi.isEmpty()||archived) bloccati++;
    int allegatiCount=allegati.findAllByDocumentoIdOrderByCaricatoIlDesc(id).size();
    List<ImportazioneDocumentale> queue=importazioni.findAllByDocumentoId(id);
    boolean importato=queue.stream().anyMatch(q->q.getStato()==ImportazioneDocumentale.Stato.REGISTRATA);
+   versioni.add(id+":coda:"+queue.stream().map(q->q.getId()+"-"+q.getStato()+"-"+q.getSha256()).sorted().reduce("",(a,b)->a+";"+b));
    if(!queue.isEmpty()) collegati++;
    if(d.getTotale()!=null) totale=totale.add(d.getTotale());
    versioni.add(id+":"+d.getModificatoIl()+":"+d.getStato());
@@ -100,7 +101,7 @@ public class ArchiviazioneDocumentiService {
   DocumentoAmministrativo d=documenti.findByIdForUpdate(id).orElse(null);
   if(d==null) return Map.of("documentoId",id,"esito","NON_TROVATO");
   if(d.getStato()==DocumentoAmministrativo.Stato.ARCHIVIATO) return Map.of("documentoId",id,"esito","GIA_ARCHIVIATO");
-  List<String> blocchi=blocchi(d);
+  List<String> blocchi=blocchi(d, false);
   if(!blocchi.isEmpty()) return Map.of("documentoId",id,"esito","BLOCCATO","blocchi",blocchi);
   try {
    JsonNode parsed=d.getDatiEstratti()==null||d.getDatiEstratti().isBlank()?mapper.createObjectNode():mapper.readTree(d.getDatiEstratti());
@@ -127,7 +128,7 @@ public class ArchiviazioneDocumentiService {
   return new TransactionTemplate(transactionManager).execute(status->{
    DocumentoAmministrativo d=documenti.findByIdForUpdate(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Documento non trovato."));
    if(d.getStato()!=DocumentoAmministrativo.Stato.ARCHIVIATO) throw new ResponseStatusException(HttpStatus.CONFLICT,"Il documento non è archiviato.");
-   List<String> blocchi=blocchi(d);
+   List<String> blocchi=blocchi(d, true);
    if(!blocchi.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Ripristino bloccato: "+String.join("; ",blocchi));
    try {
     JsonNode root=mapper.readTree(d.getDatiEstratti()); ArrayNode audit=(ArrayNode)root.path("auditArchiviazione");
@@ -145,8 +146,11 @@ public class ArchiviazioneDocumentiService {
   });
  }
 
- private List<String> blocchi(DocumentoAmministrativo d) {
+ private List<String> blocchi(DocumentoAmministrativo d, boolean ripristino) {
   Long id=d.getId(); List<String> b=new ArrayList<>();
+  List<ImportazioneDocumentale> queue=importazioni.findAllByDocumentoId(id);
+  boolean importazioneValida=queue.stream().anyMatch(q->ripristino ? q.getStato()==ImportazioneDocumentale.Stato.ARCHIVIATA : q.getStato()==ImportazioneDocumentale.Stato.REGISTRATA);
+  if(!importazioneValida) b.add("Documento non collegato a una coda di importazione valida: i documenti preesistenti non sono archiviabili da questa funzione.");
   if(registrazioni.existsByDocumentoIdAndStatoNot(id,StatoRegistrazioneIva.STORNATA)) b.add("Registrazione IVA non stornata: annullare/stornare con procedura fiscale dedicata.");
   if(margine.existsByDocumentoIdAndStatoNot(id,StatoOperazioneMargineIva.STORNATA)) b.add("Operazione margine attiva: stornare con procedura dedicata.");
   if(primeNote.existsByDocumentoId(id)) b.add("Prima nota collegata (anche bozza, contabilizzata, annullata o storno): gestire la scrittura con procedura contabile.");
