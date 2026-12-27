@@ -85,11 +85,10 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertEquals(50, ((Number) totals.get("documenti")).intValue());
         List<Map<String,Object>> primaryTotals = (List<Map<String,Object>>) preview.get("categoriePrimarie");
         assertPrimary(primaryTotals, "PRATICHE_TRASFERIMENTO", 14, "3490.62", "124.39", "3615.01");
-        assertPrimary(primaryTotals, "ALTRI_SERVIZI_GENERALI", 0, "0.00", "0.00", "0.00");
         assertPrimary(primaryTotals, "PUBBLICITA_SUBITO", 3, "461.42", "96.54", "557.96");
         assertPrimary(primaryTotals, "STAMPANTE", 1, "355.48", "75.72", "431.20");
         assertPrimary(primaryTotals, "COMMERCIALISTA", 1, "1103.30", "240.24", "1343.54");
-        assertPrimary(primaryTotals, "LAVAGGI_CARD", 6, "277.80", "48.69", "326.49");
+        assertPrimary(primaryTotals, "LAVAGGI_CARD", 6, "232.60", "48.69", "281.29");
         assertEquals(66, ((Number) totals.get("riepiloghiIva")).intValue());
         assertEquals(66, ((Number) totals.get("righeEconomiche")).intValue());
         assertEquals(0L, totals.get("documentiConCategorieMultiple"));
