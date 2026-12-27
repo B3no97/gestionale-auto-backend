@@ -59,12 +59,15 @@ public class ApprovazioneAggregataIvaService {
         String hash = hashPerimetro(dal, al, inclusi);
         List<Long> ids = inclusi.stream().map(DocumentoAmministrativo::getId).toList();
         List<Map<String, Object>> stati = inclusi.stream().map(d -> statoDocumento(d, hash)).toList();
-        return Map.of("dal", dal, "al", al, "documentoIds", ids, "documenti", ids.size(),
-            "snapshotHash", hash, "stato", stati.stream().allMatch(s -> Boolean.TRUE.equals(s.get("approvato")))
-                ? "APPROVATA" : "DA_APPROVARE", "dettaglio", stati,
-            "nessunaScritturaFiscale", true, "schemaModificato", false,
-            "abilitata", enabled, "bloccoAmbiente", enabled ? "" :
-                "Approvazione disabilitata: attivarla solo dopo aver configurato un backend/database di staging isolato.");
+        return Map.ofEntries(
+            Map.entry("dal", dal), Map.entry("al", al), Map.entry("documentoIds", ids),
+            Map.entry("documenti", ids.size()), Map.entry("snapshotHash", hash),
+            Map.entry("stato", stati.stream().allMatch(s -> Boolean.TRUE.equals(s.get("approvato")))
+                ? "APPROVATA" : "DA_APPROVARE"),
+            Map.entry("dettaglio", stati), Map.entry("nessunaScritturaFiscale", true),
+            Map.entry("schemaModificato", false), Map.entry("abilitata", enabled),
+            Map.entry("bloccoAmbiente", enabled ? "" :
+                "Approvazione disabilitata: attivarla solo dopo aver configurato un backend/database di staging isolato."));
     }
 
     @Transactional
@@ -128,10 +131,13 @@ public class ApprovazioneAggregataIvaService {
             d.setDatiEstratti(serializza(root));
         }
         documenti.saveAll(locked);
-        return Map.of("id", approvalId, "dal", dal, "al", al, "documentoIds", richiesti,
-            "documenti", richiesti.size(), "snapshotHash", hashCorrente, "approvedBy", reviewer,
-            "approvedAt", approvedAt, "expiresAt", expiresAt, "stato", "APPROVATA",
-            "nessunaValidazioneFiscale", true, "nessunaLiquidazione", true);
+        return Map.ofEntries(
+            Map.entry("id", approvalId), Map.entry("dal", dal), Map.entry("al", al),
+            Map.entry("documentoIds", richiesti), Map.entry("documenti", richiesti.size()),
+            Map.entry("snapshotHash", hashCorrente), Map.entry("approvedBy", reviewer),
+            Map.entry("approvedAt", approvedAt), Map.entry("expiresAt", expiresAt),
+            Map.entry("stato", "APPROVATA"), Map.entry("nessunaValidazioneFiscale", true),
+            Map.entry("nessunaLiquidazione", true));
     }
 
     @Transactional
