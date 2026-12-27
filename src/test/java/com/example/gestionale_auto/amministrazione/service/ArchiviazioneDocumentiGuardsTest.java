@@ -32,6 +32,7 @@ class ArchiviazioneDocumentiGuardsTest {
  @Mock private OperazioneMargineIvaRepository margine;
  @Mock private PrimaNotaRepository primeNote;
  @Mock private PlatformTransactionManager transactionManager;
+ @org.mockito.Spy private ObjectMapper mapper = new ObjectMapper();
  @InjectMocks private ArchiviazioneDocumentiService service;
 
  private DocumentoAmministrativo documento;
