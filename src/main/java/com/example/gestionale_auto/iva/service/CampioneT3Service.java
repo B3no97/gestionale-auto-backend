@@ -250,7 +250,7 @@ public class CampioneT3Service {
             }
             dettaglioDocumenti.add(Map.ofEntries(
                 Map.entry("documentoId",id),Map.entry("numeroDocumento",Objects.toString(d.getNumeroDocumento(),"")),
-                Map.entry("contestoEconomico",contesto),Map.entry("diagnostica",diagnostica),
+                Map.entry("contestoEconomico",contesto),Map.entry("classificazioneProposta",contesto),Map.entry("diagnostica",diagnostica),
                 Map.entry("impostaDichiarata",Objects.toString(dichiarata,"NON_DISPONIBILE")),
                 Map.entry("concorreTotaleIva",!Set.of("PRATICA_ACQUISTO_PROPOSTA","RIPARAZIONE_MARGINE_PROPOSTA").contains(contesto)),
                 Map.entry("margineLordoComponente", Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto)
