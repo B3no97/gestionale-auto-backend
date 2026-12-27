@@ -188,9 +188,17 @@ public final class AnteprimaEconomicaDelegata {
                 "Pratica trasferimento non attribuita automaticamente a acquisto, vendita o prestazione agenzia.",
                 "Identificare intestatario, fase acquisto/vendita e natura dell'eventuale prestazione agenzia.");
         }
-        if ("N1".equals(nature) || "N4".equals(nature))
+        if ("N1".equals(nature) || "N4".equals(nature)) {
+            String recognizedCategory = categoriaEconomicaRiconosciuta(category, desc);
+            if (recognizedCategory != null) {
+                return new Esito(recognizedCategory, "NATURA_"+nature,
+                    "NEUTRO_NON_DETRAIBILE_DA_SOLO", "NEUTRA", "NESSUN_CREDITO_IVA_PREVISTO",
+                    "Categoria economica "+recognizedCategory+" mantenuta; Natura "+nature+" neutra: non determina da sola detraibilità o collocazione nel margine.",
+                    "Verificare il documento e il trattamento applicabile: la categoria economica resta riconosciuta, ma non viene proposto alcun credito IVA.");
+            }
             return new Esito("NATURE_NEUTRE","NATURA_"+nature,"NEUTRO_NON_DETRAIBILE_DA_SOLO",
                 "NEUTRA","NESSUN_CREDITO_IVA_PREVISTO","N1/N4 non generano da soli IVA detraibile né decidono la collocazione nel margine.",null);
+        }
         if (category.contains("PUBBLIC") || has(desc,"SUBITO","PUBBLICIT","INSERZION","ANNUNCIO"))
             return ordinary("PUBBLICITA_SUBITO","ORDINARIO_POTENZIALMENTE_DETRAIBILE",
                 "Potenziale credito ordinario, fuori dal margine; subordinato a fattura e inerenza.");
@@ -214,6 +222,28 @@ public final class AnteprimaEconomicaDelegata {
             "NON_DISAMBIGUATO","ECCEZIONE_DA_VERIFICARE","NON_DETERMINATA",
             "CREDITO_SOSPESO","Categoria economica generale riconosciuta senza attribuire un trattamento fiscale.",
             "Verificare natura del costo, intestazione e documentazione prima di ogni trattamento.");
+    }
+
+    private static String categoriaEconomicaRiconosciuta(String category, String description) {
+        // Category recognition remains independent from the neutral VAT nature.
+        // Additives/lubricants must win over generic fuel wording.
+        if (category.contains("MATERIALI") || has(description,"ADDITIVO","ADBLUE","UREA","LUBRIFICANTE","OLIO MOTORE","LIQUIDO REFRIGERANTE"))
+            return "MATERIALI_CONSUMO";
+        if (category.contains("PUBBLIC") || has(description,"SUBITO","PUBBLICIT","INSERZION","ANNUNCIO"))
+            return "PUBBLICITA_SUBITO";
+        if (category.contains("STAMP") || has(description,"STAMPANTE","TONER","CARTA STAMP","CARTUCCIA","CARTUCCE"))
+            return "STAMPANTE";
+        if (category.contains("COMMERCIAL") || has(description,"COMMERCIALISTA","CONSULENZA CONTABILE","TENUTA CONTABIL"))
+            return "COMMERCIALISTA";
+        if (category.contains("LAVAG") || has(description,"LAVAGG","AUTOLAVAGG","CARD LAVAGG","VOUCHER LAVAGG"))
+            return "LAVAGGI_CARD";
+        if (category.contains("CARBUR") || has(description,"CARBURANTE","BENZINA","GASOLIO","DIESEL","GPL","METANO"))
+            return "CARBURANTE";
+        if (category.contains("PAST") || has(description,"PASTO","RISTORANTE","BAR","PRANZO","CENA"))
+            return "PASTO";
+        if (category.contains("ALTRI_SERVIZI") || category.contains("SERVIZI_GENERALI"))
+            return "ALTRI_SERVIZI_GENERALI";
+        return null;
     }
 
     private static Esito ordinary(String category,String treatment,String reason) {
