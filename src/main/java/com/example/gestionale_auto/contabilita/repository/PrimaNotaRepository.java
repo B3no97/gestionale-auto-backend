@@ -31,6 +31,9 @@ public interface PrimaNotaRepository extends JpaRepository<PrimaNota, Long> {
     @EntityGraph(attributePaths = {"documento", "righe", "righe.conto", "stornoDi", "storno"})
     Optional<PrimaNota> findFirstByDocumentoIdAndStornoDiIsNullOrderByIdDesc(Long documentoId);
 
+    @EntityGraph(attributePaths = {"documento", "righe", "righe.conto", "stornoDi", "storno"})
+    List<PrimaNota> findAllByDocumentoId(Long documentoId);
+
     boolean existsByDocumentoIdAndStatoIn(Long documentoId, java.util.Collection<StatoPrimaNota> stati);
     boolean existsByRighe_Conto_Id(Long contoId);
     long countByDataRegistrazioneBetweenAndStato(LocalDate dal, LocalDate al, StatoPrimaNota stato);

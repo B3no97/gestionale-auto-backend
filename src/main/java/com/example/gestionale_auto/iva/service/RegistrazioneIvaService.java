@@ -61,6 +61,10 @@ public class RegistrazioneIvaService {
     public RegistrazioneIvaResponse creaBozzaDaDocumento(Long documentoId) {
         DocumentoAmministrativo documento = documenti.findById(documentoId)
             .orElseThrow(() -> new NotFoundException("Documento non trovato: " + documentoId));
+        if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO
+                && registrazioni.findByDocumentoId(documentoId).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Documento archiviato: ripristinarlo prima di creare una bozza IVA.");
+        }
 
         return registrazioni.findByDocumentoId(documentoId)
             .map(this::risposta)
@@ -75,6 +79,9 @@ public class RegistrazioneIvaService {
             com.example.gestionale_auto.iva.dto.CreaRegistrazioneIvaManualeRequest request) {
         DocumentoAmministrativo documento = documenti.findById(documentoId)
             .orElseThrow(() -> new NotFoundException("Documento non trovato: " + documentoId));
+        if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Documento archiviato: ripristinarlo prima di creare una bozza IVA manuale.");
+        }
         return registrazioni.findByDocumentoId(documentoId).map(this::risposta).orElseGet(() -> {
             java.time.LocalDate data = request.dataRegistrazione() == null
                 ? documento.getDataDocumento() : request.dataRegistrazione();

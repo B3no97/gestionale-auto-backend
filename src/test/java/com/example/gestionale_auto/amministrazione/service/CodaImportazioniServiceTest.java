@@ -81,8 +81,11 @@ class CodaImportazioniServiceTest {
         StorageDocumentiService storage = mock(StorageDocumentiService.class);
         DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
         Map<String, ImportazioneDocumentale> archiviate = new HashMap<>();
-        when(repository.findFirstBySha256OrderByCreatoIlDesc(anyString()))
-            .thenAnswer(invocation -> Optional.ofNullable(archiviate.get(invocation.getArgument(0))));
+        when(repository.findAllBySha256(anyString()))
+            .thenAnswer(invocation -> {
+                ImportazioneDocumentale existing = archiviate.get(invocation.getArgument(0));
+                return existing == null ? List.of() : List.of(existing);
+            });
         when(repository.save(any(ImportazioneDocumentale.class))).thenAnswer(invocation -> {
             ImportazioneDocumentale entity = invocation.getArgument(0);
             archiviate.put(entity.getSha256(), entity);

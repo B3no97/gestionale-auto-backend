@@ -93,6 +93,9 @@ public class RevisioneIvaService {
     public Map<String, Object> conferma(Long documentoId, RevisioneIvaDocumentoRequest request) {
         DocumentoAmministrativo documento = documenti.findByIdForUpdate(documentoId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
+        if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Documento archiviato: riattivarlo con ripristino controllato prima di revisionare IVA.");
+        }
         verificaPeriodoAperto(documento.getDataDocumento());
         ObjectNode root = snapshot(documento.getDatiEstratti());
         if (!quadraturaSnapshotOk(root)) throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -305,6 +308,9 @@ public class RevisioneIvaService {
             com.example.gestionale_auto.iva.dto.PrevalidazioneMargineN5Request request) {
         DocumentoAmministrativo documento = documenti.findByIdForUpdate(documentoId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
+        if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Documento archiviato: riattivarlo con ripristino controllato prima di modificare la revisione IVA.");
+        }
         verificaPeriodoAperto(documento.getDataDocumento());
         ObjectNode root = snapshot(documento.getDatiEstratti());
         if (!quadraturaSnapshotOk(root)) throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -1397,7 +1403,18 @@ public class RevisioneIvaService {
         result.put("direzioneSuggerita", direzioneDocumento(d, root));
         result.put("tipoDocumentoXml", root.path("campiDocumento").path("tipoDocumento").asText(
             root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText(""))));
+        JsonNode fields = root.path("campiDocumento");
+        int parserVersion = fields.path("versioneParserIva").asInt(0);
+        int snapshotVersion = root.path("rianalisiSnapshotVersione").asInt(0);
+        boolean snapshotStale = !quadraturaSnapshotOk(root);
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
+        result.put("versioneParserSnapshot", parserVersion);
+        result.put("versioneParserCorrente", 2);
+        result.put("versioneRianalisiSnapshot", snapshotVersion);
+        result.put("snapshotStale", snapshotStale);
+        result.put("rianalizzatoIl", root.path("rianalisiSnapshotIl").asText(null));
+        result.put("conteggioRigheDettaglio", fields.path("datiBeniServiziCompleti").path("DettaglioLinee").size());
+        result.put("conteggioRiepiloghiIva", riepiloghi.isArray() ? riepiloghi.size() : 0);
         result.put("ammessaAlMargineDocumentata", root.path("prevalidazioneMargineN5").path("ammessaAlMargine").asBoolean(
             root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false)));
         result.put("veicoloMarginePrevalidatoId", root.path("prevalidazioneMargineN5").path("veicoloId").asText(null));

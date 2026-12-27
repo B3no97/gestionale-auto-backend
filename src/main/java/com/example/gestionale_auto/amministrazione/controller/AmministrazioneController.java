@@ -11,6 +11,7 @@ import com.example.gestionale_auto.amministrazione.dto.ImportazioneCodaView;
 import com.example.gestionale_auto.amministrazione.service.CodaImportazioniService;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipElemento;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipAnteprimaResponse;
 import com.example.gestionale_auto.amministrazione.service.ImportazioneDocumentoService;
 import com.example.gestionale_auto.amministrazione.service.ImportazioneAutomaticaService;
 import com.example.gestionale_auto.amministrazione.service.ImportazioneZipService;
@@ -18,6 +19,17 @@ import com.example.gestionale_auto.amministrazione.model.AllegatoAmministrativo;
 import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.service.AmministrazioneService;
+import com.example.gestionale_auto.amministrazione.service.ArchiviazioneDocumentiService;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiPreviewRequest;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiPreviewResponse;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiExecuteRequest;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiEsito;
+import com.example.gestionale_auto.amministrazione.dto.RipristinoDocumentoRequest;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneCodaPreviewRequest;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneCodaPreviewResponse;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneCodaExecuteRequest;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneCodaEsito;
+import org.springframework.security.access.prepost.PreAuthorize;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ByteArrayResource;
@@ -44,6 +56,7 @@ public class AmministrazioneController {
     private final ImportazioneZipService importazioneZip;
     private final CodaImportazioniService codaImportazioni;
     private final com.example.gestionale_auto.amministrazione.service.ConfermaMassivaImportazioniService confermaMassiva;
+    private final ArchiviazioneDocumentiService archiviazioneDocumenti;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -70,6 +83,41 @@ public class AmministrazioneController {
         return ResponseEntity.status(201).body(service.creaDocumento(request));
     }
 
+    @PostMapping("/documenti/archiviazione/anteprima")
+    @PreAuthorize("hasRole('USER')")
+    public ArchiviazioneDocumentiPreviewResponse anteprimaArchiviazioneDocumenti(
+            @Valid @RequestBody ArchiviazioneDocumentiPreviewRequest request) {
+        return archiviazioneDocumenti.anteprima(request);
+    }
+
+    @PostMapping("/documenti/archiviazione/esegui")
+    @PreAuthorize("hasRole('USER')")
+    public ArchiviazioneDocumentiEsito eseguiArchiviazioneDocumenti(
+            @Valid @RequestBody ArchiviazioneDocumentiExecuteRequest request) {
+        return archiviazioneDocumenti.esegui(request);
+    }
+
+    @PostMapping("/documenti/{id}/ripristina")
+    @PreAuthorize("hasRole('USER')")
+    public Map<String, Object> ripristinaDocumento(
+            @PathVariable Long id, @Valid @RequestBody RipristinoDocumentoRequest request) {
+        return archiviazioneDocumenti.ripristina(id, request);
+    }
+
+    @PostMapping("/importazioni/coda/archiviazione/anteprima")
+    @PreAuthorize("hasRole('USER')")
+    public ArchiviazioneCodaPreviewResponse anteprimaArchiviazioneCoda(
+            @Valid @RequestBody ArchiviazioneCodaPreviewRequest request) {
+        return archiviazioneDocumenti.anteprimaCoda(request);
+    }
+
+    @PostMapping("/importazioni/coda/archiviazione/esegui")
+    @PreAuthorize("hasRole('USER')")
+    public ArchiviazioneCodaEsito eseguiArchiviazioneCoda(
+            @Valid @RequestBody ArchiviazioneCodaExecuteRequest request) {
+        return archiviazioneDocumenti.archiviaCoda(request);
+    }
+
 
     @GetMapping("/importazioni/coda")
     public List<ImportazioneCodaView> codaImportazioni() {
@@ -92,6 +140,11 @@ public class AmministrazioneController {
     public ResponseEntity<ImportazioneCodaView> acquisisciImportazione(
             @RequestPart("file") MultipartFile file) throws IOException {
         return ResponseEntity.status(201).body(codaImportazioni.acquisisci(file));
+    }
+
+    @PostMapping(value = "/importazioni/anteprima-zip-riepilogo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ImportazioneZipAnteprimaResponse anteprimaZipRiepilogo(@RequestPart("file") MultipartFile archivio) throws IOException {
+        return codaImportazioni.anteprimaZip(archivio);
     }
 
     @PostMapping(value = "/importazioni/acquisisci-zip", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

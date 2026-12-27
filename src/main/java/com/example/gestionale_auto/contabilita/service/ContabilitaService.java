@@ -324,6 +324,9 @@ public class ContabilitaService {
         } else {
             DocumentoAmministrativo documento = documenti.findById(request.documentoId())
                 .orElseThrow(() -> new NotFoundException("Documento amministrativo non trovato: " + request.documentoId()));
+            if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Documento archiviato: ripristinarlo prima di collegarlo a una nuova prima nota.");
+            }
             entry.setDocumento(documento);
         }
 

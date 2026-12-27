@@ -50,6 +50,9 @@ public class OperazioniMargineIvaService {
             .orElseThrow(() -> new NotFoundException("Auto non trovata: " + request.autoId()));
         DocumentoAmministrativo documento = documenti.findById(request.documentoId())
             .orElseThrow(() -> new NotFoundException("Documento amministrativo non trovato: " + request.documentoId()));
+        if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Documento archiviato: ripristinarlo prima di collegarlo al registro margine.");
+        }
         validaTipoDocumento(request.tipo(), documento.getTipo());
         if (documento.getTipo() == DocumentoAmministrativo.Tipo.ALTRO
                 && (request.note() == null || request.note().isBlank())) {
@@ -93,6 +96,9 @@ public class OperazioniMargineIvaService {
     public OperazioneMargineIvaResponse valida(Long id, String motivo) {
         OperazioneMargineIva operazione = operazioni.findById(id)
             .orElseThrow(() -> new NotFoundException("Operazione del margine non trovata: " + id));
+        if (operazione.getDocumento().getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Documento archiviato: non è possibile validare un'operazione margine collegata.");
+        }
         if (operazione.getStato() != StatoOperazioneMargineIva.DA_VERIFICARE) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo un'operazione da verificare può essere validata.");
         }

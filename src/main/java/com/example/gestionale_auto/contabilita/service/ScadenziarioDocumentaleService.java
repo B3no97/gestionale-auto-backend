@@ -42,6 +42,7 @@ public class ScadenziarioDocumentaleService {
 
         List<ScadenzaDocumentaleResponse> righe = new ArrayList<>();
         for (DocumentoAmministrativo documento : documenti.findAllByOrderByDataDocumentoDescIdDesc()) {
+            if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) continue;
             PrimaNota primaNota = scritturePerDocumento.get(documento.getId());
             BigDecimal dare = ZERO;
             BigDecimal avere = ZERO;
