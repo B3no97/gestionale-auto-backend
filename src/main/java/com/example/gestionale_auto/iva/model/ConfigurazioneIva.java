@@ -41,6 +41,10 @@ public class ConfigurazioneIva {
     private PeriodicitaIva periodicita = PeriodicitaIva.DA_VERIFICARE;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "regime_versamento_trimestrale", length = 30)
+    private RegimeVersamentoTrimestrale regimeVersamentoTrimestrale = RegimeVersamentoTrimestrale.OPZIONE_ART7_DPR542;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "stato", nullable = false, length = 20)
     private StatoConfigurazioneIva stato = StatoConfigurazioneIva.DA_CONFERMARE;
 

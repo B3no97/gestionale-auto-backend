@@ -47,6 +47,7 @@ class GestioneIvaServiceTest {
             ConfigurazioneIva.RegimeFiscale.MISTO,
             MetodoMargine.GLOBALE,
             PeriodicitaIva.MENSILE,
+            RegimeVersamentoTrimestrale.OPZIONE_ART7_DPR542,
             StatoConfigurazioneIva.CONFERMATA,
             java.time.LocalDate.of(2027, 1, 1),
             "Regime misto da applicare in base alla provenienza dei veicoli"
@@ -67,7 +68,7 @@ class GestioneIvaServiceTest {
 
         var response = service.salvaConfigurazione(new ConfigurazioneIvaRequest(
             "02774460204", ConfigurazioneIva.RegimeFiscale.MARGINE, MetodoMargine.GLOBALE,
-            PeriodicitaIva.TRIMESTRALE, StatoConfigurazioneIva.CONFERMATA,
+            PeriodicitaIva.TRIMESTRALE, RegimeVersamentoTrimestrale.OPZIONE_ART7_DPR542, StatoConfigurazioneIva.CONFERMATA,
             java.time.LocalDate.of(2026, 1, 1),
             "Decisione iniziale: regime globale trimestrale.\n\nNuova decisione: decorrenza confermata."
         ));
@@ -89,11 +90,49 @@ class GestioneIvaServiceTest {
 
         var response = service.salvaConfigurazione(new ConfigurazioneIvaRequest(
             "02774460204", ConfigurazioneIva.RegimeFiscale.MARGINE, MetodoMargine.GLOBALE,
-            PeriodicitaIva.TRIMESTRALE, StatoConfigurazioneIva.CONFERMATA,
+            PeriodicitaIva.TRIMESTRALE, RegimeVersamentoTrimestrale.OPZIONE_ART7_DPR542,
+            StatoConfigurazioneIva.CONFERMATA,
             java.time.LocalDate.of(2026, 1, 1), "Decisione iniziale già registrata."
         ));
 
         assertEquals("Decisione iniziale già registrata.", response.note());
+    }
+
+    @Test
+    void impostaOpzioneArt7ComeDefaultERegistraLaScelta() {
+        when(configurazioni.findById(1L)).thenReturn(Optional.empty());
+        when(configurazioni.save(any(ConfigurazioneIva.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.salvaConfigurazione(new ConfigurazioneIvaRequest(
+            "02774460204", ConfigurazioneIva.RegimeFiscale.MARGINE, MetodoMargine.GLOBALE,
+            PeriodicitaIva.TRIMESTRALE, RegimeVersamentoTrimestrale.OPZIONE_ART7_DPR542,
+            StatoConfigurazioneIva.CONFERMATA, java.time.LocalDate.of(2026, 1, 1),
+            "Conferma Simone: trimestrale per opzione."
+        ));
+
+        assertEquals(RegimeVersamentoTrimestrale.OPZIONE_ART7_DPR542, response.regimeVersamentoTrimestrale());
+        assertTrue(response.note().contains("Conferma Simone: trimestrale per opzione."));
+    }
+
+    @Test
+    void cambioRegimeVersamentoVieneAccodatoAlleNoteAudit() {
+        ConfigurazioneIva existing = new ConfigurazioneIva();
+        existing.setNote("Decisione iniziale: IVA a margine.");
+        when(configurazioni.findById(1L)).thenReturn(Optional.of(existing));
+        when(configurazioni.save(any(ConfigurazioneIva.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.salvaConfigurazione(new ConfigurazioneIvaRequest(
+            "02774460204", ConfigurazioneIva.RegimeFiscale.MARGINE, MetodoMargine.GLOBALE,
+            PeriodicitaIva.TRIMESTRALE, RegimeVersamentoTrimestrale.SPECIALE_ART74_COMMA4,
+            StatoConfigurazioneIva.CONFERMATA, java.time.LocalDate.of(2026, 1, 1),
+            "Decisione iniziale: IVA a margine."
+        ));
+
+        assertEquals(RegimeVersamentoTrimestrale.SPECIALE_ART74_COMMA4, response.regimeVersamentoTrimestrale());
+        assertTrue(response.note().contains("Conferma operativa Simone"));
+        assertTrue(response.note().contains("SPECIALE_ART74_COMMA4"));
     }
 
     @Test
