@@ -64,9 +64,11 @@ public final class ValutazioneEleggibilitaIva {
         if (!fatturaSupportata) blockers.add(Motivo.TIPO_DOCUMENTO);
 
         boolean n5Only = documento.righe() != null && !documento.righe().isEmpty()
-            && documento.righe().stream().allMatch(r -> "N5".equalsIgnoreCase(Objects.toString(r.natura(), "").trim()));
+            && documento.righe().stream().allMatch(r -> r != null
+                && "N5".equalsIgnoreCase(Objects.toString(r.natura(), "").trim()));
+        if (documento.righe() != null && documento.righe().stream().anyMatch(Objects::isNull)) blockers.add(Motivo.QUADRATURA);
         if (!n5Only && documento.righe() != null && documento.righe().stream()
-                .anyMatch(r -> !"N5".equalsIgnoreCase(Objects.toString(r.natura(), "").trim()))) {
+                .anyMatch(r -> r == null || !"N5".equalsIgnoreCase(Objects.toString(r.natura(), "").trim()))) {
             blockers.add(Motivo.NON_N5_REVISIONE_MANUALE);
         }
         if (n5Only && !documento.metodoMargineGlobaleConfermato()) blockers.add(Motivo.METODO_MARGINE_NON_CONFERMATO);
@@ -85,6 +87,12 @@ public final class ValutazioneEleggibilitaIva {
         for (Riga row : documento.righe() == null ? List.<Riga>of() : documento.righe()) {
             index++;
             List<Motivo> rowBlockers = new ArrayList<>();
+            if (row == null) {
+                allRowsEligible = false;
+                proposals.add(new PropostaRiga(index, "DA_VERIFICARE", "DA_DECIDERE",
+                    "Riga IVA nulla o non leggibile: ricostruire il dato originale.", List.of(Motivo.QUADRATURA)));
+                continue;
+            }
             String nature = Objects.toString(row.natura(), "").trim().toUpperCase(Locale.ROOT);
             String treatment = "DA_VERIFICARE";
             String confidence = "DA_DECIDERE";
