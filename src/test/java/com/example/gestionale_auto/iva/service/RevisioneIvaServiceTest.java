@@ -133,6 +133,56 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void elencoContaSnapshotStaleTraLeAnomalieENonTraIConformi() {
+        DocumentoAmministrativo senzaSnapshot = new DocumentoAmministrativo();
+        senzaSnapshot.setId(900L);
+        senzaSnapshot.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        senzaSnapshot.setDataDocumento(DAL);
+        senzaSnapshot.setDatiEstratti(null);
+
+        DocumentoAmministrativo stale = document();
+        stale.setId(901L);
+        stale.setDataDocumento(DAL);
+        stale.setDatiEstratti("""
+            {
+              "campiDocumento": {
+                "direzioneSuggerita": "VENDITA",
+                "versioneParserIva": 2,
+                "quadraturaIva": {"coerente": true, "anomalie": []},
+                "datiBeniServiziCompleti": {
+                  "DettaglioLinee": [
+                    {"NumeroLinea": 1, "Descrizione": "Servizio generico", "AliquotaIVA": "22.00", "PrezzoTotale": "100.00"}
+                  ]
+                }
+              },
+              "riepiloghiIva": [
+                {"aliquotaIva": "22.00", "natura": null, "imponibile": "100.00", "imposta": "22.00"}
+              ]
+            }
+            """);
+
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(stale), PageRequest.of(0, 5), 1));
+        when(documents.findAllByDataDocumentoBetweenAndStatoNotAndDatiEstrattiIsNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), eq(DocumentoAmministrativo.Stato.ARCHIVIATO)))
+            .thenReturn(List.of(senzaSnapshot));
+
+        Map<String,Object> result = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
+            .elenco(DAL, AL);
+
+        assertEquals(2, result.get("documentiElaborati"));
+        assertEquals(0L, result.get("documentiCoerenti"));
+        assertEquals(2L, result.get("documentiConAnomalie"));
+        assertEquals(false, result.get("conteggiQuadraturaCoerenti"));
+        @SuppressWarnings("unchecked") List<Map<String,Object>> rows = (List<Map<String,Object>>) result.get("documenti");
+        assertEquals("STALE", rows.stream().filter(row -> Long.valueOf(901L).equals(row.get("documentoId")))
+            .findFirst().orElseThrow().get("statoQuadratura"));
+    }
+
+    @Test
     void bloccaRevisioneVenditaSenzaControparte() {
         DocumentoAmministrativo d = document();
         d.setAnagrafica(null);
