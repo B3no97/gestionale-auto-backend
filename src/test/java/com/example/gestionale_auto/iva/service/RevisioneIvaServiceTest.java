@@ -1623,6 +1623,33 @@ class RevisioneIvaServiceTest {
         verify(documents, times(50)).save(any());
     }
 
+    @Test
+    void previewEsponeUnaSolaQuadraturaNonCoerenteConCodiciAggregatiSenzaDatiPersonali() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo coerente = document();
+        coerente.setId(2001L);
+        coerente.setDatiEstratti(snapshotRiepiloghiRiordinatiParserV2());
+        DocumentoAmministrativo nonCoerente = document();
+        nonCoerente.setId(2002L);
+        nonCoerente.setDatiEstratti(snapshotRiepiloghiRiordinatiParserV2().replace("\"172.00\"", "\"999.00\""));
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(coerente, nonCoerente), PageRequest.of(0, 25), 2));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+
+        Map<String, Object> preview = service.anteprimaRianalisiSnapshot(DAL, AL);
+
+        assertEquals(2, preview.get("analizzati"));
+        assertEquals(1, preview.get("quadratureCoerenti"));
+        assertEquals(1, preview.get("quadratureNonCoerenti"));
+        assertEquals(true, preview.get("diagnosticaSenzaDatiPersonali"));
+        @SuppressWarnings("unchecked")
+        Map<String, Integer> codes = (Map<String, Integer>) preview.get("codiciAnomaliaAggregati");
+        assertEquals(1, codes.get("TOTALE_DOCUMENTO_NON_RICONCILIATO"));
+        verify(documents, never()).save(any());
+    }
+
     private String snapshotRiepiloghiRiordinatiParserV2() {
         return """
             {

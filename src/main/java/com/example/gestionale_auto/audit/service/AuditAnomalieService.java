@@ -151,12 +151,29 @@ public class AuditAnomalieService {
         counts.put("importazioniArchiviateStorico", archiviate);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal); result.put("al", al); result.put("statoAudit", "COMPLETATO");
-        result.put("versioneEndpoint", "2026-12-27.2");
+        result.put("versioneEndpoint", "2026-12-27.3");
+        String backendCommit = primoValoreAmbiente("VECTO_BUILD_COMMIT", "RENDER_GIT_COMMIT", "GIT_COMMIT");
+        String backendBuildVersion = primoValoreAmbiente("VECTO_BUILD_VERSION", "RENDER_SERVICE_ID");
+        Map<String, Object> build = new LinkedHashMap<>();
+        build.put("commit", backendCommit);
+        build.put("versione", backendBuildVersion);
+        build.put("fonteCommit", backendCommit.equals("unknown") ? "NON_ESPOSTA_DAL_RUNTIME" : "ENV_RUNTIME");
+        result.put("build", build);
+        result.put("backendCommit", backendCommit);
+        result.put("backendBuildVersion", backendBuildVersion);
         result.put("endpoint", "/api/audit/anomalie");
         result.put("autenticazioneRichiesta", true);
         result.put("solaLettura", true); result.put("anomalie", anomalie); result.put("conteggi", counts);
         result.put("nota", "Audit applicativo read-only: non legge direttamente TiDB e non modifica documenti, IVA, contabilità o veicoli.");
         return result;
+    }
+
+    private String primoValoreAmbiente(String... nomi) {
+        for (String nome : nomi) {
+            String valore = System.getenv(nome);
+            if (valore != null && !valore.isBlank()) return valore.trim();
+        }
+        return "unknown";
     }
 
     private boolean fiscale(DocumentoAmministrativo.Tipo tipo) {
