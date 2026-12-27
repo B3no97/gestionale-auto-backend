@@ -12,6 +12,8 @@ public interface OperazioneMargineIvaRepository extends JpaRepository<Operazione
     @EntityGraph(attributePaths = {"auto", "documento"})
     List<OperazioneMargineIva> findAllByOrderByDataOperazioneDescIdDesc();
 
+    Optional<OperazioneMargineIva> findTopByAnnoProtocolloOrderByNumeroProtocolloDesc(Integer annoProtocollo);
+
     @EntityGraph(attributePaths = {"auto", "documento"})
     List<OperazioneMargineIva> findAllByAutoIdOrderByDataOperazioneDescIdDesc(Long autoId);
 
