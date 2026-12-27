@@ -19,6 +19,7 @@ L'endpoint produce indicatori per periodo e segnala:
 - vendite senza controparte;
 - documenti fiscali senza registrazione IVA;
 - documenti fiscali senza prima nota contabilizzata;
+- documenti fiscali senza partita cliente/fornitore collegata alla controparte;
 - documenti N5 senza operazione margine collegata;
 - assenza di scritture contabilizzate;
 - anagrafiche senza ruolo cliente;
@@ -34,8 +35,9 @@ Mostra inoltre la separazione tra coda pendente ed elementi storici.
 3. Protocolli documentali progressivi assenti.
 4. Rimanenze e valorizzazione inventario non riconciliate con la contabilità.
 5. Le anagrafiche devono includere controparti clienti e ruoli multipli; non viene creato un cliente fittizio per la vendita.
-6. Partitario e scadenziario non vengono popolati artificialmente: richiedono registrazioni e partite effettive.
-7. Ruoli granulari, audit centralizzato immutabile, export e policy di conservazione richiedono un progetto dedicato. L'audit endpoint è un controllo applicativo read-only, non sostituisce tali funzioni.
+6. Il partitario viene considerato raccordato solo se una riga di prima nota contabilizzata richiama la stessa anagrafica su un conto con partitario; i casi storici senza collegamento restano bloccati.
+7. Partitario e scadenziario non vengono popolati artificialmente: richiedono registrazioni e partite effettive.
+8. Ruoli granulari, audit centralizzato immutabile, export e policy di conservazione richiedono un progetto dedicato. L'audit endpoint è un controllo applicativo read-only, non sostituisce tali funzioni.
 8. Il raccordo IVA/contabilità resta manuale/controllato tramite i servizi esistenti: questo intervento impedisce di dichiarare chiuso il periodo in presenza di collegamenti mancanti, ma non automatizza registrazioni, liquidazioni o contabilizzazioni.
 
 ## Procedura di verifica per Muse
