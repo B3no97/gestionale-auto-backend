@@ -37,6 +37,10 @@ class AnteprimaEconomicaDelegataTest {
         assertEquals(Boolean.FALSE, preview.get("applicato"));
         assertEquals(Boolean.FALSE, preview.get("validazioneFiscaleEseguita"));
         assertEquals(5, ((List<?>)preview.get("campione5")).size());
+        List<String> sampleCategories = ((List<Map<String,Object>>)preview.get("campione5")).stream()
+            .map(s -> (String)s.get("categoria")).toList();
+        assertEquals(List.of("VEICOLI_N5","RICAMBI_RIPARAZIONI","PRATICHE_TRASFERIMENTO",
+            "PUBBLICITA_SUBITO","CARBURANTE"), sampleCategories);
         Map<String,Map<?,?>> byCategory = new HashMap<>();
         for (Object value : (List<?>)preview.get("gruppi")) {
             Map<?,?> g=(Map<?,?>)value; byCategory.put((String)g.get("categoria")+"|"+g.get("sottogruppo"),g);
