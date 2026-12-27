@@ -392,84 +392,100 @@ public class RevisioneIvaService {
                 || request.documentoIds().size() > 5 || request.documentoIds().stream().anyMatch(Objects::isNull)
                 || new HashSet<>(request.documentoIds()).size() != request.documentoIds().size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "La conferma massiva accetta da 1 a 5 documenti per blocco.");
+                "La conferma massiva accetta da 1 a 5 documenti distinti per blocco.");
         }
+
+        // Fase 1: preflight completo con lock. Nessun documento viene scritto se anche un solo elemento è bloccato.
+        Map<Long, RevisioneIvaDocumentoRequest> piano = new LinkedHashMap<>();
         List<Map<String, Object>> esiti = new ArrayList<>();
-        int confermati = 0, bloccati = 0;
+        int giaConfermati = 0;
+        List<String> blockers = new ArrayList<>();
         for (Long id : request.documentoIds()) {
-            try {
-                DocumentoAmministrativo d = carica(id);
-                if (d.getDataDocumento().isBefore(request.dal()) || d.getDataDocumento().isAfter(request.al())) {
-                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Documento fuori dal periodo selezionato.");
-                }
-                ObjectNode root = snapshot(d.getDatiEstratti());
-                if (!quadraturaSnapshotOk(root)) throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Quadratura XML non validata/versione parser obsoleta: rianalizzare e correggere prima della conferma massiva.");
-                if ("CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
-                    esiti.add(Map.of("documentoId", id, "esito", "GIA_CONFERMATO",
-                        "motivo", "Revisione N5 già confermata: nessuna seconda scrittura o duplicazione audit."));
-                    continue;
-                }
-                JsonNode riepiloghi = righeIvaDocumento(root);
-                String direction = direzioneDocumento(d, root);
-                boolean candidate = "ACQUISTO".equals(direction) || "VENDITA".equals(direction);
-                candidate = candidate && riepiloghi.isArray() && !riepiloghi.isEmpty()
-                    && (d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
-                        || d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
-                List<RigaRevisioneIvaRequest> rows = new ArrayList<>();
-                JsonNode prevalidation = root.path("prevalidazioneMargineN5");
-                String vehicleId = prevalidation.path("veicoloId").asText(root.path("campiDocumento").path("veicoloId").asText(""));
-                BigDecimal marginRate = dec(prevalidation.path("aliquotaMargine"));
-                if (marginRate == null) marginRate = dec(root.path("campiDocumento").path("aliquotaMargine"));
-                boolean eligibilityDocumented = prevalidation.path("ammessaAlMargine").asBoolean(
-                    root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false));
-                boolean provenanceVerified = prevalidation.path("provenienzaVerificata").asBoolean(false);
-                boolean noUpstreamDeduction = prevalidation.path("mancataDetrazioneDocumentata").asBoolean(false);
-                String evidenceReference = prevalidation.path("riferimentoProva").asText("");
-                String reason = prevalidation.path("motivo").asText("");
-                if (candidate) {
-                    int n = 0;
-                    for (JsonNode original : riepiloghi) {
-                        n++;
-                        String nature = original.path("natura").asText("");
-                        BigDecimal taxable = dec(original.path("imponibile"));
-                        BigDecimal tax = dec(original.path("imposta"));
-                        String exigibility = original.path("esigibilitaIva").asText("I");
-                        boolean n5 = "N5".equalsIgnoreCase(nature);
-                        // Massiva esclusivamente per N5 già prevalidati da Simone: mai inferire l'ammissibilità dal solo codice.
-                        if (!n5 || !eligibilityDocumented || !provenanceVerified || !noUpstreamDeduction
-                                || evidenceReference.isBlank() || reason.isBlank() || taxable == null || tax == null || tax.signum() != 0
-                                || !("I".equalsIgnoreCase(exigibility)) || vehicleId.isBlank()
-                                || marginRate == null || marginRate.signum() <= 0 || marginRate.compareTo(new BigDecimal("100")) >= 0) {
-                            candidate = false;
-                            break;
-                        }
-                        String classification = "VENDITA".equals(direction)
-                            ? "VENDITA_VEICOLO_MARGINE" : "ACQUISTO_VEICOLO_MARGINE";
-                        rows.add(new RigaRevisioneIvaRequest(n, "REGIME_MARGINE", taxable, tax,
-                            "ACQUISTO".equals(direction) ? ZERO : null,
-                            null, classification, true, null, vehicleId, marginRate, null));
-                    }
-                }
-                if (!candidate) {
-                    bloccati++;
-                    esiti.add(Map.of("documentoId", id, "esito", "BLOCCATO",
-                        "motivo", "La conferma massiva è riservata a fatture N5 coerenti, con direzione certa, veicolo e aliquota margine già presenti nello snapshot. Tutte le altre fatture richiedono scelta manuale di Simone."));
-                    continue;
-                }
-                conferma(id, new RevisioneIvaDocumentoRequest(direction, "Prevalidazione N5: " + reason, rows));
-                confermati++;
-                esiti.add(Map.of("documentoId", id, "esito", "CONFERMATO_STAGING",
-                    "motivo", "N5 coerente con veicolo e aliquota margine già documentati. Nessuna liquidazione alimentata."));
-            } catch (RuntimeException e) {
-                bloccati++;
-                esiti.add(Map.of("documentoId", id, "esito", "BLOCCATO",
-                    "motivo", e.getMessage() == null ? "Errore durante la revisione." : e.getMessage()));
+            DocumentoAmministrativo d = documenti.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento #" + id + " non trovato."));
+            if (d.getDataDocumento().isBefore(request.dal()) || d.getDataDocumento().isAfter(request.al())) {
+                blockers.add("Documento #" + id + ": fuori dal periodo selezionato.");
+                continue;
             }
+            verificaPeriodoAperto(d.getDataDocumento());
+            ObjectNode root = snapshot(d.getDatiEstratti());
+            if (!quadraturaSnapshotOk(root)) {
+                blockers.add("Documento #" + id + ": snapshot stale o quadratura XML non valida.");
+                continue;
+            }
+            if ("CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
+                giaConfermati++;
+                esiti.add(Map.of("documentoId", id, "esito", "GIA_CONFERMATO",
+                    "motivo", "Revisione staging già confermata; nessuna duplicazione."));
+                continue;
+            }
+            JsonNode riepiloghi = righeIvaDocumento(root);
+            String direction = direzioneDocumento(d, root);
+            boolean candidate = ("ACQUISTO".equals(direction) || "VENDITA".equals(direction))
+                && riepiloghi.isArray() && !riepiloghi.isEmpty()
+                && (d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+                    || d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+            JsonNode prevalidation = root.path("prevalidazioneMargineN5");
+            String vehicleId = prevalidation.path("veicoloId").asText("");
+            Long vehicle = null;
+            try { if (!vehicleId.isBlank()) vehicle = Long.valueOf(vehicleId); } catch (NumberFormatException ignored) { }
+            BigDecimal marginRate = dec(prevalidation.path("aliquotaMargine"));
+            boolean eligibilityDocumented = prevalidation.path("ammessaAlMargine").asBoolean(false);
+            boolean provenanceVerified = prevalidation.path("provenienzaVerificata").asBoolean(false);
+            boolean noUpstreamDeduction = prevalidation.path("mancataDetrazioneDocumentata").asBoolean(false);
+            String evidenceReference = prevalidation.path("riferimentoProva").asText("");
+            String reason = prevalidation.path("motivo").asText("");
+            List<RigaRevisioneIvaRequest> rows = new ArrayList<>();
+            if (candidate) {
+                int n = 0;
+                for (JsonNode original : riepiloghi) {
+                    n++;
+                    String nature = original.path("natura").asText("");
+                    BigDecimal taxable = dec(original.path("imponibile"));
+                    BigDecimal tax = dec(original.path("imposta"));
+                    String exigibility = original.path("esigibilitaIva").asText("I");
+                    if (!"N5".equalsIgnoreCase(nature) || !eligibilityDocumented || !provenanceVerified
+                            || !noUpstreamDeduction || evidenceReference.isBlank() || reason.isBlank()
+                            || taxable == null || tax == null || tax.signum() != 0
+                            || !"I".equalsIgnoreCase(exigibility) || vehicle == null || !autoRepository.existsById(vehicle)
+                            || marginRate == null || marginRate.signum() <= 0
+                            || marginRate.compareTo(new BigDecimal("100")) >= 0) {
+                        candidate = false;
+                        break;
+                    }
+                    String classification = "VENDITA".equals(direction)
+                        ? "VENDITA_VEICOLO_MARGINE" : "ACQUISTO_VEICOLO_MARGINE";
+                    rows.add(new RigaRevisioneIvaRequest(n, "REGIME_MARGINE", taxable, tax,
+                        "ACQUISTO".equals(direction) ? ZERO : null,
+                        null, classification, true, null, vehicleId, marginRate, null));
+                }
+            }
+            if (!candidate) {
+                blockers.add("Documento #" + id + ": massiva ammessa solo per N5 con veicolo esistente, provenienza e mancata detrazione documentate, aliquota, quadratura e periodo aperto.");
+                continue;
+            }
+            piano.put(id, new RevisioneIvaDocumentoRequest(direction, "Prevalidazione N5: " + reason, rows));
+        }
+
+        if (!blockers.isEmpty()) {
+            for (String blocker : blockers) esiti.add(Map.of("esito", "BLOCCATO", "motivo", blocker));
+            return Map.of("richiesti", request.documentoIds().size(), "confermatiStaging", 0,
+                "giaConfermati", giaConfermati, "bloccati", blockers.size(), "atomico", true,
+                "elementi", esiti, "nota", "Preflight atomico: nessuna nuova classificazione è stata salvata perché almeno un documento è bloccato.");
+        }
+
+        // Fase 2: tutte le verifiche sono passate. Qualsiasi errore non gestito annulla l'intera transazione.
+        int confermati = 0;
+        for (Map.Entry<Long, RevisioneIvaDocumentoRequest> entry : piano.entrySet()) {
+            conferma(entry.getKey(), entry.getValue());
+            confermati++;
+            esiti.add(Map.of("documentoId", entry.getKey(), "esito", "CONFERMATO_STAGING",
+                "motivo", "Classificazione N5 prevalidata con prova strutturata. Nessuna registrazione IVA validata o liquidazione alimentata."));
         }
         return Map.of("richiesti", request.documentoIds().size(), "confermatiStaging", confermati,
-            "bloccati", bloccati, "elementi", esiti,
-            "nota", "Blocco massimo 5 documenti. Le conferme restano isolate e non alimentano registri o liquidazioni.");
+            "giaConfermati", giaConfermati, "bloccati", 0, "atomico", true,
+            "elementi", esiti,
+            "nota", "Operazione atomica di sola classificazione nello snapshot; non è validazione IVA, registrazione, liquidazione o contabilizzazione.");
     }
 
     @Transactional
