@@ -8,9 +8,13 @@ import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaMassivaRequest;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest.RigaRevisioneIvaRequest;
 import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
+import com.example.gestionale_auto.iva.model.ConfigurazioneIva;
+import com.example.gestionale_auto.iva.model.MetodoMargine;
+import com.example.gestionale_auto.iva.model.StatoConfigurazioneIva;
 import com.example.gestionale_auto.iva.model.StatoLiquidazioneMargineGlobale;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
 import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
+import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -55,6 +59,15 @@ public class RevisioneIvaService {
     private final ObjectMapper mapper;
     private final MargineGlobaleSimulator simulatoreMargine;
     private final AutoRepository autoRepository;
+    private final ConfigurazioneIvaRepository configurazioniIva;
+
+    private boolean metodoMargineGlobaleConfermato(LocalDate dataDocumento) {
+        return configurazioniIva.findById(1L).filter(config ->
+            config.getStato() == StatoConfigurazioneIva.CONFERMATA
+                && config.getMetodoMargine() == MetodoMargine.GLOBALE
+                && (config.getValidaDal() == null || !dataDocumento.isBefore(config.getValidaDal()))
+        ).isPresent();
+    }
 
     @Transactional(readOnly = true)
     public Map<String, Object> elenco(LocalDate dal, LocalDate al) {
