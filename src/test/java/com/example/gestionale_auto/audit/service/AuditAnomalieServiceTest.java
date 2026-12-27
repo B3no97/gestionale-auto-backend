@@ -6,6 +6,7 @@ import com.example.gestionale_auto.amministrazione.repository.*;
 import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
 import com.example.gestionale_auto.iva.repository.*;
 import com.example.gestionale_auto.iva.model.RegistrazioneIva;
+import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
 import java.time.Instant;
 import com.example.gestionale_auto.repository.AutoRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -35,8 +36,15 @@ class AuditAnomalieServiceTest {
         var legacyRegistration = new RegistrazioneIva();
         legacyRegistration.setDataRegistrazione(LocalDate.of(2026, 7, 10));
         legacyRegistration.setCreatoIl(Instant.parse("2026-07-10T10:00:00Z"));
+        legacyRegistration.setModificatoIl(Instant.parse("2026-07-10T10:00:00Z"));
+        legacyRegistration.setStato(StatoRegistrazioneIva.VALIDATA);
+        var draftRegistration = new RegistrazioneIva();
+        draftRegistration.setDataRegistrazione(LocalDate.of(2026, 7, 11));
+        draftRegistration.setCreatoIl(Instant.parse("2026-07-11T10:00:00Z"));
+        draftRegistration.setModificatoIl(Instant.parse("2026-07-11T10:00:00Z"));
+        draftRegistration.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
         when(vat.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(any(), any()))
-            .thenReturn(List.of(legacyRegistration));
+            .thenReturn(List.of(legacyRegistration, draftRegistration));
         when(entries.findAllByOrderByDataRegistrazioneDescIdDesc()).thenReturn(List.of());
         when(entries.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(any(), any())).thenReturn(List.of());
         when(entries.findAllByDocumentoIdIn(anyCollection())).thenReturn(List.of());
@@ -62,6 +70,8 @@ class AuditAnomalieServiceTest {
             && "IMPLEMENTATA".equals(a.get("statoFunzione"))));
         assertTrue(anomalies.stream().anyMatch(a -> "PROTOCOLLI_IVA_STORICI_MANCANTI".equals(a.get("codice"))
             && ((Number) a.get("conteggio")).longValue() == 1));
+        assertTrue(anomalies.stream().anyMatch(a -> "PROTOCOLLI_IVA_STORICI_MANCANTI".equals(a.get("codice"))
+            && ((Number) a.get("registrazioniIvaNonValidateSenzaProtocollo")).longValue() == 1));
         assertTrue(anomalies.stream().anyMatch(a -> "PROTOCOLLO_DOCUMENTALE_PROGRESSIVO_NON_IMPLEMENTATO".equals(a.get("codice"))
             && "DOCUMENTALE_GENERALE".equals(a.get("ambito"))));
     }
