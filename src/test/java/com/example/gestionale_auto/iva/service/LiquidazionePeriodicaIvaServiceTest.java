@@ -24,6 +24,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -50,7 +51,7 @@ class LiquidazionePeriodicaIvaServiceTest {
         config.setMetodoMargine(MetodoMargine.GLOBALE);
         config.setPeriodicita(PeriodicitaIva.MENSILE);
         config.setStato(StatoConfigurazioneIva.CONFERMATA);
-        when(configurazioni.findById(1L)).thenReturn(Optional.of(config));
+        lenient().when(configurazioni.findById(1L)).thenReturn(Optional.of(config));
     }
 
     @Test
