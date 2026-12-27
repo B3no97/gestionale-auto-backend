@@ -13,6 +13,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -68,6 +70,10 @@ public class RegoleClassificazioneIvaService {
         Map<String,Object> result=new LinkedHashMap<>();
         result.put("regolaId",id); result.put("stato",rule.getStato()); result.put("documentiCoinvolti",docs);
         result.put("righeCoinvolte",lines); result.put("anteprima",matches);
+        try {
+            result.put("fingerprint", HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(mapper.writeValueAsBytes(matches))));
+        } catch (Exception ex) { throw new IllegalStateException("Impossibile calcolare fingerprint anteprima regola", ex); }
         result.put("nota","Anteprima non mutante. Le righe con quadratura non coerente o parser obsoleto restano eccezioni; attivazione separata e approvazione esplicita obbligatorie.");
         return result;
     }
@@ -82,9 +88,12 @@ public class RegoleClassificazioneIvaService {
         return repository.save(r);
     }
 
-    @Transactional public RegolaClassificazioneIva attiva(Long id){
+    @Transactional public RegolaClassificazioneIva attiva(Long id,String fingerprintAnteprima){
         RegolaClassificazioneIva r=carica(id);
         if(r.getStato()!=RegolaClassificazioneIva.Stato.APPROVATA) throw conflict("Solo regole approvate possono essere attivate.");
+        if(fingerprintAnteprima==null||fingerprintAnteprima.isBlank()) throw conflict("Prima dell’attivazione eseguire e confermare l’anteprima impatto.");
+        String fingerprintCorrente=Objects.toString(anteprima(id).get("fingerprint"),"");
+        if(!fingerprintCorrente.equals(fingerprintAnteprima)) throw conflict("L’impatto è cambiato dall’anteprima: ricaricare l’impatto prima di attivare.");
         List<RegolaClassificazioneIva> active=repository.findAllByStatoOrderByPrioritaAsc(RegolaClassificazioneIva.Stato.ATTIVA);
         for(RegolaClassificazioneIva x:active) if(x.getPriorita().equals(r.getPriorita()) && overlap(x,r) && criteriaOverlap(x,r))
             throw conflict("Conflitto: esiste una regola attiva con stessa priorità e criteri sovrapposti (id "+x.getId()+").");

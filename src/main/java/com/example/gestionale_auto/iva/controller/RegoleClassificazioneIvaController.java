@@ -16,6 +16,6 @@ public class RegoleClassificazioneIvaController {
     @PostMapping("/{id}/nuova-versione") public Object nuovaVersione(@PathVariable Long id,@Valid @RequestBody RegolaClassificazioneIvaRequest r){return service.nuovaVersione(id,r);}
     @GetMapping("/{id}/anteprima-impatto") public Map<String,Object> anteprima(@PathVariable Long id){return service.anteprima(id);}
     @PostMapping("/{id}/approva") public Object approva(@PathVariable Long id,@RequestBody Map<String,String> body){return service.approva(id,body.get("conferma"));}
-    @PostMapping("/{id}/attiva") public Object attiva(@PathVariable Long id){return service.attiva(id);}
+    @PostMapping("/{id}/attiva") public Object attiva(@PathVariable Long id,@RequestBody Map<String,String> body){return service.attiva(id,body.get("fingerprint"));}
     @PostMapping("/{id}/disattiva") public Object disattiva(@PathVariable Long id){return service.disattiva(id);}
 }
