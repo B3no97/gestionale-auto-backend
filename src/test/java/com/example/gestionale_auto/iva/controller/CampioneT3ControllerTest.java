@@ -37,8 +37,9 @@ class CampioneT3ControllerTest {
     void esponeContrattoVersioneRoutePeriodoEBarriereReadOnly() throws Exception {
         mvc.perform(get("/api/iva/campione-t3/contratto"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.versioneEndpoint").value("2026-12-27.21"))
-            .andExpect(jsonPath("$.versioneContratto").value("2026-12-27.21"))
+            .andExpect(jsonPath("$.versioneEndpoint").value("2026-12-27.22"))
+            .andExpect(jsonPath("$.versioneContratto").value("2026-12-27.22"))
+            .andExpect(jsonPath("$.versioneGate").value("2026-12-27.22"))
             .andExpect(jsonPath("$.periodoCanonico").value("PERIODO_FISCALE_CONDIVISO"))
             .andExpect(jsonPath("$.esempioPeriodo").value("2026-T3"))
             .andExpect(jsonPath("$.solaLettura").value(true))
@@ -82,14 +83,14 @@ class CampioneT3ControllerTest {
         List<Long> ids=List.of(42L,43L,44L,45L,46L,47L,48L,49L);
         LocalDate dal=LocalDate.of(2026,7,1), al=LocalDate.of(2026,9,30);
         when(service.anteprimaAggregata(ids,dal,al))
-            .thenReturn(Map.of("versioneEndpoint","2026-12-27.21","versioneContratto","2026-12-27.21","documentiSelezionati",8,"natura","STIMA_PROPOSTA_NON_CONFERMATA"));
+            .thenReturn(Map.of("versioneEndpoint","2026-12-27.22","versioneContratto","2026-12-27.22","versioneGate","2026-12-27.22","documentiSelezionati",8,"natura","STIMA_PROPOSTA_NON_CONFERMATA"));
 
         mvc.perform(post("/api/iva/campione-t3/anteprima-aggregata")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"dal\":\"2026-07-01\",\"al\":\"2026-09-30\",\"documentoIds\":[42,43,44,45,46,47,48,49]}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.versioneEndpoint").value("2026-12-27.21"))
-            .andExpect(jsonPath("$.versioneContratto").value("2026-12-27.21"))
+            .andExpect(jsonPath("$.versioneEndpoint").value("2026-12-27.22"))
+            .andExpect(jsonPath("$.versioneContratto").value("2026-12-27.22"))
             .andExpect(jsonPath("$.documentiSelezionati").value(8))
             .andExpect(jsonPath("$.natura").value("STIMA_PROPOSTA_NON_CONFERMATA"));
 
