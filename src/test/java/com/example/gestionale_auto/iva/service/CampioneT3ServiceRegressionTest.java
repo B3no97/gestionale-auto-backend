@@ -58,11 +58,11 @@ class CampioneT3ServiceRegressionTest {
     @Test
     void fixtureAnonimizzataQ3DeduplicaVariantiEScomponeLeProposteSenzaApplicareFisco() {
         DocumentoAmministrativo ordinary=doc(11,
-            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"1561.73\",\"imposta\":\"343.58\"}],"
-            +"\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1561.730\",\"Imposta\":\"343.580\",\"Natura\":\"NON_ESPOSTA\"}]}}}",
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"1582.45\",\"imposta\":\"348.14\"}],"
+            +"\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\",\"Natura\":\"NON_ESPOSTA\"}]}}}",
             new BigDecimal("343.58"),new BigDecimal("1900.00"));
         DocumentoAmministrativo praticaAcquisto=doc(12,
-            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}],"
+            "{\"margineLordoPraticaAcquisto\":\"4.56\",\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}],"
             +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22\",\"ImponibileImporto\":\"20.730\",\"Imposta\":\"4.560\",\"Natura\":\"NON_ESPOSTA\"}]}}",
             new BigDecimal("4.56"),new BigDecimal("25.29"));
         praticaAcquisto.setDescrizione("Pratica acquisto");
@@ -107,6 +107,14 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(new BigDecimal("0.00"),preview.get("ivaDaVerificareStimata"));
         assertEquals(new BigDecimal("419.88"),preview.get("totaleIvaRiconciliato"));
         assertEquals(new BigDecimal("55.00"),preview.get("margineLordoRiparazioniStimato"));
+        assertEquals(new BigDecimal("4.56"),preview.get("margineLordoPraticheAcquistoStimato"));
+        assertEquals(new BigDecimal("59.56"),preview.get("margineLordoComponentiStimato"));
+        List<?> margini=(List<?>)preview.get("dettaglioMargini");
+        assertEquals(2,margini.size());
+        assertTrue(margini.stream().anyMatch(row->"PRATICA_ACQUISTO".equals(((Map<?,?>)row).get("componente"))
+            &&new BigDecimal("4.56").equals(((Map<?,?>)row).get("importo"))));
+        assertEquals(new BigDecimal("419.88"),preview.get("impostaDichiarataIvaRiconciliata"));
+        assertEquals(new BigDecimal("424.44"),preview.get("impostaDichiarataDocumenti"));
         assertEquals(true,preview.get("quadraturaCampione"));
         assertEquals(new BigDecimal("0.00"),preview.get("differenzaQuadraturaCampione"));
         assertEquals(0,preview.get("documentiDaVerificare"));
