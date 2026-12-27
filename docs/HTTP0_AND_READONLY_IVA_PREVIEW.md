@@ -4,8 +4,8 @@
 
 L'audit espone separatamente:
 - `PROGRESSIVI_REGISTRI_IVA_IMPLEMENTATI`: stato funzione `IMPLEMENTATA`; riguarda i progressivi annuali distinti dei registri IVA.
-- `PROTOCOLLI_IVA_STORICI_MANCANTI`: registrazioni prive di numero create prima del rilascio o con timestamp di creazione non disponibile. Non vengono numerate retroattivamente.
-- `PROTOCOLLI_IVA_MANCANTI_POST_IMPLEMENTAZIONE`: registrazioni create dopo il rilascio e senza progressivo; è un'anomalia da correlare con build/runtime.
+- `PROTOCOLLI_IVA_STORICI_MANCANTI`: registrazioni in stato VALIDATA/CONTABILIZZATA prive di numero e modificate prima del rilascio (o con timestamp assente). Le bozze DA_VERIFICARE senza protocollo sono conteggiate a parte e non sono un errore. Non vengono numerate retroattivamente.
+- `PROTOCOLLI_IVA_MANCANTI_POST_IMPLEMENTAZIONE`: registrazioni VALIDATE/CONTABILIZZATE prive di progressivo e modificate dopo il rilascio; è un'anomalia da correlare con build/runtime.
 - `PROTOCOLLO_DOCUMENTALE_PROGRESSIVO_NON_IMPLEMENTATO`: protocollo generale dell'archivio documentale, distinto dai progressivi IVA e non coperto da questa funzione.
 
 La data di cutoff del rilascio è esplicita nel servizio audit. Se il backend non è ancora stato aggiornato sul runtime, i conteggi successivi al cutoff vanno letti insieme a `/api/auth/version`, non interpretati come prova di corruzione.
