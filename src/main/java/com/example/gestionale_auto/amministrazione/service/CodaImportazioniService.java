@@ -138,7 +138,7 @@ public class CodaImportazioniService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "L'elemento " + id + " non è un errore/metadato archiviabile.");
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             String utente = auth == null ? "non-disponibile" : auth.getName();
-            String audit = "\\n[ARCHIVIAZIONE_ERRORE] utente=" + utente + " data=" + java.time.Instant.now()
+            String audit = "\n[ARCHIVIAZIONE_ERRORE] utente=" + utente + " data=" + java.time.Instant.now()
                 + " motivo=" + motivo.trim();
             String originale = item.getErrore() == null ? "" : item.getErrore();
             item.setErrore((originale + audit).trim());
