@@ -195,6 +195,12 @@ class IvaCollaudoTestE2EIntegrationTest {
         assertEquals(2L, opRiparazione.numeroProtocollo());
         assertEquals(3L, opVendita.numeroProtocollo());
 
+        DocumentoAmministrativo daAnnullare = documento(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
+            "TEST-ANNULLA-001", LocalDate.of(2026, 7, 25), "100.00", "22.00", "122.00", false, null);
+        RegistrazioneIvaResponse bozzaAnnullata = registrazioneService.creaBozzaDaDocumento(daAnnullare.getId());
+        assertEquals(StatoRegistrazioneIva.ANNULLATA,
+            registrazioneService.annulla(bozzaAnnullata.id(), "TEST annullamento bozza").stato());
+
         assertThrows(ResponseStatusException.class, () -> operazioniService.crea(
             new OperazioneMargineIvaRequest(auto.getId(), acquistoN5.getId(),
                 TipoOperazioneMargineIva.ACQUISTO, new BigDecimal("3600.00"), null,
@@ -246,12 +252,6 @@ class IvaCollaudoTestE2EIntegrationTest {
         assertEquals("6033", f24.codiceTributo());
         assertEquals(StatoMovimentoF24.ANNULLATO,
             f24Service.annullaSoloTest(f24.id(), "TEST pulizia F24 non trasmesso").stato());
-
-        DocumentoAmministrativo daAnnullare = documento(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
-            "TEST-ANNULLA-001", LocalDate.of(2026, 7, 25), "100.00", "22.00", "122.00", false, null);
-        RegistrazioneIvaResponse bozzaAnnullata = registrazioneService.creaBozzaDaDocumento(daAnnullare.getId());
-        assertEquals(StatoRegistrazioneIva.ANNULLATA,
-            registrazioneService.annulla(bozzaAnnullata.id(), "TEST annullamento bozza").stato());
 
         DocumentoAmministrativo daStornare = documento(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
             "TEST-STORNA-001", LocalDate.of(2026, 10, 5), "100.00", "22.00", "122.00", false, null);
