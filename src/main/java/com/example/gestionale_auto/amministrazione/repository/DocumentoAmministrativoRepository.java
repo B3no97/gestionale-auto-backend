@@ -29,5 +29,7 @@ public interface DocumentoAmministrativoRepository extends JpaRepository<Documen
     @Query("SELECT d FROM DocumentoAmministrativo d WHERE d.id = :id")
     Optional<DocumentoAmministrativo> findByIdForUpdate(@Param("id") Long id);
 
+    long countByAnagraficaIdAndStatoNot(Long anagraficaId, DocumentoAmministrativo.Stato stato);
+
     Optional<DocumentoAmministrativo> findFirstByDatiEstrattiContaining(String marker);
 }
