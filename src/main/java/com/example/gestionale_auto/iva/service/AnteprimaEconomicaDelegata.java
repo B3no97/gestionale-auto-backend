@@ -182,6 +182,11 @@ public final class AnteprimaEconomicaDelegata {
                 evidence ? null : "Documentare identità veicolo, provenienza e mancata detrazione; non associare automaticamente al margine.");
         }
         if (category.contains("RIPAR") || has(desc,"RICAMB","RIPAR","OFFICINA","MANODOPERA","PNEUMATIC","CARROZZER","TAGLIANDO")) {
+            if ("N1".equals(nature) || "N4".equals(nature))
+                return new Esito("RICAMBI_RIPARAZIONI", "NATURA_"+nature,
+                    "NEUTRO_NON_DETRAIBILE_DA_SOLO", "NEUTRA", "NESSUN_CREDITO_IVA_PREVISTO",
+                    "Categoria economica ricambi/riparazioni mantenuta; Natura "+nature+" non sposta il documento né determina detraibilità.",
+                    "Verificare il collegamento al veicolo e il trattamento fiscale senza riclassificare il documento.");
             boolean linked = r.collegamentoStockUnivoco();
             return new Esito("RICAMBI_RIPARAZIONI", linked ? "COLLEGAMENTO_STOCK_UNIVOCO" : "COLLEGAMENTO_NON_PROVATO",
                 linked ? "MARGINE_GLOBALE_CONDIZIONATO" : "ECCEZIONE_DA_VERIFICARE",
@@ -270,7 +275,7 @@ public final class AnteprimaEconomicaDelegata {
         // Category recognition remains independent from the neutral VAT nature.
         // Additives/lubricants must win over generic fuel wording.
         if (category.contains("MATERIALI") || category.contains("RIPAR") || has(description,"ADDITIVO","ADBLUE","UREA","LUBRIFICANTE","OLIO MOTORE","LIQUIDO REFRIGERANTE","RICAMB","OFFICINA","PNEUMATIC","MANODOPERA"))
-            return "RIPARAZIONI";
+            return "RICAMBI_RIPARAZIONI";
         if (category.contains("PUBBLIC") || has(description,"SUBITO","PUBBLICIT","INSERZION","ANNUNCIO"))
             return "PUBBLICITA_SUBITO";
         if (category.contains("STAMP") || has(description,"STAMPANTE","TONER","CARTA STAMP","CARTUCCIA","CARTUCCE"))
