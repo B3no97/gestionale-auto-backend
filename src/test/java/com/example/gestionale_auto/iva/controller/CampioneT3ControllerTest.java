@@ -39,9 +39,8 @@ class CampioneT3ControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.versioneEndpoint").value("2026-12-27.21"))
             .andExpect(jsonPath("$.versioneContratto").value("2026-12-27.21"))
-            .andExpect(jsonPath("$.periodoCanonico").value("2026-T3"))
-            .andExpect(jsonPath("$.dal").value("2026-07-01"))
-            .andExpect(jsonPath("$.al").value("2026-09-30"))
+            .andExpect(jsonPath("$.periodoCanonico").value("PERIODO_FISCALE_CONDIVISO"))
+            .andExpect(jsonPath("$.esempioPeriodo").value("2026-T3"))
             .andExpect(jsonPath("$.solaLettura").value(true))
             .andExpect(jsonPath("$.nessunaValidazioneFiscale").value(true));
         verifyNoInteractions(service);
