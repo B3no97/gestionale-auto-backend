@@ -157,6 +157,24 @@ class CampioneT3ServiceRegressionTest {
     }
 
     @Test
+    void riepiloghiConStessaChiaveMaImportiDiscordantiSonoDaVerificare() {
+        DocumentoAmministrativo conflicting=doc(71,
+            "{\\"riepiloghiIva\\":[{\\"aliquotaIva\\":\\"22\\",\\"imponibile\\":\\"20.73\\",\\"imposta\\":\\"4.56\\"},"
+                +"{\\"AliquotaIVA\\":\\"22.00\\",\\"ImponibileImporto\\":\\"30.00\\",\\"Imposta\\":\\"6.60\\"}]}",
+            "Acquisto materiale stampante e toner","4.56","25.29");
+        List<DocumentoAmministrativo> candidates=new ArrayList<>(List.of(conflicting));
+        for(long id=72;id<=78;id++)candidates.add(doc(id,"{}","Documento privo di evidenza","0.00","0.00"));
+        DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
+        stubDocuments(docs,candidates);
+        Map<String,Object> preview=service(docs,mock(AutoRepository.class)).anteprimaAggregata(
+            List.of(71L,72L,73L,74L,75L,76L,77L,78L),DAL,AL);
+        assertEquals(new BigDecimal("0.00"),preview.get("creditoOrdinarioStimato"));
+        assertEquals(new BigDecimal("4.56"),preview.get("ivaDaVerificareStimata"));
+        assertEquals(1,preview.get("documentiDaVerificare"));
+        assertEquals(1,preview.get("riepiloghiIvaCanonici"));
+    }
+
+    @Test
     void deduplicaVariantiXmlEUsaRuoloDellePartiPerLaDirezione() {
         String snapshot="{\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DettaglioLinee\":["
             +"{\"NumeroLinea\":\"1\",\"Descrizione\":\"Fiat Doblò\",\"PrezzoTotale\":\"3600.00\"},"
