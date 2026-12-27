@@ -8,6 +8,9 @@ import com.example.gestionale_auto.contabilita.dto.GruppoCausaleDocumentoRespons
 import com.example.gestionale_auto.contabilita.model.*;
 import com.example.gestionale_auto.contabilita.repository.CausaleContabileRepository;
 import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
+import com.example.gestionale_auto.iva.model.RegistrazioneIva;
+import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
+import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -28,14 +31,17 @@ public class ConfigurazioneCausaliGruppoService {
     private final DocumentoAmministrativoRepository documenti;
     private final CausaleContabileRepository causali;
     private final PrimaNotaRepository primaNota;
+    private final RegistrazioneIvaRepository registrazioniIva;
     private final ObjectMapper mapper;
 
     @Transactional(readOnly = true)
     public List<GruppoCausaleDocumentoResponse> gruppi() {
+        Map<Long, RegistrazioneIva> ivaPerDocumento = registrazioniIva.findAllByOrderByDataRegistrazioneDescIdDesc()
+            .stream().collect(Collectors.toMap(r -> r.getDocumento().getId(), r -> r, (a, b) -> a));
         Map<String, List<DocumentoAmministrativo>> raggruppati = documenti.findAllByOrderByDataDocumentoDescIdDesc()
             .stream()
             .filter(d -> d.getStato() != DocumentoAmministrativo.Stato.ARCHIVIATO)
-            .collect(Collectors.groupingBy(this::chiave, LinkedHashMap::new, Collectors.toList()));
+            .collect(Collectors.groupingBy(d -> chiave(d, ivaPerDocumento), LinkedHashMap::new, Collectors.toList()));
 
         return raggruppati.entrySet().stream().map(entry -> {
             String[] parti = entry.getKey().split("\\|", -1);
@@ -77,9 +83,11 @@ public class ConfigurazioneCausaliGruppoService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La causale è stata modificata. Aggiornare l'anteprima.");
         }
         if (!causale.isAttiva()) throw new ResponseStatusException(HttpStatus.CONFLICT, "La causale è disattivata.");
+        Map<Long, RegistrazioneIva> ivaPerDocumento = registrazioniIva.findAllByOrderByDataRegistrazioneDescIdDesc()
+            .stream().collect(Collectors.toMap(r -> r.getDocumento().getId(), r -> r, (a, b) -> a));
         List<DocumentoAmministrativo> docs = documenti.findAllByOrderByDataDocumentoDescIdDesc().stream()
             .filter(d -> d.getStato() != DocumentoAmministrativo.Stato.ARCHIVIATO)
-            .filter(d -> chiave(d).equals(request.chiaveGruppo())).toList();
+            .filter(d -> chiave(d, ivaPerDocumento).equals(request.chiaveGruppo())).toList();
         if (docs.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Il gruppo non esiste più o è cambiato.");
         String tipo = docs.get(0).getTipo().name();
         if (!causale.getTipoDocumento().name().equals(tipo)) {
@@ -88,9 +96,9 @@ public class ConfigurazioneCausaliGruppoService {
 
         List<String> blocchi = new ArrayList<>();
         List<String> conti = new ArrayList<>();
-        if (NON_DEFINITO.equals(parte(docs.get(0), 1)))
+        if (NON_DEFINITO.equals(parte(docs.get(0), 1, ivaPerDocumento)))
             blocchi.add("Direzione non confermata: nessuna proposta contabile può essere applicata.");
-        if (NON_DEFINITO.equals(parte(docs.get(0), 2)) || "MULTIPLO".equals(parte(docs.get(0), 2)))
+        if (NON_DEFINITO.equals(parte(docs.get(0), 2, ivaPerDocumento)) || "MULTIPLO".equals(parte(docs.get(0), 2, ivaPerDocumento)))
             blocchi.add("Trattamento IVA assente o non univoco: completare la revisione fiscale.");
         for (RigaCausaleContabile riga : causale.getRighe()) {
             ContoContabile conto = riga.getConto();
@@ -135,14 +143,24 @@ public class ConfigurazioneCausaliGruppoService {
             causale.getVersione(), false, conti, esempi, effetti, blocchi, blocchi.isEmpty());
     }
 
-    private String chiave(DocumentoAmministrativo d) {
-        return d.getTipo().name() + "|" + parte(d, 1) + "|" + parte(d, 2);
+    private String chiave(DocumentoAmministrativo d, Map<Long, RegistrazioneIva> ivaPerDocumento) {
+        return d.getTipo().name() + "|" + parte(d, 1, ivaPerDocumento) + "|" + parte(d, 2, ivaPerDocumento);
     }
 
-    private String parte(DocumentoAmministrativo d, int index) {
+    private String parte(DocumentoAmministrativo d, int index, Map<Long, RegistrazioneIva> ivaPerDocumento) {
+        RegistrazioneIva registrazione = ivaPerDocumento.get(d.getId());
+        if (registrazione != null) {
+            if (index == 1) return registrazione.getDirezione() == null
+                ? NON_DEFINITO : registrazione.getDirezione().name();
+            Set<String> trattamentiIva = registrazione.getRighe().stream()
+                .map(r -> r.getTrattamento() == null ? NON_DEFINITO : r.getTrattamento().name())
+                .filter(v -> !NON_DEFINITO.equals(v)).collect(Collectors.toCollection(TreeSet::new));
+            if (trattamentiIva.isEmpty()) return NON_DEFINITO;
+            return trattamentiIva.size() == 1 ? trattamentiIva.iterator().next() : "MULTIPLO";
+        }
         JsonNode snapshot = leggiSnapshot(d);
         if (index == 1) {
-            String direction = trova(snapshot, Set.of("direzioneConfermata", "direzione", "direction"));
+            String direction = trova(snapshot, Set.of("direzioneConfermata", "directionConfirmed"));
             return "ACQUISTO".equals(direction) || "VENDITA".equals(direction) ? direction : NON_DEFINITO;
         }
         Set<String> valori = new TreeSet<>();
