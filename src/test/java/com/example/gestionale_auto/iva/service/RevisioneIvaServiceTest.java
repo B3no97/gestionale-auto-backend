@@ -908,6 +908,14 @@ class RevisioneIvaServiceTest {
         RevisioneIvaService service = service(documents,
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
 
+        String originalSnapshot = d.getDatiEstratti();
+        Map<String, Object> preview = service.anteprimaRianalisiSnapshot(DAL, AL);
+        assertEquals("ANTEPRIMA_NON_MUTANTE", preview.get("modalita"));
+        assertEquals(false, preview.get("modifichePersistite"));
+        assertEquals(1, preview.get("stale"));
+        assertEquals(originalSnapshot, d.getDatiEstratti());
+        verify(documents, never()).save(any());
+
         Map<String, Object> first = service.rianalizzaSnapshot(DAL, AL);
         JsonNode recovered = new ObjectMapper().readTree(d.getDatiEstratti()).path("riepiloghiIva");
         assertEquals(2, recovered.size());

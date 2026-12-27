@@ -1183,8 +1183,16 @@ public class RevisioneIvaService {
         return result;
     }
 
+    public Map<String, Object> anteprimaRianalisiSnapshot(LocalDate dal, LocalDate al) {
+        return elaboraRianalisiSnapshot(dal, al, false);
+    }
+
     @Transactional
     public Map<String, Object> rianalizzaSnapshot(LocalDate dal, LocalDate al) {
+        return elaboraRianalisiSnapshot(dal, al, true);
+    }
+
+    private Map<String, Object> elaboraRianalisiSnapshot(LocalDate dal, LocalDate al, boolean persisti) {
         validaPeriodo(dal, al);
         int analizzati = 0, corretti = 0, invariati = 0, nonRianalizzabili = 0;
         Map<String, BigDecimal> primaImponibili = new TreeMap<>(), primaImposte = new TreeMap<>();
@@ -1235,18 +1243,20 @@ public class RevisioneIvaService {
 
                 boolean valuesChanged = !riepiloghiUguali(current, recovered);
                 Map<String, Object> quadratura = quadraturaSnapshot(fields, recovered, normalizedLines);
-                boolean versionChanged = fields.path("versioneParserIva").asInt(0) < 2;
+                boolean versionChanged = fields.path("versioneParserIva").asInt(0) < 3;
                 boolean qChanged = !quadraturaSnapshotUguale(fields.path("quadraturaIva"), quadratura);
                 if (valuesChanged || versionChanged || qChanged) {
-                    root.set("riepiloghiIva", recovered);
-                    fields.put("versioneParserIva", 2);
-                    fields.put("conteggioRiepiloghiIva", recovered.size());
-                    fields.put("conteggioRigheDettaglio", normalizedLines.size());
-                    fields.set("quadraturaIva", mapper.valueToTree(quadratura));
-                    root.put("rianalisiSnapshotVersione", 2);
-                    root.put("rianalisiSnapshotIl", Instant.now().toString());
-                    documento.setDatiEstratti(serializza(root));
-                    documenti.save(documento);
+                    if (persisti) {
+                        root.set("riepiloghiIva", recovered);
+                        fields.put("versioneParserIva", 3);
+                        fields.put("conteggioRiepiloghiIva", recovered.size());
+                        fields.put("conteggioRigheDettaglio", normalizedLines.size());
+                        fields.set("quadraturaIva", mapper.valueToTree(quadratura));
+                        root.put("rianalisiSnapshotVersione", 3);
+                        root.put("rianalisiSnapshotIl", Instant.now().toString());
+                        documento.setDatiEstratti(serializza(root));
+                        documenti.save(documento);
+                    }
                     corretti++;
                 } else invariati++;
                 accumulaRiepiloghi(dopoImponibili, dopoImposte, dopoConteggi, recovered);
@@ -1267,6 +1277,10 @@ public class RevisioneIvaService {
         esito.put("anteprimaPrima", riepilogoRianalisi(primaImponibili, primaImposte, primaConteggi));
         esito.put("anteprimaDopo", riepilogoRianalisi(dopoImponibili, dopoImposte, dopoConteggi));
         esito.put("idempotente", true);
+        esito.put("modalita", persisti ? "ESECUZIONE" : "ANTEPRIMA_NON_MUTANTE");
+        esito.put("modifichePersistite", persisti && corretti > 0);
+        esito.put("parserVersioneRichiesta", 3);
+        esito.put("stale", corretti);
         esito.put("soloSnapshot", true);
         esito.put("nessunaDuplicazione", true);
         esito.put("nota", "Riconcilia lo snapshot strutturato archiviato con DatiBeniServiziCompleti/XMLCompleto. Non legge né modifica registrazioni, liquidazioni o dati contabili reali.");
@@ -1305,6 +1319,11 @@ public class RevisioneIvaService {
         copiaTesto(source, row, "PrezzoTotale", "prezzoTotale");
         copiaTesto(source, row, "AliquotaIVA", "aliquotaIva");
         copiaTesto(source, row, "Natura", "natura");
+        copiaTesto(source, row, "TipoCessionePrestazione", "tipoCessionePrestazione");
+        copiaTesto(source, row, "RiferimentoAmministrazione", "riferimentoAmministrazione");
+        row.set("dettaglioXmlOriginale", source.deepCopy());
+        JsonNode discounts = source.path("ScontoMaggiorazione");
+        if (!discounts.isMissingNode()) row.set("scontiMaggiorazioni", discounts.deepCopy());
         return row;
     }
 
@@ -1379,7 +1398,7 @@ public class RevisioneIvaService {
             ? "Quadratura totale ambigua sulle componenti bollo/cassa."
             : "ImportoTotaleDocumento non riconciliato con imponibili, imposte, arrotondamenti, bollo e cassa espliciti.");
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("versione", 2);
+        result.put("versione", 3);
         result.put("numeroRiepiloghi", summaries.size());
         result.put("numeroRigheDettaglio", lines.size());
         result.put("imponibileRiepiloghi", taxable);
@@ -1395,6 +1414,9 @@ public class RevisioneIvaService {
         result.put("coerenteRigheRiepiloghi", linesOk);
         result.put("coerenteTotaleDocumento", totalOk);
         result.put("coerente", linesOk && totalOk);
+        result.put("statoQuadratura", linesOk && totalOk ? "COERENTE" : "NON_COHERENTE");
+        result.put("statoRianalisi", linesComplete ? "ANALIZZABILE" : "NON_RIANALIZZABILE");
+        result.put("tolleranzaDocumentata", "0,02 EUR assoluti per gruppo IVA e totale documento.");
         result.put("anomalie", anomalies);
         result.put("motivo", anomalies.isEmpty() ? "Quadratura XML coerente entro 0,02 EUR." : String.join(" ", anomalies));
         return result;

@@ -106,6 +106,8 @@ public class ImportazioneDocumentoService {
             put(documento, "data", value(general, "Data"));
             put(documento, "numero", value(general, "Numero"));
             put(documento, "importoTotaleDocumento", value(general, "ImportoTotaleDocumento"));
+            documento.put("scontiMaggiorazioniDocumento", elements(general, "ScontoMaggiorazione").stream()
+                .map(e -> mappaElemento(e, 0)).toList());
             List<String> causali = values(general, "Causale");
             if (!causali.isEmpty()) documento.put("causale", String.join(" | ", causali));
             // Conserva anche i blocchi FatturaPA opzionali (ordini, contratti, ritenute,
@@ -134,6 +136,11 @@ public class ImportazioneDocumentoService {
                 put(r, "prezzoTotale", value(line, "PrezzoTotale"));
                 put(r, "aliquotaIva", value(line, "AliquotaIVA"));
                 put(r, "natura", value(line, "Natura"));
+                put(r, "tipoCessionePrestazione", value(line, "TipoCessionePrestazione"));
+                put(r, "riferimentoAmministrazione", value(line, "RiferimentoAmministrazione"));
+                r.put("scontiMaggiorazioniCompleti", elements(line, "ScontoMaggiorazione").stream()
+                    .map(e -> mappaElemento(e, 0)).toList());
+                r.put("dettaglioXmlOriginale", mappaElemento(line, 0));
                 righe.add(r);
             }
             List<Map<String, Object>> iva = new ArrayList<>();
@@ -189,7 +196,7 @@ public class ImportazioneDocumentoService {
             if ("ANOMALIA".equals(direzione)) avvisi.add("Anomalia: la P.IVA/CF di M&C Auto compare sia nel cedente sia nel cessionario. Verificare il documento.");
             if (!namespaceCoerente(root)) avvisi.add("Alcuni elementi XML non dichiarano il namespace FatturaPA atteso. Il contenuto è stato letto per nome locale: verificare la conformità del file.");
             if (first(root, "Signature") != null) avvisi.add("Il file contiene una firma XML, ma VECTO non ne verifica la validità crittografica.");
-            documento.put("versioneParserIva", 2);
+            documento.put("versioneParserIva", 3);
             documento.put("conteggioRigheDettaglio", righe.size());
             documento.put("conteggioRiepiloghiIva", iva.size());
             Map<String, Object> quadraturaIva = verificaQuadraturaIva(
@@ -599,7 +606,32 @@ public class ImportazioneDocumentoService {
                 : "ImportoTotaleDocumento non coincide con imponibili+imposte+arrotondamenti e componenti esplicite; differenza "
                     + deltaTotale.toPlainString() + ".");
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("versione", 2);
+        BigDecimal ritenute = sommaComponenti(datiGeneraliDocumento, "DatiRitenuta", "ImportoRitenuta");
+        boolean ritenutePresenti = !elements(datiGeneraliDocumento, "DatiRitenuta").isEmpty();
+        if (ritenute == null && ritenutePresenti) anomalie.add("DatiRitenuta presente ma importo incompleto/non numerico: netto da pagare non calcolabile.");
+        BigDecimal ritenuteValide = ritenute == null ? BigDecimal.ZERO : ritenute;
+        BigDecimal nettoDaPagare = totale == null || (ritenute == null && ritenutePresenti)
+            ? null : totale.subtract(ritenuteValide);
+        List<Map<String, Object>> scontiDocumento = elements(datiGeneraliDocumento, "ScontoMaggiorazione").stream().map(e -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            put(item, "tipo", value(e, "Tipo"));
+            put(item, "percentuale", value(e, "Percentuale"));
+            put(item, "importo", value(e, "Importo"));
+            return item;
+        }).toList();
+        List<Map<String, Object>> righeConTipoCessione = new ArrayList<>();
+        for (Map<String, Object> line : righe) {
+            String tipoCessione = Objects.toString(line.get("tipoCessionePrestazione"), "").trim();
+            if (!tipoCessione.isBlank()) {
+                Map<String, Object> detail = new LinkedHashMap<>();
+                detail.put("numeroLinea", Objects.toString(line.get("numero"), "?"));
+                detail.put("tipoCessionePrestazione", tipoCessione);
+                detail.put("inclusaNelCalcolo", true);
+                detail.put("nota", "Metadato conservato; non esclude automaticamente il PrezzoTotale dal calcolo.");
+                righeConTipoCessione.add(detail);
+            }
+        }
+        result.put("versione", 3);
         result.put("numeroRiepiloghi", riepiloghi.size());
         result.put("numeroRigheDettaglio", righe.size());
         result.put("numeroRigheDettaglioConPrezzoTotale", righeValide);
@@ -609,6 +641,12 @@ public class ImportazioneDocumentoService {
         result.put("speseAccessorieRiepiloghi", speseAccessorie);
         result.put("bolloEsplicito", bollo);
         result.put("cassaEsplicita", cassa);
+        result.put("ritenutePresenti", ritenutePresenti);
+        result.put("ritenute", ritenute);
+        result.put("nettoDaPagareStimato", nettoDaPagare);
+        result.put("scontiMaggiorazioniDocumento", scontiDocumento);
+        result.put("righeConTipoCessionePrestazione", righeConTipoCessione);
+        result.put("formulaTotale", "Somma per ogni DatiRiepilogo di ImponibileImporto + Imposta + Arrotondamento; bollo/cassa sono esposti separatamente e non sommati se già compresi nei riepiloghi; DatiRitenuta riduce soltanto il netto da pagare, non ImportoTotaleDocumento. Gli sconti/maggiorazioni sono conservati come evidenza, senza riapplicarli a PrezzoTotale.");
         result.put("totaleCalcolato", calcolato);
         result.put("totaleDichiarato", totale);
         result.put("differenzaTotale", deltaTotale);
@@ -618,6 +656,8 @@ public class ImportazioneDocumentoService {
         result.put("coerenteRigheRiepiloghi", righeCoerenti);
         result.put("coerenteTotaleDocumento", totaleCoerente);
         result.put("coerente", righeCoerenti && totaleCoerente);
+        result.put("statoQuadratura", righeCoerenti && totaleCoerente ? "COERENTE" : "NON_COHERENTE");
+        result.put("tolleranzaDocumentata", "0,02 EUR assoluti per gruppo IVA e totale documento; non compensa differenze superiori e non forza mai lo stato coerente.");
         result.put("anomalie", anomalie);
         result.put("motivo", anomalie.isEmpty() ? "Quadratura XML coerente entro 0,02 EUR." : String.join(" ", anomalie));
         return result;
