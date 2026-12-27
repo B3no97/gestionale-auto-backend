@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -32,6 +33,7 @@ class ApprovazioneAggregataIvaServiceTest {
     void setUp() {
         repository = mock(DocumentoAmministrativoRepository.class);
         service = new ApprovazioneAggregataIvaService(repository, new ObjectMapper());
+        ReflectionTestUtils.setField(service, "enabled", true);
         first = documento(10L, "TEST-ACQ-1", "{\"riepiloghiIva\":[{\"imponibile\":100,\"imposta\":22}]}");
         second = documento(11L, "TEST-VEN-1", "{\"riepiloghiIva\":[{\"imponibile\":200,\"imposta\":44}]}");
         when(repository.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al))
