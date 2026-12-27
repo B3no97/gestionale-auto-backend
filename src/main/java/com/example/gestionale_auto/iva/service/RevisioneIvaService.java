@@ -1726,7 +1726,7 @@ public class RevisioneIvaService {
                     || Set.of("TD16", "TD17", "TD18", "TD19").contains(tipoXml.toUpperCase(Locale.ROOT));
                 boolean note = Set.of("TD04", "TD05").contains(tipoXml.toUpperCase(Locale.ROOT))
                     && confirmed.path("documentoOrigineId").asText("").isBlank();
-                List<RegolaClassificazioneIva> matchedRules = regoleAttiveCorrispondenti(documento, root, original);
+                List<RegolaClassificazioneIva> matchedRules = regoleAttiveCorrispondenti(documento, root, original, index - 1);
                 if (!matchedRules.isEmpty()) {
                     int highestPriority = matchedRules.stream().mapToInt(RegolaClassificazioneIva::getPriorita).min().orElse(Integer.MAX_VALUE);
                     matchedRules = matchedRules.stream().filter(rule -> rule.getPriorita() == highestPriority).toList();
@@ -1778,13 +1778,15 @@ public class RevisioneIvaService {
         return result;
     }
 
-    private List<RegolaClassificazioneIva> regoleAttiveCorrispondenti(DocumentoAmministrativo documento, ObjectNode root, JsonNode row) {
+    private List<RegolaClassificazioneIva> regoleAttiveCorrispondenti(DocumentoAmministrativo documento, ObjectNode root, JsonNode row, int rowIndex) {
         if (regoleIva == null) return List.of();
         String direction = direzioneDocumento(documento, root);
         String tipo = root.path("campiDocumento").path("tipoDocumento").asText("");
         String nature = row.path("natura").asText("");
         BigDecimal rate = dec(row.path("aliquotaIva"));
-        String details = root.path("campiDocumento").path("datiBeniServiziCompleti").toString().toLowerCase(Locale.ROOT);
+        JsonNode detailLines = root.path("campiDocumento").path("datiBeniServiziCompleti").path("DettaglioLinee");
+        String description = detailLines.isArray() && rowIndex >= 0 && rowIndex < detailLines.size()
+            ? detailLines.get(rowIndex).path("Descrizione").asText("").toLowerCase(Locale.ROOT) : "";
         String supplier = root.path("campiDocumento").path("datiGeneraliCompleti").toString();
         return regoleIva.findAllByStatoOrderByPrioritaAsc(RegolaClassificazioneIva.Stato.ATTIVA).stream()
             .filter(rule -> rule.getValidaDal() == null || (documento.getDataDocumento() != null && !documento.getDataDocumento().isBefore(rule.getValidaDal())))
@@ -1795,7 +1797,7 @@ public class RevisioneIvaService {
             .filter(rule -> rule.getAliquota() == null || (rate != null && rate.compareTo(rule.getAliquota()) == 0))
             .filter(rule -> rule.getPivaFornitore() == null || rule.getPivaFornitore().isBlank() || supplier.contains(rule.getPivaFornitore()))
             .filter(rule -> rule.getDescrizioneContiene() == null || rule.getDescrizioneContiene().isBlank()
-                || details.contains(rule.getDescrizioneContiene().toLowerCase(Locale.ROOT)))
+                || (!description.isBlank() && description.contains(rule.getDescrizioneContiene().toLowerCase(Locale.ROOT))))
             .filter(rule -> rule.getVeicoloId() == null || root.path("prevalidazioneMargineN5").path("veicoloId").asText("").equals(rule.getVeicoloId().toString()))
             .toList();
     }

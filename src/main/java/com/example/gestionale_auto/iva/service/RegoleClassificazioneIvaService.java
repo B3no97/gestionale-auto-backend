@@ -55,8 +55,10 @@ public class RegoleClassificazioneIvaService {
                 JsonNode root=mapper.readTree(d.getDatiEstratti());
                 JsonNode summaries=root.path("riepiloghiIva");
                 int matched=0;
+                int rowIndex=0;
                 for(JsonNode row:summaries){
-                    if(match(rule,d,root,row)){ matched++; lines++; }
+                    if(match(rule,d,root,row,rowIndex)){ matched++; lines++; }
+                    rowIndex++;
                 }
                 if(matched>0){ docs++; matches.add(Map.of("documentoId",d.getId(),"righeCoinvolte",matched,
                     "quadraturaOk",root.path("campiDocumento").path("quadraturaIva").path("coerente").asBoolean(false),
@@ -96,11 +98,13 @@ public class RegoleClassificazioneIvaService {
         r.setStato(RegolaClassificazioneIva.Stato.DISATTIVATA); audit(r,"DISATTIVATA",Map.of()); return repository.save(r);
     }
 
-    private boolean match(RegolaClassificazioneIva r,DocumentoAmministrativo d,JsonNode root,JsonNode row){
+    private boolean match(RegolaClassificazioneIva r,DocumentoAmministrativo d,JsonNode root,JsonNode row,int rowIndex){
         LocalDate date=d.getDataDocumento();
         if(r.getValidaDal()!=null && (date==null||date.isBefore(r.getValidaDal()))) return false;
         if(r.getValidaAl()!=null && (date==null||date.isAfter(r.getValidaAl()))) return false;
-        if(r.getDirezione()!=null&&!r.getDirezione().isBlank()&&!r.getDirezione().equalsIgnoreCase(root.path("campiDocumento").path("direzioneSuggerita").asText(""))) return false;
+        String direction=root.path("campiDocumento").path("direzioneSuggerita").asText("");
+        if(direction.isBlank()) direction=switch(d.getTipo()){case FATTURA_ACQUISTO -> "ACQUISTO"; case FATTURA_VENDITA -> "VENDITA"; default -> "DA_VERIFICARE";};
+        if(r.getDirezione()!=null&&!r.getDirezione().isBlank()&&!r.getDirezione().equalsIgnoreCase(direction)) return false;
         if(r.getTipoDocumento()!=null&&!r.getTipoDocumento().isBlank()&&!r.getTipoDocumento().equalsIgnoreCase(root.path("campiDocumento").path("tipoDocumento").asText(""))) return false;
         if(r.getNatura()!=null&&!r.getNatura().isBlank()&&!r.getNatura().equalsIgnoreCase(row.path("natura").asText(""))) return false;
         if(r.getAliquota()!=null) {
@@ -108,8 +112,10 @@ public class RegoleClassificazioneIvaService {
             catch(NumberFormatException ex) { return false; }
         }
         if(r.getDescrizioneContiene()!=null&&!r.getDescrizioneContiene().isBlank()){
-            String details=root.path("campiDocumento").path("datiBeniServiziCompleti").toString().toLowerCase(Locale.ROOT);
-            if(!details.contains(r.getDescrizioneContiene().toLowerCase(Locale.ROOT))) return false;
+            JsonNode lines=root.path("campiDocumento").path("datiBeniServiziCompleti").path("DettaglioLinee");
+            if(!lines.isArray()||rowIndex<0||rowIndex>=lines.size()) return false;
+            String description=lines.get(rowIndex).path("Descrizione").asText("").toLowerCase(Locale.ROOT);
+            if(!description.contains(r.getDescrizioneContiene().toLowerCase(Locale.ROOT))) return false;
         }
         if(r.getVeicoloId()!=null && !r.getVeicoloId().toString().equals(root.path("prevalidazioneMargineN5").path("veicoloId").asText(""))) return false;
         if(r.getPivaFornitore()!=null&&!r.getPivaFornitore().isBlank()){
