@@ -25,6 +25,12 @@ public interface AutoRepository extends JpaRepository<Auto, Long> {
     // Find by targa
     Optional<Auto> findByTarga(String targa);
 
+    Optional<Auto> findByNumeroTelaioIgnoreCase(String numeroTelaio);
+
+    Optional<Auto> findByTargaIgnoreCase(String targa);
+
+    List<Auto> findByMarcaIgnoreCaseAndModelloIgnoreCase(String marca, String modello);
+
     // Find by stato
     List<Auto> findByStato(Auto.StatoAuto stato);
 

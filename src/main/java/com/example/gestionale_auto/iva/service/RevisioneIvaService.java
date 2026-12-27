@@ -15,6 +15,9 @@ import com.example.gestionale_auto.iva.model.StatoLiquidazioneMargineGlobale;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
 import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
 import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaRepository;
+import com.example.gestionale_auto.iva.repository.RegolaClassificazioneIvaRepository;
+import com.example.gestionale_auto.iva.model.RegolaClassificazioneIva;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -60,6 +63,9 @@ public class RevisioneIvaService {
     private final MargineGlobaleSimulator simulatoreMargine;
     private final AutoRepository autoRepository;
     private final ConfigurazioneIvaRepository configurazioniIva;
+
+    @Autowired(required = false)
+    private RegolaClassificazioneIvaRepository regoleIva;
 
     private boolean metodoMargineGlobaleConfermato(LocalDate dataDocumento) {
         return configurazioniIva.findById(1L).filter(config ->
@@ -1490,7 +1496,7 @@ public class RevisioneIvaService {
 
     private boolean quadraturaSnapshotOk(JsonNode root) {
         JsonNode fields = root.path("campiDocumento");
-        return fields.path("versioneParserIva").asInt(0) >= 2
+        return fields.path("versioneParserIva").asInt(0) >= 3
             && fields.path("quadraturaIva").path("coerente").asBoolean(false);
     }
 
@@ -1631,7 +1637,7 @@ public class RevisioneIvaService {
         boolean snapshotStale = !quadraturaSnapshotOk(root);
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
         result.put("versioneParserSnapshot", parserVersion);
-        result.put("versioneParserCorrente", 2);
+        result.put("versioneParserCorrente", 3);
         result.put("versioneRianalisiSnapshot", snapshotVersion);
         result.put("snapshotStale", snapshotStale);
         result.put("rianalizzatoIl", root.path("rianalisiSnapshotIl").asText(null));
@@ -1674,13 +1680,15 @@ public class RevisioneIvaService {
                     || Set.of("TD16", "TD17", "TD18", "TD19").contains(tipoXml.toUpperCase(Locale.ROOT));
                 boolean note = Set.of("TD04", "TD05").contains(tipoXml.toUpperCase(Locale.ROOT))
                     && confirmed.path("documentoOrigineId").asText("").isBlank();
-                int approvedRules = confirmed.path("regoleApprovateCorrispondenti").asInt(0);
+                List<RegolaClassificazioneIva> matchedRules = regoleAttiveCorrispondenti(documento, root, original);
+                int approvedRules = matchedRules.size();
+                RegolaClassificazioneIva uniqueRule = approvedRules == 1 ? matchedRules.get(0) : null;
                 boolean classified = "CONFERMATA_STAGING".equals(revisione.path("stato").asText())
                     && !confirmed.path("trattamento").asText("DA_VERIFICARE").equals("DA_VERIFICARE");
-                boolean deductionExplicit = !confirmed.path("percentualeDetraibilita").isMissingNode()
-                    && !confirmed.path("percentualeDetraibilita").isNull();
-                String approvedTreatment = confirmed.path("versioneRegolaApprovata").asInt(0) > 0
-                    ? confirmed.path("trattamento").asText("") : null;
+                boolean deductionExplicit = uniqueRule != null ? uniqueRule.getPercentualeDetraibilita() != null
+                    : !confirmed.path("percentualeDetraibilita").isMissingNode() && !confirmed.path("percentualeDetraibilita").isNull();
+                String approvedTreatment = uniqueRule != null ? uniqueRule.getTrattamento()
+                    : confirmed.path("versioneRegolaApprovata").asInt(0) > 0 ? confirmed.path("trattamento").asText("") : null;
                 rows.add(new ValutazioneEleggibilitaIva.Riga(
                     nature, dec(original.path("aliquotaIva")), dec(original.path("imponibile")),
                     dec(original.path("imposta")), original.path("esigibilitaIva").asText(""),
@@ -1694,7 +1702,7 @@ public class RevisioneIvaService {
             || root.path("campiDocumento").path("operazioneEstera").asBoolean(false);
         ValutazioneEleggibilitaIva.Esito outcome = ValutazioneEleggibilitaIva.valuta(
             new ValutazioneEleggibilitaIva.Documento(
-                root.path("campiDocumento").path("versioneParserIva").asInt(0), 2,
+                root.path("campiDocumento").path("versioneParserIva").asInt(0), 3,
                 quadraturaSnapshotOk(root), direzioneDocumento(documento, root), tipoXml,
                 periodClosed, root.path("duplicato").asBoolean(false),
                 vehicle != null, vehicleExists,
@@ -1718,6 +1726,32 @@ public class RevisioneIvaService {
         result.put("proposteClassificazione", proposals);
         result.put("notaEleggibilita", "Valutazione preliminare deterministica: non valida la registrazione IVA e non sostituisce la decisione fiscale.");
         return result;
+    }
+
+    private List<RegolaClassificazioneIva> regoleAttiveCorrispondenti(DocumentoAmministrativo documento, ObjectNode root, JsonNode row) {
+        if (regoleIva == null) return List.of();
+        String direction = direzioneDocumento(documento, root);
+        String tipo = root.path("campiDocumento").path("tipoDocumento").asText("");
+        String nature = row.path("natura").asText("");
+        BigDecimal rate = dec(row.path("aliquotaIva"));
+        String details = root.path("campiDocumento").path("datiBeniServiziCompleti").toString().toLowerCase(Locale.ROOT);
+        String supplier = root.path("campiDocumento").path("datiGeneraliCompleti").toString();
+        return regoleIva.findAllByStatoOrderByPrioritaAsc(RegolaClassificazioneIva.Stato.ATTIVA).stream()
+            .filter(rule -> rule.getValidaDal() == null || !documento.getDataDocumento().isBefore(rule.getValidaDal()))
+            .filter(rule -> rule.getValidaAl() == null || !documento.getDataDocumento().isAfter(rule.getValidaAl()))
+            .filter(rule -> blankOrEquals(rule.getDirezione(), direction))
+            .filter(rule -> blankOrEquals(rule.getTipoDocumento(), tipo))
+            .filter(rule -> blankOrEquals(rule.getNatura(), nature))
+            .filter(rule -> rule.getAliquota() == null || (rate != null && rate.compareTo(rule.getAliquota()) == 0))
+            .filter(rule -> rule.getPivaFornitore() == null || rule.getPivaFornitore().isBlank() || supplier.contains(rule.getPivaFornitore()))
+            .filter(rule -> rule.getDescrizioneContiene() == null || rule.getDescrizioneContiene().isBlank()
+                || details.contains(rule.getDescrizioneContiene().toLowerCase(Locale.ROOT)))
+            .filter(rule -> rule.getVeicoloId() == null || root.path("prevalidazioneMargineN5").path("veicoloId").asText("").equals(rule.getVeicoloId().toString()))
+            .toList();
+    }
+
+    private boolean blankOrEquals(String criterion, String actual) {
+        return criterion == null || criterion.isBlank() || criterion.equalsIgnoreCase(Objects.toString(actual, ""));
     }
 
     private boolean coerenteClassificazione(String classification, String treatment, String direction) {
