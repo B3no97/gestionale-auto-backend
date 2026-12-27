@@ -361,8 +361,9 @@ public class CampioneT3Service {
         if("CARBURANTE".equals(categoria)&&"ACQUISTO".equals(direzione))return "CARBURANTE";
         boolean targaVinPresente=(targa!=null&&!targa.isBlank())||(vin!=null&&!vin.isBlank());
         if("PRATICHE_TRASFERIMENTO".equals(categoria)) {
-            if("ACQUISTO".equals(direzione)&&veicoloUnivoco&&veicoloInStock&&targaVinPresente)return "PRATICA_ACQUISTO_PROPOSTA";
             if("VENDITA".equals(direzione))return "PRATICA_VENDITA";
+            if("ACQUISTO".equals(direzione)&&intestatarioMCEsplicito(root)&&veicoloUnivoco&&veicoloInStock&&targaVinPresente)
+                return "PRATICA_ACQUISTO_PROPOSTA";
             return "ALTRO";
         }
         if("RICAMBI_RIPARAZIONI".equals(categoria)&&"ACQUISTO".equals(direzione)
@@ -634,17 +635,20 @@ public class CampioneT3Service {
     private Map<String,Object> autoView(Auto a){return Map.of("id",a.getId(),"targa",a.getTarga(),"vin",Objects.toString(a.getNumeroTelaio(),""),"marca",a.getMarca(),"modello",a.getModello());}
     private String ruolo(DocumentoAmministrativo d,JsonNode root){
         JsonNode cedente=root.findValue("cedentePrestatore");
-        if(cedente==null) cedente=root.findValue("CedentePrestatore");
+        if(cedente==null)cedente=root.findValue("CedentePrestatore");
         JsonNode cessionario=root.findValue("cessionarioCommittente");
-        if(cessionario==null) cessionario=root.findValue("CessionarioCommittente");
+        if(cessionario==null)cessionario=root.findValue("CessionarioCommittente");
         boolean mcCedente=corrispondeMc(cedente), mcCessionario=corrispondeMc(cessionario);
+        String intestatario=primo(root,"intestatario","intestatarioVeicolo","proprietario","proprietarioVeicolo",
+            "denominazioneIntestatario","soggettoIntestatario","clienteIntestatario");
+        if(intestatario!=null&&!intestatario.isBlank()) {
+            boolean intestatarioMc=corrispondeMcDenominazione(intestatario);
+            if((intestatarioMc&&mcCedente)||( !intestatarioMc&&mcCessionario))return "DA_CONFERMARE";
+            return intestatarioMc?"ACQUISTO":"VENDITA";
+        }
         if(mcCedente&&mcCessionario)return "DA_CONFERMARE";
         if(mcCedente)return "VENDITA";
         if(mcCessionario)return "ACQUISTO";
-        String intestatario=primo(root,"intestatario","intestatarioVeicolo","proprietario","proprietarioVeicolo",
-            "denominazioneIntestatario","soggettoIntestatario","clienteIntestatario");
-        if(intestatario!=null&&!intestatario.isBlank())
-            return corrispondeMcDenominazione(intestatario)?"ACQUISTO":"VENDITA";
         if(d.getAnagrafica()!=null&&d.getAnagrafica().getRuolo()!=null) {
             switch(d.getAnagrafica().getRuolo()) {
                 case CLIENTE -> { return "VENDITA"; }
@@ -657,6 +661,14 @@ public class CampioneT3Service {
         if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA
                 ||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA)return "VENDITA";
         return "DA_CONFERMARE";
+    }
+    private boolean intestatarioMCEsplicito(JsonNode root) {
+        String intestatario=primo(root,"intestatario","intestatarioVeicolo","proprietario","proprietarioVeicolo",
+            "denominazioneIntestatario","soggettoIntestatario","clienteIntestatario");
+        if(intestatario!=null&&!intestatario.isBlank())return corrispondeMcDenominazione(intestatario);
+        JsonNode cessionario=root.findValue("cessionarioCommittente");
+        if(cessionario==null)cessionario=root.findValue("CessionarioCommittente");
+        return corrispondeMc(cessionario);
     }
     private boolean corrispondeMcDenominazione(String value) {
         String denominazione=normalizza(value);
