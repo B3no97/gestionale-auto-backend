@@ -1392,8 +1392,8 @@ public class RevisioneIvaService {
                 ObjectNode root = snapshot(documento.getDatiEstratti());
                 JsonNode fieldsNode = root.path("campiDocumento");
                 if (!(fieldsNode instanceof ObjectNode fields)) { nonRianalizzabili++; continue; }
-                boolean parserVersionChanged = fields.path("versioneParserIva").asInt(0) < 3;
-                boolean snapshotVersionChanged = root.path("rianalisiSnapshotVersione").asInt(0) < 3;
+                boolean parserVersionChanged = fields.path("versioneParserIva").asInt(0) < 4;
+                boolean snapshotVersionChanged = root.path("rianalisiSnapshotVersione").asInt(0) < 4;
                 boolean versionChanged = parserVersionChanged || snapshotVersionChanged;
                 if (parserVersionChanged) snapshotParserObsoleti++;
                 if (snapshotVersionChanged) snapshotRianalisiObsoleti++;
@@ -1450,13 +1450,13 @@ public class RevisioneIvaService {
                 if (valuesChanged || versionChanged || qChanged || hashChanged) {
                     if (persisti) {
                         root.set("riepiloghiIva", recovered);
-                        fields.put("versioneParserIva", 3);
+                        fields.put("versioneParserIva", 4);
                         fields.put("conteggioRiepiloghiIva", recovered.size());
                         fields.put("conteggioRigheDettaglio", normalizedLines.size());
                         fields.set("quadraturaIva", mapper.valueToTree(quadratura));
                         fields.put("hashRiepiloghiIva", hashRiepiloghi);
                         fields.put("versioneHashRiepiloghiIva", 1);
-                        root.put("rianalisiSnapshotVersione", 3);
+                        root.put("rianalisiSnapshotVersione", 4);
                         root.put("rianalisiSnapshotIl", Instant.now().toString());
                         documento.setDatiEstratti(serializza(root));
                         documenti.save(documento);
@@ -1489,7 +1489,7 @@ public class RevisioneIvaService {
         esito.put("idempotente", true);
         esito.put("modalita", persisti ? "ESECUZIONE" : "ANTEPRIMA_NON_MUTANTE");
         esito.put("modifichePersistite", persisti && corretti > 0);
-        esito.put("parserVersioneRichiesta", 3);
+        esito.put("parserVersioneRichiesta", 4);
         esito.put("stale", persisti ? Math.max(0, snapshotParserObsoleti - parserVersioniAggiornate) : snapshotParserObsoleti);
         esito.put("snapshotParserObsoleti", snapshotParserObsoleti);
         esito.put("versioneRianalisiSnapshotObsoleta", snapshotRianalisiObsoleti);
@@ -1829,7 +1829,7 @@ public class RevisioneIvaService {
 
     private boolean quadraturaSnapshotOk(JsonNode root) {
         JsonNode fields = root.path("campiDocumento");
-        return fields.path("versioneParserIva").asInt(0) >= 3
+        return fields.path("versioneParserIva").asInt(0) >= 4
             && fields.path("quadraturaIva").path("coerente").asBoolean(false);
     }
 
