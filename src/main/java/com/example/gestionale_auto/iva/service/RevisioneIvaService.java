@@ -1,5 +1,6 @@
 package com.example.gestionale_auto.iva.service;
 
+import com.example.gestionale_auto.VectoBuildInfo;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.simulazione.MargineGlobaleSimulator;
@@ -1123,8 +1124,8 @@ public class RevisioneIvaService {
             gruppi.add(group);
         }
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("versioneEndpoint", "2026-12-27.21");
-        result.put("versioneContratto", "2026-12-27.21");
+        result.put("versioneEndpoint", VectoBuildInfo.VERSION);
+        result.put("versioneContratto", VectoBuildInfo.VERSION);
         result.put("dal", dal); result.put("al", al);
         result.put("documentiAnalizzati", documentiAnalizzati);
         result.put("totaleDocumenti", documentiAnalizzati);
