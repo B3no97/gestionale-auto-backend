@@ -244,7 +244,8 @@ public class ArchiviazioneDocumentiService {
         int archiviati = 0, bloccati = 0, errori = 0;
         for (Long id : ids) {
             var e = byId.get(id);
-            if (e == null || !e.blocchi().isEmpty()) {
+            if (e == null || (!e.blocchi().isEmpty()
+                    && !e.blocchi().contains("Elemento coda già archiviato."))) {
                 bloccati++;
                 esiti.add(new ArchiviazioneCodaEsito.Elemento(id, "BLOCCATO",
                     e == null ? "Elemento assente nell'anteprima." : String.join(" ", e.blocchi())));
