@@ -1299,7 +1299,8 @@ public class RevisioneIvaService {
         esito.put("modalita", persisti ? "ESECUZIONE" : "ANTEPRIMA_NON_MUTANTE");
         esito.put("modifichePersistite", persisti && corretti > 0);
         esito.put("parserVersioneRichiesta", 3);
-        esito.put("stale", corretti);
+        esito.put("stale", persisti ? 0 : corretti);
+        esito.put("rianalizzati", persisti ? corretti : 0);
         esito.put("soloSnapshot", true);
         esito.put("nessunaDuplicazione", true);
         esito.put("nota", "Riconcilia lo snapshot strutturato archiviato con DatiBeniServiziCompleti/XMLCompleto. Non legge né modifica registrazioni, liquidazioni o dati contabili reali.");

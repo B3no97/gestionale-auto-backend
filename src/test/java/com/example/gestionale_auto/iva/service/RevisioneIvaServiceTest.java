@@ -917,6 +917,8 @@ class RevisioneIvaServiceTest {
         verify(documents, never()).save(any());
 
         Map<String, Object> first = service.rianalizzaSnapshot(DAL, AL);
+        assertEquals(0, first.get("stale"));
+        assertEquals(1, first.get("rianalizzati"));
         JsonNode recovered = new ObjectMapper().readTree(d.getDatiEstratti()).path("riepiloghiIva");
         assertEquals(2, recovered.size());
         assertEquals("N5", recovered.get(1).path("natura").asText());
