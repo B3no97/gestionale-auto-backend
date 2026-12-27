@@ -50,6 +50,18 @@ class ApprovazioneAggregataIvaServiceTest {
     void tearDown() { SecurityContextHolder.clearContext(); }
 
     @Test
+    void approvalIsDisabledByDefaultUntilIsolatedEnvironmentIsEnabled() {
+        ApprovazioneAggregataIvaService disabled = new ApprovazioneAggregataIvaService(repository, new ObjectMapper());
+        Map<String, Object> preview = disabled.anteprima(dal, al);
+        assertEquals(false, preview.get("abilitata"));
+        @SuppressWarnings("unchecked")
+        List<Long> ids = (List<Long>) preview.get("documentoIds");
+        assertThrows(ResponseStatusException.class, () -> disabled.approva(Map.of(
+            "dal", dal.toString(), "al", al.toString(), "documentoIds", ids,
+            "snapshotHash", preview.get("snapshotHash"), "motivo", "Test blocco default")));
+    }
+
+    @Test
     void approvalIsScopedAuditedAndExpires() {
         Map<String, Object> preview = service.anteprima(dal, al);
         @SuppressWarnings("unchecked")
