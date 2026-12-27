@@ -87,7 +87,7 @@ public final class AnteprimaEconomicaDelegata {
             .map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
         totals.put("creditoConfermato", BigDecimal.ZERO.setScale(2));
         Map<String,Object> result = new LinkedHashMap<>();
-        result.put("versioneMotore", "Q3-DELEGATO-1");
+        result.put("versioneMotore", "Q3-DELEGATO-2");
         result.put("soloAnteprima", true);
         result.put("applicato", false);
         result.put("validazioneFiscaleEseguita", false);
