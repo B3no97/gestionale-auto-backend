@@ -445,11 +445,20 @@ public class RevisioneIvaService {
             value.put("documenti", ((Set<?>) group.get("documenti")).size());
             return value;
         }).toList();
-        return Map.of("dal", request.dal(), "al", request.al(), "documentiSelezionati", selected.size(),
-            "documentiEleggibili", eleggibili.size(), "documentiEsclusi", esclusi.size(),
-            "righeEleggibili", rowsCount, "eleggibili", eleggibili, "esclusi", esclusi,
-            "gruppi", grouped, "previewToken", token, "tokenScadeConQualsiasiModifica", true,
-            "effettiPrevisti", "Solo conferma classificazione nello snapshot amministrativo; nessuna registrazione IVA validata, registro, liquidazione, F24 o prima nota.");
+        Map<String, Object> previewResult = new LinkedHashMap<>();
+        previewResult.put("dal", request.dal());
+        previewResult.put("al", request.al());
+        previewResult.put("documentiSelezionati", selected.size());
+        previewResult.put("documentiEleggibili", eleggibili.size());
+        previewResult.put("documentiEsclusi", esclusi.size());
+        previewResult.put("righeEleggibili", rowsCount);
+        previewResult.put("eleggibili", eleggibili);
+        previewResult.put("esclusi", esclusi);
+        previewResult.put("gruppi", grouped);
+        previewResult.put("previewToken", token);
+        previewResult.put("tokenScadeConQualsiasiModifica", true);
+        previewResult.put("effettiPrevisti", "Solo conferma classificazione nello snapshot amministrativo; nessuna registrazione IVA validata, registro, liquidazione, F24 o prima nota.");
+        return previewResult;
     }
 
     private void validaRichiestaMassiva(RevisioneIvaMassivaRequest request) {
@@ -465,7 +474,7 @@ public class RevisioneIvaService {
     private String tokenMassiva(RevisioneIvaMassivaRequest request, List<DocumentoAmministrativo> documents) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            StringBuilder snapshot = new StringBuilder(request.dal().toString()).append('|').append(request.al());
+            StringBuilder snapshot = new StringBuilder("PARSER=2|RULE_ENGINE=1|").append(request.dal()).append('|').append(request.al());
             for (int i = 0; i < documents.size(); i++) {
                 DocumentoAmministrativo d = documents.get(i);
                 snapshot.append('|').append(request.documentoIds().get(i)).append('|')
