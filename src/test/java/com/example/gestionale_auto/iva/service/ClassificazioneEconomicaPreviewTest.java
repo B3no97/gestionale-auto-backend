@@ -74,7 +74,7 @@ class ClassificazioneEconomicaPreviewTest {
     @Test void nonApplicaPatternAttiviInConflitto() {
         RegolaClassificazioneIva repair = rule(RegolaClassificazioneIva.Stato.ATTIVA, "IT01234567890", "RICAMBIO", "SPESA_RIPARAZIONE_MARGINE");
         RegolaClassificazioneIva accessory = rule(RegolaClassificazioneIva.Stato.ATTIVA, "IT01234567890", "RICAMBIO", "SPESA_ACCESSORIA_MARGINE");
-        assertNull(ClassificazioneEconomicaPreview.categoriaDaRegole(
+        assertEquals("CONFLITTO_CLASSIFICAZIONE", ClassificazioneEconomicaPreview.categoriaDaRegole(
             List.of(repair, accessory), "IT01234567890", "ACQUISTO", null, "Ricambio filtro olio"));
     }
 
