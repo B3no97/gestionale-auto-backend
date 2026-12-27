@@ -19,6 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -70,7 +74,7 @@ public class ConfigurazioneCausaliGruppoService {
             long bloccati = docs.stream().filter(d -> d.getTotale() == null
                 || NON_DEFINITO.equals(parte(d, 1, ivaPerDocumento)) || NON_DEFINITO.equals(parte(d, 2, ivaPerDocumento))).count();
             return new GruppoCausaleDocumentoResponse(entry.getKey(), parti[0], parti[1], parti[2],
-                docs.size(), bloccati, totale, valuta(docs), suggerita == null ? null : suggerita.getId(),
+                docs.size(), bloccati, totale, valuta(docs), fingerprint(docs, ivaPerDocumento), suggerita == null ? null : suggerita.getId(),
                 suggerita == null ? null : suggerita.getCodice(), esempi, blocchi);
         }).toList();
     }
@@ -91,6 +95,8 @@ public class ConfigurazioneCausaliGruppoService {
         if (docs.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Il gruppo non esiste più o è cambiato.");
         if (docs.size() != request.documentiAttesi())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Il numero di documenti del gruppo è cambiato. Aggiornare l'elenco prima di proseguire.");
+        if (!fingerprint(docs, ivaPerDocumento).equals(request.fingerprintGruppo()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "I documenti o la classificazione IVA del gruppo sono cambiati. Aggiornare l'anteprima.");
         String tipo = docs.get(0).getTipo().name();
         if (!causale.getTipoDocumento().name().equals(tipo)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "La causale non è compatibile con il tipo documento.");
@@ -231,6 +237,27 @@ public class ConfigurazioneCausaliGruppoService {
                 raccogliTrattamenti(field.getValue(), out);
             }
         } else if (node.isArray()) for (JsonNode child : node) raccogliTrattamenti(child, out);
+    }
+
+
+    private String fingerprint(List<DocumentoAmministrativo> docs, Map<Long, RegistrazioneIva> ivaPerDocumento) {
+        String canonical = docs.stream().sorted(Comparator.comparing(DocumentoAmministrativo::getId))
+            .map(d -> {
+                RegistrazioneIva iva = ivaPerDocumento.get(d.getId());
+                String ivaState = iva == null ? "NO_IVA" : String.valueOf(iva.getStato()) + "|"
+                    + String.valueOf(iva.getDirezione()) + "|"
+                    + iva.getRighe().stream().map(r -> String.valueOf(r.getTrattamento()))
+                        .sorted().collect(Collectors.joining(","));
+                return d.getId() + "|" + d.getModificatoIl() + "|" + d.getStato() + "|"
+                    + d.getDataDocumento() + "|" + d.getTotale() + "|"
+                    + (d.getAnagrafica() == null ? null : d.getAnagrafica().getId()) + "|" + ivaState;
+            }).collect(Collectors.joining("\n"));
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(canonical.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 non disponibile", ex);
+        }
     }
 
     private String valuta(List<DocumentoAmministrativo> docs) {
