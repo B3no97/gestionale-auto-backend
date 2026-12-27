@@ -27,7 +27,7 @@ public class RegoleClassificazioneIvaService {
     private final RegolaClassificazioneIvaRepository repository;
     private final DocumentoAmministrativoRepository documenti;
     private final ObjectMapper mapper;
-    @Value("${vecto.iva.regole.approvatore-username:}")
+    @Value("${vecto.iva.regole.approvatore.username:}")
     private String approvatoreUsername;
 
     @Transactional(readOnly=true) public List<RegolaClassificazioneIva> elenco(){ return repository.findAllByOrderByCodiceRegolaAscVersioneDesc(); }
