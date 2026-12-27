@@ -18,6 +18,13 @@ import com.example.gestionale_auto.amministrazione.model.AllegatoAmministrativo;
 import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.service.AmministrazioneService;
+import com.example.gestionale_auto.amministrazione.service.ArchiviazioneDocumentiService;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiPreviewRequest;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiPreviewResponse;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiExecuteRequest;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiEsito;
+import com.example.gestionale_auto.amministrazione.dto.RipristinoDocumentoRequest;
+import org.springframework.security.access.prepost.PreAuthorize;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ByteArrayResource;
@@ -44,6 +51,7 @@ public class AmministrazioneController {
     private final ImportazioneZipService importazioneZip;
     private final CodaImportazioniService codaImportazioni;
     private final com.example.gestionale_auto.amministrazione.service.ConfermaMassivaImportazioniService confermaMassiva;
+    private final ArchiviazioneDocumentiService archiviazioneDocumenti;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -68,6 +76,27 @@ public class AmministrazioneController {
     @PostMapping("/documenti")
     public ResponseEntity<DocumentoAmministrativo> creaDocumento(@Valid @RequestBody DocumentoRequest request) {
         return ResponseEntity.status(201).body(service.creaDocumento(request));
+    }
+
+    @PostMapping("/documenti/archiviazione/anteprima")
+    @PreAuthorize("hasRole('USER')")
+    public ArchiviazioneDocumentiPreviewResponse anteprimaArchiviazioneDocumenti(
+            @Valid @RequestBody ArchiviazioneDocumentiPreviewRequest request) {
+        return archiviazioneDocumenti.anteprima(request);
+    }
+
+    @PostMapping("/documenti/archiviazione/esegui")
+    @PreAuthorize("hasRole('USER')")
+    public ArchiviazioneDocumentiEsito eseguiArchiviazioneDocumenti(
+            @Valid @RequestBody ArchiviazioneDocumentiExecuteRequest request) {
+        return archiviazioneDocumenti.esegui(request);
+    }
+
+    @PostMapping("/documenti/{id}/ripristina")
+    @PreAuthorize("hasRole('USER')")
+    public Map<String, Object> ripristinaDocumento(
+            @PathVariable Long id, @Valid @RequestBody RipristinoDocumentoRequest request) {
+        return archiviazioneDocumenti.ripristina(id, request);
     }
 
 
