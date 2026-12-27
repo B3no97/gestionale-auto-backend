@@ -14,7 +14,7 @@ class ClassificazioneEconomicaPreviewTest {
     }
 
     @Test void riconosceCategorieEconomichePerRiga() {
-        assertEquals("RIPARAZIONI", ClassificazioneEconomicaPreview.categoria("", "Filtro olio ricambio auto"));
+        assertEquals("RICAMBI_RIPARAZIONI", ClassificazioneEconomicaPreview.categoria("", "Filtro olio ricambio auto"));
         assertEquals("PRATICHE_TRASFERIMENTO", ClassificazioneEconomicaPreview.categoria("", "Diritti passaggio di proprietà autovettura"));
         assertEquals("CARBURANTE", ClassificazioneEconomicaPreview.categoria("", "Gasolio autotrazione"));
         assertEquals("STAMPANTE", ClassificazioneEconomicaPreview.categoria("", "Toner stampante"));
@@ -24,9 +24,9 @@ class ClassificazioneEconomicaPreviewTest {
     }
 
     @Test void additiviELubrificantiNonSonoCarburante() {
-        assertEquals("RIPARAZIONI", ClassificazioneEconomicaPreview.categoria("", "Additivo diesel"));
-        assertEquals("RIPARAZIONI", ClassificazioneEconomicaPreview.categoria("", "AdBlue"));
-        assertEquals("RIPARAZIONI", ClassificazioneEconomicaPreview.categoria("", "Olio motore"));
+        assertEquals("RICAMBI_RIPARAZIONI", ClassificazioneEconomicaPreview.categoria("", "Additivo diesel"));
+        assertEquals("RICAMBI_RIPARAZIONI", ClassificazioneEconomicaPreview.categoria("", "AdBlue"));
+        assertEquals("RICAMBI_RIPARAZIONI", ClassificazioneEconomicaPreview.categoria("", "Olio motore"));
     }
 
     @Test void categorieGeneraliRestanoDistinte() {
@@ -42,7 +42,7 @@ class ClassificazioneEconomicaPreviewTest {
 
     @Test void usaSoloPatternAttiviCompatibiliConPivaDescrizioneDirezioneENatura() {
         RegolaClassificazioneIva active = rule(RegolaClassificazioneIva.Stato.ATTIVA, "IT01234567890", "RICAMBIO", "SPESA_RIPARAZIONE_MARGINE");
-        assertEquals("RIPARAZIONI", ClassificazioneEconomicaPreview.categoriaDaRegole(
+        assertEquals("RICAMBI_RIPARAZIONI", ClassificazioneEconomicaPreview.categoriaDaRegole(
             List.of(active), "IT 012.345.67890", "ACQUISTO", null, "Ricàmbio filtro olio"));
         assertNull(ClassificazioneEconomicaPreview.categoriaDaRegole(
             List.of(active), "IT99999999999", "ACQUISTO", null, "Ricambio filtro olio"));
@@ -79,7 +79,7 @@ class ClassificazioneEconomicaPreviewTest {
         var repair = ClassificazioneEconomicaPreview.classificaDocumento(
             "Fornitore ricambi", "Filtro olio; pastiglie freno; manodopera officina; pneumatici; materiale consumo auto",
             List.of("", "N1", "22"));
-        assertEquals("RIPARAZIONI", repair.categoria());
+        assertEquals("RICAMBI_RIPARAZIONI", repair.categoria());
     }
 
     @Test void conflittiTraCategorieSpecificheNonVengonoRisoltiPerCaso() {
