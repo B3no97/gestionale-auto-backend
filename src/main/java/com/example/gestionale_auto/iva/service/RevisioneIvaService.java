@@ -341,6 +341,10 @@ public class RevisioneIvaService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Il veicolo selezionato non esiste nel parco auto VECTO.");
         }
+        if (!metodoMargineGlobaleConfermato(documento.getDataDocumento())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Prevalidazione N5 bloccata: il metodo del margine globale deve essere confermato e valido alla data del documento.");
+        }
         if (request == null || request.veicoloId() == null || request.veicoloId().isBlank()
                 || request.aliquotaMargine() == null || request.aliquotaMargine().signum() <= 0
                 || request.aliquotaMargine().compareTo(new BigDecimal("100")) >= 0
