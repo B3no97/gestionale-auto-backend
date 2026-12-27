@@ -1638,10 +1638,11 @@ public class RevisioneIvaService {
             summaryTotals.merge(key, base, BigDecimal::add);
         }
         JsonNode general = fields.path("datiGeneraliCompleti").path("DatiGeneraliDocumento");
+        int anomaliesBeforeCassa = anomalies.size();
         List<Map<String, Object>> cassaComponents = estraiCasseSnapshot(general.path("DatiCassaPrevidenziale"), anomalies);
         Map<String, BigDecimal> cassaByGroup = new TreeMap<>();
         BigDecimal cassa = ZERO;
-        boolean cassaComplete = true;
+        boolean cassaComplete = anomalies.size() == anomaliesBeforeCassa;
         Set<String> cassaSignatures = new HashSet<>();
         for (Map<String, Object> component : cassaComponents) {
             String key = Objects.toString(component.get("chiaveAliquotaNatura"), "");
