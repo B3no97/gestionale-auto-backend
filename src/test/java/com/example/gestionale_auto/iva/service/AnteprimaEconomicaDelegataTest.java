@@ -54,7 +54,7 @@ class AnteprimaEconomicaDelegataTest {
         }
         Map<String,Object> preview = AnteprimaEconomicaDelegata.genera(rows);
         assertEquals("Q3-DELEGATO-8", preview.get("versioneMotore"));
-        assertEquals("2026-12-27.23", preview.get("versioneContratto"));
+        assertEquals("2026-12-27.24", preview.get("versioneContratto"));
         assertEquals(50, ((Map<?,?>)preview.get("totali")).get("documenti"));
         assertEquals(50, ((Map<?,?>)preview.get("totali")).get("documentiDistinti"));
         assertEquals(66, ((Map<?,?>)preview.get("totali")).get("riepiloghiIva"));
