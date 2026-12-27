@@ -21,7 +21,7 @@ class ApprovazioneAggregataIvaControllerTest {
         MockMvc mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders
             .standaloneSetup(new ApprovazioneAggregataIvaController(service)).build();
         when(service.anteprima(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 9, 30)))
-            .thenReturn(Map.of("versioneEndpoint", "2026-12-27.23", "versioneContratto", "2026-12-27.23", "stato", "DA_APPROVARE", "documenti", 2, "snapshotHash", "sha256-test"));
+            .thenReturn(Map.of("versioneEndpoint", "2026-12-27.24", "versioneContratto", "2026-12-27.24", "stato", "DA_APPROVARE", "documenti", 2, "snapshotHash", "sha256-test"));
         when(service.approva(any())).thenReturn(Map.of("id", "approval-test", "stato", "APPROVATA"));
         when(service.revoca(anyString(), anyString())).thenReturn(Map.of("id", "approval-test", "stato", "REVOCATA"));
 
