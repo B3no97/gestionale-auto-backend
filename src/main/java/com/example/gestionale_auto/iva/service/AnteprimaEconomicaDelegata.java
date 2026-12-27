@@ -22,8 +22,8 @@ public final class AnteprimaEconomicaDelegata {
 
     public static Map<String,Object> genera(List<Riga> righe) {
         Map<String,MutableGroup> grouped = new TreeMap<>();
-        Map<String,Long> docsByCategory = new TreeMap<>();
-        Map<Long,String> categoryByDocument = new HashMap<>();
+        Map<Long,Set<String>> categoriesByDocument = new HashMap<>();
+        Map<String,Set<Long>> documentsByCategory = new TreeMap<>();
         Map<String,Map<String,Object>> campionePerCategoria = new TreeMap<>();
         List<Riga> ordered = new ArrayList<>(righe == null ? List.of() : righe);
         ordered.sort(Comparator.comparing((Riga r) -> Objects.toString(r.categoria(), ""))
@@ -33,13 +33,17 @@ public final class AnteprimaEconomicaDelegata {
             String key = String.join("|", e.categoria(), e.sottogruppo(), e.trattamento(), e.detraibilita());
             MutableGroup g = grouped.computeIfAbsent(key, k -> new MutableGroup(e));
             g.add(row);
-            if (row.documentoId() != null) categoryByDocument.put(row.documentoId(), e.categoria());
-            if (row.documentoId() != null) docsByCategory.put(e.categoria(), docsByCategory.getOrDefault(e.categoria(), 0L) + 1);
+            if (row.documentoId() != null) {
+                categoriesByDocument.computeIfAbsent(row.documentoId(), k -> new TreeSet<>()).add(e.categoria());
+                documentsByCategory.computeIfAbsent(e.categoria(), k -> new TreeSet<>()).add(row.documentoId());
+            }
             if (!campionePerCategoria.containsKey(e.categoria())) {
                 Map<String,Object> sample = new LinkedHashMap<>();
                 sample.put("categoria", e.categoria());
                 sample.put("sottogruppo", e.sottogruppo());
                 sample.put("trattamentoProposto", e.trattamento());
+                sample.put("effettoCredito", e.effetto());
+                sample.put("effettoMargine", effettoMargine(e));
                 sample.put("motivazione", e.motivazione());
                 sample.put("verifiche", e.eccezione() == null ? List.of() : List.of(e.eccezione()));
                 sample.put("soloCampione", true);
@@ -67,11 +71,19 @@ public final class AnteprimaEconomicaDelegata {
                 "sottogruppo",g.get("sottogruppo"),"documenti",n,"motivo",exception));
         }
         Map<String,Object> totals = new LinkedHashMap<>();
-        totals.put("documenti", categoryByDocument.size());
+        totals.put("documenti", categoriesByDocument.size());
+        totals.put("documentiDistinti", categoriesByDocument.size());
+        totals.put("riepiloghiIva", ordered.size());
+        totals.put("documentiConCategorieMultiple", categoriesByDocument.values().stream().filter(c -> c.size() > 1).count());
+        totals.put("documentiPerCategoria", documentsByCategory.entrySet().stream().collect(
+            java.util.stream.Collectors.toMap(Map.Entry::getKey, e -> e.getValue().size(), (a,b) -> a, TreeMap::new)));
         totals.put("gruppi", groups.size());
         totals.put("ivaXml", money(groups.stream().map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
         totals.put("creditoPotenzialeNonValidato", money(groups.stream()
             .filter(g -> "POTENZIALE_NON_VALIDATO".equals(g.get("effettoCredito")))
+            .map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
+        totals.put("creditoSospeso", money(groups.stream()
+            .filter(g -> "CREDITO_SOSPESO".equals(g.get("effettoCredito")))
             .map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
         totals.put("creditoConfermato", BigDecimal.ZERO.setScale(2));
         Map<String,Object> result = new LinkedHashMap<>();
@@ -106,7 +118,7 @@ public final class AnteprimaEconomicaDelegata {
                 "Costo lordo; accessorio al margine solo con collegamento univoco a veicolo in stock destinato al margine.",
                 linked ? null : "Collegamento univoco al veicolo di stock non documentato: eccezione, niente credito automatico.");
         }
-        if (category.contains("TRASFER") || has(desc,"PASSAGGIO DI PROPRIETA","PASSAGGIO PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE","TRASFERIMENTO","AGENZIA")) {
+        if (category.contains("TRASFER") || category.contains("ACCESSOR") || category.contains("PRATIC") || has(desc,"PASSAGGIO DI PROPRIETA","PASSAGGIO PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE","TRASFERIMENTO","AGENZIA")) {
             String transferRole = has(desc,"AGENZIA","DIRITTI AGENZIA","PRESTAZIONE AGENZIA") ? "AGENZIA_ORDINARIA"
                 : has(desc,"ACQUISTO","VEICOLO IN INGRESSO","INTESTAZIONE M&C","INTESTATO M&C") ? "ACCESSORIO_ACQUISTO_MARGINE"
                 : has(desc,"VENDITA","CLIENTE","VEICOLO IN USCITA") ? "PRATICA_VENDITA_CLIENTE" : "RUOLO_NON_DISAMBIGUATO";
@@ -175,34 +187,40 @@ public final class AnteprimaEconomicaDelegata {
     private static String norm(String s) { return s == null ? "" : s.toUpperCase(Locale.ROOT).replace('À','A').replace('È','E').replace('É','E').replace('Ì','I').replace('Ò','O').replace('Ù','U'); }
     private static BigDecimal money(BigDecimal v) { return v.setScale(2, RoundingMode.HALF_UP); }
 
+    private static String effettoMargine(Esito e) {
+        if (e.sottogruppo().contains("ACCESSORIO_ACQUISTO_MARGINE"))
+            return "COSTO ACCESSORIO MARGINE LORDO (N1/N4 NEUTRI)";
+        if (e.sottogruppo().contains("PRATICA_VENDITA_CLIENTE"))
+            return "FUORI COSTO MARGINE";
+        if ("RICAMBI_RIPARAZIONI".equals(e.categoria()))
+            return "MARGINE SOLO CON COLLEGAMENTO UNIVOCO A STOCK";
+        if (e.trattamento().contains("MARGINE")) return "COSTO LORDO/CONDIZIONATO";
+        return "FUORI MARGINE O SOSPESO";
+    }
+
     private static final class MutableGroup {
         final Esito e; final Set<Long> docs = new HashSet<>();
-        BigDecimal imponibile=BigDecimal.ZERO, imposta=BigDecimal.ZERO, totale=BigDecimal.ZERO;
-        boolean totaleKnown=false;
+        BigDecimal imponibile=BigDecimal.ZERO, imposta=BigDecimal.ZERO, totale=BigDecimal.ZERO, totaleRiepiloghi=BigDecimal.ZERO;
+        boolean totaleKnown=false, imponibileCompleto=true, impostaCompleta=true;
+        int riepiloghi=0;
         MutableGroup(Esito e){this.e=e;}
         void add(Riga r) {
+            riepiloghi++;
             if(r.documentoId()!=null) docs.add(r.documentoId());
-            if(r.imponibile()!=null) imponibile=imponibile.add(r.imponibile());
-            if(r.imposta()!=null) imposta=imposta.add(r.imposta());
+            if(r.imponibile()!=null) imponibile=imponibile.add(r.imponibile()); else imponibileCompleto=false;
+            if(r.imposta()!=null) imposta=imposta.add(r.imposta()); else impostaCompleta=false;
+            if(r.imponibile()!=null && r.imposta()!=null) totaleRiepiloghi=totaleRiepiloghi.add(r.imponibile()).add(r.imposta());
             if(r.totaleDocumento()!=null){totale=totale.add(r.totaleDocumento());totaleKnown=true;}
         }
         Map<String,Object> toMap(){
             Map<String,Object> m=new LinkedHashMap<>();
             m.put("categoria",e.categoria());m.put("sottogruppo",e.sottogruppo());
             m.put("trattamentoProposto",e.trattamento());m.put("detraibilitaProposta",e.detraibilita());
-            m.put("documenti",docs.size());m.put("imponibileXml",money(imponibile));m.put("impostaXml",money(imposta));
+            m.put("documenti",docs.size());m.put("riepiloghiIva",riepiloghi);
+            m.put("imponibileXml",money(imponibile));m.put("impostaXml",money(imposta));
+            m.put("totaleRiepiloghi",imponibileCompleto && impostaCompleta ? money(totaleRiepiloghi) : null);
             m.put("totaleDocumenti",totaleKnown?money(totale):null);m.put("effettoCredito",e.effetto());
-            String marginEffect;
-            if (e.sottogruppo().contains("ACCESSORIO_ACQUISTO_MARGINE"))
-                marginEffect = "COSTO ACCESSORIO MARGINE LORDO (N1/N4 NEUTRI)";
-            else if (e.sottogruppo().contains("PRATICA_VENDITA_CLIENTE"))
-                marginEffect = "FUORI COSTO MARGINE";
-            else if ("RICAMBI_RIPARAZIONI".equals(e.categoria()))
-                marginEffect = "MARGINE SOLO CON COLLEGAMENTO UNIVOCO A STOCK";
-            else if (e.trattamento().contains("MARGINE"))
-                marginEffect = "COSTO LORDO/CONDIZIONATO";
-            else marginEffect = "FUORI MARGINE O SOSPESO";
-            m.put("effettoMargine",marginEffect);
+            m.put("effettoMargine",effettoMargine(e));
             m.put("motivazione",e.motivazione());m.put("eccezione",e.eccezione());
             m.put("soloAnteprima",true);return m;
         }

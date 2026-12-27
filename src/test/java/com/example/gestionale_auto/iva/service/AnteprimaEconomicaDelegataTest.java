@@ -9,6 +9,17 @@ class AnteprimaEconomicaDelegataTest {
     private static BigDecimal b(String v) { return new BigDecimal(v); }
 
     @Test
+    void classificaSeparatamenteLeCategorieEconomicheQ3DaiDescrittoriXml() {
+        assertEquals("PUBBLICITA_SUBITO", ClassificazioneEconomicaPreview.categoria(null, "Pubblicità annunci Subito"));
+        assertEquals("STAMPANTE", ClassificazioneEconomicaPreview.categoria(null, "Stampante e toner"));
+        assertEquals("COMMERCIALISTA", ClassificazioneEconomicaPreview.categoria(null, "Commercialista tenuta contabilità"));
+        assertEquals("LAVAGGI_CARD", ClassificazioneEconomicaPreview.categoria(null, "Card lavaggi auto"));
+        assertEquals("CARBURANTE", ClassificazioneEconomicaPreview.categoria(null, "Rifornimento carburante"));
+        assertEquals("PASTO", ClassificazioneEconomicaPreview.categoria(null, "Pasto ristorante"));
+        assertEquals("SPESE_ACCESSORIE", ClassificazioneEconomicaPreview.categoria(null, "Pratica passaggio proprietà acquisto"));
+    }
+
+    @Test
     void fixtureQ3RiproduceEsattamenteConteggiEImportiFornitiSenzaApplicareClassificazioni() {
         List<AnteprimaEconomicaDelegata.Riga> rows = new ArrayList<>();
         long id = 1;
@@ -32,11 +43,25 @@ class AnteprimaEconomicaDelegataTest {
             share("112.75",5,i),null,"CARBURANTE",null));
         rows.add(r(id,"SERVIZI_GENERALI_DA_VERIFICARE","pasto",null,"3.96",null,"PASTO",null));
 
+        // 16 riepiloghi IVA aggiuntivi sugli stessi documenti: non devono diventare 16 documenti.
+        for (int i=0;i<16;i++) {
+            AnteprimaEconomicaDelegata.Riga original = rows.get(i);
+            rows.add(new AnteprimaEconomicaDelegata.Riga(original.documentoId(), original.categoria(),
+                original.descrizione(), original.direzione(), original.natura(), BigDecimal.ZERO,
+                BigDecimal.ZERO, null, false, false, false, false, false, false, false));
+        }
         Map<String,Object> preview = AnteprimaEconomicaDelegata.genera(rows);
         assertEquals(50, ((Map<?,?>)preview.get("totali")).get("documenti"));
+        assertEquals(50, ((Map<?,?>)preview.get("totali")).get("documentiDistinti"));
+        assertEquals(66, ((Map<?,?>)preview.get("totali")).get("riepiloghiIva"));
+        assertEquals(0L, ((Map<?,?>)preview.get("totali")).get("documentiConCategorieMultiple"));
         assertEquals(Boolean.FALSE, preview.get("applicato"));
         assertEquals(Boolean.FALSE, preview.get("validazioneFiscaleEseguita"));
         assertEquals(5, ((List<?>)preview.get("campione5")).size());
+        for (Map<String,Object> sample : (List<Map<String,Object>>)preview.get("campione5")) {
+            assertNotNull(sample.get("effettoCredito"));
+            assertNotNull(sample.get("effettoMargine"));
+        }
         List<String> sampleCategories = ((List<Map<String,Object>>)preview.get("campione5")).stream()
             .map(s -> (String)s.get("categoria")).toList();
         assertEquals(List.of("VEICOLI_N5","RICAMBI_RIPARAZIONI","PRATICHE_TRASFERIMENTO",
@@ -56,20 +81,21 @@ class AnteprimaEconomicaDelegataTest {
         BigDecimal repairsTotal = byCategory.get("RICAMBI_RIPARAZIONI|COLLEGAMENTO_NON_PROVATO")
             .get("totaleDocumenti") instanceof BigDecimal v ? v : null;
         assertEquals(b("3466.56"),repairsTotal);
+        assertEquals(b("3466.56"),byCategory.get("RICAMBI_RIPARAZIONI|COLLEGAMENTO_NON_PROVATO").get("totaleRiepiloghi"));
         assertEquals(b("3615.01"),byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria")))
-            .map(g -> (BigDecimal)g.get("totaleDocumenti")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
+            .map(g -> (BigDecimal)g.get("totaleRiepiloghi")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
         assertEquals(14,byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria")))
             .mapToInt(g -> ((Number)g.get("documenti")).intValue()).sum());
         assertEquals(b("2914.80"),byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria"))
                 && Objects.toString(g.get("sottogruppo"),"").contains("NATURA_N1"))
-            .map(g -> (BigDecimal)g.get("totaleDocumenti")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
+            .map(g -> (BigDecimal)g.get("totaleRiepiloghi")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
         assertEquals(b("10.40"),byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria"))
                 && Objects.toString(g.get("sottogruppo"),"").contains("NATURA_N4"))
-            .map(g -> (BigDecimal)g.get("totaleDocumenti")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
+            .map(g -> (BigDecimal)g.get("totaleRiepiloghi")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
         assertEquals(b("124.39"),byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria")))
             .map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO,BigDecimal::add));
@@ -82,6 +108,9 @@ class AnteprimaEconomicaDelegataTest {
         assertEquals("COSTO ACCESSORIO MARGINE LORDO (N1/N4 NEUTRI)", n1.get("effettoMargine"));
         assertEquals("FUORI COSTO MARGINE", n4.get("effettoMargine"));
         assertEquals(b("1327.41"),((Map<?,?>)preview.get("totali")).get("ivaXml"));
+        assertEquals(b("412.50"),((Map<?,?>)preview.get("totali")).get("creditoPotenzialeNonValidato"));
+        assertEquals(b("914.91"),((Map<?,?>)preview.get("totali")).get("creditoSospeso"));
+        assertEquals(b("0.00"),((Map<?,?>)preview.get("totali")).get("creditoConfermato"));
     }
 
     private static void assertGroup(Map<String,Map<?,?>> groups,String key,int count,String tax) {
@@ -94,7 +123,10 @@ class AnteprimaEconomicaDelegataTest {
     }
     private static AnteprimaEconomicaDelegata.Riga r(long id,String cat,String desc,String nature,
             String tax,String unused,String sub,String total) {
-        return new AnteprimaEconomicaDelegata.Riga(id,cat,desc,"ACQUISTO",nature,null,b(tax),
-            total==null?null:b(total),false,false,false,false,false,false,false);
+        BigDecimal vat = b(tax);
+        BigDecimal gross = total == null ? null : b(total);
+        BigDecimal taxable = gross == null ? null : gross.subtract(vat);
+        return new AnteprimaEconomicaDelegata.Riga(id,cat,desc,"ACQUISTO",nature,taxable,vat,
+            gross,false,false,false,false,false,false,false);
     }
 }
