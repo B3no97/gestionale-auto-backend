@@ -466,6 +466,11 @@ public class RevisioneIvaService {
     @Transactional(readOnly = true)
     public Map<String, Object> anteprimaConfermaMassiva(RevisioneIvaMassivaRequest request) {
         validaRichiestaMassiva(request);
+        List<com.example.gestionale_auto.model.Auto> autos = autoRepository.findAll();
+        Set<Long> autoIds = autos.stream().map(com.example.gestionale_auto.model.Auto::getId)
+            .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        ConfigurazioneIva configurazione = configurazioniIva.findById(1L).orElse(null);
+        List<RegolaClassificazioneIva> regoleAttive = caricaRegoleAttive();
         List<DocumentoAmministrativo> selected = new ArrayList<>();
         List<Map<String, Object>> eleggibili = new ArrayList<>();
         List<Map<String, Object>> esclusi = new ArrayList<>();
@@ -490,7 +495,7 @@ public class RevisioneIvaService {
                 esclusi.add(Map.of("documentoId", id, "motivi", List.of("GIA_CONFERMATO_O_ARCHIVIATO")));
                 continue;
             }
-            Map<String, Object> assessment = valutazioneEleggibilita(d, root, righeIvaDocumento(root), root.path("revisioneIva"));
+            Map<String, Object> assessment = valutazioneEleggibilita(d, root, righeIvaDocumento(root), root.path("revisioneIva"), autoIds, regoleAttive, configurazione);
             if (Boolean.TRUE.equals(assessment.get("eleggibileMassiva"))) {
                 eleggibili.add(Map.of("documentoId", id, "numeroDocumento", Objects.toString(d.getNumeroDocumento(), ""),
                     "righe", righeIvaDocumento(root).size(), "esito", assessment.get("statoEleggibilita")));
