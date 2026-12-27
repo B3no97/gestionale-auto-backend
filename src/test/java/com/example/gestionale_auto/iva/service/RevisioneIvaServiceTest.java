@@ -647,6 +647,7 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
         when(documents.findById(41L)).thenReturn(Optional.of(d));
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
         d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"41","aliquotaMargine":"22"},
              "riepiloghiIva":[{"aliquotaIva":"22","natura":null,"imponibile":"100","imposta":"22","esigibilitaIva":"I"}]}
