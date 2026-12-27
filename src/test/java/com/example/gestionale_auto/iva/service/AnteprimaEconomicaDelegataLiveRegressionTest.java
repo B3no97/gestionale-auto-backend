@@ -177,6 +177,7 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
     private static void assertCombinedCategories(List<AnteprimaEconomicaDelegata.Riga> rows,
             Set<String> categories, int expectedDocs, String taxable, String tax) {
         Set<Long> docs = new HashSet<>();
+        BigDecimal gross = BigDecimal.ZERO;
         BigDecimal base = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
         for (AnteprimaEconomicaDelegata.Riga row : rows) {
@@ -185,6 +186,7 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
                 docs.add(row.documentoId());
                 base = base.add(row.imponibile());
                 vat = vat.add(row.imposta());
+                gross = gross.add(row.imponibile()).add(row.imposta());
             }
         }
         assertEquals(expectedDocs, docs.size());
