@@ -75,7 +75,14 @@ class ApprovazioneAggregataIvaServiceTest {
         assertTrue(service.documentoApprovato(second));
         assertTrue(first.getDatiEstratti().contains("APPROVAZIONE"));
         assertTrue(first.getDatiEstratti().contains("\"snapshotHash\""));
-        assertEquals("APPROVATA", service.anteprima(dal, al).get("stato"));
+        Map<String, Object> status = service.anteprima(dal, al);
+        assertEquals("APPROVATA", status.get("stato"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> details = (List<Map<String, Object>>) status.get("dettaglio");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> audit = (List<Map<String, Object>>) details.get(0).get("audit");
+        assertEquals(1, audit.size());
+        assertEquals("APPROVAZIONE", audit.get(0).get("azione"));
     }
 
     @Test
@@ -125,7 +132,14 @@ class ApprovazioneAggregataIvaServiceTest {
         service.revoca((String) approved.get("id"), "Revoca di collaudo");
         assertFalse(service.documentoApprovato(first));
         assertTrue(first.getDatiEstratti().contains("REVOCA"));
-        assertEquals("DA_APPROVARE", service.anteprima(dal, al).get("stato"));
+        Map<String, Object> status = service.anteprima(dal, al);
+        assertEquals("DA_APPROVARE", status.get("stato"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> details = (List<Map<String, Object>>) status.get("dettaglio");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> audit = (List<Map<String, Object>>) details.get(0).get("audit");
+        assertEquals(2, audit.size());
+        assertEquals("REVOCA", audit.get(1).get("azione"));
     }
 
     private DocumentoAmministrativo documento(Long id, String numero, String json) {
