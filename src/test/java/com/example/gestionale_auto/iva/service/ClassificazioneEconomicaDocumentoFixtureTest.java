@@ -168,4 +168,35 @@ class ClassificazioneEconomicaDocumentoFixtureTest {
             """;
         assertEquals("PRATICHE_TRASFERIMENTO", classify(xml).categoria());
     }
+
+    @Test
+    void trasferimentoProprietaAbbreviatoConAssolvimentoVirtualeEPraticaSpecifico() throws Exception {
+        String xml = """
+            <FatturaElettronica><FatturaElettronicaHeader><CedentePrestatore><DatiAnagrafici><Anagrafica>
+              <Denominazione>Servizi amministrativi anonimi</Denominazione>
+            </Anagrafica></DatiAnagrafici></CedentePrestatore></FatturaElettronicaHeader>
+            <FatturaElettronicaBody><DatiBeniServizi>
+              <DettaglioLinee><Descrizione>TRASF. DI PROPR. ART.56 targa XX000YY</Descrizione></DettaglioLinee>
+              <DettaglioLinee><Descrizione>ASSOLVIMENTO VIRTUALE IMPOSTA DM 28/12/2018</Descrizione></DettaglioLinee>
+              <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA></DatiRiepilogo>
+            </DatiBeniServizi></FatturaElettronicaBody></FatturaElettronica>
+            """;
+        var result = classify(xml);
+        assertEquals("PRATICHE_TRASFERIMENTO", result.categoria());
+        assertFalse(result.conflitto());
+    }
+
+    @Test
+    void iconWashEUnSottogruppoLavaggiRiconosciuto() throws Exception {
+        String xml = """
+            <FatturaElettronica><FatturaElettronicaHeader><CedentePrestatore><DatiAnagrafici><Anagrafica>
+              <Denominazione>Servizi veicoli anonimi</Denominazione>
+            </Anagrafica></DatiAnagrafici></CedentePrestatore></FatturaElettronicaHeader>
+            <FatturaElettronicaBody><DatiBeniServizi>
+              <DettaglioLinee><Descrizione>ICON WASH ricarica servizi lavaggio</Descrizione></DettaglioLinee>
+              <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA></DatiRiepilogo>
+            </DatiBeniServizi></FatturaElettronicaBody></FatturaElettronica>
+            """;
+        assertEquals("LAVAGGI_CARD", classify(xml).categoria());
+    }
 }
