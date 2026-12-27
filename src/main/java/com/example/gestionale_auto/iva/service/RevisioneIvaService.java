@@ -330,6 +330,11 @@ public class RevisioneIvaService {
                 || request.aliquotaMargine() == null || request.aliquotaMargine().signum() <= 0
                 || request.aliquotaMargine().compareTo(new BigDecimal("100")) >= 0
                 || request.motivo() == null || request.motivo().isBlank()
+                || request.tipologiaCedente() == null || !Set.of("PRIVATO", "RIVENDITORE_MARGINE",
+                    "FRANCHIGIA_UE", "ESENTE_NON_DETRAIBILITA", "ALTRO").contains(request.tipologiaCedente())
+                || !Boolean.TRUE.equals(request.provenienzaVerificata())
+                || !Boolean.TRUE.equals(request.mancataDetrazioneDocumentata())
+                || request.riferimentoProva() == null || request.riferimentoProva().isBlank()
                 || !Set.of("ACQUISTO", "VENDITA").contains(direction)
                 || !Set.of("TD01", "TD24", "TD25").contains(tipoDocumentoXml)
                 || (documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
@@ -355,6 +360,10 @@ public class RevisioneIvaService {
         validated.put("utente", utenteCorrente());
         validated.put("data", Instant.now().toString());
         validated.put("motivo", request.motivo());
+        validated.put("tipologiaCedente", request.tipologiaCedente());
+        validated.put("provenienzaVerificata", request.provenienzaVerificata());
+        validated.put("mancataDetrazioneDocumentata", request.mancataDetrazioneDocumentata());
+        validated.put("riferimentoProva", request.riferimentoProva());
         root.set("prevalidazioneMargineN5", validated);
         ArrayNode audit = root.withArray("auditRevisioneIva");
         ObjectNode event = mapper.createObjectNode();
@@ -362,6 +371,10 @@ public class RevisioneIvaService {
         event.put("data", Instant.now().toString());
         event.put("azione", "PREVALIDAZIONE_N5_MARGINE");
         event.put("motivo", request.motivo());
+        event.put("tipologiaCedente", request.tipologiaCedente());
+        event.put("riferimentoProva", request.riferimentoProva());
+        event.put("provenienzaVerificata", request.provenienzaVerificata());
+        event.put("mancataDetrazioneDocumentata", request.mancataDetrazioneDocumentata());
         if (!previous.isMissingNode() && !previous.isNull()) event.set("prima", previous.deepCopy());
         event.set("dopo", validated.deepCopy());
         audit.add(event);
@@ -410,6 +423,9 @@ public class RevisioneIvaService {
                 if (marginRate == null) marginRate = dec(root.path("campiDocumento").path("aliquotaMargine"));
                 boolean eligibilityDocumented = prevalidation.path("ammessaAlMargine").asBoolean(
                     root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false));
+                boolean provenanceVerified = prevalidation.path("provenienzaVerificata").asBoolean(false);
+                boolean noUpstreamDeduction = prevalidation.path("mancataDetrazioneDocumentata").asBoolean(false);
+                String evidenceReference = prevalidation.path("riferimentoProva").asText("");
                 String reason = prevalidation.path("motivo").asText("");
                 if (candidate) {
                     int n = 0;
@@ -421,7 +437,8 @@ public class RevisioneIvaService {
                         String exigibility = original.path("esigibilitaIva").asText("I");
                         boolean n5 = "N5".equalsIgnoreCase(nature);
                         // Massiva esclusivamente per N5 già prevalidati da Simone: mai inferire l'ammissibilità dal solo codice.
-                        if (!n5 || !eligibilityDocumented || reason.isBlank() || taxable == null || tax == null || tax.signum() != 0
+                        if (!n5 || !eligibilityDocumented || !provenanceVerified || !noUpstreamDeduction
+                                || evidenceReference.isBlank() || reason.isBlank() || taxable == null || tax == null || tax.signum() != 0
                                 || !("I".equalsIgnoreCase(exigibility)) || vehicleId.isBlank()
                                 || marginRate == null || marginRate.signum() <= 0 || marginRate.compareTo(new BigDecimal("100")) >= 0) {
                             candidate = false;
