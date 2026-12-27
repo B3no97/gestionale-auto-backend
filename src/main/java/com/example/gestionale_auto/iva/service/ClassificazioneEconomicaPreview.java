@@ -74,7 +74,7 @@ public final class ClassificazioneEconomicaPreview {
     }
     public static String tipologiaSpeciale(String tipoDocumentoXml, String natura) {
         String td = normalizzaDescrizione(tipoDocumentoXml);
-        String n = normalizzaDescrizione(natura);
+        String n = natura == null ? "" : natura.trim().toUpperCase(Locale.ROOT).replace(',', '.');
         if ("TD04".equals(td) || "TD05".equals(td)) return "NOTE_CREDITO_DEBITO";
         if ("TD02".equals(td) || "TD03".equals(td)) return "ACCONTI";
         if ("PERMUTA".equals(td)) return "PERMUTE";
