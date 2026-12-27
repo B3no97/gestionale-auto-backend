@@ -264,6 +264,10 @@ public final class AnteprimaEconomicaDelegata {
             return exception("CARBURANTE","Uso e inerenza da qualificare; nessuna detrazione integrale automatica.");
         if (category.contains("PAST") || has(desc,"PASTO","RISTORANTE","BAR","PRANZO","CENA"))
             return exception("PASTO","Verificare natura della spesa, inerenza e limiti applicabili; nessuna detrazione integrale automatica.");
+        if (category.contains("SPESE_ACCESSORIE"))
+            return exception("SPESE_ACCESSORIE","Spesa accessoria non ricondotta a una categoria specifica: verificare documento e inerenza.");
+        if (category.contains("VEICOLO_NON_N5"))
+            return exception("VEICOLO_NON_N5","Documento relativo a veicolo non N5: verificare natura e collegamento prima del trattamento fiscale.");
         return new Esito(category.contains("SERVIZI_GENERALI") || category.contains("ALTRI_SERVIZI")
                 ? "ALTRI_SERVIZI_GENERALI" : "DA_CLASSIFICARE",
             "NON_DISAMBIGUATO","ECCEZIONE_DA_VERIFICARE","NON_DETERMINATA",
