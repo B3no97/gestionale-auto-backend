@@ -60,6 +60,12 @@ public class PropostaContabileService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Causale disattivata.");
             if (causale.getTipoDocumento() != documento.getTipo())
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Tipo documento incompatibile con la causale.");
+            LocalDate data = documento.getDataDocumento();
+            PeriodoContabile periodo = periodi.findFirstByDataInizioLessThanEqualAndDataFineGreaterThanEqual(data, data)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Non esiste un periodo contabile che includa la data del documento."));
+            if (periodo.getStato() != StatoPeriodoContabile.APERTO)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Il documento ricade in un periodo contabile chiuso.");
             JsonNode snapshot = leggiSnapshot(documento);
             verificaDirezioneConfermata(snapshot);
             for (RigaCausaleContabile regola : causale.getRighe()) {
