@@ -48,6 +48,7 @@ public class AuditAnomalieService {
             dal, al, DocumentoAmministrativo.Stato.ARCHIVIATO);
         List<RegistrazioneIva> iva = registrazioniIva.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(dal, al);
         List<Long> documentoIds = docs.stream().map(DocumentoAmministrativo::getId).filter(Objects::nonNull).toList();
+        List<RegistrazioneIva> ivaCollegate = documentoIds.isEmpty() ? List.of() : registrazioniIva.findAllByDocumentoIdIn(documentoIds);
         List<PrimaNota> note = primaNota.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(dal, al);
         List<PrimaNota> noteCollegate = documentoIds.isEmpty() ? List.of() : primaNota.findAllByDocumentoIdIn(documentoIds);
         List<OperazioneMargineIva> margine = operazioniMargine.findAllByDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(dal, al);
@@ -55,7 +56,7 @@ public class AuditAnomalieService {
         List<Auto> autos = autoRepository.findAll();
         List<AnagraficaAmministrativa> anag = anagrafiche.findAllByOrderByDenominazioneAsc();
         Map<Long, RegistrazioneIva> ivaPerDocumento = new HashMap<>();
-        iva.forEach(r -> { if (r.getDocumento() != null) ivaPerDocumento.put(r.getDocumento().getId(), r); });
+        ivaCollegate.forEach(r -> { if (r.getDocumento() != null) ivaPerDocumento.put(r.getDocumento().getId(), r); });
         Map<Long, List<PrimaNota>> notePerDocumento = new HashMap<>();
         noteCollegate.forEach(p -> { if (p.getDocumento() != null) notePerDocumento.computeIfAbsent(p.getDocumento().getId(), k -> new ArrayList<>()).add(p); });
         Set<Long> documentiMargine = new HashSet<>();
