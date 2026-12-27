@@ -88,6 +88,8 @@ public class ConfigurazioneCausaliGruppoService {
             .filter(d -> d.getStato() != DocumentoAmministrativo.Stato.ARCHIVIATO)
             .filter(d -> chiave(d, ivaPerDocumento).equals(request.chiaveGruppo())).toList();
         if (docs.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Il gruppo non esiste più o è cambiato.");
+        if (docs.size() != request.documentiAttesi())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Il numero di documenti del gruppo è cambiato. Aggiornare l'elenco prima di proseguire.");
         String tipo = docs.get(0).getTipo().name();
         if (!causale.getTipoDocumento().name().equals(tipo)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "La causale non è compatibile con il tipo documento.");
@@ -149,6 +151,9 @@ public class ConfigurazioneCausaliGruppoService {
     private String parte(DocumentoAmministrativo d, int index, Map<Long, RegistrazioneIva> ivaPerDocumento) {
         RegistrazioneIva registrazione = ivaPerDocumento.get(d.getId());
         if (registrazione != null) {
+            if (registrazione.getStato() != com.example.gestionale_auto.iva.model.StatoRegistrazioneIva.VALIDATA
+                && registrazione.getStato() != com.example.gestionale_auto.iva.model.StatoRegistrazioneIva.CONTABILIZZATA)
+                return NON_DEFINITO;
             if (index == 1) return registrazione.getDirezione() == null
                 ? NON_DEFINITO : registrazione.getDirezione().name();
             Set<String> trattamentiIva = registrazione.getRighe().stream()
