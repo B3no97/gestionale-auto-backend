@@ -53,15 +53,28 @@ class ValutazioneEleggibilitaIvaTest {
     }
 
     @Test
-    void nonN5ConUnicaRegolaApprovataEDetraibilitaEsplicitaEleggibile() {
+    void nonN5ConRegolaApprovataRestaComunqueRevisioneManuale() {
         var row = new ValutazioneEleggibilitaIva.Riga("N4", n("0"), n("100"), n("0"),
             "I", false, false, 1, true, true, "ESENTE");
         var input = new ValutazioneEleggibilitaIva.Documento(2, 2, true, "ACQUISTO", "TD01",
             false, false, false, false, false, false, "", false, false, false, true, List.of(row));
         var result = ValutazioneEleggibilitaIva.valuta(input);
-        assertTrue(result.eleggibileMassiva());
-        assertEquals("ELEGIBILE_REGOLA_APPROVATA", result.stato());
+        assertFalse(result.eleggibileMassiva());
+        assertTrue(result.eccezioni().contains(ValutazioneEleggibilitaIva.Motivo.NON_N5_REVISIONE_MANUALE));
         assertEquals("ESENTE", result.righe().get(0).trattamentoProposto());
+    }
+
+
+    @Test
+    void esportazioneN3NonEntraMaiNellaClassificazioneMassiva() {
+        var row = new ValutazioneEleggibilitaIva.Riga("N3.1", n("0"), n("1000"), n("0"),
+            "I", false, false, 1, true, true, "NON_IMPONIBILE");
+        var input = new ValutazioneEleggibilitaIva.Documento(2, 2, true, "VENDITA", "TD01",
+            false, false, true, true, true, true, "Prova export", false, false, false, true, List.of(row));
+        var result = ValutazioneEleggibilitaIva.valuta(input);
+        assertFalse(result.eleggibileMassiva());
+        assertTrue(result.eccezioni().contains(ValutazioneEleggibilitaIva.Motivo.NATURA_NON_COHERENTE));
+        assertTrue(result.eccezioni().contains(ValutazioneEleggibilitaIva.Motivo.NON_N5_REVISIONE_MANUALE));
     }
 
     @Test
