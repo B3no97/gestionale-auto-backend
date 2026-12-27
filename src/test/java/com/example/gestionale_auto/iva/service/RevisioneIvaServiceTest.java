@@ -574,7 +574,8 @@ class RevisioneIvaServiceTest {
         Map<String, Object> result = service(documents,
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
             .prevalidaN5(41L, new com.example.gestionale_auto.iva.dto.PrevalidazioneMargineN5Request(
-                "41", new BigDecimal("22.00"), "Fattura N5 e provenienza veicolo controllate"));
+                "41", new BigDecimal("22.00"), "Fattura N5 e provenienza veicolo controllate",
+                "PRIVATO", true, true, "Fascicolo acquisto veicolo #41"));
 
         JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
         assertEquals(true, result.get("prevalidata"));
@@ -597,7 +598,8 @@ class RevisioneIvaServiceTest {
         assertThrows(ResponseStatusException.class, () -> service(documents,
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
             .prevalidaN5(41L, new com.example.gestionale_auto.iva.dto.PrevalidazioneMargineN5Request(
-                "41", new BigDecimal("22.00"), "Documento e provenienza verificati")));
+                "41", new BigDecimal("22.00"), "Documento e provenienza verificati",
+                "PRIVATO", true, true, "Fascicolo #41")));
         verify(documents, never()).save(any());
     }
 
@@ -609,7 +611,7 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativo d = document();
         d.setDatiEstratti(snapshotConQuadratura("""
             {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01","veicoloId":"41","aliquotaMargine":"22.00","ammessaAlMargine":true},
-             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22.00","motivo":"Fattura N5 verificata e collegata al VIN"},
+             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22.00","motivo":"Fattura N5 verificata e collegata al VIN","provenienzaVerificata":true,"mancataDetrazioneDocumentata":true,"riferimentoProva":"Fascicolo #41","tipologiaCedente":"PRIVATO"},
              "riepiloghiIva":[{"aliquotaIva":"0.00","natura":"N5","imponibile":"122.00",
              "imposta":"0.00","esigibilitaIva":"I"}]}
             """));
