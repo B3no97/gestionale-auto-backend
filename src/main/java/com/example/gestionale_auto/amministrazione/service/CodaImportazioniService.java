@@ -4,6 +4,7 @@ import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaReque
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneCodaView;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipElemento;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipAnteprimaResponse;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale;
 import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
@@ -73,6 +74,16 @@ public class CodaImportazioniService {
             }
         });
         return risultati;
+    }
+
+    @Transactional(readOnly = true)
+    public ImportazioneZipAnteprimaResponse anteprimaZip(MultipartFile archivio) throws IOException {
+        List<ImportazioneZipElemento> elementi = new java.util.ArrayList<>();
+        ImportazioneZipService.Statistiche statistiche = zip.processa(archivio, voce ->
+            elementi.add(new ImportazioneZipElemento(voce.nomeFile(), voce.percorsoEntry(), voce.preview(), voce.errore())));
+        return new ImportazioneZipAnteprimaResponse(sha256(archivio), statistiche.entries(),
+            statistiche.fileXml(), statistiche.metadataIgnorati(), statistiche.documentiAnalizzati(),
+            statistiche.errori(), elementi);
     }
 
     @Transactional(readOnly = true)
