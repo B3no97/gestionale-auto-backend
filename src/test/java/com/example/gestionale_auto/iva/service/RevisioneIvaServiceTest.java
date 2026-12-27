@@ -177,7 +177,10 @@ class RevisioneIvaServiceTest {
 
         assertEquals(2, result.get("documentiElaborati"));
         assertEquals(0L, result.get("documentiCoerenti"));
-        assertEquals(2L, result.get("documentiConAnomalie"));
+        assertEquals(0L, result.get("documentiConAnomalie"));
+        assertEquals(1L, result.get("snapshotObsoleti"));
+        assertEquals(1L, result.get("nonRianalizzabili"));
+        assertEquals(2L, result.get("documentiDaRianalizzare"));
         assertEquals(true, result.get("conteggiQuadraturaCoerenti"));
         @SuppressWarnings("unchecked") List<Map<String,Object>> rows = (List<Map<String,Object>>) result.get("documenti");
         assertEquals("STALE", rows.stream().filter(row -> Long.valueOf(901L).equals(row.get("documentoId")))
@@ -1226,7 +1229,7 @@ class RevisioneIvaServiceTest {
             var root = mapper.createObjectNode();
             var fields = root.putObject("campiDocumento");
             fields.put("direzioneSuggerita", "ACQUISTO");
-            fields.put("versioneParserIva", 3);
+            fields.put("versioneParserIva", 4);
             fields.put("conteggioRigheDettaglio", 2);
             fields.putObject("quadraturaIva").put("coerente", true);
             var summaries = root.putArray("riepiloghiIva");
@@ -1261,7 +1264,7 @@ class RevisioneIvaServiceTest {
             d.setDataDocumento(LocalDate.of(2026, 8, 1 + n));
             var root = mapper.createObjectNode();
             var fields = root.putObject("campiDocumento");
-            fields.put("direzioneSuggerita", "ACQUISTO"); fields.put("versioneParserIva", 3);
+            fields.put("direzioneSuggerita", "ACQUISTO"); fields.put("versioneParserIva", 4);
             fields.put("conteggioRigheDettaglio", 1); fields.putObject("quadraturaIva").put("coerente", true);
             var summaries = root.putArray("riepiloghiIva");
             addSummary(summaries, "0.00", "N5", new BigDecimal("3439.00"), BigDecimal.ZERO);
@@ -1275,7 +1278,7 @@ class RevisioneIvaServiceTest {
         tenPercent.setDataDocumento(LocalDate.of(2026, 9, 1));
         var tenRoot = mapper.createObjectNode();
         var tenFields = tenRoot.putObject("campiDocumento");
-        tenFields.put("direzioneSuggerita", "ACQUISTO"); tenFields.put("versioneParserIva", 3);
+        tenFields.put("direzioneSuggerita", "ACQUISTO"); tenFields.put("versioneParserIva", 4);
         tenFields.put("conteggioRigheDettaglio", 1); tenFields.putObject("quadraturaIva").put("coerente", true);
         var tenRows = tenRoot.putArray("riepiloghiIva");
         addSummary(tenRows, "10.00", null, new BigDecimal("39.64"), new BigDecimal("3.96"));
@@ -1810,7 +1813,7 @@ class RevisioneIvaServiceTest {
         List<Map<String, Object>> groups = (List<Map<String, Object>>) included.get("gruppi");
         Map<String, Object> group = groups.stream().filter(g -> "22|NATURA_ASSENTE".equals(g.get("chiave"))).findFirst().orElseThrow();
         assertEquals(true, group.get("cassaPrevidenzialeGiaInclusaNelleRighe"));
-        assertEquals(BigDecimal.ZERO, group.get("cassaPrevidenzialeDaAggiungere"));
+        assertEquals(new BigDecimal("0.00"), group.get("cassaPrevidenzialeDaAggiungere"));
     }
 
 }
