@@ -59,8 +59,8 @@ public class CampioneT3Service {
                 m.put("riepiloghiIva", raccogliRiepiloghi(root).size());
                 return m;
             }).toList();
-        return Map.ofEntries(Map.entry("versioneEndpoint","2026-12-27.21"),
-            Map.entry("versioneContratto","2026-12-27.21"),Map.entry("dal",dal),Map.entry("al",al),
+        return Map.ofEntries(Map.entry("versioneEndpoint","2026-12-27.22"),
+            Map.entry("versioneContratto","2026-12-27.22"),Map.entry("dal",dal),Map.entry("al",al),
             Map.entry("documenti",rows),Map.entry("totale",rows.size()),Map.entry("solaLettura",true),
             Map.entry("percorso","CAMPIONE_T3"),Map.entry("nessunaValidazioneReale",true));
     }
@@ -250,8 +250,8 @@ public class CampioneT3Service {
         BigDecimal margineLordoComponenti=margineLordoRiparazioni.add(margineLordoPraticheAcquisto)
             .setScale(2,RoundingMode.HALF_UP);
         boolean quadraturaCampione=quadraturaDocumenti&&differenza.abs().compareTo(new BigDecimal("0.01"))<=0;
-        return Map.ofEntries(Map.entry("versioneEndpoint","2026-12-27.21"),
-            Map.entry("versioneContratto","2026-12-27.21"),Map.entry("dal",dal),Map.entry("al",al),
+        return Map.ofEntries(Map.entry("versioneEndpoint","2026-12-27.22"),
+            Map.entry("versioneContratto","2026-12-27.22"),Map.entry("dal",dal),Map.entry("al",al),
             Map.entry("candidatiDisponibili",candidati.size()),Map.entry("documentiSelezionati",ids.size()),
             Map.entry("documentoIds",List.copyOf(ids)),Map.entry("documenti",ids.size()),Map.entry("acquisti",acquisti),
             Map.entry("vendite",vendite),Map.entry("margineLordoSimulato",vendite.subtract(acquisti)),
@@ -264,7 +264,7 @@ public class CampioneT3Service {
             Map.entry("impostaDichiarataDocumenti",impostaDichiarataDocumenti.setScale(2,RoundingMode.HALF_UP)),
             Map.entry("impostaDichiarataIvaRiconciliata",impostaDichiarataIvaRiconciliata.setScale(2,RoundingMode.HALF_UP)),
             Map.entry("differenzaQuadraturaCampione",differenza),Map.entry("quadraturaCampione",quadraturaCampione),
-            Map.entry("dettaglioIva",dettaglio),Map.entry("dettaglioDocumenti",dettaglioDocumenti),\n            Map.entry("riepiloghiIvaCanonici",riepiloghiLetti),Map.entry("righeDettaglioRiepiloghi",dettaglio.stream().filter(row -> !"NON_DISPONIBILE".equals(row.get("natura")) || !"DA_VERIFICARE".equals(row.get("proposta"))).count()),\n            Map.entry("conteggiDettaglioCoerenti",dettaglio.size()==riepiloghiLetti),Map.entry("classificazioneDisgiunta",true),Map.entry("statoStima","STIMA_PROPOSTA_NON_CONFERMATA"),
+            Map.entry("dettaglioIva",dettaglio),Map.entry("dettaglioDocumenti",dettaglioDocumenti),\n            Map.entry("riepiloghiIvaCanonici",riepiloghiLetti),Map.entry("righeDettaglioRiepiloghi",dettaglio.stream().filter(row -> ((Number)row.get("riga")).intValue()>0).count()),\n            Map.entry("conteggiDettaglioCoerenti",dettaglio.size()==riepiloghiLetti),Map.entry("classificazioneDisgiunta",true),Map.entry("statoStima","STIMA_PROPOSTA_NON_CONFERMATA"),
             Map.entry("documentiN5",n5),Map.entry("documentiDaVerificare",daVerificare),
             Map.entry("riepiloghiIvaAnalizzati",riepiloghiLetti),Map.entry("natura","STIMA_PROPOSTA_NON_CONFERMATA"),
             Map.entry("applicato",false),Map.entry("nessunaRegistrazione",true),
