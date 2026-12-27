@@ -17,6 +17,7 @@ public interface ImportazioneDocumentaleRepository extends JpaRepository<Importa
 
     Optional<ImportazioneDocumentale> findFirstBySha256OrderByCreatoIlDesc(String sha256);
     List<ImportazioneDocumentale> findAllBySha256(String sha256);
+    long countByStato(ImportazioneDocumentale.Stato stato);
 
     List<ImportazioneDocumentale> findAllByDocumentoId(Long documentoId);
     List<ImportazioneDocumentale> findAllByDocumentoIdIn(List<Long> documentoIds);
