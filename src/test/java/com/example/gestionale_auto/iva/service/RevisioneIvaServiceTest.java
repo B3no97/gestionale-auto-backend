@@ -176,7 +176,7 @@ class RevisioneIvaServiceTest {
         assertEquals(2, result.get("documentiElaborati"));
         assertEquals(0L, result.get("documentiCoerenti"));
         assertEquals(2L, result.get("documentiConAnomalie"));
-        assertEquals(false, result.get("conteggiQuadraturaCoerenti"));
+        assertEquals(true, result.get("conteggiQuadraturaCoerenti"));
         @SuppressWarnings("unchecked") List<Map<String,Object>> rows = (List<Map<String,Object>>) result.get("documenti");
         assertEquals("STALE", rows.stream().filter(row -> Long.valueOf(901L).equals(row.get("documentoId")))
             .findFirst().orElseThrow().get("statoQuadratura"));

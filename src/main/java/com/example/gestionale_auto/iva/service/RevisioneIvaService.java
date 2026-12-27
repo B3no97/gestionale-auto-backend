@@ -131,7 +131,6 @@ public class RevisioneIvaService {
         long differenze = items.stream().filter(x -> ((Number)x.getOrDefault("differenzaConteggioDettaglioRiepilogo", 0)).intValue() != 0
             || Boolean.TRUE.equals(x.get("differenzeAnalitichePresenti"))
             || "NON_COHERENTE".equals(x.get("statoQuadratura"))
-            || "STALE".equals(x.get("statoQuadratura"))
             || "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
         boolean conteggiQuadraturaCoerenti = items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili;
         long documentiCoerenti = Math.max(0, items.size() - differenze);
