@@ -24,6 +24,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -50,7 +51,7 @@ class LiquidazionePeriodicaIvaServiceTest {
         config.setMetodoMargine(MetodoMargine.GLOBALE);
         config.setPeriodicita(PeriodicitaIva.MENSILE);
         config.setStato(StatoConfigurazioneIva.CONFERMATA);
-        when(configurazioni.findById(1L)).thenReturn(Optional.of(config));
+        lenient().when(configurazioni.findById(1L)).thenReturn(Optional.of(config));
     }
 
     @Test
@@ -133,4 +134,32 @@ class LiquidazionePeriodicaIvaServiceTest {
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
             () -> service.creaBozza(new CreaLiquidazionePeriodicaIvaRequest(dal, al, BigDecimal.ZERO)));
     }
+
+    @Test
+    void annullaBozzaConservandoMotivoETracciaAudit() {
+        LiquidazionePeriodicaIva bozza = new LiquidazionePeriodicaIva();
+        bozza.setId(44L);
+        bozza.setDal(dal);
+        bozza.setAl(al);
+        bozza.setPeriodicita(PeriodicitaIva.MENSILE);
+        bozza.setStato(StatoLiquidazionePeriodicaIva.BOZZA);
+        bozza.setDatiSnapshot("""
+            {"dal":"2026-01-01","al":"2026-01-31","periodicita":"MENSILE",
+             "ivaVenditeOrdinarie":0,"ivaMargine":0,"ivaVenditeTotali":0,
+             "ivaDetraibile":0,"creditoPrecedente":0,"saldo":0,
+             "importoDaVersare":0,"creditoDaRiportare":0,"righeRegistro":[],
+             "avvertenza":"Prospetto gestionale non ufficiale"}
+            """);
+        when(liquidazioni.findById(44L)).thenReturn(Optional.of(bozza));
+        when(liquidazioni.save(any(LiquidazionePeriodicaIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.annulla(44L, "Ricalcolo richiesto: bozza non ufficiale da sostituire.");
+
+        assertEquals(StatoLiquidazionePeriodicaIva.ANNULLATA, response.stato());
+        assertEquals(StatoLiquidazionePeriodicaIva.ANNULLATA, bozza.getStato());
+        assertEquals("Ricalcolo richiesto: bozza non ufficiale da sostituire.", bozza.getMotivoAnnullamento());
+        assertNotNull(bozza.getAnnullataIl());
+        assertEquals("utente-non-identificato", bozza.getAnnullataDa());
+    }
+
 }
