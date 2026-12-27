@@ -114,6 +114,45 @@ class AnteprimaEconomicaDelegataTest {
         assertEquals(b("0.00"),((Map<?,?>)preview.get("totali")).get("creditoConfermato"));
     }
 
+    @Test
+    void conservaCategoriaEconomicaGeneraleConNaturaNeutraN1N4() {
+        List<AnteprimaEconomicaDelegata.Riga> rows = new ArrayList<>();
+        String[][] samples = {
+            {"STAMPANTE", "Stampante e toner", "N1"},
+            {"COMMERCIALISTA", "Commercialista tenuta contabilità", "N4"},
+            {"LAVAGGI_CARD", "Card lavaggi auto", "N1"},
+            {"PASTO", "Pasto ristorante", "N4"},
+            {"CARBURANTE", "Rifornimento carburante", "N1"},
+            {"MATERIALI_CONSUMO", "Additivo carburante AdBlue", "N4"},
+            {"PUBBLICITA_SUBITO", "Pubblicità annunci Subito", "N1"}
+        };
+        long id = 1;
+        for (String[] sample : samples) {
+            String category = ClassificazioneEconomicaPreview.categoria(sample[2], sample[1]);
+            rows.add(new AnteprimaEconomicaDelegata.Riga(id, category, sample[1], "ACQUISTO",
+                sample[2], b("100.00"), BigDecimal.ZERO, null,
+                false, false, false, false, false, false, false,
+                "IT01234567890", "DOC-" + id + ":RIEPILOGO:0"));
+            id++;
+        }
+
+        Map<String,Object> preview = AnteprimaEconomicaDelegata.genera(rows);
+        List<Map<String,Object>> groups = (List<Map<String,Object>>) preview.get("gruppi");
+        Map<String,Map<?,?>> byCategory = new HashMap<>();
+        for (Map<String,Object> group : groups)
+            byCategory.put(group.get("categoria") + "|" + group.get("sottogruppo"), group);
+
+        for (String[] sample : samples) {
+            String category = ClassificazioneEconomicaPreview.categoria(sample[2], sample[1]);
+            Map<?,?> group = byCategory.get(category + "|NATURA_" + sample[2]);
+            assertNotNull(group, "La categoria economica deve sopravvivere a Natura " + sample[2] + ": " + sample[1]);
+            assertEquals("NEUTRO_NON_DETRAIBILE_DA_SOLO", group.get("trattamentoProposto"));
+            assertEquals("NESSUN_CREDITO_IVA_PREVISTO", group.get("effettoCredito"));
+        }
+        assertFalse(byCategory.keySet().stream().anyMatch(key -> key.startsWith("NATURE_NEUTRE|")),
+            "Le categorie generali riconosciute non devono collassare in NATURE_NEUTRE.");
+    }
+
     private static void assertGroup(Map<String,Map<?,?>> groups,String key,int count,String tax) {
         assertEquals(count,groups.get(key).get("documenti"),key);
         assertEquals(b(tax),groups.get(key).get("impostaXml"),key);
