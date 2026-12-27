@@ -91,9 +91,9 @@ class CampioneT3ServiceRegressionTest {
         Map<String,Object> preview=service(docs,autos).anteprimaAggregata(
             List.of(1L,2L,3L,4L,5L,6L,7L,8L),DAL,AL);
 
-        assertEquals("2026-12-27.26",preview.get("versioneEndpoint"));
-        assertEquals("2026-12-27.26",preview.get("versioneContratto"));
-        assertEquals("2026-12-27.26",preview.get("versioneGate"));
+        assertEquals("2026-12-27.27",preview.get("versioneEndpoint"));
+        assertEquals("2026-12-27.27",preview.get("versioneContratto"));
+        assertEquals("2026-12-27.27",preview.get("versioneGate"));
         assertEquals(new BigDecimal("348.14"),preview.get("creditoOrdinarioStimato"));
         assertEquals(new BigDecimal("71.74"),preview.get("creditoSospesoStimato"));
         assertEquals(new BigDecimal("0.00"),preview.get("ivaDaVerificareStimata"));
@@ -223,7 +223,7 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(new BigDecimal("0.00"),preview.get("margineLordoComponentiStimato"));
         assertEquals(new BigDecimal("0.00"),preview.get("margineLordoProposto"));
         assertTrue(((List<?>)preview.get("dettaglioDocumenti")).stream().anyMatch(row->
-            "ALTRO".equals(((Map<?,?>)row).get("contestoEconomico"))));
+            "DA_VERIFICARE".equals(((Map<?,?>)row).get("contestoEconomico"))));
         assertEquals(new BigDecimal("0.00"),preview.get("margineLordoProposto"));
         assertTrue(((List<?>)preview.get("dettaglioIva")).stream().anyMatch(row->
             "DA_VERIFICARE".equals(((Map<?,?>)row).get("proposta"))));
