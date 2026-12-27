@@ -146,7 +146,7 @@ public final class ClassificazioneEconomicaPreview {
             else if (classification.contains("ACCESSORIA") || classification.contains("TRASFER") || classification.contains("PRATIC")) matches.add("PRATICHE_TRASFERIMENTO");
             else if (classification.contains("ACQUISTO_VEICOLO") || classification.contains("VENDITA_VEICOLO")) matches.add("VEICOLO_NON_N5");
         }
-        return matches.size() == 1 ? matches.iterator().next() : null;
+        return matches.size() > 1 ? "CONFLITTO_CLASSIFICAZIONE" : matches.size() == 1 ? matches.iterator().next() : null;
     }
 
     public static String tipologiaSpeciale(String tipoDocumentoXml, String natura) {
