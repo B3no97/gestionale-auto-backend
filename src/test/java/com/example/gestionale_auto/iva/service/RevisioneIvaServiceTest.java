@@ -1407,3 +1407,72 @@ class RevisioneIvaServiceTest {
     }
 
 }
+
+
+    @Test
+    void previewMassivaRifiutaInteroBatchSeUnSoloDocumentoNonEleggibile() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vat = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository margin = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo eligible = document();
+        eligible.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01"},
+             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22",
+               "motivo":"Fascicolo verificato","tipologiaCedente":"PRIVATO","provenienzaVerificata":true,
+               "mancataDetrazioneDocumentata":true,"riferimentoProva":"Fascicolo #41"},
+             "riepiloghiIva":[{"aliquotaIva":"0","natura":"N5","imponibile":"122","imposta":"0","esigibilitaIva":"I"}]}
+            """));
+        DocumentoAmministrativo blocked = document();
+        blocked.setId(42L);
+        blocked.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01"},
+             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22",
+               "motivo":"Fascicolo verificato","tipologiaCedente":"PRIVATO","provenienzaVerificata":true,
+               "mancataDetrazioneDocumentata":true,"riferimentoProva":"Fascicolo #41"},
+             "riepiloghiIva":[{"aliquotaIva":"0","natura":"N4","imponibile":"122","imposta":"0","esigibilitaIva":"I"}]}
+            """));
+        when(documents.findById(41L)).thenReturn(Optional.of(eligible));
+        when(documents.findById(42L)).thenReturn(Optional.of(blocked));
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(eligible));
+        when(documents.findByIdForUpdate(42L)).thenReturn(Optional.of(blocked));
+        periodoAperto(vat, margin);
+        RevisioneIvaService service = service(documents, vat, margin);
+        Map<String, Object> preview = service.anteprimaConfermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L, 42L)));
+        assertEquals(1, preview.get("documentiEleggibili"));
+        assertEquals(1, preview.get("documentiEsclusi"));
+
+        Map<String, Object> result = service.confermaMassiva(new RevisioneIvaMassivaRequest(
+            DAL, AL, List.of(41L, 42L), (String) preview.get("previewToken"), "batch-atomic-1"));
+        assertEquals(0, result.get("confermatiStaging"));
+        assertEquals(1, result.get("bloccati"));
+        assertEquals(true, result.get("atomico"));
+        verify(documents, never()).save(any());
+        assertTrue(new ObjectMapper().readTree(eligible.getDatiEstratti()).path("revisioneIva").isMissingNode());
+    }
+
+    @Test
+    void previewTokenStaleBloccaEsecuzioneSenzaScritture() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vat = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository margin = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01"},
+             "prevalidazioneMargineN5":{"ammessaAlMargine":true,"veicoloId":"41","aliquotaMargine":"22",
+               "motivo":"Fascicolo verificato","tipologiaCedente":"PRIVATO","provenienzaVerificata":true,
+               "mancataDetrazioneDocumentata":true,"riferimentoProva":"Fascicolo #41"},
+             "riepiloghiIva":[{"aliquotaIva":"0","natura":"N5","imponibile":"122","imposta":"0","esigibilitaIva":"I"}]}
+            """));
+        when(documents.findById(41L)).thenReturn(Optional.of(d));
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        periodoAperto(vat, margin);
+        RevisioneIvaService service = service(documents, vat, margin);
+        Map<String, Object> preview = service.anteprimaConfermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        String token = (String) preview.get("previewToken");
+        d.setDatiEstratti(d.getDatiEstratti().replace("\"imponibile\":\"122\"", "\"imponibile\":\"123\""));
+        assertThrows(ResponseStatusException.class, () -> service.confermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L), token, "batch-stale-1")));
+        verify(documents, never()).save(any());
+    }
