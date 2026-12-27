@@ -51,11 +51,15 @@ Un credito di periodo non genera F24 a debito. Il credito riportato deve essere 
 
 La periodicità trimestrale del metodo globale del margine non rende automaticamente il commerciante un contribuente trimestrale speciale ex art. 74 DPR 633/1972.
 
-- Per i contribuenti che optano per liquidazioni trimestrali ai sensi dell'art. 7 DPR 542/1999, i versamenti dei primi tre trimestri sono maggiorati dell'1%. Il quarto trimestre confluisce nel saldo IVA annuale, normalmente codice 6099, non nel codice 6034.
+- La configurazione predefinita VECTO è trimestrale per opzione ex art. 7 DPR 542/1999, sulla base della conferma operativa di Simone. La scelta è persistita nella configurazione IVA e accodata alle note di audit; la verifica documentale dei requisiti dell'opzione resta necessaria prima di ogni adempimento effettivo.
+- T1, T2 e T3: 6031, 6032 e 6033 rispettivamente. L'1% è calcolato sul debito IVA netto del periodo, dopo credito IVA precedente e scomputi fiscali interni ammessi, più eventuale debito legittimamente differito; l'interesse è arrotondato ai centesimi e sommato alla stessa riga F24, senza codice separato.
+- T4 per opzione: non si versa con 6034. Il debito residuo annuale è versato con 6099; l'1% sul conguaglio annuale è calcolato sul saldo IVA effettivamente ancora dovuto dopo crediti/riporti e acconto versato. L'acconto (6035) non è maggiorato dell'1%.
+- Il differimento ex art. 7 riguarda i debiti non superiori a 100 euro: T1 può essere sommato a T2, T2 a T3; il debito residuo deve comunque essere versato entro il 16 novembre. Il differito è sommato al debito del periodo in cui viene pagato e l'1% è calcolato una sola volta sul totale da versare.
+- Il codice 6034 resta riservato ai trimestrali speciali ex art. 74, comma 4; il regime speciale non è il default e richiede scelta esplicita e verifica dei requisiti.
 - I codici 6031, 6032 e 6033 identificano rispettivamente i versamenti IVA del primo, secondo e terzo trimestre.
 - Il codice 6034 identifica il versamento IVA del quarto trimestre per le fattispecie trimestrali speciali ex art. 74; non va assegnato automaticamente a M&C Auto.
 - Il codice 6099 riguarda il saldo IVA annuale.
-- L'interesse dell'1% non va applicato ai regimi speciali ex art. 74, comma 4; il calendario va verificato anno per anno.
+- L'interesse dell'1% non va applicato ai regimi speciali ex art. 74, comma 4. Il 27 dicembre l'acconto trimestrale usa 6035, soglia minima 103,29 euro, senza maggiorazione. Le date di pagamento (16 maggio, 20 agosto, 16 novembre, 16 marzo saldo annuale) sono riferimenti nominali: verificare festività, proroghe e calendario ufficiale dell'anno interessato.
 
 La UI F24 di questo ramo è una proposta non persistente: non registra movimenti, non valida pagamenti e non trasmette F24. Se il titolo della periodicità non è confermato, codice e scadenza restano non determinati. Le date mostrate sono riferimenti nominali e devono essere confrontate con lo scadenzario ufficiale, festività e proroghe dell'anno interessato.
 
@@ -68,7 +72,7 @@ Il registro deve mantenere separati acquisti, vendite ordinarie e movimenti del 
 ## 6. Decisioni richieste a Simone / commercialista
 
 1. Confermare che M&C Auto applica il metodo globale e la relativa decorrenza, con prova dell'opzione e continuità del regime.
-2. Confermare la periodicità IVA trimestrale e soprattutto il titolo: opzione art. 7 DPR 542/1999 oppure altra fattispecie. Non assumere art. 74.
+2. La conferma operativa ricevuta imposta come default l'opzione art. 7 DPR 542/1999; resta da conservare/verificare la prova formale dell'opzione e i requisiti dimensionali. Il regime speciale art. 74 non è assunto.
 3. Confermare il credito IVA iniziale da riportare e i saldi dei periodi non ancora importati.
 4. Approvare il trattamento di veicoli acquistati da soggetti con detrazione IVA limitata, leasing/noleggio, franchigia UE e cedenti esenti.
 5. Confermare le regole di spese accessorie, riparazioni, garanzie, passaggio di proprietà, trasporto e costi di vendita.
