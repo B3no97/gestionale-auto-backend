@@ -85,6 +85,14 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertEquals(50, ((Number) totals.get("documenti")).intValue());
         List<Map<String,Object>> primaryTotals = (List<Map<String,Object>>) preview.get("categoriePrimarie");
         assertPrimary(primaryTotals, "PRATICHE_TRASFERIMENTO", 14, "3490.62", "124.39", "3615.01");
+        assertPrimary(primaryTotals, "VEICOLI_N5", 10, "34390.00", "0.00", "34390.00");
+        assertPrimary(primaryTotals, "RICAMBI_RIPARAZIONI", 9, "2841.44", "625.12", "3466.56");
+        assertPrimary(primaryTotals, "CARBURANTE", 5, "512.43", "112.75", "625.18");
+        assertPrimary(primaryTotals, "PASTO", 1, "39.64", "3.96", "43.60");
+        assertEquals(50, primaryTotals.stream().mapToInt(x -> ((Number) x.get("documentiDistinti")).intValue()).sum());
+        assertMoney("43426.93", primaryTotals.stream().map(x -> (BigDecimal) x.get("imponibileXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertMoney("1327.41", primaryTotals.stream().map(x -> (BigDecimal) x.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertMoney("44754.34", primaryTotals.stream().map(x -> (BigDecimal) x.get("totaleLordoXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
         assertPrimary(primaryTotals, "PUBBLICITA_SUBITO", 3, "461.42", "96.54", "557.96");
         assertPrimary(primaryTotals, "STAMPANTE", 1, "355.48", "75.72", "431.20");
         assertPrimary(primaryTotals, "COMMERCIALISTA", 1, "1103.30", "240.24", "1343.54");
