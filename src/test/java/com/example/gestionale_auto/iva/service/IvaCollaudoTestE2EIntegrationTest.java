@@ -309,14 +309,28 @@ class IvaCollaudoTestE2EIntegrationTest {
             "TEST documento con registrazione stornata").get("stato"));
         DocumentoAmministrativo orfano = documento(DocumentoAmministrativo.Tipo.ALTRO,
             "TEST-ORFANO-001", LocalDate.of(2026, 10, 8), "0.00", "0.00", "0.00", false, null);
-        assertEquals("ARCHIVIATO", cleanupService.archiviaDocumentoTest(orfano.getId(),
-            "TEST documento senza collegamenti").get("stato"));
-
         DocumentoAmministrativo tardivo = documento(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
             "TEST-PERIODO-CHIUSO-001", LocalDate.of(2026, 8, 30), "100.00", "22.00", "122.00", false, null);
         assertThrows(ResponseStatusException.class,
             () -> registrazioneService.creaBozzaDaDocumento(tardivo.getId()),
             "La liquidazione confermata deve bloccare nuove registrazioni retroattive nel trimestre");
+
+        Map<String, Object> cleanupPreview = cleanupService.anteprimaCleanup();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> cleanupCounts = (Map<String, Object>) cleanupPreview.get("conteggi");
+        @SuppressWarnings("unchecked")
+        List<Long> cleanupIds = (List<Long>) cleanupPreview.get("documentoIdsEleggibili");
+        assertEquals(12L, cleanupCounts.get("documentiTestTotali"));
+        assertTrue(((Number) cleanupCounts.get("bloccati")).longValue() > 0,
+            "Le fatture TEST con registrazioni ancora valide devono restare bloccate");
+        assertTrue(cleanupIds.contains(orfano.getId()));
+        Map<String, Object> cleanupResult = cleanupService.archiviaBatchTest(Map.of(
+            "documentoIds", cleanupIds, "snapshotHash", cleanupPreview.get("snapshotHash"),
+            "motivo", "TEST cleanup batch con preview/hash"));
+        assertEquals(cleanupIds.size(), cleanupResult.get("archiviati"));
+        assertEquals("ARCHIVIATO", documenti.findById(orfano.getId()).orElseThrow().getStato().name());
+        assertEquals("REGISTRATO", cleanupService.ripristinaDocumentoTest(orfano.getId(),
+            "TEST verifica ripristino reversibile").get("stato"));
 
         assertEquals(6, registrazioni.findAllByStatoAndDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(
             StatoRegistrazioneIva.VALIDATA, DAL, AL).size());
