@@ -100,9 +100,9 @@ class RevisioneIvaServiceTest {
         try {
             ObjectMapper mapper = new ObjectMapper();
             com.fasterxml.jackson.databind.node.ObjectNode root = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(json);
-            root.put("rianalisiSnapshotVersione", 3);
+            root.put("rianalisiSnapshotVersione", 4);
             com.fasterxml.jackson.databind.node.ObjectNode fields = root.with("campiDocumento");
-            fields.put("versioneParserIva", 3);
+            fields.put("versioneParserIva", 4);
             com.fasterxml.jackson.databind.node.ObjectNode quadratura = mapper.createObjectNode();
             quadratura.put("coerente", true);
             quadratura.put("coerenteRigheRiepiloghi", true);
@@ -1696,10 +1696,15 @@ class RevisioneIvaServiceTest {
         assertEquals(50, preview.get("analizzati"));
         assertEquals(50, preview.get("stale"));
         assertEquals(50, preview.get("snapshotParserObsoleti"));
+        assertEquals(50, preview.get("snapshotObsoleti"));
         assertEquals(0, preview.get("differenzeReali"));
+        assertEquals(0, preview.get("differenze"));
         assertEquals(50, preview.get("rumoreTecnicoOrdinamentoFormatoDefault"));
+        assertEquals(50, preview.get("rumoreTecnico"));
         assertEquals(50, preview.get("hashMancantiODiversi"));
         assertEquals(50, preview.get("documentiDaAggiornare"));
+        assertEquals(50, preview.get("snapshotDaAggiornare"));
+        assertEquals(50, preview.get("aggiornamentiTecnici"));
         verify(documents, never()).save(any());
 
         Map<String, Object> first = service.rianalizzaSnapshot(DAL, AL);
@@ -1762,6 +1767,50 @@ class RevisioneIvaServiceTest {
               ]
             }
             """;
+    }
+
+
+    @Test
+    void rianalisiSnapshotAttribuisceLaCassaAlGruppoIvaSenzaDuplicarla() throws Exception {
+        var service = service(mock(DocumentoAmministrativoRepository.class),
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        ObjectMapper mapper = new ObjectMapper();
+        var fields = mapper.createObjectNode();
+        fields.put("importoTotaleDocumento", "1388.74");
+        fields.set("datiGeneraliCompleti", mapper.readTree("""
+            {"DatiGeneraliDocumento":{"DatiCassaPrevidenziale":{
+              "AliquotaIVA":"22.00","ImportoContributoCassa":"42.00"
+            }}}
+            """));
+        var summaries = (com.fasterxml.jackson.databind.node.ArrayNode) mapper.readTree("""
+            [{"aliquotaIva":"22.00","natura":null,"imponibile":"1092.00","imposta":"240.24"},
+             {"aliquotaIva":"0.00","natura":"N1","imponibile":"56.50","imposta":"0.00"}]
+            """);
+        var lines = (com.fasterxml.jackson.databind.node.ArrayNode) mapper.readTree("""
+            [{"aliquotaIva":"22.00","natura":null,"prezzoTotale":"1050.00"},
+             {"aliquotaIva":"0.00","natura":"N1","prezzoTotale":"56.50"}]
+            """);
+        var method = RevisioneIvaService.class.getDeclaredMethod("quadraturaSnapshot",
+            JsonNode.class, JsonNode.class, JsonNode.class);
+        method.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> q = (Map<String, Object>) method.invoke(service, fields, summaries, lines);
+        assertEquals(true, q.get("coerente"));
+        assertEquals(new BigDecimal("42.00"), q.get("cassaEsplicita"));
+        assertEquals(new BigDecimal("1388.74"), q.get("totaleCalcolato"));
+
+        var includedLines = (com.fasterxml.jackson.databind.node.ArrayNode) mapper.readTree("""
+            [{"aliquotaIva":"22.00","natura":null,"prezzoTotale":"1092.00"},
+             {"aliquotaIva":"0.00","natura":"N1","prezzoTotale":"56.50"}]
+            """);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> included = (Map<String, Object>) method.invoke(service, fields, summaries, includedLines);
+        assertEquals(true, included.get("coerente"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> groups = (List<Map<String, Object>>) included.get("gruppi");
+        Map<String, Object> group = groups.stream().filter(g -> "22|NATURA_ASSENTE".equals(g.get("chiave"))).findFirst().orElseThrow();
+        assertEquals(true, group.get("cassaPrevidenzialeGiaInclusaNelleRighe"));
+        assertEquals(BigDecimal.ZERO, group.get("cassaPrevidenzialeDaAggiungere"));
     }
 
 }
