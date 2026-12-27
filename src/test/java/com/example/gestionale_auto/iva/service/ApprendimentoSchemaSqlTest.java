@@ -18,7 +18,7 @@ class ApprendimentoSchemaSqlTest {
             assertEquals("CREATE", statements.group(1).toUpperCase());
         }
         assertEquals(1, ddlStatements);
-        assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS gestionale_auto.iva_esempi_apprendimento"));
+        assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS iva_esempi_apprendimento"));
         assertFalse(sql.toUpperCase().contains("ALTER TABLE"));
         assertFalse(sql.toUpperCase().contains("DROP TABLE"));
         assertFalse(sql.toUpperCase().contains("INSERT INTO"));
