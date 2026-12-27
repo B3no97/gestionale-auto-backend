@@ -629,7 +629,8 @@ public class CampioneT3Service {
             ||denominazione.contains("MCAUTO")||denominazione.contains("MCAUTOSNC");
     }
     private String normalizza(String value) {
-        return value==null?"":value.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
+        return value==null?"":java.text.Normalizer.normalize(value.toUpperCase(Locale.ROOT),
+            java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+","").replaceAll("[^A-Z0-9]","");
     }
     private boolean contieneN5(JsonNode root){
         if(root==null)return false;
