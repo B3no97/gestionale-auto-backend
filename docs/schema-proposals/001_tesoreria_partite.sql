@@ -49,7 +49,6 @@ CREATE TABLE gestionale_auto.tesoreria_allocazioni_pagamento (
   motivo VARCHAR(500) NULL,
   creato_il TIMESTAMP(6) NOT NULL,
   PRIMARY KEY (id),
-  CONSTRAINT uk_tesoreria_allocazione_movimento_partita UNIQUE (movimento_id, partita_id),
   CONSTRAINT uk_tesoreria_allocazione_idempotenza UNIQUE (chiave_idempotenza),
   CONSTRAINT fk_tesoreria_allocazione_movimento FOREIGN KEY (movimento_id) REFERENCES gestionale_auto.tesoreria_movimenti_finanziari(id),
   CONSTRAINT fk_tesoreria_allocazione_partita FOREIGN KEY (partita_id) REFERENCES gestionale_auto.tesoreria_partite(id),
