@@ -405,43 +405,59 @@ public class CampioneT3Service {
             ?"STIMA_PROPOSTA_NON_CONFERMATA":contesto;
     }
 
-    /** Diagnostica non sensibile: espone soltanto presenza/completezza delle evidenze usate dal motore. */
+    /** Diagnostica non sensibile: separa i motivi bloccanti dalle condizioni di una stima. */
     private Map<String,Object> diagnosticaDocumento(DocumentoAmministrativo d,JsonNode root) {
         String targa=primo(root,"targa","Targa","numeroTarga","vehiclePlate");
         String vin=primo(root,"vin","VIN","telaio","numeroTelaio","NumeroTelaio");
         List<Auto> matches=candidati(targa,vin);
         String role=ruolo(d,root);
-        List<JsonNode> lines=new ArrayList<>(); raccogliDettaglioLinee(root,lines);
-        boolean intestatarioEsplicito=primo(root,"intestatario","intestatarioVeicolo","proprietario","proprietarioVeicolo","denominazioneIntestatario","soggettoIntestatario","clienteIntestatario")!=null;
-        boolean anagraficaPresente=d.getAnagrafica()!=null;
-        boolean ordinary=regimeVeicoloOrdinarioConfermato(root);
-        String supplier=d.getAnagrafica()==null?Objects.toString(primo(root,"denominazione","Denominazione"),""):Objects.toString(d.getAnagrafica().getDenominazione(),"");
-        StringBuilder descriptions=new StringBuilder(Objects.toString(d.getDescrizione(),""));
+        List<JsonNode> lines=new ArrayList<>();raccogliDettaglioLinee(root,lines);
+        String descriptions=descrizioniDocumento(d,root);
         String snapshotDescription=primo(root,"descrizione","causale","tipoPratica","categoria");
-        if(snapshotDescription!=null)descriptions.append(" ").append(snapshotDescription);
-        for(JsonNode line:lines){String value=valoreDiretto(line,"descrizione","Descrizione");if(value!=null)descriptions.append(" ").append(value);}
         List<String> nature=raccogliRiepiloghi(root).stream().map(x->Objects.toString(valoreDiretto(x,"natura","Natura"),"")).toList();
-        var economic=ClassificazioneEconomicaPreview.classificaDocumento(supplier,descriptions.toString(),nature);
-        String proposed=contestoEconomico(d,root);
-        List<String> reasons=new ArrayList<>();
-        if((targa==null||targa.isBlank())&&(vin==null||vin.isBlank()))reasons.add("IDENTIFICATIVO_VEICOLO_ASSENTE");
-        if(((targa!=null&&!targa.isBlank())||(vin!=null&&!vin.isBlank()))&&matches.isEmpty())reasons.add("NESSUN_VEICOLO_COINCIDENTE");
-        if(matches.size()>1)reasons.add("VEICOLO_NON_UNIVOCO");
-        if(!ordinary)reasons.add("REGIME_NON_CLASSIFICATO_DA_CONFERMARE");
-        if(!intestatarioEsplicito&&!anagraficaPresente)reasons.add("INTESTATARIO_NON_DISPONIBILE");
-        if("DA_CONFERMARE".equals(role))reasons.add("RUOLO_PRATICA_AMBIGUO");
+        var economic=ClassificazioneEconomicaPreview.classificaDocumento(fornitoreDocumento(d,root),descriptions,nature);
+        String context=contestoEconomico(d,root);
+        boolean ordinary=regimeVeicoloOrdinarioConfermato(root);
+        IntestatarioEvidence holder=intestatarioEvidence(d,root);
+        boolean target=Set.of("PRATICHE_TRASFERIMENTO","RICAMBI_RIPARAZIONI").contains(economic.categoria());
+        boolean identifier=(targa!=null&&!targa.isBlank())||(vin!=null&&!vin.isBlank());
+        List<String> reasons=new ArrayList<>(),conditions=new ArrayList<>();
+        if(target&&!identifier)reasons.add("IDENTIFICATIVO_VEICOLO_ASSENTE");
+        if(target&&identifier&&matches.isEmpty())reasons.add("NESSUN_VEICOLO_COINCIDENTE");
+        if(target&&matches.size()>1)reasons.add("VEICOLO_NON_UNIVOCO");
+        if(target&&matches.size()==1&&matches.get(0).getStato()!=Auto.StatoAuto.Disponibile)reasons.add("VEICOLO_NON_DISPONIBILE");
+        if(target&&ordinary)reasons.add("REGIME_ORDINARIO_CONFERMATO_BLOCCA_MARGINE");
+        if("PRATICHE_TRASFERIMENTO".equals(economic.categoria())) {
+            if(holder.conflitto())reasons.add("INTESTATARIO_CONFLITTUALE");
+            else if(holder.ruolo()==null)reasons.add("INTESTATARIO_NON_DISPONIBILE");
+        }
+        if("DA_CONFERMARE".equals(role)&&target&&!"PRATICHE_TRASFERIMENTO".equals(economic.categoria()))reasons.add("RUOLO_PRATICA_AMBIGUO");
         if(economic.conflitto())reasons.add("CATEGORIA_ECONOMICA_IN_CONFLITTO");
-        if(lines.isEmpty()&&(d.getDescrizione()==null||d.getDescrizione().isBlank()))reasons.add("DESCRIZIONI_ASSENTI");
+        if(descriptions.isBlank())reasons.add("DESCRIZIONI_ASSENTI");
+        if(target&&!"PRATICA_VENDITA".equals(context)&&!Set.of("PRATICA_ACQUISTO_PROPOSTA","RIPARAZIONE_MARGINE_PROPOSTA").contains(context)
+                &&!reasons.contains("REGIME_ORDINARIO_CONFERMATO_BLOCCA_MARGINE")
+                &&!reasons.contains("INTESTATARIO_NON_DISPONIBILE")&&!reasons.contains("INTESTATARIO_CONFLITTUALE")
+                &&!reasons.contains("IDENTIFICATIVO_VEICOLO_ASSENTE")&&!reasons.contains("NESSUN_VEICOLO_COINCIDENTE")
+                &&!reasons.contains("VEICOLO_NON_UNIVOCO")&&!reasons.contains("VEICOLO_NON_DISPONIBILE"))
+            reasons.add("DESCRIZIONE_NON_COHERENTE_CON_PROPOSTA");
+        boolean proposed=Set.of("PRATICA_ACQUISTO_PROPOSTA","RIPARAZIONE_MARGINE_PROPOSTA").contains(context);
+        if(proposed&&!ordinary)conditions.add("REGIME_NON_CLASSIFICATO_DA_CONFERMARE");
+        if(proposed)conditions.add("CONFERMA_MANUALE_VEICOLO_E_DOCUMENTI");
         Map<String,Object> out=new LinkedHashMap<>();
         out.put("documentoId",d.getId());
         out.put("veicolo",Map.of("targaPresente",targa!=null&&!targa.isBlank(),"vinPresente",vin!=null&&!vin.isBlank(),"candidati",matches.size(),"univoco",matches.size()==1));
         out.put("regimeVeicolo",Map.of("confermato",ordinary,"stato",ordinary?"ORDINARIO_CONFERMATO":"NON_CLASSIFICATO_DA_CONFERMARE"));
-        out.put("intestatario",Map.of("esplicitoPresente",intestatarioEsplicito,"anagraficaCollegata",anagraficaPresente,"ruolo",role));
+        out.put("intestatario",Map.of("esplicitoPresente",holder.ruolo()!=null,"anagraficaCollegata",d.getAnagrafica()!=null,
+            "ruolo",role,"evidenza",holder.stato(),"fonti",holder.fonti(),"conflitto",holder.conflitto()));
         out.put("categoriaEconomica",economic.categoria());
-        out.put("classificazioneProposta",proposed);
-        out.put("descrizioni",Map.of("documentoPresente",d.getDescrizione()!=null&&!d.getDescrizione().isBlank(),"snapshotPresente",snapshotDescription!=null&&!snapshotDescription.isBlank(),"righeXml",lines.size(),"testoPresente",!descriptions.toString().isBlank()));
+        out.put("classificazioneProposta",classificazionePubblica(context));
+        out.put("statoProposta",statoProposta(context));
+        out.put("descrizioni",Map.of("documentoPresente",d.getDescrizione()!=null&&!d.getDescrizione().isBlank(),
+            "snapshotPresente",snapshotDescription!=null&&!snapshotDescription.isBlank(),"righeXml",lines.size(),"testoPresente",!descriptions.isBlank()));
         out.put("motivi",reasons);
         out.put("motivoStato",reasons.isEmpty()?"EVIDENZE_MINIME_PRESENTI":String.join("|",reasons));
+        out.put("condizioni",conditions);
+        out.put("condizioneStato",conditions.isEmpty()?"NESSUNA_CONDIZIONE_AGGIUNTIVA":String.join("|",conditions));
         return out;
     }
     private BigDecimal parseDecimal(String value) {
@@ -715,20 +731,18 @@ public class CampioneT3Service {
         return view;
     }
     private String ruolo(DocumentoAmministrativo d,JsonNode root){
+        if(praticheTrasferimento(d,root)) {
+            IntestatarioEvidence holder=intestatarioEvidence(d,root);
+            return holder.conflitto()||holder.ruolo()==null?"DA_CONFERMARE":holder.ruolo();
+        }
         JsonNode cedente=root.findValue("cedentePrestatore");
         if(cedente==null)cedente=root.findValue("CedentePrestatore");
         JsonNode cessionario=root.findValue("cessionarioCommittente");
         if(cessionario==null)cessionario=root.findValue("CessionarioCommittente");
         boolean mcCedente=corrispondeMc(cedente), mcCessionario=corrispondeMc(cessionario);
-        String intestatario=primo(root,"intestatario","intestatarioVeicolo","proprietario","proprietarioVeicolo",
-            "denominazioneIntestatario","soggettoIntestatario","clienteIntestatario");
-        if(intestatario!=null&&!intestatario.isBlank()) {
-            boolean intestatarioMc=corrispondeMcDenominazione(intestatario);
-            if(intestatarioMc&&mcCedente)return "DA_CONFERMARE";
-            return intestatarioMc?"ACQUISTO":"VENDITA";
-        }
-        // Il ruolo dell’anagrafica prevale sulla controparte della fattura accessoria
-        // quando non esiste un intestatario veicolo esplicito nello snapshot.
+        IntestatarioEvidence holder=intestatarioEvidence(d,root);
+        if(holder.conflitto())return "DA_CONFERMARE";
+        if(holder.ruolo()!=null)return holder.ruolo();
         if(d.getAnagrafica()!=null&&d.getAnagrafica().getRuolo()!=null) {
             switch(d.getAnagrafica().getRuolo()) {
                 case CLIENTE -> { return "VENDITA"; }
@@ -745,6 +759,55 @@ public class CampioneT3Service {
                 ||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA)return "VENDITA";
         return "DA_CONFERMARE";
     }
+
+    private boolean praticheTrasferimento(DocumentoAmministrativo d,JsonNode root) {
+        List<String> nature=raccogliRiepiloghi(root).stream()
+            .map(r->Objects.toString(valoreDiretto(r,"natura","Natura"),"")).toList();
+        return "PRATICHE_TRASFERIMENTO".equals(ClassificazioneEconomicaPreview.classificaDocumento(
+            fornitoreDocumento(d,root),descrizioniDocumento(d,root),nature).categoria());
+    }
+
+    private IntestatarioEvidence intestatarioEvidence(DocumentoAmministrativo d,JsonNode root) {
+        LinkedHashMap<String,String> names=new LinkedHashMap<>();
+        LinkedHashSet<String> sources=new LinkedHashSet<>();
+        List<String> keys=List.of("intestatario","intestatarioVeicolo","intestatarioPratica","proprietario",
+            "proprietarioVeicolo","denominazioneIntestatario","soggettoIntestatario","clienteIntestatario",
+            "intestatoA","intestataA","proprietarioAttuale","intestatarioNuovo");
+        for(String key:keys)collectNamedValues(root,key,names,sources);
+        String text=descrizioniDocumento(d,root);
+        Pattern pattern=Pattern.compile("(?i)\\b(?:INTESTATARIO(?:\\s+(?:DEL\\s+)?VEICOLO)?|PROPRIETARIO(?:\\s+(?:DEL\\s+)?VEICOLO)?|INTESTATO\\s+A|INTESTATA\\s+A|INTESTAZIONE\\s+A|CLIENTE\\s+INTESTATARIO)\\s*[:=\\-]\\s*([^;|\\n,]+)");
+        java.util.regex.Matcher matcher=pattern.matcher(text);
+        while(matcher.find()) {
+            String name=matcher.group(1).trim();
+            if(!name.isBlank()){names.putIfAbsent(normalizza(name),name);sources.add("DESCRIZIONE_ETICHETTATA");}
+        }
+        if(d.getAnagrafica()!=null&&d.getAnagrafica().getRuolo()==com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE) {
+            String name=d.getAnagrafica().getDenominazione();
+            if(name!=null&&!name.isBlank()){names.putIfAbsent(normalizza(name),name);sources.add("ANAGRAFICA_CLIENTE");}
+        } else if(d.getAnagrafica()!=null&&corrispondeMcDenominazione(d.getAnagrafica().getDenominazione())) {
+            names.putIfAbsent(normalizza(d.getAnagrafica().getDenominazione()),d.getAnagrafica().getDenominazione());
+            sources.add("ANAGRAFICA_M_C");
+        }
+        boolean conflict=names.size()>1;
+        String role=null;
+        if(!conflict&&!names.isEmpty())role=corrispondeMcDenominazione(names.values().iterator().next())?"ACQUISTO":"VENDITA";
+        return new IntestatarioEvidence(role,names.isEmpty()?"ASSENTE":conflict?"CONFLITTUALE":"RILEVATO",
+            new ArrayList<>(sources),conflict);
+    }
+
+    private void collectNamedValues(JsonNode node,String key,Map<String,String> names,Set<String> sources) {
+        if(node==null||node.isNull())return;
+        if(node.isObject()) {
+            Iterator<Map.Entry<String,JsonNode>> fields=node.fields();
+            while(fields.hasNext()) {
+                Map.Entry<String,JsonNode> entry=fields.next();
+                if(entry.getKey().equalsIgnoreCase(key)&&entry.getValue().isValueNode()) {
+                    String value=entry.getValue().asText().trim();
+                    if(!value.isBlank()){names.putIfAbsent(normalizza(value),value);sources.add("SNAPSHOT_STRUTTURATO");}
+                } else collectNamedValues(entry.getValue(),key,names,sources);
+            }
+        } else if(node.isArray())for(JsonNode child:node)collectNamedValues(child,key,names,sources);
+    }
     private boolean regimeVeicoloOrdinarioConfermato(JsonNode root) {
         String regime=primo(root,"regimeIvaVeicolo","regimeVeicolo","regimeIva","regime");
         if(regime==null||!normalizza(regime).contains("ORDINARIO"))return false;
@@ -753,13 +816,8 @@ public class CampioneT3Service {
         return confermato!=null&&confermato.asBoolean(false);
     }
     private boolean intestatarioMCEsplicito(DocumentoAmministrativo d,JsonNode root) {
-        if(d.getAnagrafica()!=null&&corrispondeMcDenominazione(d.getAnagrafica().getDenominazione()))return true;
-        String intestatario=primo(root,"intestatario","intestatarioVeicolo","proprietario","proprietarioVeicolo",
-            "denominazioneIntestatario","soggettoIntestatario","clienteIntestatario");
-        if(intestatario!=null&&!intestatario.isBlank())return corrispondeMcDenominazione(intestatario);
-        JsonNode cessionario=root.findValue("cessionarioCommittente");
-        if(cessionario==null)cessionario=root.findValue("CessionarioCommittente");
-        return corrispondeMc(cessionario);
+        IntestatarioEvidence holder=intestatarioEvidence(d,root);
+        return !holder.conflitto()&&"ACQUISTO".equals(holder.ruolo());
     }
     private boolean corrispondeMcDenominazione(String value) {
         String denominazione=normalizza(value);
