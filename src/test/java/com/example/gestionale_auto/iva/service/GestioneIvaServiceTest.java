@@ -47,6 +47,7 @@ class GestioneIvaServiceTest {
             ConfigurazioneIva.RegimeFiscale.MISTO,
             MetodoMargine.GLOBALE,
             PeriodicitaIva.MENSILE,
+            RegimeVersamentoTrimestrale.OPZIONE_ART7_DPR542,
             StatoConfigurazioneIva.CONFERMATA,
             java.time.LocalDate.of(2027, 1, 1),
             "Regime misto da applicare in base alla provenienza dei veicoli"
@@ -67,7 +68,7 @@ class GestioneIvaServiceTest {
 
         var response = service.salvaConfigurazione(new ConfigurazioneIvaRequest(
             "02774460204", ConfigurazioneIva.RegimeFiscale.MARGINE, MetodoMargine.GLOBALE,
-            PeriodicitaIva.TRIMESTRALE, StatoConfigurazioneIva.CONFERMATA,
+            PeriodicitaIva.TRIMESTRALE, RegimeVersamentoTrimestrale.OPZIONE_ART7_DPR542, StatoConfigurazioneIva.CONFERMATA,
             java.time.LocalDate.of(2026, 1, 1),
             "Decisione iniziale: regime globale trimestrale.\n\nNuova decisione: decorrenza confermata."
         ));
