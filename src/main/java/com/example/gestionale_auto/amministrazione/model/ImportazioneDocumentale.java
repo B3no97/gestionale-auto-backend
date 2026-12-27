@@ -17,7 +17,7 @@ import java.time.Instant;
 @Setter
 @NoArgsConstructor
 public class ImportazioneDocumentale {
-    public enum Stato { DA_REVISIONARE, REGISTRATA, IGNORATA, ERRORE }
+    public enum Stato { DA_REVISIONARE, REGISTRATA, IGNORATA, ERRORE, ARCHIVIATA }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
