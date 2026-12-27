@@ -55,6 +55,17 @@ class AnteprimaEconomicaDelegataTest {
         assertEquals(b("3615.01"),byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria")))
             .map(g -> (BigDecimal)g.get("totaleDocumenti")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
+        assertEquals(14,byCategory.values().stream()
+            .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria")))
+            .mapToInt(g -> ((Number)g.get("documenti")).intValue()).sum());
+        assertEquals(b("2914.80"),byCategory.values().stream()
+            .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria"))
+                && Objects.toString(g.get("sottogruppo"),"").contains("NATURA_N1"))
+            .map(g -> (BigDecimal)g.get("totaleDocumenti")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
+        assertEquals(b("10.40"),byCategory.values().stream()
+            .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria"))
+                && Objects.toString(g.get("sottogruppo"),"").contains("NATURA_N4"))
+            .map(g -> (BigDecimal)g.get("totaleDocumenti")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
         assertEquals(b("124.39"),byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria")))
             .map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO,BigDecimal::add));
