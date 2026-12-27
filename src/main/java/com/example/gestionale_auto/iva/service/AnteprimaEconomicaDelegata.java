@@ -41,6 +41,7 @@ public final class AnteprimaEconomicaDelegata {
 
     public static Map<String,Object> genera(List<Riga> righe) {
         Map<String,MutableGroup> grouped = new TreeMap<>();
+        Map<String,MutablePrimaryCategory> primaryCategories = new TreeMap<>();
         Map<Long,Set<String>> categoriesByDocument = new HashMap<>();
         Map<Long,BigDecimal> documentTotals = new HashMap<>();
         Set<Long> documentsWithoutTotal = new HashSet<>();
@@ -57,6 +58,7 @@ public final class AnteprimaEconomicaDelegata {
             String summaryIdentity = Objects.toString(row.documentoId(), "SENZA_DOCUMENTO") + "|" + summaryKey;
             riepiloghiIvaUnivoci.add(summaryIdentity);
             Esito e = valuta(row);
+            primaryCategories.computeIfAbsent(e.categoria(), MutablePrimaryCategory::new).add(row, summaryIdentity);
             String key = String.join("|", e.categoria(), e.sottogruppo(), e.trattamento(), e.detraibilita());
             MutableGroup g = grouped.computeIfAbsent(key, k -> new MutableGroup(e));
             g.add(row, summaryIdentity);
@@ -94,6 +96,8 @@ public final class AnteprimaEconomicaDelegata {
                 campione.add(entry.getValue());
         }
         List<Map<String,Object>> groups = grouped.values().stream().map(MutableGroup::toMap).toList();
+        List<Map<String,Object>> primaryCategoryTotals = primaryCategories.values().stream()
+            .map(MutablePrimaryCategory::toMap).toList();
         List<Map<String,Object>> exceptions = new ArrayList<>();
         for (Map<String,Object> g : groups) {
             int n = ((Number) g.get("documenti")).intValue();
@@ -150,6 +154,7 @@ public final class AnteprimaEconomicaDelegata {
         result.put("soloAnteprima", true);
         result.put("applicato", false);
         result.put("validazioneFiscaleEseguita", false);
+        result.put("categoriePrimarie", primaryCategoryTotals);
         result.put("gruppi", groups);
         result.put("eccezioni", exceptions);
         result.put("campione5", campione);
@@ -194,8 +199,8 @@ public final class AnteprimaEconomicaDelegata {
                 "Costo lordo; accessorio al margine solo con collegamento univoco a veicolo in stock destinato al margine.",
                 linked ? null : "Collegamento univoco al veicolo di stock non documentato: eccezione, niente credito automatico.");
         }
-        if (category.contains("TRASFER") || category.contains("PRATIC") || has(desc,"PASSAGGIO DI PROPRIETA","PASSAGGIO PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE","TRASFERIMENTO","AGENZIA")) {
-            String transferRole = has(desc,"AGENZIA","DIRITTI AGENZIA","PRESTAZIONE AGENZIA") ? "AGENZIA_ORDINARIA"
+        if (category.contains("TRASFER") || category.contains("PRATIC") || has(desc,"PASSAGGIO DI PROPRIETA","PASSAGGIO PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE","TRASFERIMENTO","DIRITTI PRA","MOTORIZZAZIONE")) {
+            String transferRole = has(desc,"AGENZIA PRATICHE","DIRITTI AGENZIA","PRESTAZIONE AGENZIA") ? "AGENZIA_ORDINARIA"
                 : has(desc,"ACQUISTO","VEICOLO IN INGRESSO","INTESTAZIONE M&C","INTESTATO M&C") ? "ACCESSORIO_ACQUISTO_MARGINE"
                 : has(desc,"VENDITA","CLIENTE","VEICOLO IN USCITA") ? "PRATICA_VENDITA_CLIENTE" : "RUOLO_NON_DISAMBIGUATO";
             if ("N1".equals(nature) || "N4".equals(nature))
@@ -203,7 +208,7 @@ public final class AnteprimaEconomicaDelegata {
                     "NEUTRO_NON_DETRAIBILE_DA_SOLO","NEUTRA","NESSUN_CREDITO_IVA_PREVISTO",
                     "Natura "+nature+" neutra: non genera credito IVA e non decide da sola la collocazione nel margine.",
                     "Verificare intestatario e ruolo della pratica; N1/N4 restano neutrali.");
-            if (has(desc,"AGENZIA","DIRITTI AGENZIA","PRESTAZIONE AGENZIA")) {
+            if (has(desc,"AGENZIA PRATICHE","DIRITTI AGENZIA","PRESTAZIONE AGENZIA")) {
                 boolean borne = r.costoSostenutoDaMc() && !r.riaddebitatoComeAnticipazione();
                 return new Esito("PRATICHE_TRASFERIMENTO","AGENZIA_ORDINARIA",
                     "ORDINARIO_POTENZIALMENTE_DETRAIBILE", "DA_VERIFICARE",
@@ -278,6 +283,7 @@ public final class AnteprimaEconomicaDelegata {
     private static String categoriaEconomicaRiconosciuta(String category, String description) {
         // Category recognition remains independent from the neutral VAT nature.
         // Additives/lubricants must win over generic fuel wording.
+        if (category.contains("PRATIC") || category.contains("TRASFER")) return "PRATICHE_TRASFERIMENTO";
         if (category.contains("MATERIALI") || category.contains("RIPAR") || has(description,"ADDITIVO","ADBLUE","UREA","LUBRIFICANTE","OLIO MOTORE","LIQUIDO REFRIGERANTE","RICAMB","OFFICINA","PNEUMATIC","MANODOPERA"))
             return "RICAMBI_RIPARAZIONI";
         if (category.contains("PUBBLIC") || has(description,"SUBITO","PUBBLICIT","INSERZION","ANNUNCIO"))
@@ -320,6 +326,35 @@ public final class AnteprimaEconomicaDelegata {
             return "MARGINE SOLO CON COLLEGAMENTO UNIVOCO A STOCK";
         if (e.trattamento().contains("MARGINE")) return "COSTO LORDO/CONDIZIONATO";
         return "FUORI MARGINE O SOSPESO";
+    }
+
+    /** Totali della categoria primaria documento: ogni riepilogo IVA entra una sola volta.
+     * I sottogruppi restano una vista analitica separata e non definiscono la partizione.
+     */
+    private static final class MutablePrimaryCategory {
+        final String categoria;
+        final Set<Long> docs = new HashSet<>();
+        final Set<String> riepiloghi = new HashSet<>();
+        BigDecimal imponibile = BigDecimal.ZERO, imposta = BigDecimal.ZERO;
+        boolean imponibileCompleto = true, impostaCompleta = true;
+        MutablePrimaryCategory(String categoria) { this.categoria = categoria; }
+        void add(Riga r, String riepilogoKey) {
+            if (r.documentoId() != null) docs.add(r.documentoId());
+            riepiloghi.add(riepilogoKey);
+            if (r.imponibile() == null) imponibileCompleto = false; else imponibile = imponibile.add(r.imponibile());
+            if (r.imposta() == null) impostaCompleta = false; else imposta = imposta.add(r.imposta());
+        }
+        Map<String,Object> toMap() {
+            Map<String,Object> m = new LinkedHashMap<>();
+            m.put("categoria", categoria);
+            m.put("documentiDistinti", docs.size());
+            m.put("riepiloghiIva", riepiloghi.size());
+            m.put("imponibileXml", imponibileCompleto ? money(imponibile) : null);
+            m.put("impostaXml", impostaCompleta ? money(imposta) : null);
+            m.put("totaleLordoXml", imponibileCompleto && impostaCompleta ? money(imponibile.add(imposta)) : null);
+            m.put("soloCategoriaPrimaria", true);
+            return m;
+        }
     }
 
     private static final class MutableGroup {
