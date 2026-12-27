@@ -60,6 +60,11 @@ public class RevisioneIvaController {
         return service.confermaMassiva(request);
     }
 
+    @GetMapping("/rianalizza-snapshot/anteprima")
+    public Map<String, Object> anteprimaRianalizzaSnapshot(@RequestParam LocalDate dal, @RequestParam LocalDate al) {
+        return service.anteprimaRianalisiSnapshot(dal, al);
+    }
+
     @PostMapping("/rianalizza-snapshot")
     public Map<String, Object> rianalizzaSnapshot(@RequestParam LocalDate dal, @RequestParam LocalDate al) {
         return service.rianalizzaSnapshot(dal, al);

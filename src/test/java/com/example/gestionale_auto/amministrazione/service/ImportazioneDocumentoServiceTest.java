@@ -289,7 +289,7 @@ class ImportazioneDocumentoServiceTest {
 
         assertEquals(5, preview.riepiloghiIva().size());
         assertEquals(5, preview.righe().size());
-        assertEquals(2, preview.campiDocumento().get("versioneParserIva"));
+        assertEquals(3, preview.campiDocumento().get("versioneParserIva"));
         assertEquals(true, q.get("coerente"));
         assertEquals(true, q.get("coerenteRigheRiepiloghi"));
         assertEquals(true, q.get("coerenteTotaleDocumento"));
@@ -299,6 +299,49 @@ class ImportazioneDocumentoServiceTest {
         assertEquals(new java.math.BigDecimal("0.01"), q.get("arrotondamentoRiepiloghi"));
         assertEquals(new java.math.BigDecimal("2.00"), q.get("bolloEsplicito"));
         assertTrue(preview.avvisi().stream().noneMatch(a -> a.contains("diverso da imponibile + imposta")));
+    }
+
+    @Test
+    void conservaComponentiFatturaPaESpiegazioneRitenutaEScontiSenzaAlterareTotale() throws Exception {
+        String xml = """
+            <FatturaElettronica><FatturaElettronicaHeader/>
+              <FatturaElettronicaBody>
+                <DatiGenerali><DatiGeneraliDocumento>
+                  <TipoDocumento>TD01</TipoDocumento><Data>2026-07-03</Data><Numero>SYN-COMP</Numero>
+                  <ImportoTotaleDocumento>124.00</ImportoTotaleDocumento>
+                  <ScontoMaggiorazione><Tipo>SC</Tipo><Importo>5.00</Importo></ScontoMaggiorazione>
+                  <DatiRitenuta><TipoRitenuta>RT01</TipoRitenuta><ImportoRitenuta>20.00</ImportoRitenuta></DatiRitenuta>
+                  <DatiBollo><BolloVirtuale>SI</BolloVirtuale><ImportoBollo>2.00</ImportoBollo></DatiBollo>
+                  <DatiCassaPrevidenziale><TipoCassa>TC01</TipoCassa><AlCassa>4.00</AlCassa><ImportoContributoCassa>2.00</ImportoContributoCassa></DatiCassaPrevidenziale>
+                </DatiGeneraliDocumento></DatiGenerali>
+                <DatiBeniServizi>
+                  <DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>Servizio</Descrizione>
+                    <Quantita>1.00</Quantita><PrezzoUnitario>100.00</PrezzoUnitario>
+                    <ScontoMaggiorazione><Tipo>SC</Tipo><Percentuale>10.00</Percentuale></ScontoMaggiorazione>
+                    <PrezzoTotale>100.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA>
+                    <TipoCessionePrestazione>AC</TipoCessionePrestazione><RiferimentoAmministrazione>RIF-1</RiferimentoAmministrazione>
+                  </DettaglioLinee>
+                  <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta><SpeseAccessorie>0.00</SpeseAccessorie><Arrotondamento>0.00</Arrotondamento></DatiRiepilogo>
+                </DatiBeniServizi>
+              </FatturaElettronicaBody>
+            </FatturaElettronica>
+            """;
+        MockMultipartFile file = new MockMultipartFile("file", "componenti.xml", "application/xml", xml.getBytes(StandardCharsets.UTF_8));
+        ImportazionePreview preview = service.analizza(file);
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> q = (java.util.Map<String, Object>) preview.campiDocumento().get("quadraturaIva");
+        assertEquals(1, ((java.util.List<?>) preview.righe().get(0).get("scontiMaggiorazioniCompleti")).size());
+        assertTrue(preview.righe().get(0).containsKey("dettaglioXmlOriginale"));
+        assertEquals("AC", preview.righe().get(0).get("tipoCessionePrestazione"));
+        assertEquals("RIF-1", preview.righe().get(0).get("riferimentoAmministrazione"));
+        assertEquals(1, ((java.util.List<?>) preview.campiDocumento().get("scontiMaggiorazioniDocumento")).size());
+        assertEquals(new java.math.BigDecimal("20.00"), q.get("ritenute"));
+        assertEquals(new java.math.BigDecimal("104.00"), q.get("nettoDaPagareStimato"));
+        assertEquals(new java.math.BigDecimal("2.00"), q.get("bolloEsplicito"));
+        assertEquals(new java.math.BigDecimal("2.00"), q.get("cassaEsplicita"));
+        assertEquals("COERENTE", q.get("statoQuadratura"));
+        assertTrue(q.get("formulaTotale").toString().contains("DatiRitenuta"));
+        assertEquals(true, ((java.util.Map<?, ?>)((java.util.List<?>)q.get("righeConTipoCessionePrestazione")).get(0)).get("inclusaNelCalcolo"));
     }
 
     @Test
