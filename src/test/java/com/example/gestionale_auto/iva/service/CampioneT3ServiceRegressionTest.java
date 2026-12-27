@@ -83,6 +83,7 @@ class CampioneT3ServiceRegressionTest {
         vehicle.setTarga("AA123AA");vehicle.setDataAcquisto(LocalDate.of(2026,7,1));vehicle.setStato(Auto.StatoAuto.Disponibile);
         AutoRepository autos=mock(AutoRepository.class);
         when(autos.findByTargaIgnoreCase("AA123AA")).thenReturn(Optional.of(vehicle));
+        when(autos.findById(77L)).thenReturn(Optional.of(vehicle));
         Movimento cost=new Movimento(77L,"AA123AA",Movimento.TipoMovimento.Costo,"ACQUISTO","Costo veicolo",
             LocalDate.of(2026,7,1),new BigDecimal("3500.00"));
         MovimentoRepository moves=mock(MovimentoRepository.class);
