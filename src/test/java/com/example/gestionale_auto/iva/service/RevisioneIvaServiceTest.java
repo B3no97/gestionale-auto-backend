@@ -1406,8 +1406,6 @@ class RevisioneIvaServiceTest {
         assertEquals(new BigDecimal("10.40"), ((Map<?, ?>) scenarios.get("ordinario")).get("imponibileAcquistiScenario"));
     }
 
-}
-
 
     @Test
     void previewMassivaRifiutaInteroBatchSeUnSoloDocumentoNonEleggibile() throws Exception {
@@ -1476,3 +1474,5 @@ class RevisioneIvaServiceTest {
             new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L), token, "batch-stale-1")));
         verify(documents, never()).save(any());
     }
+
+}
