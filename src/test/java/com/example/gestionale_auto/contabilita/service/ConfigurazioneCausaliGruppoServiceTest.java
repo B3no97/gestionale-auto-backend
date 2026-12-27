@@ -35,7 +35,7 @@ class ConfigurazioneCausaliGruppoServiceTest {
         when(causali.findAllByTipoDocumentoAndAttivaTrueOrderByIdAsc(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO))
             .thenReturn(List.of());
 
-        var service = new ConfigurazioneCausaliGruppoService(documenti, causali, primaNota, iva, new ObjectMapper());
+        var service = new ConfigurazioneCausaliGruppoService(documenti, causali, primaNota, iva, mock(PropostaContabileService.class), new ObjectMapper());
         var gruppi = service.gruppi();
 
         assertEquals(1, gruppi.size());
@@ -64,7 +64,7 @@ class ConfigurazioneCausaliGruppoServiceTest {
         RegistrazioneIvaRepository iva = mock(RegistrazioneIvaRepository.class);
         when(iva.findAllByOrderByDataRegistrazioneDescIdDesc()).thenReturn(List.of());
 
-        var service = new ConfigurazioneCausaliGruppoService(documenti, causali, mock(PrimaNotaRepository.class), iva, new ObjectMapper());
+        var service = new ConfigurazioneCausaliGruppoService(documenti, causali, mock(PrimaNotaRepository.class), iva, mock(PropostaContabileService.class), new ObjectMapper());
         var gruppo = service.gruppi().get(0);
 
         assertEquals("DA_VERIFICARE", gruppo.direzione());
