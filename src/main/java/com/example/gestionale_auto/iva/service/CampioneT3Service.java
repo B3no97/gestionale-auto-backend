@@ -148,6 +148,7 @@ public class CampioneT3Service {
         BigDecimal margineLordoRiparazioni=BigDecimal.ZERO, margineLordoPraticheAcquisto=BigDecimal.ZERO;
         List<Map<String,Object>> dettaglioMargini=new ArrayList<>();
         int n5=0, daVerificare=0, riepiloghiLetti=0;
+        Map<String,Map<String,Object>> componentiFiscali=new LinkedHashMap<>();
         boolean quadraturaDocumenti=true;
         List<Map<String,Object>> dettaglio=new ArrayList<>();
         List<Map<String,Object>> dettaglioDocumenti=new ArrayList<>();
@@ -163,7 +164,7 @@ public class CampioneT3Service {
             BigDecimal impostaRiepiloghiAttesa=riepiloghi.stream()
                 .map(r->decimalDiretto(r,"imposta","Imposta")).filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO,BigDecimal::add);
-            boolean margineDocumentale=Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto);
+            boolean margineDocumentale=Set.of("PRATICA_ACQUISTO_PROPOSTA","RIPARAZIONE_MARGINE_PROPOSTA").contains(contesto);
             boolean quadraturaDichiarataIncoerente=dichiarata!=null&&!margineDocumentale
                 &&dichiarata.subtract(impostaRiepiloghiAttesa).abs().compareTo(new BigDecimal("0.01"))>0;
             boolean riepilogoIncerto=riepiloghiInConflitto(root)||quadraturaDichiarataIncoerente;
@@ -172,7 +173,7 @@ public class CampioneT3Service {
             if(riepiloghi.isEmpty()) {
                 BigDecimal imposta=d.getImposta()==null?BigDecimal.ZERO:d.getImposta();
                 if(imposta.compareTo(BigDecimal.ZERO)>0
-                        &&!Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto)) {
+                        &&!Set.of("PRATICA_ACQUISTO_PROPOSTA","RIPARAZIONE_MARGINE_PROPOSTA").contains(contesto)) {
                     ivaDaVerificare=ivaDaVerificare.add(imposta);
                     riepilogoIncerto=true;
                     dettaglio.add(rigaDettaglio(id,d,0,"NON_DISPONIBILE",BigDecimal.ZERO,BigDecimal.ZERO,
@@ -195,10 +196,11 @@ public class CampioneT3Service {
                     }
                     impostaRiepiloghi=impostaRiepiloghi.add(imposta);
                     String proposta=riepilogoIncerto?"DA_VERIFICARE":propostaRiepilogo(d,root,natura,aliquota,contesto);
+                    accumulaComponenteFiscale(componentiFiscali,natura,aliquota,valoreDiretto(r,"esigibilitaIva","EsigibilitaIVA"),imponibile,imposta,proposta);
                     switch(proposta) {
                         case "SOSPESO" -> { ivaSospesa=ivaSospesa.add(imposta); if(normalizzaNatura(natura).startsWith("N5"))documentoN5=true; }
                         case "ORDINARIO" -> ivaOrdinaria=ivaOrdinaria.add(imposta);
-                        case "MARGINE_LORDO" -> { /* componente economica separata, non credito IVA */ }
+                        case "MARGINE_LORDO_PROPOSTO" -> { /* proposta economica condizionata, non credito IVA */ }
                         default -> { ivaDaVerificare=ivaDaVerificare.add(imposta); riepilogoIncerto=true; }
                     }
                     dettaglio.add(rigaDettaglio(id,d,numeroRiga,Objects.toString(natura,"NON_ESPOSTA"),
@@ -219,7 +221,7 @@ public class CampioneT3Service {
             if(richiedeVerifica(d,root)||riepilogoIncerto||tipoNonDirezionale||"ALTRO".equals(contesto))daVerificare++;
             if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO)acquisti=acquisti.add(totale);
             else if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA)vendite=vendite.add(totale);
-            if("RIPARAZIONE_MARGINE".equals(contesto)) {
+            if("RIPARAZIONE_MARGINE_PROPOSTA".equals(contesto)) {
                 BigDecimal margine=dichiarata!=null&&dichiarata.signum()!=0?dichiarata:dettaglio.stream()
                     .filter(row -> Objects.equals(row.get("documentoId"),id))
                     .map(row -> parseDecimal(Objects.toString(row.get("imposta"),"")))
@@ -227,9 +229,11 @@ public class CampioneT3Service {
                 margineLordoRiparazioni=margineLordoRiparazioni.add(margine);
                 if(margine.compareTo(BigDecimal.ZERO)>0) dettaglioMargini.add(Map.of("documentoId",id,
                     "numeroDocumento",Objects.toString(d.getNumeroDocumento(),""),"componente","RIPARAZIONE",
-                    "importo",margine,"concorreTotaleIva",false,"fonte","IMPOSTA_DOCUMENTO_O_RIEPILOGO_CANONICO"));
+                    "importo",margine,"concorreTotaleIva",false,"stato","MARGINE_LORDO_PROPOSTO",
+                    "regimeVeicolo","NON_CLASSIFICATO_DA_CONFERMARE","condizione","Confermare identità veicolo e regime IVA prima di qualsiasi trattamento fiscale",
+                    "fonte","IMPOSTA_DOCUMENTO_O_RIEPILOGO_CANONICO"));
             }
-            if("PRATICA_ACQUISTO".equals(contesto)) {
+            if("PRATICA_ACQUISTO_PROPOSTA".equals(contesto)) {
                 BigDecimal margine=dichiarata!=null&&dichiarata.signum()!=0?dichiarata:dettaglio.stream()
                     .filter(row -> Objects.equals(row.get("documentoId"),id))
                     .map(row -> parseDecimal(Objects.toString(row.get("imposta"),"")))
@@ -237,7 +241,9 @@ public class CampioneT3Service {
                 margineLordoPraticheAcquisto=margineLordoPraticheAcquisto.add(margine);
                 if(margine.compareTo(BigDecimal.ZERO)>0) dettaglioMargini.add(Map.of("documentoId",id,
                     "numeroDocumento",Objects.toString(d.getNumeroDocumento(),""),"componente","PRATICA_ACQUISTO",
-                    "importo",margine,"concorreTotaleIva",false,"fonte","IMPOSTA_DOCUMENTO_O_RIEPILOGO_CANONICO"));
+                    "importo",margine,"concorreTotaleIva",false,"stato","MARGINE_LORDO_PROPOSTO",
+                    "regimeVeicolo","NON_CLASSIFICATO_DA_CONFERMARE","condizione","Confermare intestatario M&C, veicolo univoco e regime IVA prima di qualsiasi trattamento fiscale",
+                    "fonte","IMPOSTA_DOCUMENTO_O_RIEPILOGO_CANONICO"));
             }
             dettaglioDocumenti.add(Map.ofEntries(
                 Map.entry("documentoId",id),Map.entry("numeroDocumento",Objects.toString(d.getNumeroDocumento(),"")),
@@ -268,19 +274,42 @@ public class CampioneT3Service {
             Map.entry("margineLordoRiparazioniStimato",margineLordoRiparazioni.setScale(2,RoundingMode.HALF_UP)),
             Map.entry("margineLordoPraticheAcquistoStimato",margineLordoPraticheAcquisto.setScale(2,RoundingMode.HALF_UP)),
             Map.entry("margineLordoComponentiStimato",margineLordoComponenti),
+            Map.entry("margineLordoProposto",margineLordoComponenti),Map.entry("statoMargine","MARGINE_LORDO_PROPOSTO"),
+            Map.entry("condizioneMargine","Conferma manuale del veicolo, intestatario e regime IVA: il regime non è classificato né confermato da questa anteprima."),
             Map.entry("dettaglioMargini",dettaglioMargini),
             Map.entry("creditoOrdinarioStimato",ordinaria),Map.entry("creditoSospesoStimato",sospesa),
             Map.entry("ivaDaVerificareStimata",verificare),Map.entry("totaleIvaRiconciliato",totaleIva),
             Map.entry("impostaDichiarataDocumenti",impostaDichiarataDocumenti.setScale(2,RoundingMode.HALF_UP)),
             Map.entry("impostaDichiarataIvaRiconciliata",impostaDichiarataIvaRiconciliata.setScale(2,RoundingMode.HALF_UP)),
             Map.entry("differenzaQuadraturaCampione",differenza),Map.entry("quadraturaCampione",quadraturaCampione),
-            Map.entry("dettaglioIva",dettaglio),Map.entry("dettaglioDocumenti",dettaglioDocumenti),
-            Map.entry("riepiloghiIvaCanonici",riepiloghiLetti),Map.entry("righeDettaglioRiepiloghi",dettaglio.stream().filter(row -> ((Number)row.get("riga")).intValue()>0).count()),
+            Map.entry("dettaglioIva",new ArrayList<>(componentiFiscali.values())),Map.entry("dettaglioDocumenti",dettaglioDocumenti),
+            Map.entry("riepiloghiDocumento",riepiloghiLetti),Map.entry("riepiloghiIvaCanonici",componentiFiscali.size()),
+            Map.entry("componentiFiscali",new ArrayList<>(componentiFiscali.values())),
+            Map.entry("dettaglioRiepiloghiDocumento",dettaglio),
+            Map.entry("righeDettaglioRiepiloghi",dettaglio.stream().filter(row -> ((Number)row.get("riga")).intValue()>0).count()),
             Map.entry("conteggiDettaglioCoerenti",dettaglio.size()==riepiloghiLetti),Map.entry("classificazioneDisgiunta",true),Map.entry("statoStima","STIMA_PROPOSTA_NON_CONFERMATA"),
             Map.entry("documentiN5",n5),Map.entry("documentiDaVerificare",daVerificare),
             Map.entry("riepiloghiIvaAnalizzati",riepiloghiLetti),Map.entry("natura","STIMA_PROPOSTA_NON_CONFERMATA"),
             Map.entry("applicato",false),Map.entry("nessunaRegistrazione",true),
             Map.entry("nessunaValidazioneFiscale",true),Map.entry("nessunaLiquidazione",true));
+    }
+
+    private void accumulaComponenteFiscale(Map<String,Map<String,Object>> componenti,String natura,
+            BigDecimal aliquota,String esigibilita,BigDecimal imponibile,BigDecimal imposta,String proposta) {
+        String chiave=normalizzaNatura(natura)+"|"+decimalKey(aliquota)+"|"+normalizzaNatura(esigibilita);
+        Map<String,Object> componente=componenti.computeIfAbsent(chiave,k->{
+            Map<String,Object> row=new LinkedHashMap<>();
+            row.put("chiave",k);row.put("natura",Objects.toString(natura,"NON_ESPOSTA"));
+            row.put("aliquota",Objects.toString(aliquota,"NON_DISPONIBILE"));
+            row.put("esigibilita",Objects.toString(esigibilita,"NON_ESPOSTA"));
+            row.put("imponibile",BigDecimal.ZERO);row.put("imposta",BigDecimal.ZERO);
+            row.put("documenti",0);row.put("proposta",proposta);row.put("etichetta","STIMA_PROPOSTA_NON_CONFERMATA");
+            return row;
+        });
+        componente.put("imponibile",((BigDecimal)componente.get("imponibile")).add(Objects.requireNonNullElse(imponibile,BigDecimal.ZERO)));
+        componente.put("imposta",((BigDecimal)componente.get("imposta")).add(Objects.requireNonNullElse(imposta,BigDecimal.ZERO)));
+        componente.put("documenti",((Integer)componente.get("documenti"))+1);
+        if(!Objects.equals(componente.get("proposta"),proposta))componente.put("proposta","DA_VERIFICARE");
     }
 
     private Map<String,Object> rigaDettaglio(Long id,DocumentoAmministrativo d,int numeroRiga,String natura,
@@ -298,7 +327,7 @@ public class CampioneT3Service {
         String n=normalizzaNatura(natura);
         if(n.startsWith("N5"))return "SOSPESO";
         if(Set.of("PRATICA_VENDITA","CARBURANTE").contains(contesto))return "SOSPESO";
-        if(Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto))return "MARGINE_LORDO";
+        if(Set.of("PRATICA_ACQUISTO_PROPOSTA","RIPARAZIONE_MARGINE_PROPOSTA").contains(contesto))return "MARGINE_LORDO_PROPOSTO";
         if(!n.isBlank())return "DA_VERIFICARE";
         return "ORDINARIO_EVIDENZIATO".equals(contesto)
             &&aliquota!=null&&aliquota.compareTo(BigDecimal.ZERO)>0?"ORDINARIO":"DA_VERIFICARE";
@@ -330,14 +359,14 @@ public class CampioneT3Service {
         if(economica.conflitto())return "DA_VERIFICARE";
         String categoria=economica.categoria();
         if("CARBURANTE".equals(categoria)&&"ACQUISTO".equals(direzione))return "CARBURANTE";
+        boolean targaVinPresente=(targa!=null&&!targa.isBlank())||(vin!=null&&!vin.isBlank());
         if("PRATICHE_TRASFERIMENTO".equals(categoria)) {
-            if("ACQUISTO".equals(direzione)&&veicoloUnivoco&&veicoloInStock)return "PRATICA_ACQUISTO";
-            // La pratica di vendita è sospesa, non genera credito: ruolo e descrizione
-            // economica sono sufficienti anche se il collegamento al veicolo manca.
+            if("ACQUISTO".equals(direzione)&&veicoloUnivoco&&veicoloInStock&&targaVinPresente)return "PRATICA_ACQUISTO_PROPOSTA";
             if("VENDITA".equals(direzione))return "PRATICA_VENDITA";
+            return "ALTRO";
         }
-        if("RICAMBI_RIPARAZIONI".equals(categoria)&&"ACQUISTO".equals(direzione)&&veicoloInStock)
-            return "RIPARAZIONE_MARGINE";
+        if("RICAMBI_RIPARAZIONI".equals(categoria)&&"ACQUISTO".equals(direzione)
+                &&veicoloUnivoco&&veicoloInStock&&targaVinPresente)return "RIPARAZIONE_MARGINE_PROPOSTA";
         if("ACQUISTO".equals(direzione)&&Set.of("STAMPANTE","COMMERCIALISTA","PUBBLICITA_SUBITO",
                 "PASTO","SPESE_ACCESSORIE").contains(categoria))return "ORDINARIO_EVIDENZIATO";
         return "ALTRO";
@@ -612,13 +641,26 @@ public class CampioneT3Service {
         if(mcCedente&&mcCessionario)return "DA_CONFERMARE";
         if(mcCedente)return "VENDITA";
         if(mcCessionario)return "ACQUISTO";
-        // La direzione tipizzata del documento prevale sul testo libero del fornitore:
-        // una fattura di acquisto può contenere "vendita" nella descrizione del cedente.
+        String intestatario=primo(root,"intestatario","intestatarioVeicolo","proprietario","proprietarioVeicolo",
+            "denominazioneIntestatario","soggettoIntestatario","clienteIntestatario");
+        if(intestatario!=null&&!intestatario.isBlank())
+            return corrispondeMcDenominazione(intestatario)?"ACQUISTO":"VENDITA";
+        if(d.getAnagrafica()!=null&&d.getAnagrafica().getRuolo()!=null) {
+            switch(d.getAnagrafica().getRuolo()) {
+                case CLIENTE -> { return "VENDITA"; }
+                case FORNITORE -> { return "ACQUISTO"; }
+                case ENTRAMBI, ALTRO -> { return "DA_CONFERMARE"; }
+            }
+        }
         if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
                 ||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO)return "ACQUISTO";
         if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA
                 ||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA)return "VENDITA";
         return "DA_CONFERMARE";
+    }
+    private boolean corrispondeMcDenominazione(String value) {
+        String denominazione=normalizza(value);
+        return denominazione.contains("MCAUTO")||denominazione.contains("MCAUTOSNC");
     }
     private boolean corrispondeMc(JsonNode soggetto) {
         if(soggetto==null||soggetto.isMissingNode())return false;
@@ -626,7 +668,7 @@ public class CampioneT3Service {
         String cf=normalizza(primo(soggetto,"codiceFiscale","CodiceFiscale"));
         String denominazione=normalizza(primo(soggetto,"denominazione","Denominazione"));
         return "02774460204".equals(piva)||"02774460204".equals(cf)
-            ||denominazione.contains("MCAUTO")||denominazione.contains("MCAUTOSNC");
+            ||corrispondeMcDenominazione(denominazione);
     }
     private String normalizza(String value) {
         return value==null?"":java.text.Normalizer.normalize(value.toUpperCase(Locale.ROOT),
