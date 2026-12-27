@@ -1239,7 +1239,7 @@ public class RevisioneIvaService {
     private Map<String, Object> elaboraRianalisiSnapshot(LocalDate dal, LocalDate al, boolean persisti) {
         validaPeriodo(dal, al);
         int analizzati = 0, corretti = 0, invariati = 0, nonRianalizzabili = 0;
-        int snapshotParserObsoleti = 0, differenzeReali = 0, rumoreTecnico = 0, hashDaAggiornare = 0;
+        int snapshotParserObsoleti = 0, versioniAggiornate = 0, differenzeReali = 0, rumoreTecnico = 0, hashDaAggiornare = 0;
         Map<String, BigDecimal> primaImponibili = new TreeMap<>(), primaImposte = new TreeMap<>();
         Map<String, Integer> primaConteggi = new TreeMap<>();
         Map<String, BigDecimal> dopoImponibili = new TreeMap<>(), dopoImposte = new TreeMap<>();
@@ -1254,6 +1254,10 @@ public class RevisioneIvaService {
                 ObjectNode root = snapshot(documento.getDatiEstratti());
                 JsonNode fieldsNode = root.path("campiDocumento");
                 if (!(fieldsNode instanceof ObjectNode fields)) { nonRianalizzabili++; continue; }
+                boolean parserVersionChanged = fields.path("versioneParserIva").asInt(0) < 3;
+                boolean snapshotVersionChanged = root.path("rianalisiSnapshotVersione").asInt(0) < 3;
+                boolean versionChanged = parserVersionChanged || snapshotVersionChanged;
+                if (versionChanged) snapshotParserObsoleti++;
 
                 JsonNode beni = fields.path("datiBeniServiziCompleti");
                 JsonNode sourceSummaries = beni.path("DatiRiepilogo");
@@ -1292,10 +1296,6 @@ public class RevisioneIvaService {
                 if (valuesChanged) differenzeReali++;
 
                 Map<String, Object> quadratura = quadraturaSnapshot(fields, recovered, normalizedLines);
-                boolean parserVersionChanged = fields.path("versioneParserIva").asInt(0) < 3;
-                boolean snapshotVersionChanged = root.path("rianalisiSnapshotVersione").asInt(0) < 3;
-                boolean versionChanged = parserVersionChanged || snapshotVersionChanged;
-                if (versionChanged) snapshotParserObsoleti++;
                 boolean qChanged = !quadraturaSnapshotUguale(fields.path("quadraturaIva"), quadratura);
                 String hashRiepiloghi = hashRiepiloghiIva(recovered);
                 boolean hashChanged = !hashRiepiloghi.equals(fields.path("hashRiepiloghiIva").asText(""))
@@ -1315,6 +1315,7 @@ public class RevisioneIvaService {
                         root.put("rianalisiSnapshotIl", Instant.now().toString());
                         documento.setDatiEstratti(serializza(root));
                         documenti.save(documento);
+                        if (versionChanged) versioniAggiornate++;
                     }
                     corretti++;
                 } else invariati++;
@@ -1343,8 +1344,9 @@ public class RevisioneIvaService {
         esito.put("modalita", persisti ? "ESECUZIONE" : "ANTEPRIMA_NON_MUTANTE");
         esito.put("modifichePersistite", persisti && corretti > 0);
         esito.put("parserVersioneRichiesta", 3);
-        esito.put("stale", persisti ? 0 : snapshotParserObsoleti);
+        esito.put("stale", persisti ? Math.max(0, snapshotParserObsoleti - versioniAggiornate) : snapshotParserObsoleti);
         esito.put("snapshotParserObsoleti", snapshotParserObsoleti);
+        esito.put("versioniAggiornate", versioniAggiornate);
         esito.put("differenzeReali", differenzeReali);
         esito.put("rumoreTecnicoOrdinamentoFormatoDefault", rumoreTecnico);
         esito.put("hashMancantiODiversi", hashDaAggiornare);
