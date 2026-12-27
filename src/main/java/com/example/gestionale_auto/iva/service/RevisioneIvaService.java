@@ -128,16 +128,18 @@ public class RevisioneIvaService {
         long nonCoerenti = items.stream().filter(x -> "NON_COHERENTE".equals(x.get("statoQuadratura"))).count();
         long stale = items.stream().filter(x -> "STALE".equals(x.get("statoQuadratura"))).count();
         long nonRianalizzabili = items.stream().filter(x -> "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
-        long differenze = items.stream().filter(x -> ((Number)x.getOrDefault("differenzaConteggioDettaglioRiepilogo", 0)).intValue() != 0
-            || Boolean.TRUE.equals(x.get("differenzeAnalitichePresenti"))
-            || "NON_COHERENTE".equals(x.get("statoQuadratura"))
+        // Le righe di dettaglio e i riepiloghi IVA non hanno cardinalità 1:1.
+        // Avvisi analitici e differenze reali sono contatori distinti.
+        long differenze = items.stream().filter(x -> "NON_COHERENTE".equals(x.get("statoQuadratura"))
             || "STALE".equals(x.get("statoQuadratura"))
             || "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
+        long avvisiAnalitici = items.stream().filter(x -> Boolean.TRUE.equals(x.get("avvisiAnaliticiPresenti"))).count();
         boolean conteggiQuadraturaCoerenti = items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili;
         long documentiCoerenti = Math.max(0, items.size() - differenze);
         result.put("documentiElaborati", items.size());
         result.put("documentiCoerenti", documentiCoerenti);
         result.put("documentiConAnomalie", differenze);
+        result.put("documentiConAvvisiAnalitici", avvisiAnalitici);
         result.put("conteggiQuadraturaCoerenti", conteggiQuadraturaCoerenti);
         Map<String,Object> auditQuadratura = new LinkedHashMap<>();
         auditQuadratura.put("totale", items.size());
@@ -149,6 +151,7 @@ public class RevisioneIvaService {
         auditQuadratura.put("stale", stale);
         auditQuadratura.put("nonRianalizzabili", nonRianalizzabili);
         auditQuadratura.put("documentiConAnomalie", differenze);
+        auditQuadratura.put("documentiConAvvisiAnalitici", avvisiAnalitici);
         auditQuadratura.put("statiQuadraturaSommabili", conteggiQuadraturaCoerenti);
         auditQuadratura.put("rianalisiCompletataNonEquivaleAQuadratura", true);
         result.put("quadraturaDocumenti", auditQuadratura);
@@ -1647,11 +1650,43 @@ public class RevisioneIvaService {
             BigDecimal deltaWithout = detail.subtract(summary);
             BigDecimal deltaWith = detail.add(extra).subtract(summary);
             boolean expenseIncluded = deltaWithout.abs().compareTo(tolerance) <= 0;
-            boolean groupOk = expenseIncluded || deltaWith.abs().compareTo(tolerance) <= 0;
+            boolean expenseAddedToSummary = !expenseIncluded && extra.signum() != 0
+                && deltaWith.abs().compareTo(tolerance) <= 0;
+            boolean groupOk = expenseIncluded || expenseAddedToSummary;
             BigDecimal delta = expenseIncluded ? deltaWithout : deltaWith;
-            groups.add(Map.of("chiave", key, "dettaglioLinee", detail, "speseAccessorie", extra,
-                "speseAccessorieGiaIncluseNelleRighe", expenseIncluded,
-                "imponibileRiepilogo", summary, "differenza", delta, "coerente", groupOk));
+            List<Map<String,Object>> detailEvidence = new ArrayList<>();
+            for (JsonNode line : lines) {
+                String lineKey = chiaveIvaSnapshot(line.path("aliquotaIva").asText(null), line.path("natura").asText(null));
+                if (!key.equals(lineKey)) continue;
+                Map<String,Object> evidence = new LinkedHashMap<>();
+                evidence.put("numeroLinea", line.path("numero").asText(null));
+                evidence.put("prezzoTotale", dec(line.path("prezzoTotale")));
+                evidence.put("scontiMaggiorazioni", line.path("scontiMaggiorazioni").isMissingNode()
+                    ? null : line.path("scontiMaggiorazioni").deepCopy());
+                detailEvidence.add(evidence);
+            }
+            List<Map<String,Object>> summaryEvidence = new ArrayList<>();
+            for (JsonNode row : summaries) {
+                String rowKey = chiaveIvaSnapshot(row.path("aliquotaIva").asText(null), row.path("natura").asText(null));
+                if (!key.equals(rowKey)) continue;
+                Map<String,Object> evidence = new LinkedHashMap<>();
+                evidence.put("speseAccessorie", dec(row.path("speseAccessorie")));
+                evidence.put("arrotondamento", dec(row.path("arrotondamento")));
+                summaryEvidence.add(evidence);
+            }
+            Map<String,Object> group = new LinkedHashMap<>();
+            group.put("chiave", key);
+            group.put("dettaglioLinee", detail);
+            group.put("speseAccessorie", extra);
+            group.put("speseAccessorieGiaIncluseNelleRighe", expenseIncluded);
+            group.put("speseAccessorieAggiunteAlRiepilogo", expenseAddedToSummary);
+            group.put("imponibileRiepilogo", summary);
+            group.put("differenzaPrimaDelleSpeseAccessorie", deltaWithout);
+            group.put("differenza", delta);
+            group.put("coerente", groupOk);
+            group.put("dettaglioLineeComponenti", detailEvidence);
+            group.put("componentiRiepilogo", summaryEvidence);
+            groups.add(group);
             if (!groupOk) linesOk = false;
         }
         JsonNode general = fields.path("datiGeneraliCompleti").path("DatiGeneraliDocumento");
@@ -1697,6 +1732,10 @@ public class RevisioneIvaService {
         result.put("statoQuadratura", linesOk && totalOk ? "COERENTE" : "NON_COHERENTE");
         result.put("statoRianalisi", linesComplete ? "ANALIZZABILE" : "NON_RIANALIZZABILE");
         result.put("tolleranzaDocumentata", "0,02 EUR assoluti per gruppo IVA e totale documento.");
+        JsonNode generalDiscounts = general.path("ScontoMaggiorazione");
+        result.put("scontiMaggiorazioniDocumento", generalDiscounts.isMissingNode()
+            ? List.of() : generalDiscounts.deepCopy());
+        result.put("componentiRiepilogo", summaries.deepCopy());
         result.put("anomalie", anomalies);
         result.put("motivo", anomalies.isEmpty() ? "Quadratura XML coerente entro 0,02 EUR." : String.join(" ", anomalies));
         return result;
@@ -1962,8 +2001,8 @@ public class RevisioneIvaService {
         result.put("totaleDichiarato", q.path("totaleDichiarato"));
         result.put("tolleranzaQuadratura", q.path("tolleranzaDocumentata"));
         result.put("anomalieQuadratura", q.path("anomalie"));
-        result.put("differenzeAnalitichePresenti", !q.path("coerente").asBoolean(false)
-            || (q.path("anomalie").isArray() && !q.path("anomalie").isEmpty()));
+        result.put("differenzeAnalitichePresenti", !q.path("coerente").asBoolean(false));
+        result.put("avvisiAnaliticiPresenti", q.path("anomalie").isArray() && !q.path("anomalie").isEmpty());
         result.put("conteggioRiepiloghiIva", summaryCount);
         result.put("ammessaAlMargineDocumentata", root.path("prevalidazioneMargineN5").path("ammessaAlMargine").asBoolean(
             root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false)));

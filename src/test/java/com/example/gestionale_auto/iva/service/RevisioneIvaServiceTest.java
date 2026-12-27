@@ -183,6 +183,36 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void riconosceSpeseAccessorieDiRiepilogoComeComponenteEsplicitaDelDeltaAnalitico() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode fields = mapper.createObjectNode();
+        fields.putObject("datiGeneraliCompleti").putObject("DatiGeneraliDocumento")
+            .put("ImportoTotaleDocumento", "1332.24");
+        ArrayNode summaries = mapper.createArrayNode();
+        summaries.addObject().put("aliquotaIva", "22.00").put("imponibile", "1092.00")
+            .put("imposta", "240.24").put("speseAccessorie", "42.00");
+        ArrayNode lines = mapper.createArrayNode();
+        lines.addObject().put("numero", "1").put("aliquotaIva", "22.00")
+            .put("prezzoTotale", "1050.00");
+        RevisioneIvaService service = service(mock(DocumentoAmministrativoRepository.class),
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        java.lang.reflect.Method method = RevisioneIvaService.class.getDeclaredMethod(
+            "quadraturaSnapshot", JsonNode.class, JsonNode.class, JsonNode.class);
+        method.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        Map<String,Object> result = (Map<String,Object>) method.invoke(service, fields, summaries, lines);
+        @SuppressWarnings("unchecked")
+        List<Map<String,Object>> groups = (List<Map<String,Object>>) result.get("gruppi");
+        Map<String,Object> group = groups.get(0);
+        assertEquals(new BigDecimal("1050.00"), group.get("dettaglioLinee"));
+        assertEquals(new BigDecimal("42.00"), group.get("speseAccessorie"));
+        assertEquals(new BigDecimal("-42.00"), group.get("differenzaPrimaDelleSpeseAccessorie"));
+        assertEquals(new BigDecimal("0.00"), group.get("differenza"));
+        assertEquals(Boolean.TRUE, group.get("speseAccessorieAggiunteAlRiepilogo"));
+        assertEquals(Boolean.TRUE, group.get("coerente"));
+    }
+
+    @Test
     void bloccaRevisioneVenditaSenzaControparte() {
         DocumentoAmministrativo d = document();
         d.setAnagrafica(null);
