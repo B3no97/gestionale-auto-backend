@@ -217,7 +217,7 @@ class IvaCollaudoTestE2EIntegrationTest {
             operazioniService.storna(accessoria.id(), "TEST storno operazione duplicata").stato());
 
         RegistroIvaRiepilogoResponse registro = registroService.registro(DAL, AL);
-        assertEquals(new BigDecimal("400.00"), registro.baseAcquistiNonMargine());
+        assertEquals(new BigDecimal("400.00"), registro.baseDocumentiAcquistoNonMargine());
         assertEquals(new BigDecimal("88.00"), registro.impostaAcquisti());
         assertEquals(new BigDecimal("74.80"), registro.impostaDetraibile());
         assertEquals(6, registro.righe().size());
