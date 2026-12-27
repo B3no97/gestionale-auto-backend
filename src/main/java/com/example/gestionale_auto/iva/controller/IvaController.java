@@ -48,6 +48,20 @@ public class IvaController {
         return registrazioneService.valida(id, request.motivo());
     }
 
+    @PostMapping("/registrazioni/{id}/annulla")
+    @PreAuthorize("hasRole('USER')")
+    public RegistrazioneIvaResponse annullaRegistrazione(
+            @PathVariable Long id, @Valid @RequestBody MotivoIvaRequest request) {
+        return registrazioneService.annulla(id, request.motivo());
+    }
+
+    @PostMapping("/registrazioni/{id}/storna")
+    @PreAuthorize("hasRole('USER')")
+    public RegistrazioneIvaResponse stornaRegistrazione(
+            @PathVariable Long id, @Valid @RequestBody MotivoIvaRequest request) {
+        return registrazioneService.storna(id, request.motivo());
+    }
+
     @PostMapping("/registrazioni/{id}/riapri")
     public RegistrazioneIvaResponse riapriRegistrazione(
             @PathVariable Long id,

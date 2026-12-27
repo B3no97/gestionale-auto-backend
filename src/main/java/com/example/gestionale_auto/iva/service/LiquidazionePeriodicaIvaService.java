@@ -134,6 +134,8 @@ public class LiquidazionePeriodicaIvaService {
                 dal, al, pagina.nextPageable());
         }
         for (RegistrazioneIva registrazione : registrazioni.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(dal, al)) {
+            if (registrazione.getStato() == StatoRegistrazioneIva.ANNULLATA
+                    || registrazione.getStato() == StatoRegistrazioneIva.STORNATA) continue;
             if (registrazione.getDocumento() == null || registrazione.getDocumento().getDatiEstratti() == null) continue;
             try {
                 JsonNode snapshot = objectMapper.readTree(registrazione.getDocumento().getDatiEstratti());
@@ -202,8 +204,10 @@ public class LiquidazionePeriodicaIvaService {
 
     private void verificaRegistrazioniIncomplete(LocalDate dal, LocalDate al) {
         boolean incomplete = registrazioni.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(dal, al)
-            .stream().anyMatch(r -> r.getStato() == StatoRegistrazioneIva.DA_VERIFICARE
-                || r.getDirezione() == RegistrazioneIva.Direzione.DA_VERIFICARE);
+            .stream().anyMatch(r -> r.getStato() != StatoRegistrazioneIva.ANNULLATA
+                && r.getStato() != StatoRegistrazioneIva.STORNATA
+                && (r.getStato() == StatoRegistrazioneIva.DA_VERIFICARE
+                    || r.getDirezione() == RegistrazioneIva.Direzione.DA_VERIFICARE));
         if (incomplete) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Nel periodo ci sono registrazioni IVA o direzioni ancora da verificare.");

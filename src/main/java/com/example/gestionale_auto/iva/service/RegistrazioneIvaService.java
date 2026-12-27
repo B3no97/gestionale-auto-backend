@@ -19,6 +19,14 @@ import com.example.gestionale_auto.iva.model.RegistrazioneIva;
 import com.example.gestionale_auto.iva.model.RigaRegistrazioneIva;
 import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
+import com.example.gestionale_auto.iva.repository.OperazioneMargineIvaRepository;
+import com.example.gestionale_auto.iva.repository.MovimentoF24Repository;
+import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
+import com.example.gestionale_auto.iva.model.StatoLiquidazioneMargineGlobale;
+import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
+import com.example.gestionale_auto.contabilita.model.StatoPrimaNota;
+import com.example.gestionale_auto.iva.model.StatoOperazioneMargineIva;
+import com.example.gestionale_auto.iva.model.StatoMovimentoF24;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,6 +50,10 @@ public class RegistrazioneIvaService {
     private final ObjectMapper objectMapper;
     private final EventoRegistrazioneIvaRepository eventi;
     private final LiquidazionePeriodicaIvaRepository liquidazioniPeriodiche;
+    private final OperazioneMargineIvaRepository operazioniMargine;
+    private final MovimentoF24Repository movimentiF24;
+    private final PrimaNotaRepository primeNote;
+    private final LiquidazioneMargineGlobaleRepository liquidazioniMargine;
 
     @Transactional(readOnly = true)
     public List<RegistrazioneIvaResponse> elenco() {
@@ -354,6 +366,93 @@ public class RegistrazioneIvaService {
         return risposta(salvata);
     }
 
+    @Transactional
+    public RegistrazioneIvaResponse annulla(Long id, String motivo) {
+        validaMotivoAzione(motivo);
+        RegistrazioneIva registrazione = registrazioni.findByIdForUpdate(id)
+            .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
+        if (registrazione.getStato() == StatoRegistrazioneIva.ANNULLATA
+                && eventi.findAllByRegistrazioneIdOrderByCreatoIlDesc(id).stream()
+                    .anyMatch(e -> e.getTipo() == EventoRegistrazioneIva.Tipo.ANNULLAMENTO
+                        && motivo.trim().equals(e.getMotivo()))) return risposta(registrazione);
+        if (registrazione.getStato() != StatoRegistrazioneIva.DA_VERIFICARE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Annullamento logico consentito solo per registrazioni DA_VERIFICARE. Per una registrazione VALIDATA usare Storna.");
+        }
+        verificaBlocchiAzione(registrazione);
+        String prima = serializza(registrazione);
+        registrazione.setStato(StatoRegistrazioneIva.ANNULLATA);
+        RegistrazioneIva salvata = registrazioni.save(registrazione);
+        registraEvento(salvata, EventoRegistrazioneIva.Tipo.ANNULLAMENTO, motivo.trim(), prima, serializza(salvata));
+        return risposta(salvata);
+    }
+
+    @Transactional
+    public RegistrazioneIvaResponse storna(Long id, String motivo) {
+        validaMotivoAzione(motivo);
+        RegistrazioneIva registrazione = registrazioni.findByIdForUpdate(id)
+            .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
+        if (registrazione.getStato() == StatoRegistrazioneIva.STORNATA
+                && eventi.findAllByRegistrazioneIdOrderByCreatoIlDesc(id).stream()
+                    .anyMatch(e -> e.getTipo() == EventoRegistrazioneIva.Tipo.STORNO
+                        && motivo.trim().equals(e.getMotivo()))) return risposta(registrazione);
+        if (registrazione.getStato() != StatoRegistrazioneIva.VALIDATA
+                && registrazione.getStato() != StatoRegistrazioneIva.CONTABILIZZATA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Storno consentito solo per registrazioni VALIDATA o CONTABILIZZATA.");
+        }
+        if (registrazione.getStato() == StatoRegistrazioneIva.CONTABILIZZATA) {
+            var primaNota = primeNote.findFirstByDocumentoIdAndStornoDiIsNullOrderByIdDesc(
+                registrazione.getDocumento().getId());
+            if (primaNota.isEmpty() || primaNota.get().getStato() != StatoPrimaNota.STORNATA) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Registrazione CONTABILIZZATA: prima stornare la prima nota collegata. Lo storno IVA è consentito solo dopo la scrittura inversa.");
+            }
+        }
+        verificaBlocchiAzione(registrazione);
+        String prima = serializza(registrazione);
+        registrazione.setStato(StatoRegistrazioneIva.STORNATA);
+        RegistrazioneIva salvata = registrazioni.save(registrazione);
+        registraEvento(salvata, EventoRegistrazioneIva.Tipo.STORNO, motivo.trim(), prima, serializza(salvata));
+        return risposta(salvata);
+    }
+
+    private void validaMotivoAzione(String motivo) {
+        if (motivo == null || motivo.isBlank() || motivo.trim().length() > 1000)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Il motivo è obbligatorio e deve contenere al massimo 1000 caratteri.");
+    }
+
+    private void verificaBlocchiAzione(RegistrazioneIva registrazione) {
+        java.time.LocalDate data = registrazione.getDataRegistrazione();
+        verificaPeriodoNonChiuso(data);
+        Long documentoId = registrazione.getDocumento().getId();
+        if (primeNote.existsByDocumentoIdAndStatoIn(documentoId,
+                Set.of(StatoPrimaNota.BOZZA, StatoPrimaNota.CONTABILIZZATA))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Operazione bloccata: esiste una prima nota attiva o contabilizzata collegata al documento.");
+        }
+        if (operazioniMargine.existsByDocumentoIdAndStatoNot(documentoId, StatoOperazioneMargineIva.STORNATA)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Operazione bloccata: esiste un'operazione del margine collegata non ancora stornata.");
+        }
+        if (data != null && liquidazioniMargine.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+                StatoLiquidazioneMargineGlobale.CONFERMATA, data, data)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Operazione bloccata: la chiusura del margine del periodo è già confermata.");
+        }
+        if (data != null) {
+            java.time.LocalDate inizioPeriodoF24 = java.time.LocalDate.of(data.getYear(),
+                ((data.getMonthValue() - 1) / 3) * 3 + 1, 1);
+            java.time.LocalDate finePeriodoF24 = inizioPeriodoF24.plusMonths(3).minusDays(1);
+            if (movimentiF24.existsByDataPagamentoBetweenAndStatoNot(
+                    inizioPeriodoF24, finePeriodoF24, StatoMovimentoF24.ANNULLATO)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Operazione bloccata: il trimestre contiene movimenti F24 attivi; riconciliare o annullare prima i collegamenti.");
+            }
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<EventoRegistrazioneIvaResponse> eventi(Long id) {
         if (!registrazioni.existsById(id)) throw new NotFoundException("Registrazione IVA non trovata: " + id);
@@ -390,6 +489,7 @@ public class RegistrazioneIvaService {
     private String serializza(RegistrazioneIva registrazione) {
         try {
             var snapshot = new java.util.LinkedHashMap<String, Object>();
+            snapshot.put("documentoId", registrazione.getDocumento() == null ? null : registrazione.getDocumento().getId());
             snapshot.put("dataRegistrazione", registrazione.getDataRegistrazione());
             snapshot.put("direzione", registrazione.getDirezione());
             snapshot.put("stato", registrazione.getStato());

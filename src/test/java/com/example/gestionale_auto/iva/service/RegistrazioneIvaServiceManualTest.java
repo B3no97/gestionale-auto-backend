@@ -11,6 +11,10 @@ import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
 import com.example.gestionale_auto.iva.repository.EventoRegistrazioneIvaRepository;
 import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
+import com.example.gestionale_auto.iva.repository.OperazioneMargineIvaRepository;
+import com.example.gestionale_auto.iva.repository.MovimentoF24Repository;
+import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
+import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -31,6 +35,10 @@ class RegistrazioneIvaServiceManualTest {
         var registrations = mock(RegistrazioneIvaRepository.class);
         var events = mock(EventoRegistrazioneIvaRepository.class);
         var periods = mock(LiquidazionePeriodicaIvaRepository.class);
+        var margin = mock(OperazioneMargineIvaRepository.class);
+        var f24 = mock(MovimentoF24Repository.class);
+        var journal = mock(PrimaNotaRepository.class);
+        var marginLiquidations = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo doc = new DocumentoAmministrativo();
         doc.setId(54L);
         doc.setTipo(DocumentoAmministrativo.Tipo.NOTA_CREDITO);
@@ -42,7 +50,7 @@ class RegistrazioneIvaServiceManualTest {
             eq(StatoLiquidazionePeriodicaIva.CONFERMATA), any(), any())).thenReturn(false);
         when(registrations.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        var service = new RegistrazioneIvaService(documents, registrations, new ObjectMapper(), events, periods);
+        var service = new RegistrazioneIvaService(documents, registrations, new ObjectMapper(), events, periods, margin, f24, journal, marginLiquidations);
         var request = new CreaRegistrazioneIvaManualeRequest(LocalDate.of(2026, 12, 1),
             RegistrazioneIva.Direzione.ACQUISTO, "TD04", List.of(
                 new RigaRegistrazioneIvaRequest(null, 1, new BigDecimal("22.00"), null,
@@ -71,6 +79,10 @@ class RegistrazioneIvaServiceManualTest {
         var registrations = mock(RegistrazioneIvaRepository.class);
         var events = mock(EventoRegistrazioneIvaRepository.class);
         var periods = mock(LiquidazionePeriodicaIvaRepository.class);
+        var margin = mock(OperazioneMargineIvaRepository.class);
+        var f24 = mock(MovimentoF24Repository.class);
+        var journal = mock(PrimaNotaRepository.class);
+        var marginLiquidations = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo doc = new DocumentoAmministrativo();
         doc.setDatiEstratti("""
             {"origineRiepiloghiIva":"INSERIMENTO_MANUALE",
@@ -84,7 +96,7 @@ class RegistrazioneIvaServiceManualTest {
         registration.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
         when(registrations.findById(99L)).thenReturn(Optional.of(registration));
 
-        var service = new RegistrazioneIvaService(documents, registrations, new ObjectMapper(), events, periods);
+        var service = new RegistrazioneIvaService(documents, registrations, new ObjectMapper(), events, periods, margin, f24, journal, marginLiquidations);
 
         assertThrows(ResponseStatusException.class, () -> service.valida(99L, "Test"));
         verify(registrations, never()).save(any());
@@ -96,6 +108,10 @@ class RegistrazioneIvaServiceManualTest {
         var registrations = mock(RegistrazioneIvaRepository.class);
         var events = mock(EventoRegistrazioneIvaRepository.class);
         var periods = mock(LiquidazionePeriodicaIvaRepository.class);
+        var margin = mock(OperazioneMargineIvaRepository.class);
+        var f24 = mock(MovimentoF24Repository.class);
+        var journal = mock(PrimaNotaRepository.class);
+        var marginLiquidations = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo doc = new DocumentoAmministrativo();
         doc.setId(54L);
         doc.setTipo(DocumentoAmministrativo.Tipo.NOTA_CREDITO);
@@ -105,7 +121,7 @@ class RegistrazioneIvaServiceManualTest {
         when(periods.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
             eq(StatoLiquidazionePeriodicaIva.CONFERMATA), any(), any())).thenReturn(false);
 
-        var service = new RegistrazioneIvaService(documents, registrations, new ObjectMapper(), events, periods);
+        var service = new RegistrazioneIvaService(documents, registrations, new ObjectMapper(), events, periods, margin, f24, journal, marginLiquidations);
         var request = new CreaRegistrazioneIvaManualeRequest(LocalDate.of(2026, 12, 1),
             RegistrazioneIva.Direzione.ACQUISTO, "TD04", List.of(
                 new RigaRegistrazioneIvaRequest(null, 1, new BigDecimal("22.00"), null,

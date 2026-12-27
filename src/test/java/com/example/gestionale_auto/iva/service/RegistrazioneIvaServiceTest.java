@@ -11,6 +11,10 @@ import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
 import com.example.gestionale_auto.iva.model.StatoLiquidazionePeriodicaIva;
 import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
+import com.example.gestionale_auto.iva.repository.OperazioneMargineIvaRepository;
+import com.example.gestionale_auto.iva.repository.MovimentoF24Repository;
+import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
+import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +34,10 @@ class RegistrazioneIvaServiceTest {
     private RegistrazioneIvaRepository registrazioni;
     private EventoRegistrazioneIvaRepository eventi;
     private LiquidazionePeriodicaIvaRepository liquidazioniPeriodiche;
+    private OperazioneMargineIvaRepository operazioniMargine;
+    private MovimentoF24Repository movimentiF24;
+    private PrimaNotaRepository primeNote;
+    private LiquidazioneMargineGlobaleRepository liquidazioniMargine;
     private RegistrazioneIvaService service;
 
     @BeforeEach
@@ -38,7 +46,62 @@ class RegistrazioneIvaServiceTest {
         registrazioni = mock(RegistrazioneIvaRepository.class);
         eventi = mock(EventoRegistrazioneIvaRepository.class);
         liquidazioniPeriodiche = mock(LiquidazionePeriodicaIvaRepository.class);
-        service = new RegistrazioneIvaService(documenti, registrazioni, new ObjectMapper(), eventi, liquidazioniPeriodiche);
+        operazioniMargine = mock(OperazioneMargineIvaRepository.class);
+        movimentiF24 = mock(MovimentoF24Repository.class);
+        primeNote = mock(PrimaNotaRepository.class);
+        liquidazioniMargine = mock(LiquidazioneMargineGlobaleRepository.class);
+        service = new RegistrazioneIvaService(documenti, registrazioni, new ObjectMapper(), eventi,
+            liquidazioniPeriodiche, operazioniMargine, movimentiF24, primeNote, liquidazioniMargine);
+    }
+
+    @Test
+    void annullaRegistrazioneDaVerificareConservandoAuditEStatoLogico() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(501L);
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setId(50L);
+        registrazione.setDocumento(documento);
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 11, 12));
+        registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
+        when(registrazioni.findByIdForUpdate(50L)).thenReturn(Optional.of(registrazione));
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken("operatore-test", "n/a", java.util.List.of()));
+        try {
+            var response = service.annulla(50L, "Registrazione duplicata non validata");
+            assertEquals(StatoRegistrazioneIva.ANNULLATA, response.stato());
+            org.mockito.ArgumentCaptor<com.example.gestionale_auto.iva.model.EventoRegistrazioneIva> captor =
+                org.mockito.ArgumentCaptor.forClass(com.example.gestionale_auto.iva.model.EventoRegistrazioneIva.class);
+            verify(eventi).save(captor.capture());
+            assertEquals(com.example.gestionale_auto.iva.model.EventoRegistrazioneIva.Tipo.ANNULLAMENTO, captor.getValue().getTipo());
+            assertEquals("operatore-test", captor.getValue().getUtente());
+            assertTrue(captor.getValue().getDatiPrecedenti().contains("DA_VERIFICARE"));
+            assertTrue(captor.getValue().getDatiSuccessivi().contains("ANNULLATA"));
+        } finally { SecurityContextHolder.clearContext(); }
+    }
+
+    @Test
+    void annullamentoRichiedeMotivoPrimaDiLeggereLaRegistrazione() {
+        assertThrows(ResponseStatusException.class, () -> service.annulla(50L, "  "));
+        verify(registrazioni, never()).findById(any());
+        verify(registrazioni, never()).save(any());
+    }
+
+    @Test
+    void annullamentoBloccatoDaLiquidazioneConfermata() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(502L);
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setId(51L);
+        registrazione.setDocumento(documento);
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 11, 12));
+        registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
+        when(registrazioni.findByIdForUpdate(51L)).thenReturn(Optional.of(registrazione));
+        when(liquidazioniPeriodiche.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+            StatoLiquidazionePeriodicaIva.CONFERMATA, registrazione.getDataRegistrazione(), registrazione.getDataRegistrazione()))
+            .thenReturn(true);
+        assertThrows(ResponseStatusException.class, () -> service.annulla(51L, "Test blocco"));
+        verify(registrazioni, never()).save(any());
     }
 
     @Test

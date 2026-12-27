@@ -15,4 +15,6 @@ public interface MovimentoF24Repository extends JpaRepository<MovimentoF24, Long
 
     List<MovimentoF24> findAllByDataPagamentoBetweenOrderByDataPagamentoAscIdAsc(
         LocalDate dal, LocalDate al);
+
+    boolean existsByDataPagamentoBetweenAndStatoNot(LocalDate dal, LocalDate al, StatoMovimentoF24 stato);
 }
