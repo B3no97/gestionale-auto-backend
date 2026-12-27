@@ -127,6 +127,36 @@ class ArchiviazioneDocumentiH2IntegrationTest {
   assertEquals(2, importazioni.findAllBySha256(xmlHash).size());
  }
 
+
+ @Test
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ void segnalaAnagraficheUsateEOgniPossibileOrfanaSenzaCancellarle() {
+  AnagraficaAmministrativa anagrafica = new AnagraficaAmministrativa();
+  anagrafica.setDenominazione("Controparte H2");
+  anagrafica.setRuolo(AnagraficaAmministrativa.Ruolo.FORNITORE);
+  anagrafica = anagrafiche.saveAndFlush(anagrafica);
+  java.util.ArrayList<Long> ids = new java.util.ArrayList<>();
+  for (int i = 1; i <= 2; i++) {
+   DocumentoAmministrativo d = new DocumentoAmministrativo();
+   d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+   d.setStato(DocumentoAmministrativo.Stato.REGISTRATO);
+   d.setNumeroDocumento("ANAG-" + i); d.setDataDocumento(LocalDate.of(2026, 6, i));
+   d.setTotale(new BigDecimal("100.00")); d.setValuta("EUR"); d.setAnagrafica(anagrafica);
+   d.setDatiEstratti("{}"); d = documenti.saveAndFlush(d);
+   ImportazioneDocumentale q = new ImportazioneDocumentale();
+   q.setNomeOriginale("anag-" + i + ".xml"); q.setTipoContenuto("application/xml");
+   q.setDimensioneBytes(100); q.setSha256(String.format("%064x", 800 + i));
+   q.setStato(ImportazioneDocumentale.Stato.REGISTRATA); q.setDocumentoId(d.getId());
+   importazioni.saveAndFlush(q); ids.add(d.getId());
+  }
+  var uno = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(List.of(ids.get(0)), null));
+  assertEquals("UTILIZZATA_DA_ALTRI_DOCUMENTI", uno.anagrafiche().get(0).esito());
+  assertEquals(1, uno.anagrafiche().get(0).documentiAttiviFuoriSelezione());
+  var tutti = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(ids, null));
+  assertEquals("POSSIBILE_ORFANA_NON_VERIFICATA_ALTRI_COLLEGAMENTI", tutti.anagrafiche().get(0).esito());
+  assertTrue(anagrafiche.existsById(anagrafica.getId()));
+ }
+
  @Test
  @Transactional(propagation = Propagation.NOT_SUPPORTED)
  void anteprimaDistingueEsattamente50ImportatiDaTreManualiEUnTestArchiviato() {
