@@ -107,10 +107,11 @@ public class ApprovazioneAggregataIvaService {
                 new ResponseStatusException(HttpStatus.CONFLICT, "Documento rimosso durante l'approvazione.")));
         }
         // Ricalcolo dopo i lock: nessuna approvazione su dati modificati tra preflight e scrittura.
-        if (!hashCorrente.equals(hashPerimetro(dal, al, locked.stream()
-                .sorted(Comparator.comparing(DocumentoAmministrativo::getDataDocumento)
-                    .thenComparing(DocumentoAmministrativo::getId)).toList()))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Snapshot modificato durante l'approvazione.");
+        List<DocumentoAmministrativo> dopoLock = documentiInclusi(dal, al);
+        List<Long> idsDopoLock = dopoLock.stream().map(DocumentoAmministrativo::getId).toList();
+        if (!idsDopoLock.equals(richiesti) || !hashCorrente.equals(hashPerimetro(dal, al, dopoLock))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Snapshot o insieme documenti modificato durante l'approvazione.");
         }
         for (DocumentoAmministrativo d : locked) {
             ObjectNode root = snapshot(d);
