@@ -1756,6 +1756,13 @@ public class RevisioneIvaService {
             || tipo == DocumentoAmministrativo.Tipo.NOTA_DEBITO;
     }
 
+    private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d) {
+        List<com.example.gestionale_auto.model.Auto> autos = autoRepository.findAll();
+        Set<Long> autoIds = autos.stream().map(com.example.gestionale_auto.model.Auto::getId)
+            .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        return anteprimaDocumento(d, autos, autoIds);
+    }
+
     private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d, List<com.example.gestionale_auto.model.Auto> autos, Set<Long> autoIds) {
         boolean snapshotAssente = d.getDatiEstratti() == null || d.getDatiEstratti().isBlank();
         ObjectNode root = snapshotAssente ? mapper.createObjectNode() : snapshot(d.getDatiEstratti());
@@ -1905,7 +1912,7 @@ public class RevisioneIvaService {
         String vehicleId = prevalidation.path("veicoloId").asText("");
         Long vehicle = null;
         try { if (!vehicleId.isBlank()) vehicle = Long.valueOf(vehicleId); } catch (NumberFormatException ignored) { }
-        boolean vehicleExists = vehicle != null && autoRepository.existsById(vehicle);
+        boolean vehicleExists = vehicle != null && autoIds.contains(vehicle);
         String tipoXml = root.path("campiDocumento").path("tipoDocumento").asText(
             root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText("")));
         boolean periodClosed = documento.getDataDocumento() != null
