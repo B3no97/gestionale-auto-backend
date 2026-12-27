@@ -13,7 +13,10 @@ import java.util.List;
 
 @Entity
 @Table(name = "iva_registrazioni", schema = "gestionale_auto",
-       uniqueConstraints = @UniqueConstraint(name = "uk_iva_registrazione_documento", columnNames = "documento_id"),
+       uniqueConstraints = {
+           @UniqueConstraint(name = "uk_iva_registrazione_documento", columnNames = "documento_id"),
+           @UniqueConstraint(name = "uk_iva_reg_protocollo", columnNames = {"registro_protocollo", "anno_protocollo", "numero_protocollo"})
+       },
        indexes = {
            @Index(name = "idx_iva_registrazione_data", columnList = "data_registrazione"),
            @Index(name = "idx_iva_registrazione_stato", columnList = "stato")
