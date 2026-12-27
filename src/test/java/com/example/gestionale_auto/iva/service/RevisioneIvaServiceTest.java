@@ -620,8 +620,13 @@ class RevisioneIvaServiceTest {
         periodoAperto(vatPeriods, marginPeriods);
         when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Map<String, Object> result = service(documents, vatPeriods, marginPeriods)
-            .confermaMassiva(new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        RevisioneIvaService service = service(documents, vatPeriods, marginPeriods);
+        Map<String, Object> preview = service.anteprimaConfermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        assertEquals(1, preview.get("documentiEleggibili"));
+        String token = (String) preview.get("previewToken");
+        Map<String, Object> result = service.confermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L), token, "test-operazione-41"));
 
         assertEquals(1, result.get("confermatiStaging"));
         JsonNode saved = new ObjectMapper().readTree(d.getDatiEstratti());
@@ -629,11 +634,12 @@ class RevisioneIvaServiceTest {
         assertEquals("REGIME_MARGINE", row.path("trattamento").asText());
         assertEquals("VENDITA_VEICOLO_MARGINE", row.path("classificazione").asText());
 
-        Map<String, Object> retry = service(documents, vatPeriods, marginPeriods)
-            .confermaMassiva(new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        Map<String, Object> retry = service.confermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L), token, "test-operazione-41"));
         assertEquals(0, retry.get("confermatiStaging"));
-        assertEquals("GIA_CONFERMATO", ((Map<?, ?>) ((List<?>) retry.get("elementi")).get(0)).get("esito"));
-        assertEquals(1, saved.path("auditRevisioneIva").size());
+        assertEquals(true, retry.get("idempotente"));
+        assertEquals("test-operazione-41", saved.path("revisioneIva").path("operazioneId").asText());
+        assertEquals(2, saved.path("auditRevisioneIva").size());
     }
 
     @Test
@@ -645,9 +651,12 @@ class RevisioneIvaServiceTest {
             {"campiDocumento":{"direzioneSuggerita":"VENDITA","veicoloId":"41","aliquotaMargine":"22"},
              "riepiloghiIva":[{"aliquotaIva":"22","natura":null,"imponibile":"100","imposta":"22","esigibilitaIva":"I"}]}
             """));
-        Map<String, Object> result = service(documents,
-            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class))
-            .confermaMassiva(new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        Map<String, Object> preview = service.anteprimaConfermaMassiva(
+            new RevisioneIvaMassivaRequest(DAL, AL, List.of(41L)));
+        Map<String, Object> result = service.confermaMassiva(new RevisioneIvaMassivaRequest(
+            DAL, AL, List.of(41L), (String) preview.get("previewToken"), "test-operazione-blocked"));
         assertEquals(0, result.get("confermatiStaging"));
         assertEquals(1, result.get("bloccati"));
         verify(documents, never()).save(any());
