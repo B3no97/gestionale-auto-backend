@@ -129,17 +129,19 @@ public class RevisioneIvaService {
         long stale = items.stream().filter(x -> "STALE".equals(x.get("statoQuadratura"))).count();
         long nonRianalizzabili = items.stream().filter(x -> "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
         // Le righe di dettaglio e i riepiloghi IVA non hanno cardinalità 1:1.
-        // Avvisi analitici e differenze reali sono contatori distinti.
-        long differenze = items.stream().filter(x -> "NON_COHERENTE".equals(x.get("statoQuadratura"))
-            || "STALE".equals(x.get("statoQuadratura"))
-            || "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
+        // Differenze di quadratura, avvisi analitici e snapshot obsoleti sono metriche distinte.
         long avvisiAnalitici = items.stream().filter(x -> Boolean.TRUE.equals(x.get("avvisiAnaliticiPresenti"))).count();
         boolean conteggiQuadraturaCoerenti = items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili;
-        long documentiCoerenti = Math.max(0, items.size() - differenze);
+        long documentiCoerenti = coerenti;
+        long documentiDaRianalizzare = stale + nonRianalizzabili;
         result.put("documentiElaborati", items.size());
         result.put("documentiCoerenti", documentiCoerenti);
-        result.put("documentiConAnomalie", differenze);
+        result.put("documentiConAnomalie", nonCoerenti);
+        result.put("differenzeReali", nonCoerenti);
         result.put("documentiConAvvisiAnalitici", avvisiAnalitici);
+        result.put("snapshotObsoleti", stale);
+        result.put("nonRianalizzabili", nonRianalizzabili);
+        result.put("documentiDaRianalizzare", documentiDaRianalizzare);
         result.put("conteggiQuadraturaCoerenti", conteggiQuadraturaCoerenti);
         Map<String,Object> auditQuadratura = new LinkedHashMap<>();
         auditQuadratura.put("totale", items.size());
@@ -148,12 +150,17 @@ public class RevisioneIvaService {
         auditQuadratura.put("daConfermare", result.get("daConfermare"));
         auditQuadratura.put("coerenti", documentiCoerenti);
         auditQuadratura.put("nonCoerenti", nonCoerenti);
+        auditQuadratura.put("differenzeReali", nonCoerenti);
         auditQuadratura.put("stale", stale);
+        auditQuadratura.put("snapshotObsoleti", stale);
         auditQuadratura.put("nonRianalizzabili", nonRianalizzabili);
-        auditQuadratura.put("documentiConAnomalie", differenze);
+        auditQuadratura.put("documentiDaRianalizzare", documentiDaRianalizzare);
+        auditQuadratura.put("documentiConAnomalie", nonCoerenti);
         auditQuadratura.put("documentiConAvvisiAnalitici", avvisiAnalitici);
+        auditQuadratura.put("rumoreTecnico", null);
         auditQuadratura.put("statiQuadraturaSommabili", conteggiQuadraturaCoerenti);
         auditQuadratura.put("rianalisiCompletataNonEquivaleAQuadratura", true);
+        auditQuadratura.put("notaMetriche", "Anomalie/differenzeReali contano solo quadrature non coerenti; avvisi analitici sono informativi; snapshotObsoleti e nonRianalizzabili richiedono rianalisi. Il rumore tecnico è misurato soltanto dall'endpoint di rianalisi snapshot.");
         result.put("quadraturaDocumenti", auditQuadratura);
         result.put("nota", "Revisione isolata: i dati non sono registrazioni IVA e non alimentano registri o liquidazioni persistenti.");
         return result;
