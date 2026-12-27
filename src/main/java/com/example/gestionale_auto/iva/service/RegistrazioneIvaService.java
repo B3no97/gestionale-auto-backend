@@ -59,6 +59,9 @@ public class RegistrazioneIvaService {
     @Autowired
     private ProtocolloIvaService protocolli;
 
+    @Autowired
+    private ApprovazioneAggregataIvaService approvazioneAggregataIvaService;
+
     @Transactional(readOnly = true)
     public List<RegistrazioneIvaResponse> elenco() {
         return registrazioni.findAllByOrderByDataRegistrazioneDescIdDesc().stream()
@@ -285,7 +288,8 @@ public class RegistrazioneIvaService {
                 JsonNode documentSnapshot = objectMapper.readTree(registrazione.getDocumento().getDatiEstratti());
                 boolean hasVatRows = documentSnapshot.path("riepiloghiIva").isArray()
                     || documentSnapshot.path("riepiloghiIvaManuali").isArray();
-                boolean aggregateApproved = documentSnapshot.path("liquidazioneAggregataApprovata").asBoolean(false);
+                boolean aggregateApproved = hasVatRows && approvazioneAggregataIvaService != null
+                    && approvazioneAggregataIvaService.documentoApprovato(registrazione.getDocumento());
                 if (hasVatRows && !aggregateApproved) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Registrazione non validabile: prima serve l'approvazione esplicita dell'anteprima IVA trimestrale aggregata. Nessun dato viene alimentato alla liquidazione.");
