@@ -289,7 +289,7 @@ class ImportazioneDocumentoServiceTest {
 
         assertEquals(5, preview.riepiloghiIva().size());
         assertEquals(5, preview.righe().size());
-        assertEquals(3, preview.campiDocumento().get("versioneParserIva"));
+        assertEquals(4, preview.campiDocumento().get("versioneParserIva"));
         assertEquals(true, q.get("coerente"));
         assertEquals(true, q.get("coerenteRigheRiepiloghi"));
         assertEquals(true, q.get("coerenteTotaleDocumento"));
