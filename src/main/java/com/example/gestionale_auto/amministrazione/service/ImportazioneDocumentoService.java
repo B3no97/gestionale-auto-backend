@@ -561,7 +561,6 @@ public class ImportazioneDocumentoService {
             cassa = cassa.add(amount);
             cassaPerGruppo.merge(key, amount, BigDecimal::add);
         }
-        if (!cassaCompleta) righeCoerenti = false;
         Set<String> chiavi = new LinkedHashSet<>();
         chiavi.addAll(imponibiliRighe.keySet());
         chiavi.addAll(imponibiliRiepiloghi.keySet());
@@ -664,7 +663,9 @@ public class ImportazioneDocumentoService {
         result.put("arrotondamentoRiepiloghi", arrotondamenti);
         result.put("speseAccessorieRiepiloghi", speseAccessorie);
         result.put("bolloEsplicito", bollo);
-        result.put("cassaEsplicita", cassa);\n        result.put("componentiCassaPrevidenziale", componentiCassa);\n        result.put("cassaPrevidenzialeAttribuzioneCompleta", cassaCompleta);
+        result.put("cassaEsplicita", cassa);
+        result.put("componentiCassaPrevidenziale", componentiCassa);
+        result.put("cassaPrevidenzialeAttribuzioneCompleta", cassaCompleta);
         result.put("ritenutePresenti", ritenutePresenti);
         result.put("ritenute", ritenute);
         result.put("nettoDaPagareStimato", nettoDaPagare);
