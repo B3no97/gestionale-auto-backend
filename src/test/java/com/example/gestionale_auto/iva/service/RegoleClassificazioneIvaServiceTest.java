@@ -24,7 +24,15 @@ class RegoleClassificazioneIvaServiceTest {
     private RegolaClassificazioneIvaRequest request() {
         return new RegolaClassificazioneIvaRequest("Spese officina", "01234567890", "ACQUISTO",
             "TD01", "N4", new BigDecimal("22.000"), "manutenzione", null,
-            "ESENTE", "SPESA_INDETRAIBILE", BigDecimal.ZERO, 10, null, null);
+            "ORDINARIO", "SPESA_INDETRAIBILE", BigDecimal.ZERO, 10, null, null);
+    }
+
+    @Test void rifiutaTrattamentoEClassificazioneIncoerenti() {
+        var invalid = new RegolaClassificazioneIvaRequest("Regola incoerente", null, "ACQUISTO",
+            "TD01", "N4", new BigDecimal("22"), null, null, "ESENTE", "SPESA_DETRAIBILE",
+            new BigDecimal("100"), 10, null, null);
+        assertThrows(ResponseStatusException.class, () -> service.crea(invalid));
+        verify(rules, never()).save(any());
     }
 
     @Test void nuovaRegolaNasceSempreBozzaENonAttiva() {
