@@ -25,6 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
@@ -383,6 +385,93 @@ public class RevisioneIvaService {
         return Map.of("documentoId", documentoId, "prevalidata", true,
             "veicoloId", request.veicoloId(), "aliquotaMargine", request.aliquotaMargine(),
             "nota", "Prevalidazione N5 salvata con audit; non è una conferma IVA e non alimenta registri o liquidazioni.");
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> anteprimaConfermaMassiva(RevisioneIvaMassivaRequest request) {
+        validaRichiestaMassiva(request);
+        List<DocumentoAmministrativo> selected = new ArrayList<>();
+        List<Map<String, Object>> eleggibili = new ArrayList<>();
+        List<Map<String, Object>> esclusi = new ArrayList<>();
+        Map<String, Map<String, Object>> groups = new TreeMap<>();
+        int rowsCount = 0;
+        for (Long id : request.documentoIds()) {
+            DocumentoAmministrativo d = documenti.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento #" + id + " non trovato."));
+            selected.add(d);
+            if (d.getDataDocumento().isBefore(request.dal()) || d.getDataDocumento().isAfter(request.al())) {
+                esclusi.add(Map.of("documentoId", id, "motivi", List.of("FUORI_PERIODO")));
+                continue;
+            }
+            ObjectNode root = snapshot(d.getDatiEstratti());
+            Map<String, Object> assessment = valutazioneEleggibilita(d, root, righeIvaDocumento(root), root.path("revisioneIva"));
+            if (Boolean.TRUE.equals(assessment.get("eleggibileMassiva"))
+                    && !"CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
+                eleggibili.add(Map.of("documentoId", id, "numeroDocumento", Objects.toString(d.getNumeroDocumento(), ""),
+                    "righe", righeIvaDocumento(root).size(), "esito", assessment.get("statoEleggibilita")));
+                JsonNode rows = righeIvaDocumento(root);
+                String direction = direzioneDocumento(d, root);
+                for (JsonNode row : rows) {
+                    rowsCount++;
+                    String key = direction + " | " + Objects.toString(row.path("aliquotaIva").asText(null), "—")
+                        + " | " + Objects.toString(row.path("natura").asText(null), "—")
+                        + " | REGIME_MARGINE";
+                    Map<String, Object> group = groups.computeIfAbsent(key, ignored -> {
+                        Map<String, Object> value = new LinkedHashMap<>();
+                        value.put("chiave", key); value.put("documenti", new LinkedHashSet<Long>());
+                        value.put("righe", 0); value.put("imponibile", ZERO); value.put("imposta", ZERO);
+                        return value;
+                    });
+                    @SuppressWarnings("unchecked")
+                    Set<Long> groupDocuments = (Set<Long>) group.get("documenti");
+                    groupDocuments.add(id);
+                    group.put("righe", ((Integer) group.get("righe")) + 1);
+                    group.put("imponibile", ((BigDecimal) group.get("imponibile")).add(nvl(dec(row.path("imponibile")))));
+                    group.put("imposta", ((BigDecimal) group.get("imposta")).add(nvl(dec(row.path("imposta")))));
+                }
+            } else {
+                @SuppressWarnings("unchecked")
+                List<String> reasons = (List<String>) assessment.getOrDefault("eccezioniEleggibilita", List.of("STATO_NON_ELEGGIBILE"));
+                esclusi.add(Map.of("documentoId", id, "motivi", reasons));
+            }
+        }
+        String token = tokenMassiva(request, selected);
+        List<Map<String, Object>> grouped = groups.values().stream().map(group -> {
+            Map<String, Object> value = new LinkedHashMap<>(group);
+            value.put("documenti", ((Set<?>) group.get("documenti")).size());
+            return value;
+        }).toList();
+        return Map.of("dal", request.dal(), "al", request.al(), "documentiSelezionati", selected.size(),
+            "documentiEleggibili", eleggibili.size(), "documentiEsclusi", esclusi.size(),
+            "righeEleggibili", rowsCount, "eleggibili", eleggibili, "esclusi", esclusi,
+            "gruppi", grouped, "previewToken", token, "tokenScadeConQualsiasiModifica", true,
+            "effettiPrevisti", "Solo conferma classificazione nello snapshot amministrativo; nessuna registrazione IVA validata, registro, liquidazione, F24 o prima nota.");
+    }
+
+    private void validaRichiestaMassiva(RevisioneIvaMassivaRequest request) {
+        if (request == null || request.dal() == null || request.al() == null || request.dal().isAfter(request.al())
+                || request.documentoIds() == null || request.documentoIds().isEmpty()
+                || request.documentoIds().size() > 5 || request.documentoIds().stream().anyMatch(Objects::isNull)
+                || new HashSet<>(request.documentoIds()).size() != request.documentoIds().size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "La conferma massiva accetta da 1 a 5 documenti distinti per blocco.");
+        }
+    }
+
+    private String tokenMassiva(RevisioneIvaMassivaRequest request, List<DocumentoAmministrativo> documents) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            StringBuilder snapshot = new StringBuilder(request.dal().toString()).append('|').append(request.al());
+            for (int i = 0; i < documents.size(); i++) {
+                DocumentoAmministrativo d = documents.get(i);
+                snapshot.append('|').append(request.documentoIds().get(i)).append('|')
+                    .append(d.getStato()).append('|').append(d.getDataDocumento()).append('|')
+                    .append(Objects.toString(d.getDatiEstratti(), ""));
+            }
+            return HexFormat.of().formatHex(digest.digest(snapshot.toString().getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 non disponibile", e);
+        }
     }
 
     @Transactional
