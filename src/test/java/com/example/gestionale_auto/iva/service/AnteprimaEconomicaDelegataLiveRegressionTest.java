@@ -61,8 +61,15 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
             20, "3181.68", "569.83");
         assertMoney("9456.34", totals.get("imponibileEconomicoAttribuito"));
         assertMoney("10888.43", totals.get("totaleRiepiloghiAttribuito"));
+        assertMoney("10888.43", totals.get("totaleLordoEconomicoAttribuito"));
         assertMoney("10888.43", totals.get("totaleDocumentiUnivoci"));
         assertMoney("1432.09", totals.get("impostaEconomicaAttribuita"));
+        assertEquals("Q3-DELEGATO-5", preview.get("versioneMotore"));
+        Map<String,Object> repairGroupCheck = ((List<Map<String,Object>>) preview.get("gruppi")).stream()
+            .filter(group -> "RICAMBI_RIPARAZIONI".equals(group.get("categoria"))).findFirst().orElseThrow();
+        assertMoney("2841.44", repairGroupCheck.get("imponibileXml"));
+        assertMoney("625.12", repairGroupCheck.get("impostaXml"));
+        assertMoney("3466.56", repairGroupCheck.get("totaleLordoXml"));
         Map<String,Object> repairGroup = ((List<Map<String,Object>>) preview.get("gruppi")).stream()
             .filter(group -> "RICAMBI_RIPARAZIONI".equals(group.get("categoria"))).findFirst().orElseThrow();
         assertTrue(((List<String>) repairGroup.get("fornitoriPiva")).contains(PIVA_ANONIMA));
