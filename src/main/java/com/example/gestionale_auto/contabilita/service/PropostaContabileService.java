@@ -38,6 +38,58 @@ public class PropostaContabileService {
     private final ObjectMapper objectMapper;
     private final ContabilitaService contabilita;
 
+
+    /**
+     * Simula la generazione della bozza senza salvare alcuna entità o modificare lo stato contabile.
+     * Riutilizza gli stessi controlli e le stesse fonti importo della generazione effettiva.
+     */
+    @Transactional(readOnly = true)
+    public SimulazionePropostaContabile simulaBozza(Long documentoId, Long causaleId) {
+        List<String> blocchi = new ArrayList<>();
+        BigDecimal dare = ZERO;
+        BigDecimal avere = ZERO;
+        int righe = 0;
+        try {
+            DocumentoAmministrativo documento = documenti.findById(documentoId)
+                .orElseThrow(() -> new NotFoundException("Documento amministrativo non trovato."));
+            CausaleContabile causale = causali.findById(causaleId)
+                .orElseThrow(() -> new NotFoundException("Causale contabile non trovata."));
+            if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Documento archiviato.");
+            if (!causale.isAttiva())
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Causale disattivata.");
+            if (causale.getTipoDocumento() != documento.getTipo())
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Tipo documento incompatibile con la causale.");
+            JsonNode snapshot = leggiSnapshot(documento);
+            verificaDirezioneConfermata(snapshot);
+            for (RigaCausaleContabile regola : causale.getRighe()) {
+                ContoContabile conto = regola.getConto();
+                if (!conto.isAttivo() || !conto.isMovimentabile())
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Conto " + conto.getCodice() + " non attivo o non movimentabile.");
+                anagraficaPerRiga(documento, regola);
+                for (ImportoProposto importo : risolviImporti(regola.getFonteImporto(), documento, snapshot)) {
+                    BigDecimal valore = normalizzaImporto(importo.valore(), regola.getFonteImporto());
+                    if (valore.signum() == 0) continue;
+                    righe++;
+                    if (regola.getVerso() == VersoContabile.DARE) dare = dare.add(valore);
+                    else avere = avere.add(valore);
+                }
+            }
+            if (righe < 2)
+                blocchi.add("La causale non produce almeno due righe con importo positivo.");
+            if (dare.compareTo(avere) != 0)
+                blocchi.add("Quadratura non rispettata: Dare " + dare.toPlainString() + " / Avere " + avere.toPlainString() + ".");
+        } catch (ResponseStatusException ex) {
+            blocchi.add(ex.getReason() == null ? ex.getMessage() : ex.getReason());
+        }
+        boolean quadrata = blocchi.isEmpty() && righe >= 2 && dare.compareTo(avere) == 0;
+        return new SimulazionePropostaContabile(quadrata, righe, dare, avere, blocchi);
+    }
+
+    public record SimulazionePropostaContabile(
+        boolean quadrata, int righe, BigDecimal dare, BigDecimal avere, List<String> blocchi
+    ) {}
+
     /**
      * Crea esclusivamente una BOZZA. La contabilizzazione definitiva resta un'azione esplicita.
      * Il lock sul documento e la chiave univoca di idempotenza proteggono dalle richieste concorrenti.
