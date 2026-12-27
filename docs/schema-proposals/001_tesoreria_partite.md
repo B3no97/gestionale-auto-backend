@@ -6,7 +6,7 @@
 
 - `PartitaContabile`: scadenza per singola rata/documento, controparte, tipo cliente/fornitore, importo originario e stato aperto/parziale/chiuso/annullato.
 - `MovimentoFinanziario`: incasso o pagamento registrato separatamente dalla contabilità generale, con importo, valuta, data, controparte e chiave idempotenza.
-- `AllocazionePagamento`: relazione molti-a-molti tra movimenti e partite; consente pagamenti parziali, un movimento ripartito su più fatture e più pagamenti sulla stessa fattura.
+- `AllocazionePagamento`: relazione molti-a-molti tra movimenti e partite; consente pagamenti parziali, un movimento ripartito su più fatture e più allocazioni auditabili anche verso la stessa partita.
 
 ## Invarianti applicate dal service proposto
 
