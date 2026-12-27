@@ -21,7 +21,7 @@ public class CampioneT3Controller {
     public Map<String,Object> contratto() {
         return Map.of("versioneEndpoint","2026-12-27.21","versioneContratto","2026-12-27.21",
             "anteprimaAggregata","/api/iva/campione-t3/anteprima-aggregata",
-            "periodoCanonico","2026-T3","dal","2026-07-01","al","2026-09-30",
+            "periodoCanonico","PERIODO_FISCALE_CONDIVISO","esempioPeriodo","2026-T3",
             "solaLettura",true,"nessunaValidazioneFiscale",true,"nessunaLiquidazione",true);
     }
 
