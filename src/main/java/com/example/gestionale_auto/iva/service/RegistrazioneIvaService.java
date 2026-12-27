@@ -31,6 +31,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +55,9 @@ public class RegistrazioneIvaService {
     private final MovimentoF24Repository movimentiF24;
     private final PrimaNotaRepository primeNote;
     private final LiquidazioneMargineGlobaleRepository liquidazioniMargine;
+
+    @Autowired
+    private ProtocolloIvaService protocolli;
 
     @Transactional(readOnly = true)
     public List<RegistrazioneIvaResponse> elenco() {
@@ -336,6 +340,7 @@ public class RegistrazioneIvaService {
             }
         }
         String prima = serializza(registrazione);
+        if (protocolli != null) protocolli.assegna(registrazione);
         registrazione.setStato(StatoRegistrazioneIva.VALIDATA);
         RegistrazioneIva salvata = registrazioni.save(registrazione);
         registraEvento(salvata, EventoRegistrazioneIva.Tipo.VALIDAZIONE, motivo, prima, serializza(salvata));
@@ -619,7 +624,8 @@ public class RegistrazioneIvaService {
                 r.getTrattamento(), r.getPercentualeDetraibilita()))
             .toList();
         return new RegistrazioneIvaResponse(e.getId(), d.getId(), d.getNumeroDocumento(),
-            d.getDataDocumento(), e.getDirezione(), e.getDataRegistrazione(), e.getTipoDocumentoXml(),
+            d.getDataDocumento(), e.getDirezione(), e.getDataRegistrazione(), e.getRegistroProtocollo(),
+            e.getAnnoProtocollo(), e.getNumeroProtocollo(), e.getTipoDocumentoXml(),
             e.getValuta(), e.getStato(), e.getAvvisi(), righe, e.getCreatoIl(), e.getModificatoIl());
     }
 }

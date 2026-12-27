@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.gestionale_auto.repository.AutoRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -32,6 +33,9 @@ public class OperazioniMargineIvaService {
     private final ConfigurazioneIvaRepository configurazioni;
     private final LiquidazioneMargineGlobaleRepository liquidazioni;
     private final ObjectMapper objectMapper;
+
+    @Autowired
+    private ProtocolloIvaService protocolli;
 
     @Transactional(readOnly = true)
     public List<OperazioneMargineIvaResponse> elenco() {
@@ -146,6 +150,7 @@ public class OperazioniMargineIvaService {
                 "Il metodo del veicolo non coincide con il metodo fiscale aziendale confermato.");
         }
 
+        if (protocolli != null) protocolli.assegna(operazione);
         operazione.setMetodoMargineSnapshot(regime.getMetodoMargine());
         operazione.setRiferimentoNormativo(NormativaIvaService.riferimentiOperazioneMargine(operazione.getDataOperazione()));
         operazione.setStato(StatoOperazioneMargineIva.VALIDATA);
@@ -278,7 +283,8 @@ public class OperazioniMargineIvaService {
         DocumentoAmministrativo documento = e.getDocumento();
         return new OperazioneMargineIvaResponse(e.getId(), auto.getId(), auto.getTarga(),
             auto.getMarca() + " " + auto.getModello(), documento.getId(), documento.getNumeroDocumento(),
-            documento.getDataDocumento(), e.getTipo(), e.getDataOperazione(), e.getImportoLordo(),
+            documento.getDataDocumento(), e.getTipo(), e.getDataOperazione(), e.getAnnoProtocollo(),
+            e.getNumeroProtocollo(), e.getImportoLordo(),
             e.getAliquotaIva(), e.getRiferimentoRiga(), e.getNote(), e.getStato(), e.getMetodoMargineSnapshot(),
             e.getRiferimentoNormativo(), e.getCreataDa(), e.getValidataDa(), e.getValidataIl());
     }

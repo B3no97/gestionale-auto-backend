@@ -43,6 +43,15 @@ public class RegistrazioneIva {
     @Column(name = "data_registrazione", nullable = false)
     private LocalDate dataRegistrazione;
 
+    @Column(name = "registro_protocollo", length = 12)
+    private String registroProtocollo;
+
+    @Column(name = "anno_protocollo")
+    private Integer annoProtocollo;
+
+    @Column(name = "numero_protocollo")
+    private Long numeroProtocollo;
+
     @Column(name = "tipo_documento_xml", length = 10)
     private String tipoDocumentoXml;
 

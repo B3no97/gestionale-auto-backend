@@ -18,6 +18,8 @@ public record OperazioneMargineIvaResponse(
     LocalDate dataDocumento,
     TipoOperazioneMargineIva tipo,
     LocalDate dataOperazione,
+    Integer annoProtocollo,
+    Long numeroProtocollo,
     BigDecimal importoLordo,
     BigDecimal aliquotaIva,
     String riferimentoRiga,
