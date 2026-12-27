@@ -32,11 +32,25 @@ class AnteprimaEconomicaDelegataTest {
             share("112.75",5,i),null,"CARBURANTE",null));
         rows.add(r(id,"SERVIZI_GENERALI_DA_VERIFICARE","pasto",null,"3.96",null,"PASTO",null));
 
+        // 16 riepiloghi IVA aggiuntivi sugli stessi documenti: non devono diventare 16 documenti.
+        for (int i=0;i<16;i++) {
+            AnteprimaEconomicaDelegata.Riga original = rows.get(i);
+            rows.add(new AnteprimaEconomicaDelegata.Riga(original.documentoId(), original.categoria(),
+                original.descrizione(), original.direzione(), original.natura(), BigDecimal.ZERO,
+                BigDecimal.ZERO, null, false, false, false, false, false, false, false));
+        }
         Map<String,Object> preview = AnteprimaEconomicaDelegata.genera(rows);
         assertEquals(50, ((Map<?,?>)preview.get("totali")).get("documenti"));
+        assertEquals(50, ((Map<?,?>)preview.get("totali")).get("documentiDistinti"));
+        assertEquals(66, ((Map<?,?>)preview.get("totali")).get("riepiloghiIva"));
+        assertEquals(0L, ((Map<?,?>)preview.get("totali")).get("documentiConCategorieMultiple"));
         assertEquals(Boolean.FALSE, preview.get("applicato"));
         assertEquals(Boolean.FALSE, preview.get("validazioneFiscaleEseguita"));
         assertEquals(5, ((List<?>)preview.get("campione5")).size());
+        for (Map<String,Object> sample : (List<Map<String,Object>>)preview.get("campione5")) {
+            assertNotNull(sample.get("effettoCredito"));
+            assertNotNull(sample.get("effettoMargine"));
+        }
         List<String> sampleCategories = ((List<Map<String,Object>>)preview.get("campione5")).stream()
             .map(s -> (String)s.get("categoria")).toList();
         assertEquals(List.of("VEICOLI_N5","RICAMBI_RIPARAZIONI","PRATICHE_TRASFERIMENTO",
@@ -82,6 +96,9 @@ class AnteprimaEconomicaDelegataTest {
         assertEquals("COSTO ACCESSORIO MARGINE LORDO (N1/N4 NEUTRI)", n1.get("effettoMargine"));
         assertEquals("FUORI COSTO MARGINE", n4.get("effettoMargine"));
         assertEquals(b("1327.41"),((Map<?,?>)preview.get("totali")).get("ivaXml"));
+        assertEquals(b("412.50"),((Map<?,?>)preview.get("totali")).get("creditoPotenzialeNonValidato"));
+        assertEquals(b("914.91"),((Map<?,?>)preview.get("totali")).get("creditoSospeso"));
+        assertEquals(b("0.00"),((Map<?,?>)preview.get("totali")).get("creditoConfermato"));
     }
 
     private static void assertGroup(Map<String,Map<?,?>> groups,String key,int count,String tax) {
