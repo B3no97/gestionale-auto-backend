@@ -1239,7 +1239,7 @@ public class RevisioneIvaService {
     private Map<String, Object> elaboraRianalisiSnapshot(LocalDate dal, LocalDate al, boolean persisti) {
         validaPeriodo(dal, al);
         int analizzati = 0, corretti = 0, invariati = 0, nonRianalizzabili = 0;
-        int snapshotParserObsoleti = 0, versioniAggiornate = 0, differenzeReali = 0, rumoreTecnico = 0, hashDaAggiornare = 0;
+        int snapshotParserObsoleti = 0, snapshotRianalisiObsoleti = 0, parserVersioniAggiornate = 0, versioniAggiornate = 0, differenzeReali = 0, rumoreTecnico = 0, hashDaAggiornare = 0;
         Map<String, BigDecimal> primaImponibili = new TreeMap<>(), primaImposte = new TreeMap<>();
         Map<String, Integer> primaConteggi = new TreeMap<>();
         Map<String, BigDecimal> dopoImponibili = new TreeMap<>(), dopoImposte = new TreeMap<>();
@@ -1257,7 +1257,8 @@ public class RevisioneIvaService {
                 boolean parserVersionChanged = fields.path("versioneParserIva").asInt(0) < 3;
                 boolean snapshotVersionChanged = root.path("rianalisiSnapshotVersione").asInt(0) < 3;
                 boolean versionChanged = parserVersionChanged || snapshotVersionChanged;
-                if (versionChanged) snapshotParserObsoleti++;
+                if (parserVersionChanged) snapshotParserObsoleti++;
+                if (snapshotVersionChanged) snapshotRianalisiObsoleti++;
 
                 JsonNode beni = fields.path("datiBeniServiziCompleti");
                 JsonNode sourceSummaries = beni.path("DatiRiepilogo");
@@ -1316,6 +1317,7 @@ public class RevisioneIvaService {
                         documento.setDatiEstratti(serializza(root));
                         documenti.save(documento);
                         if (versionChanged) versioniAggiornate++;
+                        if (parserVersionChanged) parserVersioniAggiornate++;
                     }
                     corretti++;
                 } else invariati++;
@@ -1344,8 +1346,9 @@ public class RevisioneIvaService {
         esito.put("modalita", persisti ? "ESECUZIONE" : "ANTEPRIMA_NON_MUTANTE");
         esito.put("modifichePersistite", persisti && corretti > 0);
         esito.put("parserVersioneRichiesta", 3);
-        esito.put("stale", persisti ? Math.max(0, snapshotParserObsoleti - versioniAggiornate) : snapshotParserObsoleti);
+        esito.put("stale", persisti ? Math.max(0, snapshotParserObsoleti - parserVersioniAggiornate) : snapshotParserObsoleti);
         esito.put("snapshotParserObsoleti", snapshotParserObsoleti);
+        esito.put("versioneRianalisiSnapshotObsoleta", snapshotRianalisiObsoleti);
         esito.put("versioniAggiornate", versioniAggiornate);
         esito.put("differenzeReali", differenzeReali);
         esito.put("rumoreTecnicoOrdinamentoFormatoDefault", rumoreTecnico);
@@ -1731,7 +1734,7 @@ public class RevisioneIvaService {
         JsonNode fields = root.path("campiDocumento");
         int parserVersion = fields.path("versioneParserIva").asInt(0);
         int snapshotVersion = root.path("rianalisiSnapshotVersione").asInt(0);
-        boolean snapshotStale = !snapshotAssente && (parserVersion < 3 || snapshotVersion < 3);
+        boolean snapshotStale = !snapshotAssente && parserVersion < 3;
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
         result.put("versioneParserSnapshot", parserVersion);
         result.put("versioneParserCorrente", 3);
@@ -1744,7 +1747,7 @@ public class RevisioneIvaService {
         String statoRianalisi = q.path("statoRianalisi").asText("");
         String qState = snapshotAssente || summaryCount == 0 || !q.has("coerente")
             || "NON_RIANALIZZABILE".equals(statoRianalisi) ? "NON_RIANALIZZABILE"
-            : snapshotStale ? "STALE"
+            : parserVersion < 3 ? "STALE"
             : q.path("coerente").asBoolean(false) ? "COERENTE" : "NON_COHERENTE";
         result.put("statoQuadratura", qState);
         result.put("conteggioRigheDettaglio", detailCount);
