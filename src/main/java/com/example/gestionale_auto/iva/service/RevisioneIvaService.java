@@ -1123,6 +1123,8 @@ public class RevisioneIvaService {
             gruppi.add(group);
         }
         Map<String, Object> result = new LinkedHashMap<>();
+        result.put("versioneEndpoint", "2026-12-27.21");
+        result.put("versioneContratto", "2026-12-27.21");
         result.put("dal", dal); result.put("al", al);
         result.put("documentiAnalizzati", documentiAnalizzati);
         result.put("totaleDocumenti", documentiAnalizzati);

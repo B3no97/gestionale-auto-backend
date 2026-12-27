@@ -38,9 +38,10 @@ class CampioneT3ServiceRegressionTest {
     @Test
     void deduplicaCopieDelleRigheXmlSenzaPerdereRigheDistinteEUsaDirezioneParti() {
         String row1="{\"NumeroLinea\":\"1\",\"Descrizione\":\"Fiat Doblò\",\"PrezzoTotale\":\"3600.00\",\"AliquotaIVA\":\"0.00\",\"Natura\":\"N5\"}";
+        String row1Variant="{\"numeroLinea\":\"1\",\"descrizione\":\"FIAT DOBLÒ\",\"prezzoTotale\":\"3600.000\",\"aliquotaIva\":\"0\",\"natura\":\"N5\"}";
         String row2="{\"NumeroLinea\":\"2\",\"Descrizione\":\"Componente aggiuntivo\",\"PrezzoTotale\":\"50.00\",\"AliquotaIVA\":\"22.00\"}";
         String snapshot="{\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DettaglioLinee\":["+row1+","+row2+"]},"
-            +"\"xmlCompleto\":{\"FatturaElettronicaBody\":{\"DatiBeniServizi\":{\"DettaglioLinee\":["+row1+","+row2+"]}}}},"
+            +"\"xmlCompleto\":{\"FatturaElettronicaBody\":{\"DatiBeniServizi\":{\"DettaglioLinee\":["+row1Variant+","+row2+"]}}}},"
             +"\"cedentePrestatore\":{\"partitaIva\":\"11111111111\",\"denominazione\":\"Fornitore Vendita Auto\"},"
             +"\"cessionarioCommittente\":{\"partitaIva\":\"02774460204\",\"denominazione\":\"M&C AUTO S.N.C.\"}}";
         DocumentoAmministrativo d=doc(1,snapshot,new BigDecimal("0.00"),new BigDecimal("3600.00"));
@@ -55,20 +56,43 @@ class CampioneT3ServiceRegressionTest {
     }
 
     @Test
-    void fixtureLiveEquivalenteSepara37CandidatiDa8SceltiERiconciliaLaStima() {
-        DocumentoAmministrativo ordinary=doc(11,"{\"riepiloghiIva\":[{\"natura\":\"N4\",\"aliquotaIva\":\"22.00\",\"imponibile\":\"1582.45\",\"imposta\":\"348.14\"}],\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DatiRiepilogo\":[{\"Natura\":\"N4\",\"AliquotaIVA\":\"22.00\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\"}]}}}",new BigDecimal("348.14"),new BigDecimal("1900.00"));
-        DocumentoAmministrativo n5=doc(12,"{\"riepiloghiIva\":[{\"natura\":\"N5.1\",\"aliquotaIva\":\"0.00\",\"imponibile\":\"325.00\",\"imposta\":\"71.74\"}]}",new BigDecimal("71.74"),new BigDecimal("3600.00"));
-        DocumentoAmministrativo unknown=doc(13,"{\"avvisi\":[\"Dati riepilogo incompleti\"]}",BigDecimal.ZERO,new BigDecimal("100.00"));
-        List<DocumentoAmministrativo> candidates=new java.util.ArrayList<>();
-        for(long id=11;id<=47;id++) {
-            DocumentoAmministrativo d=id==11?ordinary:id==12?n5:id==13?unknown:
-                doc(id,"{\"riepiloghiIva\":[{\"aliquotaIVA\":\"22.00\",\"ImponibileImporto\":\"0.00\",\"Imposta\":\"0.00\"}]}",BigDecimal.ZERO,new BigDecimal("10.00"));
-            candidates.add(d);
-        }
+    void fixtureAnonimizzataQ3DeduplicaVariantiEScomponeLeProposteSenzaApplicareFisco() {
+        DocumentoAmministrativo ordinary=doc(11,
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"1561.73\",\"imposta\":\"343.58\"}],"
+            +"\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1561.730\",\"Imposta\":\"343.580\",\"Natura\":\"NON_ESPOSTA\"}]}}}",
+            new BigDecimal("343.58"),new BigDecimal("1900.00"));
+        DocumentoAmministrativo praticaAcquisto=doc(12,
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}],"
+            +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22\",\"ImponibileImporto\":\"20.730\",\"Imposta\":\"4.560\",\"Natura\":\"NON_ESPOSTA\"}]}}",
+            new BigDecimal("4.56"),new BigDecimal("25.29"));
+        praticaAcquisto.setDescrizione("Pratica acquisto");
+        DocumentoAmministrativo praticaVendita=doc(13,
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"37.55\",\"imposta\":\"8.26\"}],"
+            +"\"snapshotAlternativo\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"37.550\",\"Imposta\":\"8.260\",\"Natura\":\"NON_ESPOSTA\"}]}}",
+            new BigDecimal("8.26"),new BigDecimal("45.81"));
+        praticaVendita.setDescrizione("Pratica vendita");
+        DocumentoAmministrativo carburante=doc(14,
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"288.55\",\"imposta\":\"63.48\"}],"
+            +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.0\",\"ImponibileImporto\":\"288.550\",\"Imposta\":\"63.480\",\"Natura\":\"NON_ESPOSTA\"}]}}",
+            new BigDecimal("63.48"),new BigDecimal("352.03"));
+        carburante.setDescrizione("Carburante");
+        DocumentoAmministrativo n5=doc(15,
+            "{\"riepiloghiIva\":[{\"natura\":\"N5.1\",\"aliquotaIva\":\"0.00\",\"imponibile\":\"3600.00\",\"imposta\":\"0.00\"}],"
+            +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"Natura\":\"N5.1\",\"AliquotaIVA\":\"0.000\",\"ImponibileImporto\":\"3600.000\",\"Imposta\":\"0.000\"}]}}",
+            new BigDecimal("0.00"),new BigDecimal("3600.00"));
+        DocumentoAmministrativo riparazione=doc(16,"{\"margineLordoRiparazione\":\"55.00\"}",
+            new BigDecimal("0.00"),new BigDecimal("55.00"));
+        riparazione.setDescrizione("Riparazione veicolo — margine lordo sintetico");
+        DocumentoAmministrativo zero1=doc(17,"{}",new BigDecimal("0.00"),new BigDecimal("0.00"));
+        DocumentoAmministrativo zero2=doc(18,"{}",new BigDecimal("0.00"),new BigDecimal("0.00"));
+
+        List<DocumentoAmministrativo> candidates=new java.util.ArrayList<>(
+            List.of(ordinary,praticaAcquisto,praticaVendita,carburante,n5,riparazione,zero1,zero2));
+        for(long id=19;id<=47;id++)candidates.add(doc(id,"{}",BigDecimal.ZERO,BigDecimal.ZERO));
         DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
         when(docs.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
             LocalDate.of(2026,7,1),LocalDate.of(2026,9,30),DocumentoAmministrativo.Stato.ARCHIVIATO)).thenReturn(candidates);
-        for(DocumentoAmministrativo d:candidates) when(docs.findById(d.getId())).thenReturn(Optional.of(d));
+        for(DocumentoAmministrativo d:candidates)when(docs.findById(d.getId())).thenReturn(Optional.of(d));
 
         Map<String,Object> preview=service(docs,mock(AutoRepository.class),mock(MovimentoRepository.class))
             .anteprimaAggregata(List.of(11L,12L,13L,14L,15L,16L,17L,18L),
@@ -76,14 +100,23 @@ class CampioneT3ServiceRegressionTest {
 
         assertEquals(37,preview.get("candidatiDisponibili"));
         assertEquals(8,preview.get("documentiSelezionati"));
+        assertEquals("2026-12-27.21",preview.get("versioneEndpoint"));
+        assertEquals("2026-12-27.21",preview.get("versioneContratto"));
         assertEquals(new BigDecimal("348.14"),preview.get("creditoOrdinarioStimato"));
         assertEquals(new BigDecimal("71.74"),preview.get("creditoSospesoStimato"));
         assertEquals(new BigDecimal("0.00"),preview.get("ivaDaVerificareStimata"));
         assertEquals(new BigDecimal("419.88"),preview.get("totaleIvaRiconciliato"));
+        assertEquals(new BigDecimal("55.00"),preview.get("margineLordoRiparazioniStimato"));
+        assertEquals(true,preview.get("quadraturaCampione"));
+        assertEquals(new BigDecimal("0.00"),preview.get("differenzaQuadraturaCampione"));
+        assertEquals(0,preview.get("documentiDaVerificare"));
+        assertEquals(5,preview.get("riepiloghiIvaAnalizzati"),"varianti XML semanticamente equivalenti vanno deduplicate");
         assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",preview.get("natura"));
         assertEquals(false,preview.get("applicato"));
         assertEquals(true,preview.get("nessunaValidazioneFiscale"));
-        assertEquals(8L,((List<?>)preview.get("dettaglioIva")).stream().map(row->((Map<?,?>)row).get("documentoId")).distinct().count());
+        assertEquals(8,((List<?>)preview.get("dettaglioDocumenti")).size());
+        assertEquals(5L,((List<?>)preview.get("dettaglioIva")).stream()
+            .map(row->((Map<?,?>)row).get("documentoId")).distinct().count());
     }
 
     @Test

@@ -68,8 +68,11 @@ public class TestDocumentCleanupService {
         List<Long> bloccati = ids.stream().filter(blocked::contains).toList();
         Map<String, Object> conteggi = new LinkedHashMap<>();
         conteggi.put("documentiTestTotali", testDocs.size());
+        conteggi.put("attivi", ids.size());
+        conteggi.put("archiviati", archivedIds.size());
+        conteggi.put("esclusi", bloccati.size());
         conteggi.put("daArchiviare", ids.size());
-        conteggi.put("giaArchiviati", testDocs.size() - ids.size());
+        conteggi.put("giaArchiviati", archivedIds.size());
         conteggi.put("eleggibili", eleggibili.size());
         conteggi.put("bloccati", bloccati.size());
         conteggi.put("registrazioniCollegate", regs.size());
@@ -80,10 +83,12 @@ public class TestDocumentCleanupService {
         conteggi.put("primeNoteCollegate", notes.size());
         conteggi.put("primeNoteAttive", notes.stream().filter(n -> n.getStato() == StatoPrimaNota.BOZZA
             || n.getStato() == StatoPrimaNota.CONTABILIZZATA).count());
-        return Map.of("conteggi", conteggi, "documentoIdsEleggibili", eleggibili,
-            "documentoIdsBloccati", bloccati, "snapshotHash", hashCleanup(testDocs),
-            "soloPrefissoTEST", true, "eliminazioneFisica", false,
-            "operazione", "ARCHIVIAZIONE_REVERSIBILE", "nessunDatoRealeIncluso", true);
+        return Map.ofEntries(
+            Map.entry("conteggi", conteggi), Map.entry("documentoIdsAttivi", ids),
+            Map.entry("documentoIdsArchiviati", archivedIds), Map.entry("documentoIdsEleggibili", eleggibili),
+            Map.entry("documentoIdsBloccati", bloccati), Map.entry("snapshotHash", hashCleanup(testDocs)),
+            Map.entry("soloPrefissoTEST", true), Map.entry("eliminazioneFisica", false),
+            Map.entry("operazione", "ARCHIVIAZIONE_REVERSIBILE"), Map.entry("nessunDatoRealeIncluso", true));
     }
 
     @Transactional

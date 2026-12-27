@@ -59,8 +59,10 @@ public class CampioneT3Service {
                 m.put("riepiloghiIva", raccogliRiepiloghi(root).size());
                 return m;
             }).toList();
-        return Map.of("dal",dal,"al",al,"documenti",rows,"totale",rows.size(),
-            "solaLettura",true,"percorso","CAMPIONE_T3","nessunaValidazioneReale",true);
+        return Map.ofEntries(Map.entry("versioneEndpoint","2026-12-27.21"),
+            Map.entry("versioneContratto","2026-12-27.21"),Map.entry("dal",dal),Map.entry("al",al),
+            Map.entry("documenti",rows),Map.entry("totale",rows.size()),Map.entry("solaLettura",true),
+            Map.entry("percorso","CAMPIONE_T3"),Map.entry("nessunaValidazioneReale",true));
     }
 
     @Transactional(readOnly = true)
@@ -138,53 +140,65 @@ public class CampioneT3Service {
             .map(DocumentoAmministrativo::getId).collect(java.util.stream.Collectors.toSet());
         if(!candidati.containsAll(ids))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Ogni ID selezionato deve appartenere ai candidati del periodo; ricaricare la selezione.");
+
         BigDecimal acquisti=BigDecimal.ZERO, vendite=BigDecimal.ZERO;
         BigDecimal ivaOrdinaria=BigDecimal.ZERO, ivaSospesa=BigDecimal.ZERO, ivaDaVerificare=BigDecimal.ZERO;
+        BigDecimal impostaDichiarataDocumenti=BigDecimal.ZERO, margineLordoRiparazioni=BigDecimal.ZERO;
         int n5=0, daVerificare=0, riepiloghiLetti=0;
+        boolean quadraturaDocumenti=true;
         List<Map<String,Object>> dettaglio=new ArrayList<>();
+        List<Map<String,Object>> dettaglioDocumenti=new ArrayList<>();
         for(Long id:ids){
             DocumentoAmministrativo d=documento(id);
             if(d.getDataDocumento()==null||d.getDataDocumento().isBefore(dal)||d.getDataDocumento().isAfter(al))
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Documento fuori dal periodo selezionato.");
             JsonNode root=snapshot(d);
             BigDecimal totale=d.getTotale()==null?BigDecimal.ZERO:d.getTotale();
+            String contesto=contestoEconomico(d,root);
             List<JsonNode> riepiloghi=raccogliRiepiloghi(root);
-            boolean riepilogoIncerto=riepiloghi.isEmpty();
+            boolean riepilogoIncerto=false;
             boolean documentoN5=false;
+            BigDecimal impostaRiepiloghi=BigDecimal.ZERO;
             if(riepiloghi.isEmpty()) {
                 BigDecimal imposta=d.getImposta()==null?BigDecimal.ZERO:d.getImposta();
-                if(contieneN5(root)){documentoN5=true;ivaSospesa=ivaSospesa.add(imposta);}
-                else {ivaDaVerificare=ivaDaVerificare.add(imposta);riepilogoIncerto=true;}
-                dettaglio.add(Map.ofEntries(Map.entry("documentoId",id),Map.entry("numeroDocumento",Objects.toString(d.getNumeroDocumento(),"")),
-                    Map.entry("riga",0),Map.entry("natura","NON_DISPONIBILE"),Map.entry("aliquota",BigDecimal.ZERO),
-                    Map.entry("imponibile",BigDecimal.ZERO),Map.entry("imposta",imposta),
-                    Map.entry("proposta",documentoN5?"SOSPESO":"DA_VERIFICARE"),
-                    Map.entry("etichetta","STIMA_PROPOSTA_NON_CONFERMATA")));
+                if(imposta.compareTo(BigDecimal.ZERO)>0) {
+                    ivaDaVerificare=ivaDaVerificare.add(imposta);
+                    riepilogoIncerto=true;
+                    dettaglio.add(rigaDettaglio(id,d,0,"NON_DISPONIBILE",BigDecimal.ZERO,BigDecimal.ZERO,
+                        imposta,"DA_VERIFICARE",contesto));
+                }
             } else {
                 riepiloghiLetti+=riepiloghi.size();
                 int numeroRiga=0;
                 for(JsonNode r:riepiloghi) {
                     numeroRiga++;
-                    BigDecimal imposta=decimal(r,"imposta","Imposta");
-                    BigDecimal aliquota=decimal(r,"aliquotaIva","AliquotaIVA","aliquota","Aliquota");
-                    BigDecimal imponibile=decimal(r,"imponibile","ImponibileImporto");
-                    String natura=primo(r,"natura","Natura");
-                    String proposta;
+                    BigDecimal imposta=decimalDiretto(r,"imposta","Imposta");
+                    BigDecimal aliquota=decimalDiretto(r,"aliquotaIva","AliquotaIVA","aliquota","Aliquota");
+                    BigDecimal imponibile=decimalDiretto(r,"imponibile","ImponibileImporto");
+                    String natura=valoreDiretto(r,"natura","Natura");
                     if(imposta==null) {
-                        riepilogoIncerto=true;proposta="DA_VERIFICARE";
-                    } else if(natura!=null&&natura.toUpperCase(Locale.ROOT).startsWith("N5")) {
-                        documentoN5=true;ivaSospesa=ivaSospesa.add(imposta);proposta="SOSPESO";
-                    } else if((natura!=null&&!natura.isBlank())||(aliquota!=null&&aliquota.compareTo(BigDecimal.ZERO)>0)) {
-                        ivaOrdinaria=ivaOrdinaria.add(imposta);proposta="ORDINARIO";
-                    } else {
-                        ivaDaVerificare=ivaDaVerificare.add(imposta);riepilogoIncerto=true;proposta="DA_VERIFICARE";
+                        riepilogoIncerto=true;
+                        dettaglio.add(rigaDettaglio(id,d,numeroRiga,Objects.toString(natura,"NON_ESPOSTA"),
+                            aliquota,imponibile,null,"DA_VERIFICARE",contesto));
+                        continue;
                     }
-                    dettaglio.add(Map.ofEntries(Map.entry("documentoId",id),Map.entry("numeroDocumento",Objects.toString(d.getNumeroDocumento(),"")),
-                        Map.entry("riga",numeroRiga),Map.entry("natura",Objects.toString(natura,"NON_ESPOSTA")),
-                        Map.entry("aliquota",Objects.toString(aliquota,"NON_DISPONIBILE")),
-                        Map.entry("imponibile",Objects.toString(imponibile,"NON_DISPONIBILE")),
-                        Map.entry("imposta",Objects.toString(imposta,"NON_DISPONIBILE")),
-                        Map.entry("proposta",proposta),Map.entry("etichetta","STIMA_PROPOSTA_NON_CONFERMATA")));
+                    impostaRiepiloghi=impostaRiepiloghi.add(imposta);
+                    String proposta=propostaRiepilogo(d,root,natura,aliquota);
+                    switch(proposta) {
+                        case "SOSPESO" -> { ivaSospesa=ivaSospesa.add(imposta); if(normalizzaNatura(natura).startsWith("N5"))documentoN5=true; }
+                        case "ORDINARIO" -> ivaOrdinaria=ivaOrdinaria.add(imposta);
+                        default -> { ivaDaVerificare=ivaDaVerificare.add(imposta); riepilogoIncerto=true; }
+                    }
+                    dettaglio.add(rigaDettaglio(id,d,numeroRiga,Objects.toString(natura,"NON_ESPOSTA"),
+                        aliquota,imponibile,imposta,proposta,contesto));
+                }
+            }
+            BigDecimal dichiarata=d.getImposta();
+            if(dichiarata!=null) {
+                impostaDichiarataDocumenti=impostaDichiarataDocumenti.add(dichiarata);
+                if(dichiarata.subtract(impostaRiepiloghi).abs().compareTo(new BigDecimal("0.01"))>0) {
+                    quadraturaDocumenti=false;
+                    riepilogoIncerto=true;
                 }
             }
             if(documentoN5)n5++;
@@ -195,20 +209,75 @@ public class CampioneT3Service {
             if(richiedeVerifica(d,root)||riepilogoIncerto||tipoNonDirezionale)daVerificare++;
             if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO)acquisti=acquisti.add(totale);
             else if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA)vendite=vendite.add(totale);
+            if("RIPARAZIONE_MARGINE".equals(contesto)) {
+                BigDecimal margine=decimal(root,"margineLordoRiparazione","margineLordoSimulato");
+                if(margine!=null)margineLordoRiparazioni=margineLordoRiparazioni.add(margine);
+            }
+            dettaglioDocumenti.add(Map.ofEntries(
+                Map.entry("documentoId",id),Map.entry("numeroDocumento",Objects.toString(d.getNumeroDocumento(),"")),
+                Map.entry("contestoEconomico",contesto),Map.entry("impostaDichiarata",Objects.toString(dichiarata,"NON_DISPONIBILE")),
+                Map.entry("impostaRiepiloghiDeduplicata",impostaRiepiloghi),
+                Map.entry("quadraturaDocumento",dichiarata==null?"NON_CALCOLABILE":
+                    (dichiarata.subtract(impostaRiepiloghi).abs().compareTo(new BigDecimal("0.01"))<=0))));
         }
         BigDecimal ordinaria=ivaOrdinaria.setScale(2,RoundingMode.HALF_UP);
         BigDecimal sospesa=ivaSospesa.setScale(2,RoundingMode.HALF_UP);
         BigDecimal verificare=ivaDaVerificare.setScale(2,RoundingMode.HALF_UP);
-        return Map.ofEntries(Map.entry("versioneEndpoint","2026-12-27.20"),Map.entry("dal",dal),Map.entry("al",al),
+        BigDecimal totaleIva=ordinaria.add(sospesa).add(verificare).setScale(2,RoundingMode.HALF_UP);
+        BigDecimal differenza=impostaDichiarataDocumenti.subtract(totaleIva).setScale(2,RoundingMode.HALF_UP);
+        boolean quadraturaCampione=quadraturaDocumenti&&differenza.abs().compareTo(new BigDecimal("0.01"))<=0;
+        return Map.ofEntries(Map.entry("versioneEndpoint","2026-12-27.21"),
+            Map.entry("versioneContratto","2026-12-27.21"),Map.entry("dal",dal),Map.entry("al",al),
             Map.entry("candidatiDisponibili",candidati.size()),Map.entry("documentiSelezionati",ids.size()),
             Map.entry("documentoIds",List.copyOf(ids)),Map.entry("documenti",ids.size()),Map.entry("acquisti",acquisti),
             Map.entry("vendite",vendite),Map.entry("margineLordoSimulato",vendite.subtract(acquisti)),
+            Map.entry("margineLordoRiparazioniStimato",margineLordoRiparazioni.setScale(2,RoundingMode.HALF_UP)),
             Map.entry("creditoOrdinarioStimato",ordinaria),Map.entry("creditoSospesoStimato",sospesa),
-            Map.entry("ivaDaVerificareStimata",verificare),Map.entry("totaleIvaRiconciliato",ordinaria.add(sospesa).add(verificare)),
-            Map.entry("dettaglioIva",dettaglio),Map.entry("documentiN5",n5),Map.entry("documentiDaVerificare",daVerificare),
+            Map.entry("ivaDaVerificareStimata",verificare),Map.entry("totaleIvaRiconciliato",totaleIva),
+            Map.entry("impostaDichiarataDocumenti",impostaDichiarataDocumenti.setScale(2,RoundingMode.HALF_UP)),
+            Map.entry("differenzaQuadraturaCampione",differenza),Map.entry("quadraturaCampione",quadraturaCampione),
+            Map.entry("dettaglioIva",dettaglio),Map.entry("dettaglioDocumenti",dettaglioDocumenti),
+            Map.entry("documentiN5",n5),Map.entry("documentiDaVerificare",daVerificare),
             Map.entry("riepiloghiIvaAnalizzati",riepiloghiLetti),Map.entry("natura","STIMA_PROPOSTA_NON_CONFERMATA"),
-            Map.entry("applicato",false),Map.entry("nessunaRegistrazione",true),Map.entry("nessunaValidazioneFiscale",true),
-            Map.entry("nessunaLiquidazione",true));
+            Map.entry("applicato",false),Map.entry("nessunaRegistrazione",true),
+            Map.entry("nessunaValidazioneFiscale",true),Map.entry("nessunaLiquidazione",true));
+    }
+
+    private Map<String,Object> rigaDettaglio(Long id,DocumentoAmministrativo d,int numeroRiga,String natura,
+            BigDecimal aliquota,BigDecimal imponibile,BigDecimal imposta,String proposta,String contesto) {
+        Map<String,Object> row=new LinkedHashMap<>();
+        row.put("documentoId",id);row.put("numeroDocumento",Objects.toString(d.getNumeroDocumento(),""));
+        row.put("riga",numeroRiga);row.put("natura",natura);row.put("aliquota",Objects.toString(aliquota,"NON_DISPONIBILE"));
+        row.put("imponibile",Objects.toString(imponibile,"NON_DISPONIBILE"));
+        row.put("imposta",Objects.toString(imposta,"NON_DISPONIBILE"));row.put("proposta",proposta);
+        row.put("contestoEconomico",contesto);row.put("etichetta","STIMA_PROPOSTA_NON_CONFERMATA");
+        return row;
+    }
+
+    private String propostaRiepilogo(DocumentoAmministrativo d,JsonNode root,String natura,BigDecimal aliquota) {
+        String n=normalizzaNatura(natura);
+        if(n.startsWith("N5"))return "SOSPESO";
+        String contesto=contestoEconomico(d,root);
+        if(Set.of("PRATICA_VENDITA","CARBURANTE").contains(contesto))return "SOSPESO";
+        // N1/N2/N3/N4/N6/N7 e altre Nature esplicite non sono automaticamente credito ordinario.
+        if(!n.isBlank())return "DA_VERIFICARE";
+        return aliquota!=null&&aliquota.compareTo(BigDecimal.ZERO)>0?"ORDINARIO":"DA_VERIFICARE";
+    }
+
+    private String contestoEconomico(DocumentoAmministrativo d,JsonNode root) {
+        String testo=normalizza(Objects.toString(d.getDescrizione(),"")+" "+
+            Objects.toString(primo(root,"descrizione","causale","tipoPratica","categoria"),""));
+        if(testo.contains("CARBURANTE")||testo.contains("BENZINA")||testo.contains("GASOLIO")||testo.contains("DIESEL"))
+            return "CARBURANTE";
+        if(testo.contains("PRATICAVENDITA")||testo.contains("PRATICADIVENDITA"))return "PRATICA_VENDITA";
+        if(testo.contains("PRATICAACQUISTO")||testo.contains("PRATICADACQUISTO"))return "PRATICA_ACQUISTO";
+        if(testo.contains("RIPARAZIONE"))return "RIPARAZIONE_MARGINE";
+        return "ALTRO";
+    }
+
+    private String normalizzaNatura(String value) {
+        String n=normalizza(Objects.toString(value,""));
+        return Set.of("NONESPOSTA","NONDISPONIBILE","ND","NULL","NONE").contains(n)?"":n;
     }
 
     @Transactional
@@ -300,7 +369,19 @@ public class CampioneT3Service {
         } else if(node.isArray())node.forEach(n->raccogliDettaglioLinee(n,out,viste));
     }
     private String firmaRiga(JsonNode row) {
-        try{return mapper.writeValueAsString(row);}catch(Exception e){return row.toString();}
+        String numero=valoreDiretto(row,"numeroLinea","NumeroLinea");
+        String descrizione=normalizza(valoreDiretto(row,"descrizione","Descrizione"));
+        String quantita=decimalKey(decimalDiretto(row,"quantita","Quantita"));
+        String prezzoUnitario=decimalKey(decimalDiretto(row,"prezzoUnitario","PrezzoUnitario"));
+        String prezzoTotale=decimalKey(decimalDiretto(row,"prezzoTotale","PrezzoTotale"));
+        String aliquota=decimalKey(decimalDiretto(row,"aliquotaIva","AliquotaIVA"));
+        String imponibile=decimalKey(decimalDiretto(row,"imponibile","ImponibileImporto"));
+        String imposta=decimalKey(decimalDiretto(row,"imposta","Imposta"));
+        String natura=normalizzaNatura(valoreDiretto(row,"natura","Natura"));
+        String semantic=String.join("|",Objects.toString(numero,""),descrizione,quantita,prezzoUnitario,
+            prezzoTotale,aliquota,imponibile,imposta,natura);
+        if(semantic.replace("|","").isBlank())return row.toString();
+        return semantic;
     }
     private List<JsonNode> raccogliRiepiloghi(JsonNode root) {
         LinkedHashMap<String,JsonNode> found=new LinkedHashMap<>();
@@ -315,11 +396,11 @@ public class CampioneT3Service {
             JsonNode aliquota=campoDiretto(node,"aliquotaIva");
             JsonNode imponibile=campoDiretto(node,"imponibile");
             if(imposta!=null&&(natura!=null||aliquota!=null||imponibile!=null)) {
-                String semantic=Objects.toString(natura==null?"":natura.asText(),"").trim().toUpperCase(Locale.ROOT)+"|"
-                    +decimalKey(decimal(node,"aliquotaIva","AliquotaIVA"))+"|"
-                    +decimalKey(decimal(node,"imponibile","ImponibileImporto"))+"|"
-                    +decimalKey(decimal(node,"imposta","Imposta"))+"|"
-                    +Objects.toString(primo(node,"esigibilitaIva","EsigibilitaIVA"),"").trim().toUpperCase(Locale.ROOT);
+                String semantic=normalizzaNatura(valoreDiretto(node,"natura","Natura"))+"|"
+                    +decimalKey(decimalDiretto(node,"aliquotaIva","AliquotaIVA","aliquota","Aliquota"))+"|"
+                    +decimalKey(decimalDiretto(node,"imponibile","ImponibileImporto"))+"|"
+                    +decimalKey(decimalDiretto(node,"imposta","Imposta"))+"|"
+                    +normalizza(valoreDiretto(node,"esigibilitaIva","EsigibilitaIVA"));
                 found.putIfAbsent(semantic,node);
             }
             node.elements().forEachRemaining(child->raccogliRiepiloghi(child,found));
@@ -330,6 +411,18 @@ public class CampioneT3Service {
         Iterator<Map.Entry<String,JsonNode>> fields=node.fields();
         while(fields.hasNext()){Map.Entry<String,JsonNode> entry=fields.next();if(entry.getKey().equalsIgnoreCase(key))return entry.getValue();}
         return null;
+    }
+    private String valoreDiretto(JsonNode node,String... keys) {
+        for(String key:keys) {
+            JsonNode value=campoDiretto(node,key);
+            if(value!=null&&!value.isNull()&&!value.asText().isBlank())return value.asText().trim();
+        }
+        return null;
+    }
+    private BigDecimal decimalDiretto(JsonNode node,String... keys) {
+        String raw=valoreDiretto(node,keys);
+        if(raw==null)return null;
+        try{return new BigDecimal(raw.replace(",",".").trim());}catch(Exception e){return null;}
     }
     private JsonNode findValueIgnoreCase(JsonNode node,String key) {
         if(node==null)return null;
@@ -403,7 +496,7 @@ public class CampioneT3Service {
             ||denominazione.contains("MCAUTO")||denominazione.contains("MCAUTOSNC");
     }
     private String normalizza(String value) {
-        return value==null?"":value.replaceAll("[^A-Z0-9]","").toUpperCase(Locale.ROOT);
+        return value==null?"":value.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     }
     private boolean contieneN5(JsonNode root){
         if(root==null)return false;

@@ -11,12 +11,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class AuthControllerVersionTest {
     @Test
-    void esponeVersioneApi18SenzaCacheECommitRuntime() throws Exception {
+    void esponeVersioneApi21SenzaCacheECommitRuntime() throws Exception {
         MockMvc mvc=MockMvcBuilders.standaloneSetup(new AuthController(mock(AuthService.class))).build();
         mvc.perform(get("/api/auth/version"))
             .andExpect(status().isOk())
             .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
-            .andExpect(jsonPath("$.apiVersion").value("2026-12-27.19"))
+            .andExpect(jsonPath("$.apiVersion").value("2026-12-27.21"))
             .andExpect(jsonPath("$.status").value("UP"))
             .andExpect(jsonPath("$.commit").exists());
     }

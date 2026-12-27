@@ -151,7 +151,8 @@ public final class AnteprimaEconomicaDelegata {
         totals.put("creditoSospeso", sommaGruppiEffetto(groups, "CREDITO_SOSPESO", impostaCompleta));
         totals.put("creditoConfermato", BigDecimal.ZERO.setScale(2));
         Map<String,Object> result = new LinkedHashMap<>();
-        result.put("versioneMotore", "Q3-DELEGATO-7");
+        result.put("versioneMotore", "Q3-DELEGATO-8");
+        result.put("versioneContratto", "2026-12-27.21");
         result.put("soloAnteprima", true);
         result.put("applicato", false);
         result.put("validazioneFiscaleEseguita", false);
