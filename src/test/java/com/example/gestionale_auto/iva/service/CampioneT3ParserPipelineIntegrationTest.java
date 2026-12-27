@@ -81,6 +81,8 @@ class CampioneT3ParserPipelineIntegrationTest {
         Map<String,Object> saleDetail=service.dettaglio(2L);
         assertEquals("VENDITA",saleDetail.get("ruoloPraticaSuggerito"));
         assertEquals("PRATICA_VENDITA",saleDetail.get("classificazioneProposta"));
+        assertEquals("PRATICA_ACQUISTO_PROPOSTA",service.dettaglio(4L).get("classificazioneProposta"));
+        assertEquals("RIPARAZIONE_MARGINE_PROPOSTA",service.dettaglio(6L).get("classificazioneProposta"));
         Map<String,Object> preview=service.anteprimaAggregata(List.of(1L,2L,3L,4L,5L,6L,7L,8L),dal,al);
         assertEquals(new BigDecimal("348.14"),preview.get("creditoOrdinarioStimato"));
         assertEquals(new BigDecimal("71.74"),preview.get("creditoSospesoStimato"));
