@@ -33,12 +33,12 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
 
         // Pratiche: 14 documenti con 14 riepiloghi ordinari + 10 N1 + 1 N4.
         long firstPractice = id;
-        addSeries(drafts, id, "SPESE_ACCESSORIE", "Pratica trasferimento ruolo ignoto", null,
+        addSeries(drafts, id, "PRATICHE_TRASFERIMENTO", "Pratica trasferimento ruolo ignoto", null,
             new String[]{"40.36","40.44","40.32","40.39","40.39","40.44","40.34","40.38","40.41","40.41","40.43","40.33","40.42","40.36"},
             new String[]{"8.88","8.90","8.87","8.89","8.89","8.90","8.87","8.88","8.89","8.89","8.89","8.87","8.89","8.88"});
         for (int i = 0; i < 10; i++)
-            add(drafts, firstPractice + i, "SPESE_ACCESSORIE", "Pratica trasferimento acquisto", "N1", "291.48", "0.00");
-        add(drafts, firstPractice + 10, "SPESE_ACCESSORIE", "Pratica trasferimento vendita cliente", "N4", "10.40", "0.00");
+            add(drafts, firstPractice + i, "PRATICHE_TRASFERIMENTO", "Pratica trasferimento acquisto", "N1", "291.48", "0.00");
+        add(drafts, firstPractice + 10, "PRATICHE_TRASFERIMENTO", "Pratica trasferimento vendita cliente", "N4", "10.40", "0.00");
         id += 14;
 
         // Carburante: 5 documenti, lordo 625,18 e IVA 112,75.
@@ -65,11 +65,11 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         add(drafts, id++, "PASTO", "Pasto ristorante", null, "39.64", "3.96");
 
         // Cinque riepiloghi N1 aggiuntivi su documenti generali già conteggiati.
-        add(drafts, firstSubito, "SERVIZI_GENERALI_DA_VERIFICARE", "Pubblicità annunci Subito", "N1", "11.30", "0.00");
-        add(drafts, firstSubito + 1, "SERVIZI_GENERALI_DA_VERIFICARE", "Pubblicità annunci Subito", "N1", "11.30", "0.00");
-        add(drafts, printer, "SERVIZI_GENERALI_DA_VERIFICARE", "Stampante e toner", "N1", "11.30", "0.00");
-        add(drafts, accountant, "SERVIZI_GENERALI_DA_VERIFICARE", "Commercialista tenuta contabilità", "N1", "11.30", "0.00");
-        add(drafts, firstWash, "SERVIZI_GENERALI_DA_VERIFICARE", "Card lavaggi auto", "N1", "11.30", "0.00");
+        add(drafts, firstSubito, "PUBBLICITA_SUBITO", "Pubblicità annunci Subito", "N1", "11.30", "0.00");
+        add(drafts, firstSubito + 1, "PUBBLICITA_SUBITO", "Pubblicità annunci Subito", "N1", "11.30", "0.00");
+        add(drafts, printer, "STAMPANTE", "Stampante e toner", "N1", "11.30", "0.00");
+        add(drafts, accountant, "COMMERCIALISTA", "Commercialista tenuta contabilità", "N1", "11.30", "0.00");
+        add(drafts, firstWash, "LAVAGGI_CARD", "Card lavaggi auto", "N1", "11.30", "0.00");
 
         assertEquals(51, id);
         List<AnteprimaEconomicaDelegata.Riga> rows = materialize(drafts);
@@ -83,6 +83,16 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertEquals("Q3-DELEGATO-7", preview.get("versioneMotore"));
         assertEquals(50, ((Number) totals.get("documentiDistinti")).intValue());
         assertEquals(50, ((Number) totals.get("documenti")).intValue());
+        List<Map<String,Object>> primaryTotals = (List<Map<String,Object>>) preview.get("categoriePrimarie");
+        assertPrimary(primaryTotals, "PRATICHE_TRASFERIMENTO", 14, "3490.62", "124.39", "3615.01");
+        assertPrimary(primaryTotals, "VEICOLI_N5", 10, "34390.00", "0.00", "34390.00");
+        assertPrimary(primaryTotals, "RICAMBI_RIPARAZIONI", 9, "2841.44", "625.12", "3466.56");
+        assertPrimary(primaryTotals, "CARBURANTE", 5, "512.43", "112.75", "625.18");
+        assertEquals(50, primaryTotals.stream().mapToInt(x -> ((Number) x.get("documentiDistinti")).intValue()).sum());
+        assertMoney("43426.93", primaryTotals.stream().map(x -> (BigDecimal) x.get("imponibileXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertMoney("1327.41", primaryTotals.stream().map(x -> (BigDecimal) x.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertMoney("44754.34", primaryTotals.stream().map(x -> (BigDecimal) x.get("totaleLordoXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
+        assertPrimary(primaryTotals, "ALTRI_SERVIZI_GENERALI", 12, "2192.44", "465.15", "2657.59");
         assertEquals(66, ((Number) totals.get("riepiloghiIva")).intValue());
         assertEquals(66, ((Number) totals.get("righeEconomiche")).intValue());
         assertEquals(0L, totals.get("documentiConCategorieMultiple"));
@@ -99,11 +109,7 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertEquals(9, docsByCategory.get("RICAMBI_RIPARAZIONI"));
         assertEquals(14, docsByCategory.get("PRATICHE_TRASFERIMENTO"));
         assertEquals(5, docsByCategory.get("CARBURANTE"));
-        assertEquals(3, docsByCategory.get("PUBBLICITA_SUBITO"));
-        assertEquals(1, docsByCategory.get("STAMPANTE"));
-        assertEquals(1, docsByCategory.get("COMMERCIALISTA"));
-        assertEquals(6, docsByCategory.get("LAVAGGI_CARD"));
-        assertEquals(1, docsByCategory.get("PASTO"));
+        assertEquals(12, docsByCategory.get("ALTRI_SERVIZI_GENERALI"));
 
         assertCategory(groups, "RICAMBI_RIPARAZIONI", "2841.44", "625.12", "3466.56");
         assertCategory(groups, "PRATICHE_TRASFERIMENTO", "3490.62", "124.39", "3615.01");
@@ -186,6 +192,16 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         if (taxable != null) assertMoney(taxable, sumCategory(groups, Set.of(category), "imponibileXml"));
         assertMoney(vat, sumCategory(groups, Set.of(category), "impostaXml"));
         if (gross != null) assertMoney(gross, sumCategory(groups, Set.of(category), "totaleLordoXml"));
+    }
+
+    private static void assertPrimary(List<Map<String,Object>> categories, String category, int documents,
+            String taxable, String vat, String gross) {
+        Map<String,Object> row = categories.stream().filter(x -> category.equals(x.get("categoria"))).findFirst().orElseThrow();
+        assertEquals(documents, ((Number) row.get("documentiDistinti")).intValue());
+        assertMoney(taxable, row.get("imponibileXml"));
+        assertMoney(vat, row.get("impostaXml"));
+        assertMoney(gross, row.get("totaleLordoXml"));
+        assertEquals(Boolean.TRUE, row.get("soloCategoriaPrimaria"));
     }
 
     private static BigDecimal sumCategory(List<Map<String,Object>> groups, Set<String> categories, String field) {

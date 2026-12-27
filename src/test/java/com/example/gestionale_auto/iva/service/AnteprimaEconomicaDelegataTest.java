@@ -29,21 +29,21 @@ class AnteprimaEconomicaDelegataTest {
         for (int i=0;i<9;i++) rows.add(r(id++,"RIPARAZIONI","ricambi riparazione officina",null,
             share("625.12",9,i),"", "RIPARAZIONI", share("3466.56",9,i)));
         // 14 pratiche: imponibili neutrali N1/N4 e tre prestazioni agenzia ordinarie.
-        for (int i=0;i<10;i++) rows.add(r(id++,"SPESE_ACCESSORIE","pratica trasferimento acquisto", "N1",
+        for (int i=0;i<10;i++) rows.add(r(id++,"PRATICHE_TRASFERIMENTO","pratica trasferimento acquisto", "N1",
             "0.00",null,"PRATICHE",share("2914.80",10,i)));
-        rows.add(r(id++,"SPESE_ACCESSORIE","pratica trasferimento vendita cliente","N4","0.00",null,
+        rows.add(r(id++,"PRATICHE_TRASFERIMENTO","pratica trasferimento vendita cliente","N4","0.00",null,
             "PRATICHE","10.40"));
-        for (int i=0;i<3;i++) rows.add(r(id++,"SPESE_ACCESSORIE","prestazione agenzia trasferimento",null,
+        for (int i=0;i<3;i++) rows.add(r(id++,"PRATICHE_TRASFERIMENTO","prestazione agenzia trasferimento",null,
             share("124.39",3,i),null,"AGENZIA",share("689.81",3,i)));
-        for (int i=0;i<3;i++) rows.add(r(id++,"SERVIZI_GENERALI_DA_VERIFICARE","pubblicita Subito",null,
+        for (int i=0;i<3;i++) rows.add(r(id++,"PUBBLICITA_SUBITO","pubblicita Subito",null,
             share("96.54",3,i),null,"PUBBLICITA",null));
-        rows.add(r(id++,"SERVIZI_GENERALI_DA_VERIFICARE","stampante",null,"75.72",null,"STAMPANTE",null));
-        rows.add(r(id++,"SERVIZI_GENERALI_DA_VERIFICARE","commercialista",null,"240.24",null,"COMMERCIALISTA",null));
-        for (int i=0;i<6;i++) rows.add(r(id++,"SERVIZI_GENERALI_DA_VERIFICARE","lavaggio card voucher",null,
+        rows.add(r(id++,"STAMPANTE","stampante",null,"75.72",null,"STAMPANTE",null));
+        rows.add(r(id++,"COMMERCIALISTA","commercialista",null,"240.24",null,"COMMERCIALISTA",null));
+        for (int i=0;i<6;i++) rows.add(r(id++,"LAVAGGI_CARD","lavaggio card voucher",null,
             share("48.69",6,i),null,"LAVAGGI",null));
-        for (int i=0;i<5;i++) rows.add(r(id++,"SERVIZI_GENERALI_DA_VERIFICARE","carburante",null,
+        for (int i=0;i<5;i++) rows.add(r(id++,"CARBURANTE","carburante",null,
             share("112.75",5,i),null,"CARBURANTE",null));
-        rows.add(r(id,"SERVIZI_GENERALI_DA_VERIFICARE","pasto",null,"3.96",null,"PASTO",null));
+        rows.add(r(id,"PASTO","pasto",null,"3.96",null,"PASTO",null));
 
         // 16 riepiloghi IVA aggiuntivi sugli stessi documenti: non devono diventare 16 documenti.
         for (int i=0;i<16;i++) {

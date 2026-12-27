@@ -41,6 +41,7 @@ public final class AnteprimaEconomicaDelegata {
 
     public static Map<String,Object> genera(List<Riga> righe) {
         Map<String,MutableGroup> grouped = new TreeMap<>();
+        Map<String,MutablePrimaryCategory> primaryCategories = new TreeMap<>();
         Map<Long,Set<String>> categoriesByDocument = new HashMap<>();
         Map<Long,BigDecimal> documentTotals = new HashMap<>();
         Set<Long> documentsWithoutTotal = new HashSet<>();
@@ -57,6 +58,8 @@ public final class AnteprimaEconomicaDelegata {
             String summaryIdentity = Objects.toString(row.documentoId(), "SENZA_DOCUMENTO") + "|" + summaryKey;
             riepiloghiIvaUnivoci.add(summaryIdentity);
             Esito e = valuta(row);
+            String primaryCategory = categoriaPrimaria(e.categoria());
+            primaryCategories.computeIfAbsent(primaryCategory, MutablePrimaryCategory::new).add(row, summaryIdentity);
             String key = String.join("|", e.categoria(), e.sottogruppo(), e.trattamento(), e.detraibilita());
             MutableGroup g = grouped.computeIfAbsent(key, k -> new MutableGroup(e));
             g.add(row, summaryIdentity);
@@ -65,8 +68,8 @@ public final class AnteprimaEconomicaDelegata {
             if (row.documentoId() != null && row.totaleDocumento() == null)
                 documentsWithoutTotal.add(row.documentoId());
             if (row.documentoId() != null) {
-                categoriesByDocument.computeIfAbsent(row.documentoId(), k -> new TreeSet<>()).add(e.categoria());
-                documentsByCategory.computeIfAbsent(e.categoria(), k -> new TreeSet<>()).add(row.documentoId());
+                categoriesByDocument.computeIfAbsent(row.documentoId(), k -> new TreeSet<>()).add(primaryCategory);
+                documentsByCategory.computeIfAbsent(primaryCategory, k -> new TreeSet<>()).add(row.documentoId());
             }
             if (!campionePerCategoria.containsKey(e.categoria())) {
                 Map<String,Object> sample = new LinkedHashMap<>();
@@ -94,6 +97,8 @@ public final class AnteprimaEconomicaDelegata {
                 campione.add(entry.getValue());
         }
         List<Map<String,Object>> groups = grouped.values().stream().map(MutableGroup::toMap).toList();
+        List<Map<String,Object>> primaryCategoryTotals = primaryCategories.values().stream()
+            .map(MutablePrimaryCategory::toMap).toList();
         List<Map<String,Object>> exceptions = new ArrayList<>();
         for (Map<String,Object> g : groups) {
             int n = ((Number) g.get("documenti")).intValue();
@@ -150,12 +155,22 @@ public final class AnteprimaEconomicaDelegata {
         result.put("soloAnteprima", true);
         result.put("applicato", false);
         result.put("validazioneFiscaleEseguita", false);
+        result.put("categoriePrimarie", primaryCategoryTotals);
         result.put("gruppi", groups);
         result.put("eccezioni", exceptions);
         result.put("campione5", campione);
         result.put("totali", totals);
         result.put("nota", "Proposte delegate Simone/Muse. Nessuna classificazione confermata, detrazione riconosciuta o scrittura fiscale eseguita.");
         return result;
+    }
+
+    private static String categoriaPrimaria(String categoriaAnalitica) {
+        return switch (Objects.toString(categoriaAnalitica, "")) {
+            case "PUBBLICITA_SUBITO", "STAMPANTE", "COMMERCIALISTA", "LAVAGGI_CARD", "PASTO",
+                 "ALTRI_SERVIZI_GENERALI", "SERVIZI_GENERALI_DA_VERIFICARE", "DA_CLASSIFICARE" ->
+                "ALTRI_SERVIZI_GENERALI";
+            default -> categoriaAnalitica;
+        };
     }
 
     private static BigDecimal sommaGruppi(List<Map<String,Object>> groups, String field) {
@@ -181,7 +196,7 @@ public final class AnteprimaEconomicaDelegata {
                 "NESSUN_CREDITO_IVA_PREVISTO", "N5: costo lordo nel margine globale; prezzo di acquisto senza detrazione IVA.",
                 evidence ? null : "Documentare identità veicolo, provenienza e mancata detrazione; non associare automaticamente al margine.");
         }
-        if (category.contains("RIPAR") || has(desc,"RICAMB","RIPAR","OFFICINA","MANODOPERA","PNEUMATIC","CARROZZER","TAGLIANDO")) {
+        if (category.contains("RIPAR")) {
             if ("N1".equals(nature) || "N4".equals(nature))
                 return new Esito("RICAMBI_RIPARAZIONI", "NATURA_"+nature,
                     "NEUTRO_NON_DETRAIBILE_DA_SOLO", "NEUTRA", "NESSUN_CREDITO_IVA_PREVISTO",
@@ -194,8 +209,8 @@ public final class AnteprimaEconomicaDelegata {
                 "Costo lordo; accessorio al margine solo con collegamento univoco a veicolo in stock destinato al margine.",
                 linked ? null : "Collegamento univoco al veicolo di stock non documentato: eccezione, niente credito automatico.");
         }
-        if (category.contains("TRASFER") || category.contains("PRATIC") || has(desc,"PASSAGGIO DI PROPRIETA","PASSAGGIO PROPRIETA","PRATICHE AUTO","PRATICA TRASFERIMENTO","AGENZIA PRATICHE","TRASFERIMENTO","AGENZIA")) {
-            String transferRole = has(desc,"AGENZIA","DIRITTI AGENZIA","PRESTAZIONE AGENZIA") ? "AGENZIA_ORDINARIA"
+        if (category.contains("TRASFER") || category.contains("PRATIC")) {
+            String transferRole = has(desc,"AGENZIA PRATICHE","DIRITTI AGENZIA","PRESTAZIONE AGENZIA") ? "AGENZIA_ORDINARIA"
                 : has(desc,"ACQUISTO","VEICOLO IN INGRESSO","INTESTAZIONE M&C","INTESTATO M&C") ? "ACCESSORIO_ACQUISTO_MARGINE"
                 : has(desc,"VENDITA","CLIENTE","VEICOLO IN USCITA") ? "PRATICA_VENDITA_CLIENTE" : "RUOLO_NON_DISAMBIGUATO";
             if ("N1".equals(nature) || "N4".equals(nature))
@@ -203,7 +218,7 @@ public final class AnteprimaEconomicaDelegata {
                     "NEUTRO_NON_DETRAIBILE_DA_SOLO","NEUTRA","NESSUN_CREDITO_IVA_PREVISTO",
                     "Natura "+nature+" neutra: non genera credito IVA e non decide da sola la collocazione nel margine.",
                     "Verificare intestatario e ruolo della pratica; N1/N4 restano neutrali.");
-            if (has(desc,"AGENZIA","DIRITTI AGENZIA","PRESTAZIONE AGENZIA")) {
+            if (has(desc,"AGENZIA PRATICHE","DIRITTI AGENZIA","PRESTAZIONE AGENZIA")) {
                 boolean borne = r.costoSostenutoDaMc() && !r.riaddebitatoComeAnticipazione();
                 return new Esito("PRATICHE_TRASFERIMENTO","AGENZIA_ORDINARIA",
                     "ORDINARIO_POTENZIALMENTE_DETRAIBILE", "DA_VERIFICARE",
@@ -246,23 +261,23 @@ public final class AnteprimaEconomicaDelegata {
             return new Esito("NATURE_NEUTRE","NATURA_"+nature,"NEUTRO_NON_DETRAIBILE_DA_SOLO",
                 "NEUTRA","NESSUN_CREDITO_IVA_PREVISTO","N1/N4 non generano da soli IVA detraibile né decidono la collocazione nel margine.",null);
         }
-        if (category.contains("PUBBLIC") || has(desc,"SUBITO","PUBBLICIT","INSERZION","ANNUNCIO"))
+        if (category.contains("PUBBLIC"))
             return ordinary("PUBBLICITA_SUBITO","ORDINARIO_POTENZIALMENTE_DETRAIBILE",
                 "Potenziale credito ordinario, fuori dal margine; subordinato a fattura e inerenza.");
-        if (category.contains("STAMP") || has(desc,"STAMPANTE","TONER","CARTA STAMP"))
+        if (category.contains("STAMP"))
             return ordinary("STAMPANTE","ORDINARIO_POTENZIALMENTE_DETRAIBILE","Bene/consumo ordinario fuori dal margine; verificare intestazione e inerenza.");
-        if (category.contains("COMMERCIAL") || has(desc,"COMMERCIALISTA","CONSULENZA CONTABILE","TENUTA CONTABIL"))
+        if (category.contains("COMMERCIAL"))
             return ordinary("COMMERCIALISTA","ORDINARIO_POTENZIALMENTE_DETRAIBILE","Servizio professionale ordinario fuori dal margine; verificare fattura e inerenza.");
-        if (category.contains("LAVAG") || has(desc,"LAVAGG","AUTOLAVAGG","CARD LAVAGG","VOUCHER"))
+        if (category.contains("LAVAG"))
             return new Esito("LAVAGGI_CARD","ORDINARIO_CONDIZIONATO_VOUCHER","ORDINARIO_DA_VERIFICARE",
                 "DA_VERIFICARE","CREDITO_SOSPESO","Fuori margine; verificare voucher/card, intestazione e momento di effettuazione.",
                 r.voucherVerificato() ? "Voucher verificato: controllare comunque documento fiscale e momento di effettuazione." :
                     "Verificare voucher/card, soggetto che acquista il servizio e momento di effettuazione.");
-        if (category.contains("MATERIALI") || has(desc,"ADDITIVO","ADBLUE","UREA","LUBRIFICANTE","OLIO MOTORE","LIQUIDO REFRIGERANTE"))
+        if (category.contains("MATERIALI"))
             return exception("MATERIALI_CONSUMO","Materiale/consumabile distinto dal carburante: classificazione economica riconosciuta, trattamento fiscale da verificare.");
-        if (category.contains("CARBUR") || has(desc,"CARBURANTE","BENZINA","GASOLIO","DIESEL","GPL","METANO"))
+        if (category.contains("CARBUR"))
             return exception("CARBURANTE","Uso e inerenza da qualificare; nessuna detrazione integrale automatica.");
-        if (category.contains("PAST") || has(desc,"PASTO","RISTORANTE","BAR","PRANZO","CENA"))
+        if (category.contains("PAST"))
             return exception("PASTO","Verificare natura della spesa, inerenza e limiti applicabili; nessuna detrazione integrale automatica.");
         if (category.contains("SPESE_ACCESSORIE"))
             return exception("SPESE_ACCESSORIE","Spesa accessoria non ricondotta a una categoria specifica: verificare documento e inerenza.");
@@ -276,22 +291,16 @@ public final class AnteprimaEconomicaDelegata {
     }
 
     private static String categoriaEconomicaRiconosciuta(String category, String description) {
-        // Category recognition remains independent from the neutral VAT nature.
-        // Additives/lubricants must win over generic fuel wording.
-        if (category.contains("MATERIALI") || category.contains("RIPAR") || has(description,"ADDITIVO","ADBLUE","UREA","LUBRIFICANTE","OLIO MOTORE","LIQUIDO REFRIGERANTE","RICAMB","OFFICINA","PNEUMATIC","MANODOPERA"))
-            return "RICAMBI_RIPARAZIONI";
-        if (category.contains("PUBBLIC") || has(description,"SUBITO","PUBBLICIT","INSERZION","ANNUNCIO"))
-            return "PUBBLICITA_SUBITO";
-        if (category.contains("STAMP") || has(description,"STAMPANTE","TONER","CARTA STAMP","CARTUCCIA","CARTUCCE"))
-            return "STAMPANTE";
-        if (category.contains("COMMERCIAL") || has(description,"COMMERCIALISTA","CONSULENZA CONTABILE","TENUTA CONTABIL"))
-            return "COMMERCIALISTA";
-        if (category.contains("LAVAG") || has(description,"LAVAGG","AUTOLAVAGG","CARD LAVAGG","VOUCHER LAVAGG"))
-            return "LAVAGGI_CARD";
-        if (category.contains("CARBUR") || has(description,"CARBURANTE","BENZINA","GASOLIO","DIESEL","GPL","METANO"))
-            return "CARBURANTE";
-        if (category.contains("PAST") || has(description,"PASTO","RISTORANTE","BAR","PRANZO","CENA"))
-            return "PASTO";
+        // La categoria è già stata calcolata sull'intero documento: la singola riga
+        // e la Natura IVA non possono riassegnarla a un'altra categoria.
+        if (category.contains("PRATIC") || category.contains("TRASFER")) return "PRATICHE_TRASFERIMENTO";
+        if (category.contains("MATERIALI") || category.contains("RIPAR")) return "RICAMBI_RIPARAZIONI";
+        if (category.contains("PUBBLIC")) return "PUBBLICITA_SUBITO";
+        if (category.contains("STAMP")) return "STAMPANTE";
+        if (category.contains("COMMERCIAL")) return "COMMERCIALISTA";
+        if (category.contains("LAVAG")) return "LAVAGGI_CARD";
+        if (category.contains("CARBUR")) return "CARBURANTE";
+        if (category.contains("PAST")) return "PASTO";
         if (category.contains("SPESE_ACCESSORIE")) return "SPESE_ACCESSORIE";
         if (category.contains("VEICOLO_NON_N5")) return "VEICOLO_NON_N5";
         if (category.contains("ALTRI_SERVIZI") || category.contains("SERVIZI_GENERALI"))
@@ -320,6 +329,35 @@ public final class AnteprimaEconomicaDelegata {
             return "MARGINE SOLO CON COLLEGAMENTO UNIVOCO A STOCK";
         if (e.trattamento().contains("MARGINE")) return "COSTO LORDO/CONDIZIONATO";
         return "FUORI MARGINE O SOSPESO";
+    }
+
+    /** Totali della categoria primaria documento: ogni riepilogo IVA entra una sola volta.
+     * I sottogruppi restano una vista analitica separata e non definiscono la partizione.
+     */
+    private static final class MutablePrimaryCategory {
+        final String categoria;
+        final Set<Long> docs = new HashSet<>();
+        final Set<String> riepiloghi = new HashSet<>();
+        BigDecimal imponibile = BigDecimal.ZERO, imposta = BigDecimal.ZERO;
+        boolean imponibileCompleto = true, impostaCompleta = true;
+        MutablePrimaryCategory(String categoria) { this.categoria = categoria; }
+        void add(Riga r, String riepilogoKey) {
+            if (r.documentoId() != null) docs.add(r.documentoId());
+            riepiloghi.add(riepilogoKey);
+            if (r.imponibile() == null) imponibileCompleto = false; else imponibile = imponibile.add(r.imponibile());
+            if (r.imposta() == null) impostaCompleta = false; else imposta = imposta.add(r.imposta());
+        }
+        Map<String,Object> toMap() {
+            Map<String,Object> m = new LinkedHashMap<>();
+            m.put("categoria", categoria);
+            m.put("documentiDistinti", docs.size());
+            m.put("riepiloghiIva", riepiloghi.size());
+            m.put("imponibileXml", imponibileCompleto ? money(imponibile) : null);
+            m.put("impostaXml", impostaCompleta ? money(imposta) : null);
+            m.put("totaleLordoXml", imponibileCompleto && impostaCompleta ? money(imponibile.add(imposta)) : null);
+            m.put("soloCategoriaPrimaria", true);
+            return m;
+        }
     }
 
     private static final class MutableGroup {
