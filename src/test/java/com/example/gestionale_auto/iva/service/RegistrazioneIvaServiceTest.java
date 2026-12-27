@@ -15,6 +15,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDate;
 import java.util.Optional;
@@ -150,6 +152,42 @@ class RegistrazioneIvaServiceTest {
 
         assertThrows(ResponseStatusException.class, () -> service.riapri(99L, "Correzione"));
         verify(registrazioni, never()).save(any());
+    }
+
+    @Test
+    void riaperturaRichiedeMotivoNonVuoto() {
+        assertThrows(ResponseStatusException.class, () -> service.riapri(99L, "  "));
+        verify(registrazioni, never()).findById(any());
+        verify(registrazioni, never()).save(any());
+        verify(eventi, never()).save(any());
+    }
+
+    @Test
+    void riaperturaSalvaMotivoUtenteDataESnapshotPrimaEDopo() {
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setId(100L);
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 11, 15));
+        registrazione.setStato(StatoRegistrazioneIva.VALIDATA);
+        when(registrazioni.findById(100L)).thenReturn(Optional.of(registrazione));
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken("operatore-test", "n/a", java.util.List.of()));
+        try {
+            var response = service.riapri(100L, "Correzione aliquota da documento originale");
+            assertEquals(StatoRegistrazioneIva.DA_VERIFICARE, response.stato());
+            org.mockito.ArgumentCaptor<com.example.gestionale_auto.iva.model.EventoRegistrazioneIva> captor =
+                org.mockito.ArgumentCaptor.forClass(com.example.gestionale_auto.iva.model.EventoRegistrazioneIva.class);
+            verify(eventi).save(captor.capture());
+            var evento = captor.getValue();
+            assertEquals(com.example.gestionale_auto.iva.model.EventoRegistrazioneIva.Tipo.RIAPERTURA, evento.getTipo());
+            assertEquals("operatore-test", evento.getUtente());
+            assertEquals("Correzione aliquota da documento originale", evento.getMotivo());
+            assertTrue(evento.getDatiPrecedenti().contains("VALIDATA"));
+            assertTrue(evento.getDatiSuccessivi().contains("DA_VERIFICARE"));
+            verify(registrazioni).save(registrazione);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
