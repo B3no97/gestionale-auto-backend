@@ -16,6 +16,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Bean;
+import org.springframework.boot.test.context.TestConfiguration;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -30,8 +32,9 @@ import static org.junit.jupiter.api.Assertions.*;
  "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import(ArchiviazioneDocumentiService.class)
+@Import({ArchiviazioneDocumentiService.class, ArchiviazioneDocumentiH2IntegrationTest.Config.class})
 class ArchiviazioneDocumentiH2IntegrationTest {
+ @TestConfiguration static class Config { @Bean ObjectMapper objectMapper(){ return new ObjectMapper(); } }
  @Autowired private ArchiviazioneDocumentiService service;
  @Autowired private DocumentoAmministrativoRepository documenti;
  @Autowired private ImportazioneDocumentaleRepository importazioni;
