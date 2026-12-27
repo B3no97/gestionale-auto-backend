@@ -177,6 +177,9 @@ class IvaCollaudoTestE2EIntegrationTest {
         assertEquals("ACQUISTI", regAcquistoN5.registroProtocollo());
         assertEquals(1L, regAcquistoN5.numeroProtocollo());
         assertEquals(2L, regRiparazione.numeroProtocollo());
+        assertEquals(3L, regSubito.numeroProtocollo());
+        assertEquals(4L, regCommercialista.numeroProtocollo());
+        assertEquals(5L, regCarburante.numeroProtocollo());
         assertEquals("VENDITE", regVenditaN5.registroProtocollo());
         assertEquals(1L, regVenditaN5.numeroProtocollo());
         assertEquals(TrattamentoRigaIva.ORDINARIO, regCarburante.righe().get(0).trattamento());
