@@ -449,7 +449,7 @@ public class CampioneT3Service {
         out.put("regimeVeicolo",Map.of("confermato",ordinary,"stato",ordinary?"ORDINARIO_CONFERMATO":"NON_CLASSIFICATO_DA_CONFERMARE"));
         out.put("intestatario",Map.of("esplicitoPresente",holder.ruolo()!=null,"anagraficaCollegata",d.getAnagrafica()!=null,
             "ruolo",Objects.toString(role,"DA_CONFERMARE"),"evidenza",holder.stato(),"fonti",holder.fonti(),
-            "evidenzeDistinte",holder.impronte().size(),"conflitto",holder.conflitto()));
+            "evidenzeDistinte",holder.impronte().size(),"impronte",holder.impronte(),"conflitto",holder.conflitto()));
         out.put("categoriaEconomica",economic.categoria());
         out.put("classificazioneProposta",classificazionePubblica(context));
         out.put("statoProposta",statoProposta(context));
