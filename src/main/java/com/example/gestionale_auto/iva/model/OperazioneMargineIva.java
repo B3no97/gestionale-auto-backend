@@ -42,6 +42,12 @@ public class OperazioneMargineIva {
     @Column(name = "data_operazione", nullable = false)
     private LocalDate dataOperazione;
 
+    @Column(name = "anno_protocollo")
+    private Integer annoProtocollo;
+
+    @Column(name = "numero_protocollo")
+    private Long numeroProtocollo;
+
     @Column(name = "importo_lordo", nullable = false, precision = 15, scale = 2)
     private BigDecimal importoLordo;
 
