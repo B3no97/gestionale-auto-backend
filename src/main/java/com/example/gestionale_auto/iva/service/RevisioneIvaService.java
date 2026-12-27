@@ -455,7 +455,11 @@ public class RevisioneIvaService {
                 continue;
             }
             boolean snapshotAssente = d.getDatiEstratti() == null || d.getDatiEstratti().isBlank();
-        ObjectNode root = snapshotAssente ? mapper.createObjectNode() : snapshot(d.getDatiEstratti());
+            if (snapshotAssente) {
+                esclusi.add(Map.of("documentoId", id, "motivi", List.of("SNAPSHOT_ASSENTE_NON_RIANALIZZABILE")));
+                continue;
+            }
+            ObjectNode root = snapshot(d.getDatiEstratti());
             if (d.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO
                     || "CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
                 esclusi.add(Map.of("documentoId", id, "motivi", List.of("GIA_CONFERMATO_O_ARCHIVIATO")));
