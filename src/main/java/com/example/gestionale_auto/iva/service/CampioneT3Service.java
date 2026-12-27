@@ -544,6 +544,10 @@ public class CampioneT3Service {
         if(node==null)return;
         Set<String> viste=new HashSet<>();
         out.forEach(r->viste.add(firmaRiga(r)));
+        // ImportazionePreview serializza le righe normalizzate nella chiave root "righe".
+        // Le righe XML complete restano un fallback; la firma semantica evita duplicazioni.
+        JsonNode normalized=node.path("righe");
+        if(normalized.isArray())normalized.forEach(r->{if(viste.add(firmaRiga(r)))out.add(r);});
         raccogliDettaglioLinee(node,out,viste);
     }
     private void raccogliDettaglioLinee(JsonNode node,List<JsonNode> out,Set<String> viste) {
@@ -559,7 +563,7 @@ public class CampioneT3Service {
         } else if(node.isArray())node.forEach(n->raccogliDettaglioLinee(n,out,viste));
     }
     private String firmaRiga(JsonNode row) {
-        String numero=valoreDiretto(row,"numeroLinea","NumeroLinea");
+        String numero=valoreDiretto(row,"numero","numeroLinea","NumeroLinea");
         String descrizione=normalizza(valoreDiretto(row,"descrizione","Descrizione"));
         String quantita=decimalKey(decimalDiretto(row,"quantita","Quantita"));
         String prezzoUnitario=decimalKey(decimalDiretto(row,"prezzoUnitario","PrezzoUnitario"));
