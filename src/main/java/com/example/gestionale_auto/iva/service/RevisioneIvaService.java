@@ -244,7 +244,7 @@ public class RevisioneIvaService {
                         || summary.path("collegamentoVeicoloStockUnivoco").asBoolean(false),
                     root.path("costoSostenutoDaMc").asBoolean(false),
                     root.path("riaddebitatoComeAnticipazione").asBoolean(false),
-                    root.path("voucherVerificato").asBoolean(false), pivaFornitore));
+                    root.path("voucherVerificato").asBoolean(false), pivaFornitore, summaryKey));
                 documentTotalAssigned = true;
             }
         }
