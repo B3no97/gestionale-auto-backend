@@ -63,11 +63,11 @@ class AuditAnomalieServiceTest {
             && ((Number)a.get("conteggio")).longValue() == 1));
         assertTrue(anomalies.stream().anyMatch(a -> "DOCUMENTI_SENZA_REGISTRAZIONE_IVA".equals(a.get("codice"))));
         assertEquals(true, result.get("solaLettura"));
-        assertEquals("2026-12-27.13", result.get("versioneEndpoint"));
+        assertEquals("2026-12-27.14", result.get("versioneEndpoint"));
         assertTrue(result.containsKey("backendCommit"));
         assertTrue(result.containsKey("backendBuildVersion"));
         assertTrue(result.containsKey("build"));
-        assertEquals("2026-12-27.13", result.get("apiVersionCorrente"));
+        assertEquals("2026-12-27.14", result.get("apiVersionCorrente"));
         assertTrue(anomalies.stream().anyMatch(a -> "PROGRESSIVI_REGISTRI_IVA_IMPLEMENTATI".equals(a.get("codice"))
             && "IMPLEMENTATA".equals(a.get("statoFunzione"))));
         assertTrue(anomalies.stream().anyMatch(a -> "PROTOCOLLI_IVA_STORICI_MANCANTI".equals(a.get("codice"))
