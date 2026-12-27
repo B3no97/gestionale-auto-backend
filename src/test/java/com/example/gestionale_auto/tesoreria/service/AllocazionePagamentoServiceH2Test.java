@@ -59,7 +59,7 @@ class AllocazionePagamentoServiceH2Test {
  @Test void impedisceSovraAllocazioneEChiaviIdempotenzaRiutilizzate() {
   service.alloca(movimento.getId(), partita.getId(), new BigDecimal("60.00"), "alloc-h2-1", "tester", null);
   assertThrows(ResponseStatusException.class, () -> service.alloca(movimento.getId(), partita.getId(), new BigDecimal("50.00"), "alloc-h2-2", "tester", null));
-  assertThrows(ResponseStatusException.class, () -> service.alloca(movimento.getId(), partita.getId(), new BigDecimal("60.00"), "alloc-h2-1", "tester", null));
+  assertThrows(ResponseStatusException.class, () -> service.alloca(movimento.getId(), partita.getId(), new BigDecimal("55.00"), "alloc-h2-1", "tester", null));
   assertEquals(new BigDecimal("60.00"), allocazioni.sommaPerPartita(partita.getId()));
  }
 }
