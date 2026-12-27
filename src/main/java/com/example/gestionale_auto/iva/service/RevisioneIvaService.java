@@ -498,6 +498,11 @@ public class RevisioneIvaService {
                     .append(d.getStato()).append('|').append(d.getDataDocumento()).append('|')
                     .append(Objects.toString(d.getDatiEstratti(), ""));
             }
+            ConfigurazioneIva config = configurazioniIva.findById(1L).orElse(null);
+            snapshot.append("|CONFIG|").append(config == null ? "MISSING" : config.getRegimeFiscale())
+                .append('|').append(config == null ? "MISSING" : config.getMetodoMargine())
+                .append('|').append(config == null ? "MISSING" : config.getStato())
+                .append('|').append(config == null ? "MISSING" : Objects.toString(config.getValidaDal(), ""));
             return HexFormat.of().formatHex(digest.digest(snapshot.toString().getBytes(StandardCharsets.UTF_8)));
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 non disponibile", e);
@@ -588,6 +593,7 @@ public class RevisioneIvaService {
                             || !Set.of("PRIVATO", "RIVENDITORE_MARGINE", "FRANCHIGIA_UE", "ESENTE_NON_DETRAIBILITA").contains(sourceType)
                             || !provenanceVerified
                             || !noUpstreamDeduction || evidenceReference.isBlank() || reason.isBlank()
+                            || !metodoMargineGlobaleConfermato(d.getDataDocumento())
                             || taxable == null || tax == null || tax.signum() != 0
                             || !"I".equalsIgnoreCase(exigibility) || vehicle == null || !autoRepository.existsById(vehicle)
                             || marginRate == null || marginRate.signum() <= 0
@@ -1671,7 +1677,7 @@ public class RevisioneIvaService {
                 prevalidation.path("provenienzaVerificata").asBoolean(false),
                 prevalidation.path("mancataDetrazioneDocumentata").asBoolean(false),
                 prevalidation.path("riferimentoProva").asText(""),
-                permuta, acconto, estero, rows));
+                permuta, acconto, estero, metodoMargineGlobaleConfermato(documento.getDataDocumento()), rows));
         List<Map<String, Object>> proposals = outcome.righe().stream().map(row -> {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("numeroRiga", row.numeroRiga());
