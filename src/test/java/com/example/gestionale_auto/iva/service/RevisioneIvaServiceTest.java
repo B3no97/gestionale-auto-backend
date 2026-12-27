@@ -106,6 +106,25 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void elencoIncludeDocumentiSenzaSnapshotComeNonRianalizzabiliEConteggiCompleti() {
+        DocumentoAmministrativo d = new DocumentoAmministrativo();
+        d.setId(900L); d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        d.setDataDocumento(DAL); d.setDatiEstratti(null);
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        when(documents.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), eq(DocumentoAmministrativo.Stato.ARCHIVIATO), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(d), PageRequest.of(0, 5), 1));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        Map<String,Object> result = service.elenco(DAL, AL);
+        assertEquals(1, result.get("totaleDocumenti"));
+        assertEquals("COMPLETATA", result.get("statoElaborazione"));
+        assertEquals(true, result.get("conteggiQuadraturaCoerenti"));
+        @SuppressWarnings("unchecked") List<Map<String,Object>> rows = (List<Map<String,Object>>) result.get("documenti");
+        assertEquals("NON_RIANALIZZABILE", rows.get(0).get("statoQuadratura"));
+    }
+
+    @Test
     void bloccaRevisioneVenditaSenzaControparte() {
         DocumentoAmministrativo d = document();
         d.setAnagrafica(null);
