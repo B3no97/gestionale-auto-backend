@@ -83,6 +83,13 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertEquals("Q3-DELEGATO-7", preview.get("versioneMotore"));
         assertEquals(50, ((Number) totals.get("documentiDistinti")).intValue());
         assertEquals(50, ((Number) totals.get("documenti")).intValue());
+        List<Map<String,Object>> primaryTotals = (List<Map<String,Object>>) preview.get("categoriePrimarie");
+        assertPrimary(primaryTotals, "PRATICHE_TRASFERIMENTO", 14, "3490.62", "124.39", "3615.01");
+        assertPrimary(primaryTotals, "ALTRI_SERVIZI_GENERALI", 0, "0.00", "0.00", "0.00");
+        assertPrimary(primaryTotals, "PUBBLICITA_SUBITO", 3, "461.42", "96.54", "557.96");
+        assertPrimary(primaryTotals, "STAMPANTE", 1, "355.48", "75.72", "431.20");
+        assertPrimary(primaryTotals, "COMMERCIALISTA", 1, "1103.30", "240.24", "1343.54");
+        assertPrimary(primaryTotals, "LAVAGGI_CARD", 6, "277.80", "48.69", "326.49");
         assertEquals(66, ((Number) totals.get("riepiloghiIva")).intValue());
         assertEquals(66, ((Number) totals.get("righeEconomiche")).intValue());
         assertEquals(0L, totals.get("documentiConCategorieMultiple"));
@@ -186,6 +193,16 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         if (taxable != null) assertMoney(taxable, sumCategory(groups, Set.of(category), "imponibileXml"));
         assertMoney(vat, sumCategory(groups, Set.of(category), "impostaXml"));
         if (gross != null) assertMoney(gross, sumCategory(groups, Set.of(category), "totaleLordoXml"));
+    }
+
+    private static void assertPrimary(List<Map<String,Object>> categories, String category, int documents,
+            String taxable, String vat, String gross) {
+        Map<String,Object> row = categories.stream().filter(x -> category.equals(x.get("categoria"))).findFirst().orElseThrow();
+        assertEquals(documents, ((Number) row.get("documentiDistinti")).intValue());
+        assertMoney(taxable, row.get("imponibileXml"));
+        assertMoney(vat, row.get("impostaXml"));
+        assertMoney(gross, row.get("totaleLordoXml"));
+        assertEquals(Boolean.TRUE, row.get("soloCategoriaPrimaria"));
     }
 
     private static BigDecimal sumCategory(List<Map<String,Object>> groups, Set<String> categories, String field) {
