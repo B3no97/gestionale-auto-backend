@@ -100,8 +100,8 @@ class CampioneT3ServiceRegressionTest {
 
         assertEquals(37,preview.get("candidatiDisponibili"));
         assertEquals(8,preview.get("documentiSelezionati"));
-        assertEquals("2026-12-27.21",preview.get("versioneEndpoint"));
-        assertEquals("2026-12-27.21",preview.get("versioneContratto"));
+        assertEquals("2026-12-27.22",preview.get("versioneEndpoint"));
+        assertEquals("2026-12-27.22",preview.get("versioneContratto"));
         assertEquals(new BigDecimal("348.14"),preview.get("creditoOrdinarioStimato"));
         assertEquals(new BigDecimal("71.74"),preview.get("creditoSospesoStimato"));
         assertEquals(new BigDecimal("0.00"),preview.get("ivaDaVerificareStimata"));
@@ -118,7 +118,7 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(true,preview.get("quadraturaCampione"));
         assertEquals(new BigDecimal("0.00"),preview.get("differenzaQuadraturaCampione"));
         assertEquals(0,preview.get("documentiDaVerificare"));
-        assertEquals(5,preview.get("riepiloghiIvaAnalizzati"),"varianti XML semanticamente equivalenti vanno deduplicate");
+        assertEquals(5,preview.get("riepiloghiIvaAnalizzati"),"la fonte canonica esclude le copie annidate e le varianti di stato");\n        assertEquals(5,preview.get("righeDettaglioRiepiloghi"));\n        assertEquals(true,preview.get("conteggiDettaglioCoerenti"));\n        assertEquals(true,preview.get("classificazioneDisgiunta"));\n        assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",preview.get("statoStima"));
         assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",preview.get("natura"));
         assertEquals(false,preview.get("applicato"));
         assertEquals(true,preview.get("nessunaValidazioneFiscale"));
