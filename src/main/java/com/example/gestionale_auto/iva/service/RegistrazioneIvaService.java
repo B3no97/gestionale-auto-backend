@@ -432,10 +432,15 @@ public class RegistrazioneIvaService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Operazione bloccata: la chiusura del margine del periodo è già confermata.");
         }
-        if (data != null && movimentiF24.existsByDataPagamentoBetweenAndStatoNot(
-                data.withDayOfMonth(1), data.withDayOfMonth(data.lengthOfMonth()), StatoMovimentoF24.ANNULLATO)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Operazione bloccata: il periodo contiene movimenti F24 attivi; riconciliare o annullare prima i collegamenti.");
+        if (data != null) {
+            java.time.LocalDate inizioPeriodoF24 = java.time.LocalDate.of(data.getYear(),
+                ((data.getMonthValue() - 1) / 3) * 3 + 1, 1);
+            java.time.LocalDate finePeriodoF24 = inizioPeriodoF24.plusMonths(3).minusDays(1);
+            if (movimentiF24.existsByDataPagamentoBetweenAndStatoNot(
+                    inizioPeriodoF24, finePeriodoF24, StatoMovimentoF24.ANNULLATO)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Operazione bloccata: il trimestre contiene movimenti F24 attivi; riconciliare o annullare prima i collegamenti.");
+            }
         }
     }
 
