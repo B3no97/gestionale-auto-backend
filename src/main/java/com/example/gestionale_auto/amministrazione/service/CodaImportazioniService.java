@@ -290,11 +290,17 @@ public class CodaImportazioniService {
 
     private ImportazioneCodaView vista(ImportazioneDocumentale elemento, boolean includiPreview, boolean compattaPreview) {
         ImportazionePreview preview = null;
-        if (includiPreview && elemento.getAnteprimaJson() != null && !elemento.getAnteprimaJson().isBlank()) {
+        String origine = "", batchId = null, percorsoEntry = null;
+        if (elemento.getAnteprimaJson() != null && !elemento.getAnteprimaJson().isBlank()) {
             try {
                 JsonNode root = objectMapper.readTree(elemento.getAnteprimaJson());
-                if (!root.has("_vectoMetadata")) {
-                    JsonNode originale = root.has("_vectoOriginalPreview") ? root.path("_vectoOriginalPreview") : root;
+                JsonNode originale = root.has("_vectoOriginalPreview") ? root.path("_vectoOriginalPreview") : root;
+                JsonNode campi = originale.path("campiDocumento");
+                JsonNode metadata = root.path("_vectoMetadata");
+                origine = campi.path("_vectoOrigine").asText(metadata.path("origine").asText(""));
+                batchId = campi.path("_vectoBatchId").asText(metadata.path("batchId").asText(null));
+                percorsoEntry = campi.path("_vectoPercorsoEntry").asText(metadata.path("percorsoEntry").asText(null));
+                if (includiPreview && !root.has("_vectoMetadata")) {
                     preview = objectMapper.treeToValue(originale, ImportazionePreview.class);
                 }
             } catch (IOException e) {
@@ -305,7 +311,7 @@ public class CodaImportazioniService {
         return new ImportazioneCodaView(
             elemento.getId(), elemento.getNomeOriginale(), elemento.getStato().name(),
             preview, elemento.getErrore(), elemento.getDocumentoId(), elemento.getCreatoIl(),
-            elemento.getSha256(), elemento.getDimensioneBytes()
+            elemento.getSha256(), elemento.getDimensioneBytes(), origine, batchId, percorsoEntry
         );
     }
 
