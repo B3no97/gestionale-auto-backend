@@ -101,31 +101,52 @@ public final class AnteprimaEconomicaDelegata {
             if (!exception.isBlank()) exceptions.add(Map.of("categoria",g.get("categoria"),
                 "sottogruppo",g.get("sottogruppo"),"documenti",n,"motivo",exception));
         }
+        long documentiPerCategoriaSomma = documentsByCategory.values().stream().mapToLong(Set::size).sum();
+        long documentiConCategorieMultiple = categoriesByDocument.values().stream().filter(c -> c.size() > 1).count();
+        boolean imponibileCompleto = groups.stream().allMatch(g -> g.get("imponibileXml") instanceof BigDecimal);
+        boolean impostaCompleta = groups.stream().allMatch(g -> g.get("impostaXml") instanceof BigDecimal);
+        boolean totaleDocumentiCompleto = documentTotals.keySet().containsAll(categoriesByDocument.keySet());
+        BigDecimal imponibileTotale = imponibileCompleto ? sommaGruppi(groups, "imponibileXml") : null;
+        BigDecimal impostaTotale = impostaCompleta ? sommaGruppi(groups, "impostaXml") : null;
+        BigDecimal lordoRiepiloghi = imponibileCompleto && impostaCompleta
+            ? sommaGruppi(groups, "totaleLordoXml") : null;
+        BigDecimal lordoDocumenti = totaleDocumentiCompleto
+            ? money(documentTotals.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add)) : null;
+        boolean quadraturaImportiCoerente = lordoRiepiloghi != null && lordoDocumenti != null
+            && lordoRiepiloghi.compareTo(lordoDocumenti) == 0;
+        boolean categorieDocumentoDisgiunte = documentiPerCategoriaSomma == categoriesByDocument.size();
         Map<String,Object> totals = new LinkedHashMap<>();
         totals.put("documenti", categoriesByDocument.size());
         totals.put("documentiDistinti", categoriesByDocument.size());
         totals.put("righeEconomiche", ordered.size());
         totals.put("riepiloghiIva", riepiloghiIvaUnivoci.size());
-        totals.put("documentiConCategorieMultiple", categoriesByDocument.values().stream().filter(c -> c.size() > 1).count());
+        totals.put("documentiConCategorieMultiple", documentiConCategorieMultiple);
         totals.put("documentiPerCategoria", documentsByCategory.entrySet().stream().collect(
             java.util.stream.Collectors.toMap(Map.Entry::getKey, e -> e.getValue().size(), (a,b) -> a, TreeMap::new)));
+        totals.put("documentiPerCategoriaSomma", documentiPerCategoriaSomma);
+        totals.put("categorieDocumentoDisgiunte", categorieDocumentoDisgiunte);
         totals.put("gruppi", groups.size());
-        totals.put("totaleDocumentiUnivoci", money(documentTotals.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add)));
-        totals.put("documentiSenzaTotaleAttribuito", documentsWithoutTotal.stream().filter(id -> !documentTotals.containsKey(id)).count());
-        totals.put("imponibileEconomicoAttribuito", money(groups.stream().map(g -> (BigDecimal)g.get("imponibileXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
-        totals.put("impostaEconomicaAttribuita", money(groups.stream().map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
-        totals.put("totaleRiepiloghiAttribuito", money(groups.stream().map(g -> (BigDecimal)g.get("totaleRiepiloghi")).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add)));
-        totals.put("totaleLordoEconomicoAttribuito", totals.get("totaleRiepiloghiAttribuito"));
-        totals.put("ivaXml", money(groups.stream().map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
-        totals.put("creditoPotenzialeNonValidato", money(groups.stream()
-            .filter(g -> "POTENZIALE_NON_VALIDATO".equals(g.get("effettoCredito")))
-            .map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
-        totals.put("creditoSospeso", money(groups.stream()
-            .filter(g -> "CREDITO_SOSPESO".equals(g.get("effettoCredito")))
-            .map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
+        totals.put("totaleDocumentiUnivoci", lordoDocumenti);
+        totals.put("documentiSenzaTotaleAttribuito", categoriesByDocument.size() - documentTotals.keySet().stream()
+            .filter(categoriesByDocument::containsKey).count());
+        totals.put("imponibileCompleto", imponibileCompleto);
+        totals.put("impostaCompleta", impostaCompleta);
+        totals.put("totaleDocumentiCompleto", totaleDocumentiCompleto);
+        totals.put("imponibileEconomicoAttribuito", imponibileTotale);
+        totals.put("impostaEconomicaAttribuita", impostaTotale);
+        totals.put("totaleRiepiloghiAttribuito", lordoRiepiloghi);
+        totals.put("totaleLordoEconomicoAttribuito", lordoRiepiloghi);
+        totals.put("differenzaLordoDocumentiRiepiloghi", quadraturaImportiCoerente
+            ? BigDecimal.ZERO.setScale(2) : (lordoRiepiloghi == null || lordoDocumenti == null ? null : money(lordoRiepiloghi.subtract(lordoDocumenti))));
+        totals.put("quadraturaImportiCoerente", quadraturaImportiCoerente);
+        totals.put("quadraturaEconomicaCoerente", quadraturaImportiCoerente && categorieDocumentoDisgiunte
+            && imponibileCompleto && impostaCompleta && totaleDocumentiCompleto);
+        totals.put("ivaXml", impostaTotale);
+        totals.put("creditoPotenzialeNonValidato", sommaGruppiEffetto(groups, "POTENZIALE_NON_VALIDATO", impostaCompleta));
+        totals.put("creditoSospeso", sommaGruppiEffetto(groups, "CREDITO_SOSPESO", impostaCompleta));
         totals.put("creditoConfermato", BigDecimal.ZERO.setScale(2));
         Map<String,Object> result = new LinkedHashMap<>();
-        result.put("versioneMotore", "Q3-DELEGATO-5");
+        result.put("versioneMotore", "Q3-DELEGATO-6");
         result.put("soloAnteprima", true);
         result.put("applicato", false);
         result.put("validazioneFiscaleEseguita", false);
@@ -135,6 +156,16 @@ public final class AnteprimaEconomicaDelegata {
         result.put("totali", totals);
         result.put("nota", "Proposte delegate Simone/Muse. Nessuna classificazione confermata, detrazione riconosciuta o scrittura fiscale eseguita.");
         return result;
+    }
+
+    private static BigDecimal sommaGruppi(List<Map<String,Object>> groups, String field) {
+        return money(groups.stream().map(g -> (BigDecimal) g.get(field)).reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    private static BigDecimal sommaGruppiEffetto(List<Map<String,Object>> groups, String effetto, boolean completa) {
+        if (!completa) return null;
+        return money(groups.stream().filter(g -> effetto.equals(g.get("effettoCredito")))
+            .map(g -> (BigDecimal) g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 
     private static Esito valuta(Riga r) {
@@ -298,7 +329,7 @@ public final class AnteprimaEconomicaDelegata {
             m.put("documenti",docs.size());m.put("riepiloghiIva",riepiloghi.size());m.put("righeEconomiche",righeEconomiche);
             m.put("fornitoriPiva",List.copyOf(fornitori));
             m.put("descrizioniNormalizzate",List.copyOf(descrizioni));
-            m.put("imponibileXml",money(imponibile));m.put("impostaXml",money(imposta));
+            m.put("imponibileXml",imponibileCompleto ? money(imponibile) : null);m.put("impostaXml",impostaCompleta ? money(imposta) : null);
             m.put("totaleRiepiloghi",imponibileCompleto && impostaCompleta ? money(totaleRiepiloghi) : null);
             m.put("totaleLordoXml",imponibileCompleto && impostaCompleta ? money(totaleRiepiloghi) : null);
             // The invoice total is unique per document and is exposed only in the global totals.

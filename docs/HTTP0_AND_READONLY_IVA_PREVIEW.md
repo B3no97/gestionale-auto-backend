@@ -41,7 +41,7 @@ Il frontend ritenta al massimo due volte le sole GET dopo status 0/502/503/504, 
 Il codice non può leggere i log privati, la memoria o gli eventi di Render. La causa effettiva di un incidente deve essere confermata confrontando timestamp della richiesta, Render Events/Logs/Metrics e la risposta dei due endpoint leggeri. La health probe non è un readiness check del database.
 
 
-## Classificazione economica per riga (API 2026-12-27.8)
+## Classificazione economica per riga (API 2026-12-27.9)
 
 - Ogni DettaglioLinee abbinata a DatiRiepilogo per aliquota/Natura diventa una riga economica distinta. P.IVA controparte, descrizione normalizzata, categoria, trattamento proposto ed effetto credito restano campi separati.
 - Soltanto regole in stato `ATTIVA` possono fornire un override di categoria; il match usa P.IVA quando valorizzata, direzione, Natura e descrizione normalizzata. Match multipli discordanti non vengono applicati.
