@@ -12,6 +12,7 @@ public record GruppoCausaleDocumentoResponse(
     long bloccati,
     BigDecimal totaleAggregato,
     String valuta,
+    String fingerprint,
     Long causaleSuggeritaId,
     String causaleSuggeritaCodice,
     List<String> esempiAggregati,
