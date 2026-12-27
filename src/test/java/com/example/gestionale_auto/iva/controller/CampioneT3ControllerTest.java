@@ -88,6 +88,8 @@ class CampioneT3ControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"dal\":\"2026-07-01\",\"al\":\"2026-09-30\",\"documentoIds\":[42,43,44,45,46,47,48,49]}"))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.versioneEndpoint").value("2026-12-27.21"))
+            .andExpect(jsonPath("$.versioneContratto").value("2026-12-27.21"))
             .andExpect(jsonPath("$.documentiSelezionati").value(8))
             .andExpect(jsonPath("$.natura").value("STIMA_PROPOSTA_NON_CONFERMATA"));
 
