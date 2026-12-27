@@ -106,6 +106,36 @@ class ArchiviazioneDocumentiH2IntegrationTest {
   assertTrue(documenti.findById(id).orElseThrow().getDatiEstratti().contains("RIPRISTINO"));
  }
 
+
+ @Test
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ void archiviaSeparatamente50ErroriCodaSenzaToccareDocumenti() throws Exception {
+  java.util.ArrayList<Long> ids = new java.util.ArrayList<>();
+  ObjectMapper mapper = new ObjectMapper();
+  for (int i = 1; i <= 50; i++) {
+   ImportazioneDocumentale q = new ImportazioneDocumentale();
+   q.setNomeOriginale("errore-" + i + ".xml");
+   q.setTipoContenuto("application/xml");
+   q.setDimensioneBytes(0);
+   q.setStato(ImportazioneDocumentale.Stato.ERRORE);
+   q.setErrore("XML non leggibile");
+   var metadata = mapper.createObjectNode();
+   metadata.putObject("_vectoMetadata").put("origine", "ZIP").put("batchId", "zip-batch-test");
+   q.setAnteprimaJson(mapper.writeValueAsString(metadata));
+   ids.add(importazioni.saveAndFlush(q).getId());
+  }
+  var preview = service.anteprimaCoda(new ArchiviazioneCodaPreviewRequest(ids, "zip-batch-test"));
+  assertEquals(50, preview.archiviabili());
+  assertEquals(0, preview.bloccati());
+  var result = service.archiviaCoda(new ArchiviazioneCodaExecuteRequest(ids, "zip-batch-test",
+      preview.previewToken(), "Pulizia separata degli errori del batch", UUID.randomUUID().toString(),
+      "ARCHIVIA 50 ELEMENTI CODA"));
+  assertEquals(50, result.archiviati());
+  assertEquals(50, importazioni.findAllById(ids).stream()
+      .filter(q -> q.getStato() == ImportazioneDocumentale.Stato.ARCHIVIATA).count());
+  assertEquals(0, documenti.count());
+ }
+
  private List<Long> creaScenario50PiuQuattro() {
   List<Long> ids = new java.util.ArrayList<>();
   for (int i = 1; i <= 54; i++) {
