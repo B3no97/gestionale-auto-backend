@@ -4,6 +4,7 @@ import com.example.gestionale_auto.contabilita.dto.*;
 import com.example.gestionale_auto.contabilita.service.ContabilitaService;
 import com.example.gestionale_auto.contabilita.service.PeriodiContabiliService;
 import com.example.gestionale_auto.contabilita.service.PartitarioContabileService;
+import com.example.gestionale_auto.contabilita.service.ScadenziarioDocumentaleService;
 import com.example.gestionale_auto.contabilita.model.TipoPartitarioConto;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,7 @@ public class ContabilitaController {
     private final ContabilitaService service;
     private final PeriodiContabiliService periodiService;
     private final PartitarioContabileService partitarioService;
+    private final ScadenziarioDocumentaleService scadenziarioDocumentaleService;
 
     @GetMapping("/periodi")
     public List<PeriodoContabileResponse> periodi() {
@@ -76,6 +78,11 @@ public class ContabilitaController {
             @RequestParam LocalDate dal,
             @RequestParam LocalDate al) {
         return partitarioService.partitario(tipo, anagraficaId, dal, al);
+    }
+
+    @GetMapping("/scadenziario-documentale")
+    public List<ScadenzaDocumentaleResponse> scadenziarioDocumentale() {
+        return scadenziarioDocumentaleService.elenco();
     }
 
     @GetMapping("/conti")
