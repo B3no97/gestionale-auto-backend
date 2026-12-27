@@ -168,8 +168,9 @@ public class RevisioneIvaService {
 
         List<AnteprimaEconomicaDelegata.Riga> result = new ArrayList<>();
         String direction = direzioneDocumento(documento, root);
-        String pivaFornitore = "ACQUISTO".equals(direction) && documento.getAnagrafica() != null
-            ? documento.getAnagrafica().getPartitaIva() : null;
+        String pivaFornitore = "ACQUISTO".equals(direction) ? partitaIvaControparte(root, direction) : null;
+        if ((pivaFornitore == null || pivaFornitore.isBlank()) && "ACQUISTO".equals(direction)
+                && documento.getAnagrafica() != null) pivaFornitore = documento.getAnagrafica().getPartitaIva();
         boolean documentTotalAssigned = false;
         for (JsonNode summary : riepiloghi) {
             List<JsonNode> matching = detailLines.stream().filter(line -> stessaChiaveIva(
