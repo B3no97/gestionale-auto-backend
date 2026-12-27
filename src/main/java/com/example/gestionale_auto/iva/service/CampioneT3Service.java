@@ -73,7 +73,7 @@ public class CampioneT3Service {
         List<JsonNode> righe = new ArrayList<>();
         raccogliDettaglioLinee(root, righe);
         String targa = primo(root,"targa","Targa","numeroTarga","vehiclePlate");
-        String vin = primo(root,"vin","VIN","numeroTelaio","NumeroTelaio");
+        String vin = primo(root,"vin","VIN","telaio","numeroTelaio","NumeroTelaio");
         List<Auto> candidati = candidati(targa,vin);
         Map<String,Object> risultato = new LinkedHashMap<>();
         risultato.put("documentoId",d.getId()); risultato.put("tipo",d.getTipo());
@@ -85,6 +85,8 @@ public class CampioneT3Service {
             "vinRilevato",Objects.toString(vin,""),"candidati",candidati.stream().map(this::autoView).toList(),
             "richiedeConfermaManuale",true));
         risultato.put("ruoloPraticaSuggerito",ruolo(d,root));
+        risultato.put("classificazioneProposta",contestoEconomico(d,root));
+        risultato.put("diagnosticaAnteprima",diagnosticaDocumento(d,root));
         risultato.put("attestazioneN5",Map.of("naturaN5Presente",contieneN5(root),
             "provenienzaVerificata",false,"mancataDetrazioneDocumentata",false,
             "richiedeConfermaManuale",true));
@@ -101,7 +103,7 @@ public class CampioneT3Service {
         Auto selected = veicoloId==null?null:auto.findById(veicoloId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND,"Veicolo campione non trovato"));
         if (selected!=null && !candidati(primo(root,"targa","Targa","numeroTarga","vehiclePlate"),
-                primo(root,"vin","VIN","numeroTelaio","NumeroTelaio")).stream().anyMatch(a->a.getId().equals(selected.getId()))) {
+                primo(root,"vin","VIN","telaio","numeroTelaio","NumeroTelaio")).stream().anyMatch(a->a.getId().equals(selected.getId()))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Veicolo non coerente con targa/VIN estratti; serve revisione manuale.");
         }
         BigDecimal costoFattura = valore(root,"totaleDocumento","totale","importoTotale");
@@ -159,6 +161,7 @@ public class CampioneT3Service {
             JsonNode root=snapshot(d);
             BigDecimal totale=d.getTotale()==null?BigDecimal.ZERO:d.getTotale();
             String contesto=contestoEconomico(d,root);
+            Map<String,Object> diagnostica=diagnosticaDocumento(d,root);
             List<JsonNode> riepiloghi=raccogliRiepiloghi(root);
             BigDecimal dichiarata=d.getImposta();
             BigDecimal impostaRiepiloghiAttesa=riepiloghi.stream()
@@ -247,7 +250,8 @@ public class CampioneT3Service {
             }
             dettaglioDocumenti.add(Map.ofEntries(
                 Map.entry("documentoId",id),Map.entry("numeroDocumento",Objects.toString(d.getNumeroDocumento(),"")),
-                Map.entry("contestoEconomico",contesto),Map.entry("impostaDichiarata",Objects.toString(dichiarata,"NON_DISPONIBILE")),
+                Map.entry("contestoEconomico",contesto),Map.entry("classificazioneProposta",contesto),Map.entry("diagnostica",diagnostica),
+                Map.entry("impostaDichiarata",Objects.toString(dichiarata,"NON_DISPONIBILE")),
                 Map.entry("concorreTotaleIva",!Set.of("PRATICA_ACQUISTO_PROPOSTA","RIPARAZIONE_MARGINE_PROPOSTA").contains(contesto)),
                 Map.entry("margineLordoComponente", Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto)
                     ?Objects.toString(dichiarata!=null&&dichiarata.signum()!=0?dichiarata:dettaglio.stream()
@@ -347,7 +351,7 @@ public class CampioneT3Service {
             if(descrizione!=null&&!descrizione.isBlank())descrizioni.append(' ').append(descrizione);
         }
         String targa=primo(root,"targa","Targa","numeroTarga","vehiclePlate");
-        String vin=primo(root,"vin","VIN","numeroTelaio","NumeroTelaio");
+        String vin=primo(root,"vin","VIN","telaio","numeroTelaio","NumeroTelaio");
         List<Auto> collegamenti=candidati(targa,vin);
         boolean veicoloUnivoco=collegamenti.size()==1;
         boolean veicoloInStock=veicoloUnivoco&&collegamenti.get(0).getStato()==Auto.StatoAuto.Disponibile;
@@ -374,6 +378,45 @@ public class CampioneT3Service {
         return "ALTRO";
     }
 
+    /** Diagnostica non sensibile: espone soltanto presenza/completezza delle evidenze usate dal motore. */
+    private Map<String,Object> diagnosticaDocumento(DocumentoAmministrativo d,JsonNode root) {
+        String targa=primo(root,"targa","Targa","numeroTarga","vehiclePlate");
+        String vin=primo(root,"vin","VIN","telaio","numeroTelaio","NumeroTelaio");
+        List<Auto> matches=candidati(targa,vin);
+        String role=ruolo(d,root);
+        List<JsonNode> lines=new ArrayList<>(); raccogliDettaglioLinee(root,lines);
+        boolean intestatarioEsplicito=primo(root,"intestatario","intestatarioVeicolo","proprietario","proprietarioVeicolo","denominazioneIntestatario","soggettoIntestatario","clienteIntestatario")!=null;
+        boolean anagraficaPresente=d.getAnagrafica()!=null;
+        boolean ordinary=regimeVeicoloOrdinarioConfermato(root);
+        String supplier=d.getAnagrafica()==null?Objects.toString(primo(root,"denominazione","Denominazione"),""):Objects.toString(d.getAnagrafica().getDenominazione(),"");
+        StringBuilder descriptions=new StringBuilder(Objects.toString(d.getDescrizione(),""));
+        String snapshotDescription=primo(root,"descrizione","causale","tipoPratica","categoria");
+        if(snapshotDescription!=null)descriptions.append(" ").append(snapshotDescription);
+        for(JsonNode line:lines){String value=valoreDiretto(line,"descrizione","Descrizione");if(value!=null)descriptions.append(" ").append(value);}
+        List<String> nature=raccogliRiepiloghi(root).stream().map(x->Objects.toString(valoreDiretto(x,"natura","Natura"),"")).toList();
+        var economic=ClassificazioneEconomicaPreview.classificaDocumento(supplier,descriptions.toString(),nature);
+        String proposed=contestoEconomico(d,root);
+        List<String> reasons=new ArrayList<>();
+        if((targa==null||targa.isBlank())&&(vin==null||vin.isBlank()))reasons.add("IDENTIFICATIVO_VEICOLO_ASSENTE");
+        if(((targa!=null&&!targa.isBlank())||(vin!=null&&!vin.isBlank()))&&matches.isEmpty())reasons.add("NESSUN_VEICOLO_COINCIDENTE");
+        if(matches.size()>1)reasons.add("VEICOLO_NON_UNIVOCO");
+        if(!ordinary)reasons.add("REGIME_NON_CLASSIFICATO_DA_CONFERMARE");
+        if(!intestatarioEsplicito&&!anagraficaPresente)reasons.add("INTESTATARIO_NON_DISPONIBILE");
+        if("DA_CONFERMARE".equals(role))reasons.add("RUOLO_PRATICA_AMBIGUO");
+        if(economic.conflitto())reasons.add("CATEGORIA_ECONOMICA_IN_CONFLITTO");
+        if(lines.isEmpty()&&(d.getDescrizione()==null||d.getDescrizione().isBlank()))reasons.add("DESCRIZIONI_ASSENTI");
+        Map<String,Object> out=new LinkedHashMap<>();
+        out.put("documentoId",d.getId());
+        out.put("veicolo",Map.of("targaPresente",targa!=null&&!targa.isBlank(),"vinPresente",vin!=null&&!vin.isBlank(),"candidati",matches.size(),"univoco",matches.size()==1));
+        out.put("regimeVeicolo",Map.of("confermato",ordinary,"stato",ordinary?"ORDINARIO_CONFERMATO":"NON_CLASSIFICATO_DA_CONFERMARE"));
+        out.put("intestatario",Map.of("esplicitoPresente",intestatarioEsplicito,"anagraficaCollegata",anagraficaPresente,"ruolo",role));
+        out.put("categoriaEconomica",economic.categoria());
+        out.put("classificazioneProposta",proposed);
+        out.put("descrizioni",Map.of("documentoPresente",d.getDescrizione()!=null&&!d.getDescrizione().isBlank(),"snapshotPresente",snapshotDescription!=null&&!snapshotDescription.isBlank(),"righeXml",lines.size(),"testoPresente",!descriptions.toString().isBlank()));
+        out.put("motivi",reasons);
+        out.put("motivoStato",reasons.isEmpty()?"EVIDENZE_MINIME_PRESENTI":String.join("|",reasons));
+        return out;
+    }
     private BigDecimal parseDecimal(String value) {
         if(value==null||value.isBlank()||"NON_DISPONIBILE".equals(value))return null;
         try{return new BigDecimal(value.replace(",",".").trim());}catch(Exception e){return null;}
@@ -647,9 +690,8 @@ public class CampioneT3Service {
             if(intestatarioMc&&mcCedente)return "DA_CONFERMARE";
             return intestatarioMc?"ACQUISTO":"VENDITA";
         }
-        if(mcCedente&&mcCessionario)return "DA_CONFERMARE";
-        if(mcCedente)return "VENDITA";
-        if(mcCessionario)return "ACQUISTO";
+        // Il ruolo dell’anagrafica prevale sulla controparte della fattura accessoria
+        // quando non esiste un intestatario veicolo esplicito nello snapshot.
         if(d.getAnagrafica()!=null&&d.getAnagrafica().getRuolo()!=null) {
             switch(d.getAnagrafica().getRuolo()) {
                 case CLIENTE -> { return "VENDITA"; }
@@ -657,6 +699,9 @@ public class CampioneT3Service {
                 case ENTRAMBI, ALTRO -> { return "DA_CONFERMARE"; }
             }
         }
+        if(mcCedente&&mcCessionario)return "DA_CONFERMARE";
+        if(mcCedente)return "VENDITA";
+        if(mcCessionario)return "ACQUISTO";
         if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
                 ||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO)return "ACQUISTO";
         if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA
