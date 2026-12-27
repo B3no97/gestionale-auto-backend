@@ -67,6 +67,10 @@ public class RevisioneIvaService {
     @Autowired(required = false)
     private RegolaClassificazioneIvaRepository regoleIva;
 
+    private boolean metodoMargineGlobaleConfermato(LocalDate dataDocumento) {
+        return metodoMargineGlobaleConfermato(dataDocumento, configurazioniIva.findById(1L).orElse(null));
+    }
+
     private boolean metodoMargineGlobaleConfermato(LocalDate dataDocumento, ConfigurazioneIva config) {
         return config != null &&
             config.getStato() == StatoConfigurazioneIva.CONFERMATA
@@ -396,7 +400,7 @@ public class RevisioneIvaService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Il veicolo selezionato non esiste nel parco auto VECTO.");
         }
-        if (!metodoMargineGlobaleConfermato(documento.getDataDocumento(), configurazione)) {
+        if (!metodoMargineGlobaleConfermato(documento.getDataDocumento())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Prevalidazione N5 bloccata: il metodo del margine globale deve essere confermato e valido alla data del documento.");
         }
@@ -655,7 +659,7 @@ public class RevisioneIvaService {
                             || !noUpstreamDeduction || evidenceReference.isBlank() || reason.isBlank()
                             || !metodoMargineGlobaleConfermato(d.getDataDocumento())
                             || taxable == null || tax == null || tax.signum() != 0
-                            || !"I".equalsIgnoreCase(exigibility) || vehicle == null || !autoIds.contains(vehicle)
+                            || !"I".equalsIgnoreCase(exigibility) || vehicle == null || !autoRepository.existsById(vehicle)
                             || marginRate == null || marginRate.signum() <= 0
                             || marginRate.compareTo(new BigDecimal("100")) >= 0) {
                         candidate = false;
@@ -1910,6 +1914,16 @@ public class RevisioneIvaService {
     }
 
     private Map<String, Object> valutazioneEleggibilita(DocumentoAmministrativo documento,
+            ObjectNode root, JsonNode riepiloghi, JsonNode revisione) {
+        List<com.example.gestionale_auto.model.Auto> autos = autoRepository.findAll();
+        Set<Long> autoIds = autos.stream().map(com.example.gestionale_auto.model.Auto::getId)
+            .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        ConfigurazioneIva configurazione = configurazioniIva.findById(1L).orElse(null);
+        return valutazioneEleggibilita(documento, root, riepiloghi, revisione, autoIds,
+            caricaRegoleAttive(), configurazione);
+    }
+
+    private Map<String, Object> valutazioneEleggibilita(DocumentoAmministrativo documento,
             ObjectNode root, JsonNode riepiloghi, JsonNode revisione, Set<Long> autoIds,
             List<RegolaClassificazioneIva> regoleAttive, ConfigurazioneIva configurazione) {
         JsonNode prevalidation = root.path("prevalidazioneMargineN5");
@@ -1967,7 +1981,7 @@ public class RevisioneIvaService {
                 prevalidation.path("provenienzaVerificata").asBoolean(false),
                 prevalidation.path("mancataDetrazioneDocumentata").asBoolean(false),
                 prevalidation.path("riferimentoProva").asText(""),
-                permuta, acconto, estero, metodoMargineGlobaleConfermato(documento.getDataDocumento()), rows));
+                permuta, acconto, estero, metodoMargineGlobaleConfermato(documento.getDataDocumento(), configurazione), rows));
         List<Map<String, Object>> proposals = outcome.righe().stream().map(row -> {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("numeroRiga", row.numeroRiga());
