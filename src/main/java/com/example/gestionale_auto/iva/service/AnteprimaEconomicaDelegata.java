@@ -15,7 +15,17 @@ public final class AnteprimaEconomicaDelegata {
             String natura, BigDecimal imponibile, BigDecimal imposta, BigDecimal totaleDocumento,
             boolean veicoloUnivoco, boolean provenienzaVerificata, boolean mancataDetrazioneDocumentata,
             boolean collegamentoStockUnivoco, boolean costoSostenutoDaMc,
-            boolean riaddebitatoComeAnticipazione, boolean voucherVerificato) {}
+            boolean riaddebitatoComeAnticipazione, boolean voucherVerificato, String pivaFornitore) {
+        public Riga(Long documentoId, String categoria, String descrizione, String direzione,
+                String natura, BigDecimal imponibile, BigDecimal imposta, BigDecimal totaleDocumento,
+                boolean veicoloUnivoco, boolean provenienzaVerificata, boolean mancataDetrazioneDocumentata,
+                boolean collegamentoStockUnivoco, boolean costoSostenutoDaMc,
+                boolean riaddebitatoComeAnticipazione, boolean voucherVerificato) {
+            this(documentoId, categoria, descrizione, direzione, natura, imponibile, imposta, totaleDocumento,
+                veicoloUnivoco, provenienzaVerificata, mancataDetrazioneDocumentata, collegamentoStockUnivoco,
+                costoSostenutoDaMc, riaddebitatoComeAnticipazione, voucherVerificato, null);
+        }
+    }
 
     private record Esito(String categoria, String sottogruppo, String trattamento, String detraibilita,
             String effetto, String motivazione, String eccezione) {}
@@ -23,6 +33,8 @@ public final class AnteprimaEconomicaDelegata {
     public static Map<String,Object> genera(List<Riga> righe) {
         Map<String,MutableGroup> grouped = new TreeMap<>();
         Map<Long,Set<String>> categoriesByDocument = new HashMap<>();
+        Map<Long,BigDecimal> documentTotals = new HashMap<>();
+        Set<Long> documentsWithoutTotal = new HashSet<>();
         Map<String,Set<Long>> documentsByCategory = new TreeMap<>();
         Map<String,Map<String,Object>> campionePerCategoria = new TreeMap<>();
         List<Riga> ordered = new ArrayList<>(righe == null ? List.of() : righe);
@@ -33,6 +45,10 @@ public final class AnteprimaEconomicaDelegata {
             String key = String.join("|", e.categoria(), e.sottogruppo(), e.trattamento(), e.detraibilita());
             MutableGroup g = grouped.computeIfAbsent(key, k -> new MutableGroup(e));
             g.add(row);
+            if (row.documentoId() != null && row.totaleDocumento() != null)
+                documentTotals.put(row.documentoId(), row.totaleDocumento());
+            if (row.documentoId() != null && row.totaleDocumento() == null)
+                documentsWithoutTotal.add(row.documentoId());
             if (row.documentoId() != null) {
                 categoriesByDocument.computeIfAbsent(row.documentoId(), k -> new TreeSet<>()).add(e.categoria());
                 documentsByCategory.computeIfAbsent(e.categoria(), k -> new TreeSet<>()).add(row.documentoId());
@@ -78,6 +94,11 @@ public final class AnteprimaEconomicaDelegata {
         totals.put("documentiPerCategoria", documentsByCategory.entrySet().stream().collect(
             java.util.stream.Collectors.toMap(Map.Entry::getKey, e -> e.getValue().size(), (a,b) -> a, TreeMap::new)));
         totals.put("gruppi", groups.size());
+        totals.put("totaleDocumentiUnivoci", money(documentTotals.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add)));
+        totals.put("documentiSenzaTotaleAttribuito", documentsWithoutTotal.stream().filter(id -> !documentTotals.containsKey(id)).count());
+        totals.put("imponibileEconomicoAttribuito", money(groups.stream().map(g -> (BigDecimal)g.get("imponibileXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
+        totals.put("impostaEconomicaAttribuita", money(groups.stream().map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
+        totals.put("totaleRiepiloghiAttribuito", money(groups.stream().map(g -> (BigDecimal)g.get("totaleRiepiloghi")).reduce(BigDecimal.ZERO, BigDecimal::add)));
         totals.put("ivaXml", money(groups.stream().map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
         totals.put("creditoPotenzialeNonValidato", money(groups.stream()
             .filter(g -> "POTENZIALE_NON_VALIDATO".equals(g.get("effettoCredito")))
@@ -87,7 +108,7 @@ public final class AnteprimaEconomicaDelegata {
             .map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
         totals.put("creditoConfermato", BigDecimal.ZERO.setScale(2));
         Map<String,Object> result = new LinkedHashMap<>();
-        result.put("versioneMotore", "Q3-DELEGATO-2");
+        result.put("versioneMotore", "Q3-DELEGATO-4");
         result.put("soloAnteprima", true);
         result.put("applicato", false);
         result.put("validazioneFiscaleEseguita", false);
@@ -166,13 +187,17 @@ public final class AnteprimaEconomicaDelegata {
                 "DA_VERIFICARE","CREDITO_SOSPESO","Fuori margine; verificare voucher/card, intestazione e momento di effettuazione.",
                 r.voucherVerificato() ? "Voucher verificato: controllare comunque documento fiscale e momento di effettuazione." :
                     "Verificare voucher/card, soggetto che acquista il servizio e momento di effettuazione.");
-        if (category.contains("CARBUR") || has(desc,"CARBURANTE","BENZINA","GASOLIO","DIESEL","GPL"))
+        if (category.contains("MATERIALI") || has(desc,"ADDITIVO","ADBLUE","UREA","LUBRIFICANTE","OLIO MOTORE","LIQUIDO REFRIGERANTE"))
+            return exception("MATERIALI_CONSUMO","Materiale/consumabile distinto dal carburante: classificazione economica riconosciuta, trattamento fiscale da verificare.");
+        if (category.contains("CARBUR") || has(desc,"CARBURANTE","BENZINA","GASOLIO","DIESEL","GPL","METANO"))
             return exception("CARBURANTE","Uso e inerenza da qualificare; nessuna detrazione integrale automatica.");
         if (category.contains("PAST") || has(desc,"PASTO","RISTORANTE","BAR","PRANZO","CENA"))
             return exception("PASTO","Verificare natura della spesa, inerenza e limiti applicabili; nessuna detrazione integrale automatica.");
-        return new Esito("DA_CLASSIFICARE","NON_DISAMBIGUATO","ECCEZIONE_DA_VERIFICARE","NON_DETERMINATA",
-            "CREDITO_SOSPESO","Categoria economica non riconosciuta dal criterio delegato.",
-            "Descrizione e documentazione insufficienti per una proposta specifica.");
+        return new Esito(category.contains("SERVIZI_GENERALI") || category.contains("ALTRI_SERVIZI")
+                ? "ALTRI_SERVIZI_GENERALI" : "DA_CLASSIFICARE",
+            "NON_DISAMBIGUATO","ECCEZIONE_DA_VERIFICARE","NON_DETERMINATA",
+            "CREDITO_SOSPESO","Categoria economica generale riconosciuta senza attribuire un trattamento fiscale.",
+            "Verificare natura del costo, intestazione e documentazione prima di ogni trattamento.");
     }
 
     private static Esito ordinary(String category,String treatment,String reason) {
@@ -200,8 +225,10 @@ public final class AnteprimaEconomicaDelegata {
 
     private static final class MutableGroup {
         final Esito e; final Set<Long> docs = new HashSet<>();
-        BigDecimal imponibile=BigDecimal.ZERO, imposta=BigDecimal.ZERO, totale=BigDecimal.ZERO, totaleRiepiloghi=BigDecimal.ZERO;
-        boolean totaleKnown=false, imponibileCompleto=true, impostaCompleta=true;
+        final Set<String> fornitori = new TreeSet<>();
+        final Set<String> descrizioni = new TreeSet<>();
+        BigDecimal imponibile=BigDecimal.ZERO, imposta=BigDecimal.ZERO, totaleRiepiloghi=BigDecimal.ZERO;
+        boolean imponibileCompleto=true, impostaCompleta=true;
         int riepiloghi=0;
         MutableGroup(Esito e){this.e=e;}
         void add(Riga r) {
@@ -210,16 +237,22 @@ public final class AnteprimaEconomicaDelegata {
             if(r.imponibile()!=null) imponibile=imponibile.add(r.imponibile()); else imponibileCompleto=false;
             if(r.imposta()!=null) imposta=imposta.add(r.imposta()); else impostaCompleta=false;
             if(r.imponibile()!=null && r.imposta()!=null) totaleRiepiloghi=totaleRiepiloghi.add(r.imponibile()).add(r.imposta());
-            if(r.totaleDocumento()!=null){totale=totale.add(r.totaleDocumento());totaleKnown=true;}
+            String piva = ClassificazioneEconomicaPreview.normalizzaPartitaIva(r.pivaFornitore());
+            if (!piva.isBlank()) fornitori.add(piva);
+            String descrizione = ClassificazioneEconomicaPreview.normalizzaDescrizione(r.descrizione());
+            if (!descrizione.isBlank()) descrizioni.add(descrizione);
         }
         Map<String,Object> toMap(){
             Map<String,Object> m=new LinkedHashMap<>();
             m.put("categoria",e.categoria());m.put("sottogruppo",e.sottogruppo());
             m.put("trattamentoProposto",e.trattamento());m.put("detraibilitaProposta",e.detraibilita());
-            m.put("documenti",docs.size());m.put("riepiloghiIva",riepiloghi);
+            m.put("documenti",docs.size());m.put("righeEconomiche",riepiloghi);
+            m.put("fornitoriPiva",List.copyOf(fornitori));
+            m.put("descrizioniNormalizzate",List.copyOf(descrizioni));
             m.put("imponibileXml",money(imponibile));m.put("impostaXml",money(imposta));
             m.put("totaleRiepiloghi",imponibileCompleto && impostaCompleta ? money(totaleRiepiloghi) : null);
-            m.put("totaleDocumenti",totaleKnown?money(totale):null);m.put("effettoCredito",e.effetto());
+            // The invoice total is unique per document and is exposed only in the global totals.
+            m.put("totaleDocumenti",null);m.put("effettoCredito",e.effetto());
             m.put("effettoMargine",effettoMargine(e));
             m.put("motivazione",e.motivazione());m.put("eccezione",e.eccezione());
             m.put("soloAnteprima",true);return m;
