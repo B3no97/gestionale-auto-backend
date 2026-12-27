@@ -404,9 +404,13 @@ public class RevisioneIvaService {
                 continue;
             }
             ObjectNode root = snapshot(d.getDatiEstratti());
+            if (d.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO
+                    || "CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
+                esclusi.add(Map.of("documentoId", id, "motivi", List.of("GIA_CONFERMATO_O_ARCHIVIATO")));
+                continue;
+            }
             Map<String, Object> assessment = valutazioneEleggibilita(d, root, righeIvaDocumento(root), root.path("revisioneIva"));
-            if (Boolean.TRUE.equals(assessment.get("eleggibileMassiva"))
-                    && !"CONFERMATA_STAGING".equals(root.path("revisioneIva").path("stato").asText())) {
+            if (Boolean.TRUE.equals(assessment.get("eleggibileMassiva"))) {
                 eleggibili.add(Map.of("documentoId", id, "numeroDocumento", Objects.toString(d.getNumeroDocumento(), ""),
                     "righe", righeIvaDocumento(root).size(), "esito", assessment.get("statoEleggibilita")));
                 JsonNode rows = righeIvaDocumento(root);
@@ -540,6 +544,7 @@ public class RevisioneIvaService {
             try { if (!vehicleId.isBlank()) vehicle = Long.valueOf(vehicleId); } catch (NumberFormatException ignored) { }
             BigDecimal marginRate = dec(prevalidation.path("aliquotaMargine"));
             boolean eligibilityDocumented = prevalidation.path("ammessaAlMargine").asBoolean(false);
+            String sourceType = prevalidation.path("tipologiaCedente").asText("");
             boolean provenanceVerified = prevalidation.path("provenienzaVerificata").asBoolean(false);
             boolean noUpstreamDeduction = prevalidation.path("mancataDetrazioneDocumentata").asBoolean(false);
             String evidenceReference = prevalidation.path("riferimentoProva").asText("");
@@ -553,7 +558,9 @@ public class RevisioneIvaService {
                     BigDecimal taxable = dec(original.path("imponibile"));
                     BigDecimal tax = dec(original.path("imposta"));
                     String exigibility = original.path("esigibilitaIva").asText("I");
-                    if (!"N5".equalsIgnoreCase(nature) || !eligibilityDocumented || !provenanceVerified
+                    if (!"N5".equalsIgnoreCase(nature) || !eligibilityDocumented
+                            || !Set.of("PRIVATO", "RIVENDITORE_MARGINE", "FRANCHIGIA_UE", "ESENTE_NON_DETRAIBILITA").contains(sourceType)
+                            || !provenanceVerified
                             || !noUpstreamDeduction || evidenceReference.isBlank() || reason.isBlank()
                             || taxable == null || tax == null || tax.signum() != 0
                             || !"I".equalsIgnoreCase(exigibility) || vehicle == null || !autoRepository.existsById(vehicle)
