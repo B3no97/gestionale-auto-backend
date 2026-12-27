@@ -134,16 +134,13 @@ class IvaCollaudoTestE2EIntegrationTest {
         auto.setStato(Auto.StatoAuto.Disponibile);
         auto = autoRepository.saveAndFlush(auto);
 
-        RegimeIvaVeicolo regime = new RegimeIvaVeicolo();
-        regime.setAuto(auto);
-        regime.setDocumentoAcquisto(acquistoN5);
-        regime.setProvenienzaAcquisto(ProvenienzaAcquisto.PRIVATO);
-        regime.setTrattamento(TrattamentoIva.REGIME_MARGINE);
-        regime.setMetodoMargine(MetodoMargine.GLOBALE);
-        regime.setStatoVerifica(StatoVerificaIva.VALIDATO);
-        regime.setRiferimentoDocumentale("TEST-N5-ACQUISTO-001");
-        regime.setNoteVerifica("Fixture sintetica H2; non è una decisione fiscale reale.");
-        regimiVeicoli.saveAndFlush(regime);
+        GestioneIvaService gestioneIva = new GestioneIvaService(
+            configurazioni, regimiVeicoli, autoRepository, documenti);
+        RegimeIvaVeicoloResponse regime = gestioneIva.salvaRegimeVeicolo(auto.getId(),
+            new RegimeIvaVeicoloRequest(ProvenienzaAcquisto.PRIVATO, TrattamentoIva.REGIME_MARGINE,
+                MetodoMargine.GLOBALE, StatoVerificaIva.VALIDATO, acquistoN5.getId(),
+                "TEST-N5-ACQUISTO-001", "Fixture sintetica H2; non è una decisione fiscale reale."));
+        assertEquals(StatoVerificaIva.VALIDATO, regime.statoVerifica());
 
         CampioneT3Service campione = new CampioneT3Service(documenti, autoRepository,
             movimenti, mapper, esempi);
