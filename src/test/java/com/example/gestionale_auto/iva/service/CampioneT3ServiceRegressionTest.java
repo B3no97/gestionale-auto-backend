@@ -83,7 +83,7 @@ class CampioneT3ServiceRegressionTest {
         assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",preview.get("natura"));
         assertEquals(false,preview.get("applicato"));
         assertEquals(true,preview.get("nessunaValidazioneFiscale"));
-        assertEquals(8,((List<?>)preview.get("dettaglioIva")).stream().map(row->((Map<?,?>)row).get("documentoId")).distinct().count());
+        assertEquals(8L,((List<?>)preview.get("dettaglioIva")).stream().map(row->((Map<?,?>)row).get("documentoId")).distinct().count());
     }
 
     @Test
