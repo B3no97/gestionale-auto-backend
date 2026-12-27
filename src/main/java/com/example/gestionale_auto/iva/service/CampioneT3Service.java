@@ -38,6 +38,7 @@ public class CampioneT3Service {
     private final MovimentoRepository movimenti;
     private final ObjectMapper mapper;
     private final EsempioApprendimentoIvaRepository esempi;
+    private record IntestatarioEvidence(String ruolo,String stato,List<String> fonti,boolean conflitto) {}
 
     @Transactional(readOnly = true)
     public Map<String,Object> seleziona(LocalDate dal, LocalDate al) {
@@ -84,8 +85,11 @@ public class CampioneT3Service {
         risultato.put("suggerimentoVeicolo",Map.of("targaRilevata",Objects.toString(targa,""),
             "vinRilevato",Objects.toString(vin,""),"candidati",candidati.stream().map(this::autoView).toList(),
             "richiedeConfermaManuale",true));
+        String contesto=contestoEconomico(d,root);
         risultato.put("ruoloPraticaSuggerito",ruolo(d,root));
-        risultato.put("classificazioneProposta",contestoEconomico(d,root));
+        risultato.put("contestoEconomico",contesto);
+        risultato.put("classificazioneProposta",classificazionePubblica(contesto));
+        risultato.put("statoProposta",statoProposta(contesto));
         risultato.put("diagnosticaAnteprima",diagnosticaDocumento(d,root));
         risultato.put("attestazioneN5",Map.of("naturaN5Presente",contieneN5(root),
             "provenienzaVerificata",false,"mancataDetrazioneDocumentata",false,
@@ -221,7 +225,8 @@ public class CampioneT3Service {
                 &&d.getTipo()!=DocumentoAmministrativo.Tipo.ATTO_ACQUISTO
                 &&d.getTipo()!=DocumentoAmministrativo.Tipo.FATTURA_VENDITA
                 &&d.getTipo()!=DocumentoAmministrativo.Tipo.ATTO_VENDITA;
-            if(richiedeVerifica(d,root)||riepilogoIncerto||tipoNonDirezionale||"ALTRO".equals(contesto))daVerificare++;
+            if(richiedeVerifica(d,root)||riepilogoIncerto||tipoNonDirezionale
+                    ||"ALTRO".equals(contesto)||"DA_VERIFICARE".equals(contesto))daVerificare++;
             if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO)acquisti=acquisti.add(totale);
             else if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA)vendite=vendite.add(totale);
             if("RIPARAZIONE_MARGINE_PROPOSTA".equals(contesto)) {
@@ -250,7 +255,8 @@ public class CampioneT3Service {
             }
             dettaglioDocumenti.add(Map.ofEntries(
                 Map.entry("documentoId",id),Map.entry("numeroDocumento",Objects.toString(d.getNumeroDocumento(),"")),
-                Map.entry("contestoEconomico",contesto),Map.entry("classificazioneProposta",contesto),Map.entry("diagnostica",diagnostica),
+                Map.entry("contestoEconomico",contesto),Map.entry("classificazioneProposta",classificazionePubblica(contesto)),
+                Map.entry("statoProposta",statoProposta(contesto)),Map.entry("diagnostica",diagnostica),
                 Map.entry("impostaDichiarata",Objects.toString(dichiarata,"NON_DISPONIBILE")),
                 Map.entry("concorreTotaleIva",!Set.of("PRATICA_ACQUISTO_PROPOSTA","RIPARAZIONE_MARGINE_PROPOSTA").contains(contesto)),
                 Map.entry("margineLordoComponente", Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto)
@@ -338,44 +344,65 @@ public class CampioneT3Service {
     }
 
     private String contestoEconomico(DocumentoAmministrativo d,JsonNode root) {
-        String direzione=ruolo(d,root);
-        String fornitore=d.getAnagrafica()==null?"":Objects.toString(d.getAnagrafica().getDenominazione(),"");
-        if(fornitore.isBlank())fornitore=Objects.toString(primo(root,"denominazione","Denominazione"),"");
-        List<JsonNode> righe=new ArrayList<>();
-        raccogliDettaglioLinee(root,righe);
-        StringBuilder descrizioni=new StringBuilder(Objects.toString(d.getDescrizione(),""));
-        String descrizioneSnapshot=primo(root,"descrizione","causale","tipoPratica","categoria");
-        if(descrizioneSnapshot!=null)descrizioni.append(' ').append(descrizioneSnapshot);
-        for(JsonNode r:righe) {
-            String descrizione=valoreDiretto(r,"descrizione","Descrizione");
-            if(descrizione!=null&&!descrizione.isBlank())descrizioni.append(' ').append(descrizione);
-        }
-        String targa=primo(root,"targa","Targa","numeroTarga","vehiclePlate");
-        String vin=primo(root,"vin","VIN","telaio","numeroTelaio","NumeroTelaio");
-        List<Auto> collegamenti=candidati(targa,vin);
-        boolean veicoloUnivoco=collegamenti.size()==1;
-        boolean veicoloInStock=veicoloUnivoco&&collegamenti.get(0).getStato()==Auto.StatoAuto.Disponibile;
+        String fornitore=fornitoreDocumento(d,root);
+        String descrizioni=descrizioniDocumento(d,root);
         List<String> nature=raccogliRiepiloghi(root).stream()
             .map(r->Objects.toString(valoreDiretto(r,"natura","Natura"),"")).toList();
+        String direzione=ruolo(d,root);
         if(!nature.isEmpty()&&nature.stream().map(this::normalizzaNatura).allMatch(n->n.startsWith("N5"))
                 &&!"DA_CONFERMARE".equals(direzione))return "VEICOLO_N5";
-        var economica=ClassificazioneEconomicaPreview.classificaDocumento(fornitore,descrizioni.toString(),nature);
+        var economica=ClassificazioneEconomicaPreview.classificaDocumento(fornitore,descrizioni,nature);
         if(economica.conflitto())return "DA_VERIFICARE";
         String categoria=economica.categoria();
         if("CARBURANTE".equals(categoria)&&"ACQUISTO".equals(direzione))return "CARBURANTE";
-        boolean targaVinPresente=(targa!=null&&!targa.isBlank())||(vin!=null&&!vin.isBlank());
-        if(regimeVeicoloOrdinarioConfermato(root))return "ALTRO";
+        String targa=primo(root,"targa","Targa","numeroTarga","vehiclePlate");
+        String vin=primo(root,"vin","VIN","telaio","numeroTelaio","NumeroTelaio");
+        boolean identificativo=(targa!=null&&!targa.isBlank())||(vin!=null&&!vin.isBlank());
+        List<Auto> collegamenti=candidati(targa,vin);
+        boolean veicoloUnivoco=collegamenti.size()==1;
+        boolean veicoloInStock=veicoloUnivoco&&collegamenti.get(0).getStato()==Auto.StatoAuto.Disponibile;
+        boolean ordinario=regimeVeicoloOrdinarioConfermato(root);
         if("PRATICHE_TRASFERIMENTO".equals(categoria)) {
             if("VENDITA".equals(direzione))return "PRATICA_VENDITA";
-            if("ACQUISTO".equals(direzione)&&intestatarioMCEsplicito(d,root)&&veicoloUnivoco&&veicoloInStock&&targaVinPresente)
-                return "PRATICA_ACQUISTO_PROPOSTA";
-            return "ALTRO";
+            if(!"ACQUISTO".equals(direzione)||!intestatarioMCEsplicito(d,root))return "DA_VERIFICARE";
+            if(ordinario||!identificativo||!veicoloUnivoco||!veicoloInStock)return "DA_VERIFICARE";
+            return "PRATICA_ACQUISTO_PROPOSTA";
         }
-        if("RICAMBI_RIPARAZIONI".equals(categoria)&&"ACQUISTO".equals(direzione)
-                &&veicoloUnivoco&&veicoloInStock&&targaVinPresente)return "RIPARAZIONE_MARGINE_PROPOSTA";
+        if("RICAMBI_RIPARAZIONI".equals(categoria)) {
+            if(!"ACQUISTO".equals(direzione))return "DA_VERIFICARE";
+            if(ordinario||!identificativo||!veicoloUnivoco||!veicoloInStock)return "DA_VERIFICARE";
+            return "RIPARAZIONE_MARGINE_PROPOSTA";
+        }
         if("ACQUISTO".equals(direzione)&&Set.of("STAMPANTE","COMMERCIALISTA","PUBBLICITA_SUBITO",
                 "PASTO","SPESE_ACCESSORIE").contains(categoria))return "ORDINARIO_EVIDENZIATO";
         return "ALTRO";
+    }
+
+    private String fornitoreDocumento(DocumentoAmministrativo d,JsonNode root) {
+        String value=d.getAnagrafica()==null?"":Objects.toString(d.getAnagrafica().getDenominazione(),"");
+        return value.isBlank()?Objects.toString(primo(root,"denominazione","Denominazione"),""):value;
+    }
+
+    private String descrizioniDocumento(DocumentoAmministrativo d,JsonNode root) {
+        StringBuilder descriptions=new StringBuilder(Objects.toString(d.getDescrizione(),""));
+        String snapshot=primo(root,"descrizione","causale","tipoPratica","categoria");
+        if(snapshot!=null)descriptions.append(' ').append(snapshot);
+        List<JsonNode> lines=new ArrayList<>();raccogliDettaglioLinee(root,lines);
+        for(JsonNode line:lines) {
+            String value=valoreDiretto(line,"descrizione","Descrizione");
+            if(value!=null&&!value.isBlank())descriptions.append(' ').append(value);
+        }
+        return descriptions.toString();
+    }
+
+    private String classificazionePubblica(String contesto) {
+        return Set.of("PRATICA_ACQUISTO_PROPOSTA","RIPARAZIONE_MARGINE_PROPOSTA").contains(contesto)
+            ?"MARGINE_LORDO_PROPOSTO":contesto;
+    }
+
+    private String statoProposta(String contesto) {
+        return "MARGINE_LORDO_PROPOSTO".equals(classificazionePubblica(contesto))
+            ?"STIMA_PROPOSTA_NON_CONFERMATA":contesto;
     }
 
     /** Diagnostica non sensibile: espone soltanto presenza/completezza delle evidenze usate dal motore. */
