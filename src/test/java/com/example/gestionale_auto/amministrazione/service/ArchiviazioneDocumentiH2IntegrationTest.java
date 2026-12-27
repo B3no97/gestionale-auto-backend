@@ -90,8 +90,8 @@ class ArchiviazioneDocumentiH2IntegrationTest {
   documento.setDataDocumento(LocalDate.of(2026, 6, 1));
   documento.setTotale(new BigDecimal("122.00"));
   documento.setValuta("EUR");
-  documento.setDatiEstratti("{\\"importazioneCodaId\\":" + queueId
-      + ",\\"importazioneCodaSha256\\":\\"" + xmlHash + "\\"}");
+  documento.setDatiEstratti("{\"importazioneCodaId\":" + queueId
+      + ",\"importazioneCodaSha256\":\"" + xmlHash + "\"}");
   documento = documenti.saveAndFlush(documento);
   ImportazioneDocumentale q = importazioni.findById(queueId).orElseThrow();
   q.setStato(ImportazioneDocumentale.Stato.REGISTRATA);
