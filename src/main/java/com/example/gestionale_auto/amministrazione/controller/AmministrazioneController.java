@@ -50,6 +50,7 @@ public class AmministrazioneController {
     private final CodaImportazioniService codaImportazioni;
     private final com.example.gestionale_auto.amministrazione.service.ConfermaMassivaImportazioniService confermaMassiva;
     private final ArchiviazioneDocumentiService archiviazioneDocumenti;
+    private final ArchiviazioneDocumentiService archiviazioneDocumenti;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -71,6 +72,25 @@ public class AmministrazioneController {
         return service.documenti();
     }
 
+
+    @PostMapping("/documenti/archiviazione/anteprima")
+    @PreAuthorize("hasRole('USER')")
+    public Map<String,Object> anteprimaArchiviazioneDocumenti(@RequestBody Map<String,List<Long>> body) {
+        return archiviazioneDocumenti.anteprima(body == null ? null : body.get("documentoIds"));
+    }
+
+    @PostMapping("/documenti/archiviazione/esegui")
+    @PreAuthorize("hasRole('USER')")
+    public Map<String,Object> archiviaDocumenti(@Valid @RequestBody ArchiviazioneDocumentiRequest request) {
+        return archiviazioneDocumenti.archivia(request);
+    }
+
+    @PostMapping("/documenti/{id}/ripristina")
+    @PreAuthorize("hasRole('USER')")
+    public Map<String,Object> ripristinaDocumento(@PathVariable Long id, @Valid @RequestBody RipristinoDocumentoRequest request) {
+        return archiviazioneDocumenti.ripristina(id, request);
+    }
+
     @PostMapping("/documenti")
     public ResponseEntity<DocumentoAmministrativo> creaDocumento(@Valid @RequestBody DocumentoRequest request) {
         return ResponseEntity.status(201).body(service.creaDocumento(request));
@@ -86,6 +106,13 @@ public class AmministrazioneController {
     public ImportazioneMassivaRiepilogo riepilogoImportazioniMassivo(
             @RequestBody(required = false) Map<String, List<Long>> body) {
         return confermaMassiva.riepilogo(body == null ? null : body.get("ids"));
+    }
+
+
+    @PostMapping("/importazioni/errori/archivia")
+    @PreAuthorize("hasRole('USER')")
+    public Map<String,Object> archiviaErroriImportazione(@Valid @RequestBody ArchiviazioneCodaErroriRequest request) {
+        return codaImportazioni.archiviaErrori(request.importazioneIds(), request.motivo());
     }
 
 
