@@ -111,7 +111,8 @@ public class ArchiviazioneDocumentiService {
                 esiti.add(new ArchiviazioneDocumentiEsito.Elemento(id, "BLOCCATO", "Documento non presente nell'anteprima."));
                 continue;
             }
-            if (!preview.blocchi().isEmpty()) {
+            if (!preview.blocchi().isEmpty()
+                    && !preview.blocchi().contains("Documento già archiviato.")) {
                 bloccati++;
                 esiti.add(new ArchiviazioneDocumentiEsito.Elemento(id, "BLOCCATO", String.join(" ", preview.blocchi())));
                 continue;
