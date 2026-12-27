@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
-@Table(name="iva_esempi_apprendimento", schema="gestionale_auto",
+@Table(name="iva_esempi_apprendimento",
     uniqueConstraints=@UniqueConstraint(name="uk_iva_appr_doc_rev_riga", columnNames={"documento_id","versione_revisione","numero_riga"}),
     indexes={
         @Index(name="idx_iva_appr_pattern", columnList="pattern_key"),
