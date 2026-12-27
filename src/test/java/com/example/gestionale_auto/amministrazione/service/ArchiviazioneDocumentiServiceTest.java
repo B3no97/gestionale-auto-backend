@@ -58,7 +58,7 @@ class ArchiviazioneDocumentiServiceTest {
   var svc=service(docs,queue,iva,margin,pn,attachments,tx());
   var result=svc.anteprima(java.util.stream.LongStream.rangeClosed(4,53).boxed().toList());
   assertEquals(50,result.get("documentiRichiesti"));
-  assertEquals(50,result.get("archiviabili"));
+  assertEquals(50L,((Number)result.get("archiviabili")).longValue());
   assertEquals(50,((List<?>)result.get("elementi")).size());
   assertEquals(0,result.get("bloccati"));
   assertEquals(50,((Number)result.get("conCodaImportazione")).intValue());
