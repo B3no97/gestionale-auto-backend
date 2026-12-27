@@ -135,9 +135,10 @@ public class CampioneT3Service {
             BigDecimal totale=d.getTotale()==null?BigDecimal.ZERO:d.getTotale();
             List<JsonNode> riepiloghi=raccogliRiepiloghi(root);
             boolean riepilogoIncerto=riepiloghi.isEmpty();
+            boolean documentoN5=false;
             if(riepiloghi.isEmpty()) {
                 BigDecimal imposta=d.getImposta()==null?BigDecimal.ZERO:d.getImposta();
-                if(contieneN5(root)){n5++;ivaSospesa=ivaSospesa.add(imposta);}
+                if(contieneN5(root)){documentoN5=true;ivaSospesa=ivaSospesa.add(imposta);}
                 else {ivaOrdinaria=ivaOrdinaria.add(imposta); riepilogoIncerto=true;}
             } else {
                 riepiloghiLetti+=riepiloghi.size();
@@ -146,10 +147,11 @@ public class CampioneT3Service {
                     if(imposta==null){riepilogoIncerto=true;continue;}
                     String natura=primo(r,"natura","Natura");
                     if(natura==null||natura.isBlank()) {ivaDaVerificare=ivaDaVerificare.add(imposta);riepilogoIncerto=true;}
-                    else if(natura.toUpperCase(Locale.ROOT).startsWith("N5")) {n5++;ivaSospesa=ivaSospesa.add(imposta);}
+                    else if(natura.toUpperCase(Locale.ROOT).startsWith("N5")) {documentoN5=true;ivaSospesa=ivaSospesa.add(imposta);}
                     else ivaOrdinaria=ivaOrdinaria.add(imposta);
                 }
             }
+            if(documentoN5)n5++;
             if(richiedeVerifica(d,root)||riepilogoIncerto) daVerificare++;
             if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO) acquisti=acquisti.add(totale);
             else if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA) vendite=vendite.add(totale);
@@ -268,7 +270,14 @@ public class CampioneT3Service {
             JsonNode imposta=node.get("imposta"); if(imposta==null)imposta=node.get("Imposta");
             JsonNode natura=node.get("natura"); if(natura==null)natura=node.get("Natura");
             JsonNode aliquota=node.get("aliquotaIva"); if(aliquota==null)aliquota=node.get("AliquotaIVA");
-            if(imposta!=null&&(natura!=null||aliquota!=null))found.putIfAbsent(firmaRiga(node),node);
+            if(imposta!=null&&(natura!=null||aliquota!=null)) {
+                String semantic=Objects.toString(natura==null?"":natura.asText(),"").toUpperCase(Locale.ROOT)+"|"
+                    +Objects.toString(aliquota==null?"":aliquota.asText(),"")+"|"
+                    +Objects.toString(decimal(node,"imponibile","ImponibileImporto"),"")+"|"
+                    +Objects.toString(decimal(node,"imposta","Imposta"),"")+"|"
+                    +Objects.toString(primo(node,"esigibilitaIva","EsigibilitaIVA"),"");
+                found.putIfAbsent(semantic,node);
+            }
             node.elements().forEachRemaining(child->raccogliRiepiloghi(child,found));
         } else if(node.isArray())node.forEach(child->raccogliRiepiloghi(child,found));
     }
