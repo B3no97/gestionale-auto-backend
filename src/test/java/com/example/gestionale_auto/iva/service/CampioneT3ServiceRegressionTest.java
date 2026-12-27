@@ -56,8 +56,8 @@ class CampioneT3ServiceRegressionTest {
 
     @Test
     void separaIvaOrdinariaEN5EContaDocumentiDaVerificare() {
-        DocumentoAmministrativo ordinary=doc(11,"{\"riepiloghiIva\":[{\"natura\":\"N4\",\"aliquotaIva\":\"22.00\",\"imposta\":\"348.14\"}]}",new BigDecimal("348.14"),new BigDecimal("1900.00"));
-        DocumentoAmministrativo n5=doc(12,"{\"riepiloghiIva\":[{\"natura\":\"N5\",\"aliquotaIva\":\"0.00\",\"imposta\":\"71.74\"}]}",new BigDecimal("71.74"),new BigDecimal("3600.00"));
+        DocumentoAmministrativo ordinary=doc(11,"{\"riepiloghiIva\":[{\"natura\":\"N4\",\"aliquotaIva\":\"22.00\",\"imponibile\":\"1582.45\",\"imposta\":\"348.14\"}],\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DatiRiepilogo\":[{\"Natura\":\"N4\",\"AliquotaIVA\":\"22.00\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\"}]}}}",new BigDecimal("348.14"),new BigDecimal("1900.00"));
+        DocumentoAmministrativo n5=doc(12,"{\"riepiloghiIva\":[{\"natura\":\"N5.1\",\"aliquotaIva\":\"0.00\",\"imponibile\":\"325.00\",\"imposta\":\"71.74\"}]}",new BigDecimal("71.74"),new BigDecimal("3600.00"));
         DocumentoAmministrativo unknown=doc(13,"{\"avvisi\":[\"Dati riepilogo incompleti\"]}",BigDecimal.ZERO,new BigDecimal("100.00"));
         DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
         when(docs.findById(11L)).thenReturn(Optional.of(ordinary));
