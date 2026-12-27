@@ -98,9 +98,9 @@ class RevisioneIvaServiceTest {
         try {
             ObjectMapper mapper = new ObjectMapper();
             com.fasterxml.jackson.databind.node.ObjectNode root = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(json);
-            root.put("rianalisiSnapshotVersione", 3);
+            root.put("rianalisiSnapshotVersione", 4);
             com.fasterxml.jackson.databind.node.ObjectNode fields = root.with("campiDocumento");
-            fields.put("versioneParserIva", 3);
+            fields.put("versioneParserIva", 4);
             com.fasterxml.jackson.databind.node.ObjectNode quadratura = mapper.createObjectNode();
             quadratura.put("coerente", true);
             quadratura.put("coerenteRigheRiepiloghi", true);
