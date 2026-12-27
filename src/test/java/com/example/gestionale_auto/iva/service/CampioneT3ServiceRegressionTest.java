@@ -126,7 +126,7 @@ class CampioneT3ServiceRegressionTest {
             "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}]}",
             "Pratica acquisto","4.56","25.29");
         List<DocumentoAmministrativo> candidates=new ArrayList<>(List.of(practice));
-        for(long id=42;id<=48;id++)candidates.add(doc(id,"{}","Documento privo di evidenza","0.00","0.00"));
+        for(long id=42;id<=48;id++)candidates.add(doc(id,"{}","Acquisto toner stampante","0.00","0.00"));
         DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
         stubDocuments(docs,candidates);
         Map<String,Object> preview=service(docs,mock(AutoRepository.class)).anteprimaAggregata(
@@ -143,7 +143,7 @@ class CampioneT3ServiceRegressionTest {
             "{\"targa\":\"TEST051\",\"vin\":\"VIN051\",\"riepiloghiIva\":[{\"aliquotaIva\":\"22\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}]}",
             "Pratica acquisto trasferimento proprietà","4.56","25.29");
         List<DocumentoAmministrativo> candidates=new ArrayList<>(List.of(practice));
-        for(long id=52;id<=58;id++)candidates.add(doc(id,"{}","Documento privo di evidenza","0.00","0.00"));
+        for(long id=52;id<=58;id++)candidates.add(doc(id,"{}","Acquisto toner stampante","0.00","0.00"));
         DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
         stubDocuments(docs,candidates);
         AutoRepository autos=mock(AutoRepository.class);
@@ -163,7 +163,7 @@ class CampioneT3ServiceRegressionTest {
                 +"{\\"AliquotaIVA\\":\\"22.00\\",\\"ImponibileImporto\\":\\"30.00\\",\\"Imposta\\":\\"6.60\\"}]}",
             "Acquisto materiale stampante e toner","4.56","25.29");
         List<DocumentoAmministrativo> candidates=new ArrayList<>(List.of(conflicting));
-        for(long id=72;id<=78;id++)candidates.add(doc(id,"{}","Documento privo di evidenza","0.00","0.00"));
+        for(long id=72;id<=78;id++)candidates.add(doc(id,"{}","Acquisto toner stampante","0.00","0.00"));
         DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
         stubDocuments(docs,candidates);
         Map<String,Object> preview=service(docs,mock(AutoRepository.class)).anteprimaAggregata(
