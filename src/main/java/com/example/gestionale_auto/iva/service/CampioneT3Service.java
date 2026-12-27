@@ -354,6 +354,8 @@ public class CampioneT3Service {
         var economica=ClassificazioneEconomicaPreview.classificaDocumento(fornitore,descrizioni,nature);
         if(economica.conflitto())return "DA_VERIFICARE";
         String categoria=economica.categoria();
+        if(Set.of("PRATICHE_TRASFERIMENTO","RICAMBI_RIPARAZIONI").contains(categoria)
+                &&!descrizioneCoerenteConCategoria(categoria,descrizioni))return "DA_VERIFICARE";
         if("CARBURANTE".equals(categoria)&&"ACQUISTO".equals(direzione))return "CARBURANTE";
         String targa=primo(root,"targa","Targa","numeroTarga","vehiclePlate");
         String vin=primo(root,"vin","VIN","telaio","numeroTelaio","NumeroTelaio");
@@ -393,6 +395,17 @@ public class CampioneT3Service {
             if(value!=null&&!value.isBlank())descriptions.append(' ').append(value);
         }
         return descriptions.toString();
+    }
+
+    private boolean descrizioneCoerenteConCategoria(String categoria,String descrizioni) {
+        String testo=normalizza(descrizioni);
+        return switch(categoria) {
+            case "PRATICHE_TRASFERIMENTO" -> List.of("PRATICA","TRASFER","PASSAG","VOLTUR","PROPRIET","INTESTAZ","PRA")
+                .stream().anyMatch(testo::contains);
+            case "RICAMBI_RIPARAZIONI" -> List.of("RIPAR","MANUTENZ","OFFICIN","CARROZZ","MANODOPER",
+                "RICAMB","TAGLIAND","PNEUMATIC","REVISION").stream().anyMatch(testo::contains);
+            default -> true;
+        };
     }
 
     private String classificazionePubblica(String contesto) {
