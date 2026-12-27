@@ -12,7 +12,7 @@ class AnteprimaEconomicaDelegataTest {
     void fixtureQ3RiproduceEsattamenteConteggiEImportiFornitiSenzaApplicareClassificazioni() {
         List<AnteprimaEconomicaDelegata.Riga> rows = new ArrayList<>();
         long id = 1;
-        for (int i=0;i<10;i++) rows.add(r(id++,"VEICOLO_N5","acquisto veicolo N5","N5","0.00",null,"VEICOLO"));
+        for (int i=0;i<10;i++) rows.add(r(id++,"VEICOLO_N5","acquisto veicolo N5","N5","0.00",null,"VEICOLO",null));
         for (int i=0;i<9;i++) rows.add(r(id++,"RIPARAZIONI","ricambi riparazione officina",null,
             share("625.12",9,i),"", "RIPARAZIONI", share("3466.56",9,i)));
         // 14 pratiche: imponibili neutrali N1/N4 e tre prestazioni agenzia ordinarie.
