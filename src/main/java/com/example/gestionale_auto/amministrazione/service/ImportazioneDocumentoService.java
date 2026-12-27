@@ -196,7 +196,7 @@ public class ImportazioneDocumentoService {
             if ("ANOMALIA".equals(direzione)) avvisi.add("Anomalia: la P.IVA/CF di M&C Auto compare sia nel cedente sia nel cessionario. Verificare il documento.");
             if (!namespaceCoerente(root)) avvisi.add("Alcuni elementi XML non dichiarano il namespace FatturaPA atteso. Il contenuto è stato letto per nome locale: verificare la conformità del file.");
             if (first(root, "Signature") != null) avvisi.add("Il file contiene una firma XML, ma VECTO non ne verifica la validità crittografica.");
-            documento.put("versioneParserIva", 3);
+            documento.put("versioneParserIva", 4);
             documento.put("conteggioRigheDettaglio", righe.size());
             documento.put("conteggioRiepiloghiIva", iva.size());
             Map<String, Object> quadraturaIva = verificaQuadraturaIva(
