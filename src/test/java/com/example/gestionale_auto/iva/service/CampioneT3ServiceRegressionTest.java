@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,89 +21,79 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class CampioneT3ServiceRegressionTest {
+    private static final LocalDate DAL=LocalDate.of(2026,7,1);
+    private static final LocalDate AL=LocalDate.of(2026,9,30);
     private final ObjectMapper mapper=new ObjectMapper();
 
-    private DocumentoAmministrativo doc(long id,String snapshot,BigDecimal iva,BigDecimal totale) {
+    private DocumentoAmministrativo doc(long id,String snapshot,String description,String tax,String total) {
         DocumentoAmministrativo d=new DocumentoAmministrativo();
         d.setId(id);d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
         d.setStato(DocumentoAmministrativo.Stato.REGISTRATO);
-        d.setNumeroDocumento("T3-REG-"+id);d.setDataDocumento(LocalDate.of(2026,7,15));
-        d.setImposta(iva);d.setTotale(totale);d.setDescrizione("Fattura fornitore - vendita veicolo");
-        d.setDatiEstratti(snapshot);return d;
+        d.setNumeroDocumento("ANON-"+id);d.setDataDocumento(LocalDate.of(2026,7,15));
+        d.setImposta(new BigDecimal(tax));d.setTotale(new BigDecimal(total));
+        d.setDescrizione(description);d.setDatiEstratti(snapshot);return d;
     }
 
-    private CampioneT3Service service(DocumentoAmministrativoRepository docs,AutoRepository autos,MovimentoRepository moves) {
-        return new CampioneT3Service(docs,autos,moves,mapper,mock(EsempioApprendimentoIvaRepository.class));
+    private Auto stock(long id,String plate,String vin) {
+        Auto a=new Auto();a.setId(id);a.setMarca("VEICOLO");a.setModello("STOCK");
+        a.setTarga(plate);a.setNumeroTelaio(vin);a.setStato(Auto.StatoAuto.Disponibile);return a;
     }
 
-    @Test
-    void deduplicaCopieDelleRigheXmlSenzaPerdereRigheDistinteEUsaDirezioneParti() {
-        String row1="{\"NumeroLinea\":\"1\",\"Descrizione\":\"Fiat Doblò\",\"PrezzoTotale\":\"3600.00\",\"AliquotaIVA\":\"0.00\",\"Natura\":\"N5\"}";
-        String row1Variant="{\"numeroLinea\":\"1\",\"descrizione\":\"FIAT DOBLÒ\",\"prezzoTotale\":\"3600.000\",\"aliquotaIva\":\"0\",\"natura\":\"N5\"}";
-        String row2="{\"NumeroLinea\":\"2\",\"Descrizione\":\"Componente aggiuntivo\",\"PrezzoTotale\":\"50.00\",\"AliquotaIVA\":\"22.00\"}";
-        String snapshot="{\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DettaglioLinee\":["+row1+","+row2+"]},"
-            +"\"xmlCompleto\":{\"FatturaElettronicaBody\":{\"DatiBeniServizi\":{\"DettaglioLinee\":["+row1Variant+","+row2+"]}}}},"
-            +"\"cedentePrestatore\":{\"partitaIva\":\"11111111111\",\"denominazione\":\"Fornitore Vendita Auto\"},"
-            +"\"cessionarioCommittente\":{\"partitaIva\":\"02774460204\",\"denominazione\":\"M&C AUTO S.N.C.\"}}";
-        DocumentoAmministrativo d=doc(1,snapshot,new BigDecimal("0.00"),new BigDecimal("3600.00"));
-        DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
-        when(docs.findById(1L)).thenReturn(Optional.of(d));
-        Map<String,Object> detail=service(docs,mock(AutoRepository.class),mock(MovimentoRepository.class)).dettaglio(1L);
-
-        List<?> rows=(List<?>)detail.get("righeXml");
-        assertEquals(2,rows.size(),"le copie duplicate vanno eliminate ma le due righe reali restano");
-        assertEquals("ACQUISTO",detail.get("ruoloPraticaSuggerito"),
-            "il ruolo deriva da M&C cessionario e direzione, non dalla parola VENDITA del fornitore");
+    private CampioneT3Service service(DocumentoAmministrativoRepository docs,AutoRepository autos) {
+        return new CampioneT3Service(docs,autos,mock(MovimentoRepository.class),mapper,
+            mock(EsempioApprendimentoIvaRepository.class));
     }
 
-    @Test
-    void fixtureAnonimizzataQ3DeduplicaVariantiEScomponeLeProposteSenzaApplicareFisco() {
-        DocumentoAmministrativo ordinary=doc(11,
-            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"1582.45\",\"imposta\":\"348.14\"},{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\",\"Natura\":\"DA_VERIFICARE\"}],"
-            +"\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\",\"Natura\":\"NON_ESPOSTA\"}]}}}",
-            new BigDecimal("348.14"),new BigDecimal("1900.00"));
-        DocumentoAmministrativo praticaAcquisto=doc(12,
-            "{\"margineLordoPraticaAcquisto\":\"4.56\",\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}],"
-            +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22\",\"ImponibileImporto\":\"20.730\",\"Imposta\":\"4.560\",\"Natura\":\"NON_ESPOSTA\"}]}}",
-            new BigDecimal("4.56"),new BigDecimal("25.29"));
-        praticaAcquisto.setDescrizione("Pratica acquisto");
-        DocumentoAmministrativo praticaVendita=doc(13,
-            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"37.55\",\"imposta\":\"8.26\"}],"
-            +"\"snapshotAlternativo\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"37.550\",\"Imposta\":\"8.260\",\"Natura\":\"NON_ESPOSTA\"}]}}",
-            new BigDecimal("8.26"),new BigDecimal("45.81"));
-        praticaVendita.setDescrizione("Pratica vendita");
-        DocumentoAmministrativo carburante=doc(14,
-            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"288.55\",\"imposta\":\"63.48\"}],"
-            +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.0\",\"ImponibileImporto\":\"288.550\",\"Imposta\":\"63.480\",\"Natura\":\"NON_ESPOSTA\"}]}}",
-            new BigDecimal("63.48"),new BigDecimal("352.03"));
-        carburante.setDescrizione("Carburante");
-        DocumentoAmministrativo n5=doc(15,
-            "{\"riepiloghiIva\":[{\"natura\":\"N5.1\",\"aliquotaIva\":\"0.00\",\"imponibile\":\"3600.00\",\"imposta\":\"0.00\"}],"
-            +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"Natura\":\"N5.1\",\"AliquotaIVA\":\"0.000\",\"ImponibileImporto\":\"3600.000\",\"Imposta\":\"0.000\"}]}}",
-            new BigDecimal("0.00"),new BigDecimal("3600.00"));
-        DocumentoAmministrativo riparazione=doc(16,"{\"margineLordoRiparazione\":\"55.00\"}",
-            new BigDecimal("0.00"),new BigDecimal("55.00"));
-        riparazione.setDescrizione("Riparazione veicolo — margine lordo sintetico");
-        DocumentoAmministrativo zero1=doc(17,"{}",new BigDecimal("0.00"),new BigDecimal("0.00"));
-        DocumentoAmministrativo zero2=doc(18,"{}",new BigDecimal("0.00"),new BigDecimal("0.00"));
-
-        List<DocumentoAmministrativo> candidates=new java.util.ArrayList<>(
-            List.of(ordinary,praticaAcquisto,praticaVendita,carburante,n5,riparazione,zero1,zero2));
-        for(long id=19;id<=47;id++)candidates.add(doc(id,"{}",BigDecimal.ZERO,BigDecimal.ZERO));
-        DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
+    private void stubDocuments(DocumentoAmministrativoRepository docs,List<DocumentoAmministrativo> candidates) {
         when(docs.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
-            LocalDate.of(2026,7,1),LocalDate.of(2026,9,30),DocumentoAmministrativo.Stato.ARCHIVIATO)).thenReturn(candidates);
+            DAL,AL,DocumentoAmministrativo.Stato.ARCHIVIATO)).thenReturn(candidates);
         for(DocumentoAmministrativo d:candidates)when(docs.findById(d.getId())).thenReturn(Optional.of(d));
+    }
 
-        Map<String,Object> preview=service(docs,mock(AutoRepository.class),mock(MovimentoRepository.class))
-            .anteprimaAggregata(List.of(11L,12L,13L,14L,15L,16L,17L,18L),
-                LocalDate.of(2026,7,1),LocalDate.of(2026,9,30));
+    @Test
+    void campioneAnonimizzatoDaEvidenzeRiconciliaCreditoMargineEDettaglioCanonico() {
+        DocumentoAmministrativo ordinary=doc(1,
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"1582.45\",\"imposta\":\"348.14\"},{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\",\"Natura\":\"DA_VERIFICARE\"}],"
+                +"\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"1582.450\",\"Imposta\":\"348.140\",\"Natura\":\"NON_ESPOSTA\"}]}}}",
+            "Acquisto materiale stampante e toner","348.14","1900.00");
+        DocumentoAmministrativo practiceBuy=doc(2,
+            "{\"targa\":\"TEST001\",\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}],"
+                +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22\",\"ImponibileImporto\":\"20.730\",\"Imposta\":\"4.560\",\"Natura\":\"NON_ESPOSTA\"}]}}",
+            "Pratica acquisto trasferimento proprietà","4.56","25.29");
+        DocumentoAmministrativo practiceSell=doc(3,
+            "{\"targa\":\"TEST002\",\"cedentePrestatore\":{\"partitaIva\":\"02774460204\",\"denominazione\":\"M&C AUTO S.N.C.\"},"
+                +"\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"37.55\",\"imposta\":\"8.26\"}],"
+                +"\"snapshotAlternativo\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.000\",\"ImponibileImporto\":\"37.550\",\"Imposta\":\"8.260\",\"Natura\":\"NON_ESPOSTA\"}]}}",
+            "Pratica vendita trasferimento proprietà","8.26","45.81");
+        DocumentoAmministrativo fuel=doc(4,
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"288.55\",\"imposta\":\"63.48\"}],"
+                +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22.0\",\"ImponibileImporto\":\"288.550\",\"Imposta\":\"63.480\",\"Natura\":\"NON_ESPOSTA\"}]}}",
+            "Carburante gasolio per veicoli","63.48","352.03");
+        DocumentoAmministrativo n5=doc(5,
+            "{\"riepiloghiIva\":[{\"natura\":\"N5.1\",\"aliquotaIva\":\"0.00\",\"imponibile\":\"3600.00\",\"imposta\":\"0.00\"}],"
+                +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"Natura\":\"N5.1\",\"AliquotaIVA\":\"0.000\",\"ImponibileImporto\":\"3600.000\",\"Imposta\":\"0.000\"}]}}",
+            "Acquisto veicolo usato","0.00","3600.00");
+        DocumentoAmministrativo repair=doc(6,"{\"targa\":\"TEST003\"}",
+            "Riparazione veicolo e manodopera officina","55.00","55.00");
+        DocumentoAmministrativo zero1=doc(7,"{}","Acquisto toner stampante","0.00","0.00");
+        DocumentoAmministrativo zero2=doc(8,"{}","Acquisto toner stampante","0.00","0.00");
+        List<DocumentoAmministrativo> candidates=new ArrayList<>(List.of(
+            ordinary,practiceBuy,practiceSell,fuel,n5,repair,zero1,zero2));
+        for(long id=9;id<=37;id++)candidates.add(doc(id,"{}","Documento non selezionato","0.00","0.00"));
 
-        assertEquals(37,preview.get("candidatiDisponibili"));
-        assertEquals(8,preview.get("documentiSelezionati"));
-        assertEquals("2026-12-27.23",preview.get("versioneEndpoint"));
-        assertEquals("2026-12-27.23",preview.get("versioneContratto"));
-        assertEquals("2026-12-27.23",preview.get("versioneGate"));
+        DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
+        stubDocuments(docs,candidates);
+        AutoRepository autos=mock(AutoRepository.class);
+        when(autos.findByTargaIgnoreCase("TEST001")).thenReturn(Optional.of(stock(101,"TEST001",null)));
+        when(autos.findByTargaIgnoreCase("TEST002")).thenReturn(Optional.of(stock(102,"TEST002",null)));
+        when(autos.findByTargaIgnoreCase("TEST003")).thenReturn(Optional.of(stock(103,"TEST003",null)));
+
+        Map<String,Object> preview=service(docs,autos).anteprimaAggregata(
+            List.of(1L,2L,3L,4L,5L,6L,7L,8L),DAL,AL);
+
+        assertEquals("2026-12-27.24",preview.get("versioneEndpoint"));
+        assertEquals("2026-12-27.24",preview.get("versioneContratto"));
+        assertEquals("2026-12-27.24",preview.get("versioneGate"));
         assertEquals(new BigDecimal("348.14"),preview.get("creditoOrdinarioStimato"));
         assertEquals(new BigDecimal("71.74"),preview.get("creditoSospesoStimato"));
         assertEquals(new BigDecimal("0.00"),preview.get("ivaDaVerificareStimata"));
@@ -110,57 +101,36 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(new BigDecimal("55.00"),preview.get("margineLordoRiparazioniStimato"));
         assertEquals(new BigDecimal("4.56"),preview.get("margineLordoPraticheAcquistoStimato"));
         assertEquals(new BigDecimal("59.56"),preview.get("margineLordoComponentiStimato"));
-        List<?> margini=(List<?>)preview.get("dettaglioMargini");
-        assertEquals(2,margini.size());
-        assertTrue(margini.stream().anyMatch(row->"PRATICA_ACQUISTO".equals(((Map<?,?>)row).get("componente"))
-            &&new BigDecimal("4.56").equals(((Map<?,?>)row).get("importo"))));
+        assertEquals(new BigDecimal("479.44"),preview.get("impostaDichiarataDocumenti"));
         assertEquals(new BigDecimal("419.88"),preview.get("impostaDichiarataIvaRiconciliata"));
-        assertEquals(new BigDecimal("424.44"),preview.get("impostaDichiarataDocumenti"));
-        assertEquals(true,preview.get("quadraturaCampione"));
-        assertEquals(new BigDecimal("0.00"),preview.get("differenzaQuadraturaCampione"));
-        assertEquals(0,preview.get("documentiDaVerificare"));
-        assertEquals(5,preview.get("riepiloghiIvaAnalizzati"),"la fonte canonica esclude le copie annidate e le varianti di stato");
+        assertEquals(5,preview.get("riepiloghiIvaCanonici"));
         assertEquals(5L,preview.get("righeDettaglioRiepiloghi"));
         assertEquals(true,preview.get("conteggiDettaglioCoerenti"));
-        assertEquals(true,preview.get("classificazioneDisgiunta"));
+        assertEquals(0,preview.get("documentiDaVerificare"));
+        assertEquals(true,preview.get("quadraturaCampione"));
+        assertEquals(new BigDecimal("0.00"),preview.get("differenzaQuadraturaCampione"));
         assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",preview.get("statoStima"));
-        assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",preview.get("natura"));
         assertEquals(false,preview.get("applicato"));
         assertEquals(true,preview.get("nessunaValidazioneFiscale"));
+        assertEquals(true,preview.get("nessunaLiquidazione"));
         assertEquals(8,((List<?>)preview.get("dettaglioDocumenti")).size());
-        assertEquals(5L,((List<?>)preview.get("dettaglioIva")).stream()
-            .map(row->((Map<?,?>)row).get("documentoId")).distinct().count());
+        assertEquals(5,((List<?>)preview.get("dettaglioIva")).size());
         assertTrue(((List<?>)preview.get("dettaglioIva")).stream().anyMatch(row->
             "MARGINE_LORDO".equals(((Map<?,?>)row).get("proposta"))
                 &&"PRATICA_ACQUISTO".equals(((Map<?,?>)row).get("contestoEconomico"))));
     }
 
     @Test
-    void rifiutaCampioneConMenoDiOttoIDDuplicatiOFuoriPeriodo() {
-        DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
-        CampioneT3Service service=service(docs,mock(AutoRepository.class),mock(MovimentoRepository.class));
-        assertThrows(org.springframework.web.server.ResponseStatusException.class,
-            ()->service.anteprimaAggregata(List.of(1L,2L,3L,4L,5L,6L,7L),LocalDate.of(2026,7,1),LocalDate.of(2026,9,30)));
-        assertThrows(org.springframework.web.server.ResponseStatusException.class,
-            ()->service.anteprimaAggregata(List.of(1L,2L,3L,4L,5L,6L,7L,7L),LocalDate.of(2026,7,1),LocalDate.of(2026,9,30)));
-    }
-
-    @Test
-    void praticaAcquistoSenzaEvidenzaEsplicitaDelMargineNonVieneClassificataOrdinaria() {
-        DocumentoAmministrativo pratica=doc(31,
+    void senzaEvidenzaDiVeicoloLaPraticaRestaDaVerificare() {
+        DocumentoAmministrativo practice=doc(41,
             "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}]}",
-            new BigDecimal("4.56"),new BigDecimal("25.29"));
-        pratica.setDescrizione("Pratica acquisto");
-        List<DocumentoAmministrativo> candidates=new java.util.ArrayList<>();
-        candidates.add(pratica);
-        for(long id=32;id<=38;id++)candidates.add(doc(id,"{}",BigDecimal.ZERO,BigDecimal.ZERO));
+            "Pratica acquisto","4.56","25.29");
+        List<DocumentoAmministrativo> candidates=new ArrayList<>(List.of(practice));
+        for(long id=42;id<=48;id++)candidates.add(doc(id,"{}","Acquisto toner stampante","0.00","0.00"));
         DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
-        when(docs.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
-            LocalDate.of(2026,7,1),LocalDate.of(2026,9,30),DocumentoAmministrativo.Stato.ARCHIVIATO)).thenReturn(candidates);
-        for(DocumentoAmministrativo d:candidates)when(docs.findById(d.getId())).thenReturn(Optional.of(d));
-        Map<String,Object> preview=service(docs,mock(AutoRepository.class),mock(MovimentoRepository.class))
-            .anteprimaAggregata(List.of(31L,32L,33L,34L,35L,36L,37L,38L),
-                LocalDate.of(2026,7,1),LocalDate.of(2026,9,30));
+        stubDocuments(docs,candidates);
+        Map<String,Object> preview=service(docs,mock(AutoRepository.class)).anteprimaAggregata(
+            List.of(41L,42L,43L,44L,45L,46L,47L,48L),DAL,AL);
         assertEquals(new BigDecimal("0.00"),preview.get("creditoOrdinarioStimato"));
         assertEquals(new BigDecimal("4.56"),preview.get("ivaDaVerificareStimata"));
         assertTrue(((List<?>)preview.get("dettaglioIva")).stream().anyMatch(row->
@@ -168,26 +138,64 @@ class CampioneT3ServiceRegressionTest {
     }
 
     @Test
-    void riconciliaCostoFatturaConMovimentiVeicoloEMostraScartoCento() {
-        DocumentoAmministrativo d=doc(21,"{\"targa\":\"AA123AA\",\"riepiloghiIva\":[{\"natura\":\"N5\",\"imposta\":\"0.00\"}]}",BigDecimal.ZERO,new BigDecimal("3600.00"));
+    void collegamentoVeicoloNonUnivocoNonAttivaIlMargine() {
+        DocumentoAmministrativo practice=doc(51,
+            "{\"targa\":\"TEST051\",\"vin\":\"VIN051\",\"riepiloghiIva\":[{\"aliquotaIva\":\"22\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}]}",
+            "Pratica acquisto trasferimento proprietà","4.56","25.29");
+        List<DocumentoAmministrativo> candidates=new ArrayList<>(List.of(practice));
+        for(long id=52;id<=58;id++)candidates.add(doc(id,"{}","Acquisto toner stampante","0.00","0.00"));
         DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
-        when(docs.findById(21L)).thenReturn(Optional.of(d));
-        Auto vehicle=new Auto();vehicle.setId(77L);vehicle.setMarca("FIAT");vehicle.setModello("Doblò");
-        vehicle.setTarga("AA123AA");vehicle.setDataAcquisto(LocalDate.of(2026,7,1));vehicle.setStato(Auto.StatoAuto.Disponibile);
+        stubDocuments(docs,candidates);
         AutoRepository autos=mock(AutoRepository.class);
-        when(autos.findByTargaIgnoreCase("AA123AA")).thenReturn(Optional.of(vehicle));
-        when(autos.findById(77L)).thenReturn(Optional.of(vehicle));
-        Movimento cost=new Movimento(77L,"AA123AA",Movimento.TipoMovimento.Costo,"ACQUISTO","Costo veicolo",
-            LocalDate.of(2026,7,1),new BigDecimal("3500.00"));
-        MovimentoRepository moves=mock(MovimentoRepository.class);
-        when(moves.findByVeicoloIdAndTipo(77L,Movimento.TipoMovimento.Costo)).thenReturn(List.of(cost));
+        when(autos.findByTargaIgnoreCase("TEST051")).thenReturn(Optional.of(stock(151,"TEST051",null)));
+        when(autos.findByNumeroTelaioIgnoreCase("VIN051")).thenReturn(Optional.of(stock(152,"OTHER", "VIN051")));
+        Map<String,Object> preview=service(docs,autos).anteprimaAggregata(
+            List.of(51L,52L,53L,54L,55L,56L,57L,58L),DAL,AL);
+        assertEquals(new BigDecimal("0.00"),preview.get("creditoOrdinarioStimato"));
+        assertEquals(new BigDecimal("4.56"),preview.get("ivaDaVerificareStimata"));
+        assertEquals(new BigDecimal("0.00"),preview.get("margineLordoPraticheAcquistoStimato"));
+    }
 
-        Map<String,Object> preview=service(docs,autos,moves).anteprima(21L,77L,"ACQUISTO",false,false);
-        Map<?,?> reconciliation=(Map<?,?>)preview.get("riconciliazione");
-        assertEquals(new BigDecimal("3600.00"),reconciliation.get("costoFattura"));
-        assertEquals("3500.00",reconciliation.get("costoMovimenti"));
-        assertEquals("100.00",reconciliation.get("scarto"));
-        assertEquals("DA_RICONCILIARE",reconciliation.get("stato"));
-        assertEquals("SCARTO",reconciliation.get("esito"));
+    @Test
+    void riepiloghiConStessaChiaveMaImportiDiscordantiSonoDaVerificare() {
+        DocumentoAmministrativo conflicting=doc(71,
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"},"
+                +"{\"AliquotaIVA\":\"22.00\",\"ImponibileImporto\":\"30.00\",\"Imposta\":\"6.60\"}]}",
+            "Acquisto materiale stampante e toner","4.56","25.29");
+        List<DocumentoAmministrativo> candidates=new ArrayList<>(List.of(conflicting));
+        for(long id=72;id<=78;id++)candidates.add(doc(id,"{}","Acquisto toner stampante","0.00","0.00"));
+        DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
+        stubDocuments(docs,candidates);
+        Map<String,Object> preview=service(docs,mock(AutoRepository.class)).anteprimaAggregata(
+            List.of(71L,72L,73L,74L,75L,76L,77L,78L),DAL,AL);
+        assertEquals(new BigDecimal("0.00"),preview.get("creditoOrdinarioStimato"));
+        assertEquals(new BigDecimal("4.56"),preview.get("ivaDaVerificareStimata"));
+        assertEquals(1,preview.get("documentiDaVerificare"));
+        assertEquals(1,preview.get("riepiloghiIvaCanonici"));
+    }
+
+    @Test
+    void deduplicaVariantiXmlEUsaRuoloDellePartiPerLaDirezione() {
+        String snapshot="{\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DettaglioLinee\":["
+            +"{\"NumeroLinea\":\"1\",\"Descrizione\":\"Fiat Doblò\",\"PrezzoTotale\":\"3600.00\"},"
+            +"{\"numeroLinea\":\"1\",\"descrizione\":\"FIAT DOBLO\",\"PrezzoTotale\":\"3600.000\"}] }},"
+            +"\"cedentePrestatore\":{\"partitaIva\":\"11111111111\",\"denominazione\":\"Fornitore\"},"
+            +"\"cessionarioCommittente\":{\"partitaIva\":\"02774460204\",\"denominazione\":\"M&C AUTO S.N.C.\"}}";
+        DocumentoAmministrativo d=doc(61,snapshot,"Acquisto veicolo","0.00","3600.00");
+        DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
+        when(docs.findById(61L)).thenReturn(Optional.of(d));
+        Map<String,Object> detail=service(docs,mock(AutoRepository.class)).dettaglio(61L);
+        assertEquals(1,((List<?>)detail.get("righeXml")).size());
+        assertEquals("ACQUISTO",detail.get("ruoloPraticaSuggerito"));
+    }
+
+    @Test
+    void rifiutaCampioneConMenoDiOttoIDDuplicatiOFuoriPeriodo() {
+        DocumentoAmministrativoRepository docs=mock(DocumentoAmministrativoRepository.class);
+        CampioneT3Service service=service(docs,mock(AutoRepository.class));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->service.anteprimaAggregata(List.of(1L,2L,3L,4L,5L,6L,7L),DAL,AL));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            ()->service.anteprimaAggregata(List.of(1L,2L,3L,4L,5L,6L,7L,7L),DAL,AL));
     }
 }

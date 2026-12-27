@@ -21,6 +21,7 @@ public final class ClassificazioneEconomicaPreview {
         new PatternCategoria("PRATICHE_TRASFERIMENTO", 125, List.of(
             "AGENZIA PRATICHE", "PRATICHE AUTO", "PRATICA AUTO", "PRATICHE AUTOMOBILISTICHE",
             "AGENZIA AUTOMOBILISTICA", "AGENZIA DISBRIGO PRATICHE", "DISBRIGO PRATICHE AUTO",
+            "PRATICA ACQUISTO", "PRATICA VENDITA", "PRATICHE ACQUISTO", "PRATICHE VENDITA",
             "PRA", "PUBBLICO REGISTRO AUTOMOBILISTICO", "MOTORIZZAZIONE", "VOLTURA",
             "TRASFERIMENTO", "PASSAGGIO", "TRASCRIZIONE", "FORMALITA",
             "TRASFERIMENTO PROPRIETA", "PASSAGGIO DI PROPRIETA", "PASSAGGIO PROPRIETA",
@@ -36,7 +37,7 @@ public final class ClassificazioneEconomicaPreview {
         // La parola pratica da sola è un indizio debole: non prevale su segnali contabili o tecnici.
         new PatternCategoria("PRATICHE_TRASFERIMENTO", 55, List.of("PRATICA", "PRATICHE")),
         new PatternCategoria("RICAMBI_RIPARAZIONI", 95, List.of(
-            "RICAMBI", "RICAMBIO", "RICAMBIO AUTO", "OFFICINA", "AUTORICAMBI", "RIPARAZIONE AUTO",
+            "RICAMBI", "RICAMBIO", "RICAMBIO AUTO", "OFFICINA", "AUTORICAMBI", "RIPARAZIONE", "RIPARAZIONE AUTO",
             "MANODOPERA", "PNEUMATICI", "GOMMISTA", "CARROZZERIA", "TAGLIANDO")),
         new PatternCategoria("PUBBLICITA_SUBITO", 100, List.of(
             "SUBITO", "PUBBLICITA", "INSERZIONI", "ANNUNCI ONLINE", "ANNUNCIO", "PROMOZIONE ANNUNCI")),

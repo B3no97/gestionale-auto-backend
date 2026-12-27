@@ -102,6 +102,13 @@ class ClassificazioneEconomicaPreviewTest {
         assertEquals("RICAMBI_RIPARAZIONI", repair.categoria());
     }
 
+    @Test void evidenzeEconomicheConflittualiRestanoDaVerificare() {
+        var result = ClassificazioneEconomicaPreview.classificaDocumento(
+            "Fornitore servizi", "Stampante multifunzione e servizio autolavaggio", List.of());
+        assertEquals(true, result.conflitto());
+        assertEquals("CONFLITTO_CLASSIFICAZIONE", result.categoria());
+    }
+
     @Test void conflittiTraCategorieSpecificheNonVengonoRisoltiPerCaso() {
         var result = ClassificazioneEconomicaPreview.classificaDocumento(
             "Fornitore servizi", "Acquisto toner stampante e servizio autolavaggio",
