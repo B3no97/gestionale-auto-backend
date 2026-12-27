@@ -184,12 +184,12 @@ class RevisioneIvaServiceTest {
     void dettaglioEsponeVersioneParserESnapshotObsoleto() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
-        d.setDatiEstratti(d.getDatiEstratti().replace("\"versioneParserIva\":2", "\"versioneParserIva\":1"));
+        d.setDatiEstratti(d.getDatiEstratti().replace("\"versioneParserIva\":3", "\"versioneParserIva\":1"));
         when(documents.findById(41L)).thenReturn(Optional.of(d));
         Map<String, Object> result = service(documents,
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class)).dettaglio(41L);
         assertEquals(1, result.get("versioneParserSnapshot"));
-        assertEquals(2, result.get("versioneParserCorrente"));
+        assertEquals(3, result.get("versioneParserCorrente"));
         assertEquals(true, result.get("snapshotStale"));
         assertEquals(1, result.get("conteggioRiepiloghiIva"));
     }
