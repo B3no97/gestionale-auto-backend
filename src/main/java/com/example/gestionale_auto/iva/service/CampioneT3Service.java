@@ -85,6 +85,8 @@ public class CampioneT3Service {
             "vinRilevato",Objects.toString(vin,""),"candidati",candidati.stream().map(this::autoView).toList(),
             "richiedeConfermaManuale",true));
         risultato.put("ruoloPraticaSuggerito",ruolo(d,root));
+        risultato.put("classificazioneProposta",contestoEconomico(d,root));
+        risultato.put("diagnosticaAnteprima",diagnosticaDocumento(d,root));
         risultato.put("diagnosticaAnteprima",diagnosticaDocumento(d,root));
         risultato.put("attestazioneN5",Map.of("naturaN5Presente",contieneN5(root),
             "provenienzaVerificata",false,"mancataDetrazioneDocumentata",false,
@@ -160,6 +162,7 @@ public class CampioneT3Service {
             JsonNode root=snapshot(d);
             BigDecimal totale=d.getTotale()==null?BigDecimal.ZERO:d.getTotale();
             String contesto=contestoEconomico(d,root);
+            Map<String,Object> diagnostica=diagnosticaDocumento(d,root);
             Map<String,Object> diagnostica=diagnosticaDocumento(d,root);
             List<JsonNode> riepiloghi=raccogliRiepiloghi(root);
             BigDecimal dichiarata=d.getImposta();
@@ -377,6 +380,33 @@ public class CampioneT3Service {
         return "ALTRO";
     }
 
+    /** Diagnostica non sensibile: espone soltanto presenza/completezza delle evidenze usate dal motore. */
+    private Map<String,Object> diagnosticaDocumento(DocumentoAmministrativo d,JsonNode root) {
+        String targa=primo(root,"targa","Targa","numeroTarga","vehiclePlate");
+        String vin=primo(root,"vin","VIN","telaio","numeroTelaio","NumeroTelaio");
+        List<Auto> matches=candidati(targa,vin);
+        String role=ruolo(d,root);
+        List<JsonNode> lines=new ArrayList<>(); raccogliDettaglioLinee(root,lines);
+        boolean owner=d.getAnagrafica()!=null || primo(root,"intestatario","intestatarioVeicolo","proprietario","proprietarioVeicolo","denominazioneIntestatario","soggettoIntestatario","clienteIntestatario")!=null;
+        boolean ordinary=regimeVeicoloOrdinarioConfermato(root);
+        List<String> reasons=new ArrayList<>();
+        if((targa==null||targa.isBlank())&&(vin==null||vin.isBlank()))reasons.add("IDENTIFICATIVO_VEICOLO_ASSENTE");
+        if(((targa!=null&&!targa.isBlank())||(vin!=null&&!vin.isBlank()))&&matches.isEmpty())reasons.add("NESSUN_VEICOLO_COINCIDENTE");
+        if(matches.size()>1)reasons.add("VEICOLO_NON_UNIVOCO");
+        if(!ordinary)reasons.add("REGIME_NON_CLASSIFICATO_DA_CONFERMARE");
+        if(!owner)reasons.add("INTESTATARIO_NON_DISPONIBILE");
+        if("DA_CONFERMARE".equals(role))reasons.add("RUOLO_PRATICA_AMBIGUO");
+        if(lines.isEmpty()&&(d.getDescrizione()==null||d.getDescrizione().isBlank()))reasons.add("DESCRIZIONI_ASSENTI");
+        Map<String,Object> out=new LinkedHashMap<>();
+        out.put("documentoId",d.getId());
+        out.put("veicolo",Map.of("targaPresente",targa!=null&&!targa.isBlank(),"vinPresente",vin!=null&&!vin.isBlank(),"candidati",matches.size(),"univoco",matches.size()==1));
+        out.put("regimeVeicolo",Map.of("confermato",ordinary,"stato",ordinary?"ORDINARIO_CONFERMATO":"NON_CLASSIFICATO_DA_CONFERMARE"));
+        out.put("intestatario",Map.of("presente",owner,"ruolo",role));
+        out.put("descrizioni",Map.of("documentoPresente",d.getDescrizione()!=null&&!d.getDescrizione().isBlank(),"righeXml",lines.size()));
+        out.put("motivi",reasons);
+        out.put("motivoStato",reasons.isEmpty()?"EVIDENZE_MINIME_PRESENTI":String.join("|",reasons));
+        return out;
+    }
     /** Diagnostica non sensibile: espone soltanto presenza/completezza delle evidenze usate dal motore. */
     private Map<String,Object> diagnosticaDocumento(DocumentoAmministrativo d,JsonNode root) {
         String targa=primo(root,"targa","Targa","numeroTarga","vehiclePlate");
