@@ -36,7 +36,7 @@ public final class ClassificazioneEconomicaPreview {
         // La parola pratica da sola è un indizio debole: non prevale su segnali contabili o tecnici.
         new PatternCategoria("PRATICHE_TRASFERIMENTO", 55, List.of("PRATICA", "PRATICHE")),
         new PatternCategoria("RICAMBI_RIPARAZIONI", 95, List.of(
-            "RICAMBI", "RICAMBIO", "RICAMBIO AUTO", "OFFICINA", "AUTORICAMBI", "RIPARAZIONE AUTO",
+            "RICAMBI", "RICAMBIO", "RICAMBIO AUTO", "OFFICINA", "AUTORICAMBI", "RIPARAZIONE", "RIPARAZIONE AUTO",
             "MANODOPERA", "PNEUMATICI", "GOMMISTA", "CARROZZERIA", "TAGLIANDO")),
         new PatternCategoria("PUBBLICITA_SUBITO", 100, List.of(
             "SUBITO", "PUBBLICITA", "INSERZIONI", "ANNUNCI ONLINE", "ANNUNCIO", "PROMOZIONE ANNUNCI")),
