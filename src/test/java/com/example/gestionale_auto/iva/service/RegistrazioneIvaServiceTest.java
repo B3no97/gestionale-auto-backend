@@ -13,6 +13,7 @@ import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
 import com.example.gestionale_auto.iva.repository.OperazioneMargineIvaRepository;
 import com.example.gestionale_auto.iva.repository.MovimentoF24Repository;
+import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
 import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,7 @@ class RegistrazioneIvaServiceTest {
     private OperazioneMargineIvaRepository operazioniMargine;
     private MovimentoF24Repository movimentiF24;
     private PrimaNotaRepository primeNote;
+    private LiquidazioneMargineGlobaleRepository liquidazioniMargine;
     private RegistrazioneIvaService service;
 
     @BeforeEach
@@ -47,8 +49,9 @@ class RegistrazioneIvaServiceTest {
         operazioniMargine = mock(OperazioneMargineIvaRepository.class);
         movimentiF24 = mock(MovimentoF24Repository.class);
         primeNote = mock(PrimaNotaRepository.class);
+        liquidazioniMargine = mock(LiquidazioneMargineGlobaleRepository.class);
         service = new RegistrazioneIvaService(documenti, registrazioni, new ObjectMapper(), eventi,
-            liquidazioniPeriodiche, operazioniMargine, movimentiF24, primeNote);
+            liquidazioniPeriodiche, operazioniMargine, movimentiF24, primeNote, liquidazioniMargine);
     }
 
     @Test
