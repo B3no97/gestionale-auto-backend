@@ -1,0 +1,135 @@
+package com.example.gestionale_auto.amministrazione.service;
+
+import com.example.gestionale_auto.amministrazione.dto.*;
+import com.example.gestionale_auto.amministrazione.model.*;
+import com.example.gestionale_auto.amministrazione.repository.*;
+import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
+import com.example.gestionale_auto.iva.repository.*;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@DataJpaTest(properties = {
+ "spring.datasource.url=jdbc:h2:mem:documenti-archive-batch;MODE=MySQL;DB_CLOSE_DELAY=-1;INIT=CREATE SCHEMA IF NOT EXISTS gestionale_auto",
+ "spring.datasource.username=sa", "spring.datasource.password=",
+ "spring.datasource.driver-class-name=org.h2.Driver",
+ "spring.jpa.hibernate.ddl-auto=create-drop",
+ "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
+})
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import(ArchiviazioneDocumentiService.class)
+class ArchiviazioneDocumentiH2IntegrationTest {
+ @Autowired private ArchiviazioneDocumentiService service;
+ @Autowired private DocumentoAmministrativoRepository documenti;
+ @Autowired private ImportazioneDocumentaleRepository importazioni;
+ @Autowired private AllegatoAmministrativoRepository allegati;
+ @Autowired private RegistrazioneIvaRepository registrazioni;
+ @Autowired private OperazioneMargineIvaRepository margine;
+ @Autowired private PrimaNotaRepository primeNote;
+ @Autowired private AnagraficaAmministrativaRepository anagrafiche;
+
+ @BeforeEach void pulizia() {
+  primeNote.deleteAll(); margine.deleteAll(); registrazioni.deleteAll(); allegati.deleteAll();
+  importazioni.deleteAll(); documenti.deleteAll(); anagrafiche.deleteAll();
+ }
+
+ @Test
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ void anteprimaDistingueEsattamente50ImportatiDaTreManualiEUnTestArchiviato() {
+  List<Long> selezione = creaScenario50PiuQuattro();
+  var preview = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(selezione, null));
+  assertEquals(54, preview.selezionati());
+  assertEquals(50, preview.archiviabili());
+  assertEquals(4, preview.bloccati());
+  assertEquals(new BigDecimal("6100.00"), preview.totaleArchiviabile());
+  assertEquals(50, preview.elementi().stream().filter(e -> e.blocchi().isEmpty()).count());
+  assertEquals(3, preview.elementi().stream().filter(e -> e.blocchi().stream().anyMatch(x -> x.contains("Origine importazione"))).count());
+  assertTrue(preview.elementi().stream().filter(e -> e.documentoId().equals(54L)).findFirst().orElseThrow().blocchi().stream().anyMatch(x -> x.contains("TEST")));
+ }
+
+ @Test
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ void archiviaBatch50ConAuditEStatiCodaSenzaCancellareAllegati() {
+  List<Long> ids = creaScenario50PiuQuattro().subList(0, 50);
+  var preview = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(ids, null));
+  var esito = service.esegui(new ArchiviazioneDocumentiExecuteRequest(ids, null, preview.previewToken(),
+      "Reimport controllato del pacchetto ZIP", UUID.randomUUID().toString(),
+      "ARCHIVIA 50 DOCUMENTI"));
+  assertEquals(50, esito.archiviati());
+  assertEquals(0, esito.bloccati());
+  assertEquals(50, documenti.findAllById(ids).stream()
+      .filter(d -> d.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO).count());
+  assertEquals(50, importazioni.findAllByDocumentoIdIn(ids).stream()
+      .filter(i -> i.getStato() == ImportazioneDocumentale.Stato.ARCHIVIATA).count());
+  assertTrue(documenti.findById(ids.get(0)).orElseThrow().getDatiEstratti().contains("auditArchiviazioneDocumenti"));
+ }
+
+ @Test
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ void previewStaleBloccaEsecuzioneDopoModificaDelDocumento() {
+  List<Long> ids = creaScenario50PiuQuattro().subList(0, 1);
+  var preview = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(ids, null));
+  DocumentoAmministrativo d = documenti.findById(ids.get(0)).orElseThrow();
+  d.setDescrizione("modifica successiva alla preview");
+  documenti.saveAndFlush(d);
+  var error = assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+      service.esegui(new ArchiviazioneDocumentiExecuteRequest(ids, null, preview.previewToken(),
+          "Motivo", UUID.randomUUID().toString(), null)));
+  assertEquals(409, error.getStatusCode().value());
+  assertNotEquals(DocumentoAmministrativo.Stato.ARCHIVIATO, documenti.findById(ids.get(0)).orElseThrow().getStato());
+ }
+
+ @Test
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ void ripristinoControllatoRipristinaDocumentoECodaConAudit() {
+  Long id = creaScenario50PiuQuattro().get(0);
+  var preview = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(List.of(id), null));
+  service.esegui(new ArchiviazioneDocumentiExecuteRequest(List.of(id), null, preview.previewToken(),
+      "Rimozione sintetica", UUID.randomUUID().toString(), null));
+  var result = service.ripristina(id, new RipristinoDocumentoRequest("Ripristino di test H2"));
+  assertEquals("REGISTRATO", result.get("stato"));
+  assertEquals(DocumentoAmministrativo.Stato.REGISTRATO, documenti.findById(id).orElseThrow().getStato());
+  assertEquals(ImportazioneDocumentale.Stato.REGISTRATA, importazioni.findAllByDocumentoId(id).get(0).getStato());
+  assertTrue(documenti.findById(id).orElseThrow().getDatiEstratti().contains("RIPRISTINO"));
+ }
+
+ private List<Long> creaScenario50PiuQuattro() {
+  List<Long> ids = new java.util.ArrayList<>();
+  for (int i = 1; i <= 54; i++) {
+   DocumentoAmministrativo d = new DocumentoAmministrativo();
+   d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+   d.setStato(i == 54 ? DocumentoAmministrativo.Stato.ARCHIVIATO : DocumentoAmministrativo.Stato.REGISTRATO);
+   d.setNumeroDocumento(i == 54 ? "TEST-ARCHIVIATO" : "ZIP-" + i);
+   d.setDataDocumento(LocalDate.of(2026, 6, 1).plusDays(i));
+   d.setTotale(new BigDecimal("122.00"));
+   d.setValuta("EUR");
+   d.setDatiEstratti("{}");
+   d = documenti.saveAndFlush(d);
+   ids.add(d.getId());
+   if (i <= 50) {
+    ImportazioneDocumentale q = new ImportazioneDocumentale();
+    q.setNomeOriginale("fattura-" + i + ".xml");
+    q.setTipoContenuto("application/xml");
+    q.setDimensioneBytes(1024);
+    q.setSha256(String.format("%064x", i));
+    q.setStato(ImportazioneDocumentale.Stato.REGISTRATA);
+    q.setDocumentoId(d.getId());
+    importazioni.saveAndFlush(q);
+   }
+  }
+  return ids;
+ }
+}
