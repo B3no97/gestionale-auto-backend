@@ -110,7 +110,18 @@ class ValutazioneEleggibilitaIvaTest {
         var row = new ValutazioneEleggibilitaIva.Riga("N5", n("0"), n("100"), n("0"),
             "D", false, false, 0, false, false, null);
         var input = new ValutazioneEleggibilitaIva.Documento(2, 2, true, "ACQUISTO", "TD01",
-            false, false, true, true, true, true, "Prova", false, false, false, List.of(row));
+            false, false, true, true, true, true, "Prova", false, false, false, true, List.of(row));
         assertFalse(ValutazioneEleggibilitaIva.valuta(input).eleggibileMassiva());
+    }
+
+    @Test
+    void n5RestaBloccatoSeMetodoMargineGlobaleNonConfermato() {
+        var row = new ValutazioneEleggibilitaIva.Riga("N5", n("0"), n("100"), n("0"),
+            "I", false, false, 0, false, false, null);
+        var input = new ValutazioneEleggibilitaIva.Documento(2, 2, true, "ACQUISTO", "TD01",
+            false, false, true, true, true, true, "Prova", false, false, false, false, List.of(row));
+        var result = ValutazioneEleggibilitaIva.valuta(input);
+        assertFalse(result.eleggibileMassiva());
+        assertTrue(result.eccezioni().contains(ValutazioneEleggibilitaIva.Motivo.METODO_MARGINE_NON_CONFERMATO));
     }
 }
