@@ -209,7 +209,7 @@ public class CampioneT3Service {
             }
             if(dichiarata!=null) {
                 impostaDichiarataDocumenti=impostaDichiarataDocumenti.add(dichiarata);
-                if(!Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto))
+                if(!Set.of("PRATICA_ACQUISTO_PROPOSTA","RIPARAZIONE_MARGINE_PROPOSTA").contains(contesto))
                     impostaDichiarataIvaRiconciliata=impostaDichiarataIvaRiconciliata.add(dichiarata);
                 if(quadraturaDichiarataIncoerente)quadraturaDocumenti=false;
             }
@@ -248,7 +248,7 @@ public class CampioneT3Service {
             dettaglioDocumenti.add(Map.ofEntries(
                 Map.entry("documentoId",id),Map.entry("numeroDocumento",Objects.toString(d.getNumeroDocumento(),"")),
                 Map.entry("contestoEconomico",contesto),Map.entry("impostaDichiarata",Objects.toString(dichiarata,"NON_DISPONIBILE")),
-                Map.entry("concorreTotaleIva",!Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto)),
+                Map.entry("concorreTotaleIva",!Set.of("PRATICA_ACQUISTO_PROPOSTA","RIPARAZIONE_MARGINE_PROPOSTA").contains(contesto)),
                 Map.entry("margineLordoComponente", Set.of("PRATICA_ACQUISTO","RIPARAZIONE_MARGINE").contains(contesto)
                     ?Objects.toString(dichiarata!=null&&dichiarata.signum()!=0?dichiarata:dettaglio.stream()
                         .filter(row -> Objects.equals(row.get("documentoId"),id))
