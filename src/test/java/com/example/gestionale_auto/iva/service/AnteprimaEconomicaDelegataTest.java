@@ -182,7 +182,7 @@ class AnteprimaEconomicaDelegataTest {
     void iconWashNonRestaNelGruppoNonDisambiguato() {
         List<AnteprimaEconomicaDelegata.Riga> rows = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
-            BigDecimal vat = i == 5 ? b("8.12") : b("8.11");
+            BigDecimal vat = i == 5 ? b("8.09") : b("8.12");
             rows.add(new AnteprimaEconomicaDelegata.Riga((long) i + 1,
                 ClassificazioneEconomicaPreview.categoria(null, "ICON WASH ricarica servizi lavaggio"),
                 "ICON WASH ricarica servizi lavaggio", "ACQUISTO", null,
