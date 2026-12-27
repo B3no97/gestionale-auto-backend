@@ -5,45 +5,51 @@ import java.util.Locale;
 import java.util.Set;
 import java.text.Normalizer;
 
-/** Heuristics for a read-only economic preview. Never confirms a fiscal treatment. */
+/** Deterministic economic-category recognition, independent from VAT treatment and deductibility. */
 public final class ClassificazioneEconomicaPreview {
     private ClassificazioneEconomicaPreview() {}
 
+    public static String normalizzaDescrizione(String value) {
+        if (value == null) return "";
+        return Normalizer.normalize(value.trim().toUpperCase(Locale.ROOT), Normalizer.Form.NFD)
+            .replaceAll("\\p{M}+", "").replaceAll("[^A-Z0-9]+", " ").trim().replaceAll("\\s+", " ");
+    }
+
+    public static String normalizzaPartitaIva(String value) {
+        return value == null ? "" : value.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+    }
+
     public static String categoria(String natura, String descrizioni) {
-        String n = normalizza(natura);
-        String d = normalizza(descrizioni);
+        String n = normalizzaDescrizione(natura);
+        String d = normalizzaDescrizione(descrizioni);
         if ("N5".equals(n)) return "VEICOLO_N5";
 
-        Set<String> categorie = new LinkedHashSet<>();
-        if (contiene(d, "RIPARAZ", "MANODOPERA", "OFFICINA", "RICAMBIO", "PNEUMATIC", "CARROZZER", "TAGLIANDO"))
-            categorie.add("RIPARAZIONI");
-        if (contiene(d, "SPESE ACCESSORIE", "TRASPORTO", "TRASFERIMENTO", "PROVVIG", "COMMISSION",
-                "PASSAGGIO PROPRIETA", "PASSAGGIO DI PROPRIETA", "PRATICA AUTO", "PRATICHE AUTO",
-                "AGENZIA", "DIRITTI MOTORIZZAZIONE", "DIRITTI PRA"))
-            categorie.add("SPESE_ACCESSORIE");
-        if (contiene(d, "SUBITO", "PUBBLICITA", "INSERZION", "ANNUNCIO"))
-            categorie.add("PUBBLICITA_SUBITO");
-        if (contiene(d, "STAMPANTE", "TONER", "CARTA STAMP"))
-            categorie.add("STAMPANTE");
-        if (contiene(d, "COMMERCIALISTA", "CONSULENZA CONTABILE", "TENUTA CONTABIL"))
-            categorie.add("COMMERCIALISTA");
-        if (contiene(d, "LAVAGG", "AUTOLAVAGG", "CARD LAVAGG", "VOUCHER LAVAGG"))
-            categorie.add("LAVAGGI_CARD");
-        if (contiene(d, "CARBURANTE", "BENZINA", "GASOLIO", "DIESEL", "GPL"))
-            categorie.add("CARBURANTE");
-        if (contiene(d, "PASTO", "RISTORANTE", "BAR", "PRANZO", "CENA"))
-            categorie.add("PASTO");
-        if (contiene(d, "AUTOVETTURA", "AUTOCARRO", "AUTOMOBILE", "VEICOLO USATO", "ACQUISTO VEICOLO", "VENDITA VEICOLO"))
-            categorie.add("VEICOLO_NON_N5");
-
-        if (categorie.size() > 1) return "MISTO_DA_VERIFICARE";
-        if (categorie.size() == 1) return categorie.iterator().next();
-        return "SERVIZI_GENERALI_DA_VERIFICARE";
+        // Specific exclusions must precede generic fuel tokens.
+        if (contiene(d, "ADDITIVO", "ADBLUE", "UREA", "LUBRIFICANTE", "OLIO MOTORE", "LIQUIDO REFRIGERANTE"))
+            return "MATERIALI_CONSUMO";
+        if (contiene(d, "RICAMB", "RIPARAZ", "MANODOPERA", "OFFICINA", "PNEUMATIC", "CARROZZER", "TAGLIANDO"))
+            return "RIPARAZIONI";
+        if (contiene(d, "PASSAGGIO DI PROPRIETA", "PASSAGGIO PROPRIETA", "PRATICHE AUTO",
+                "PRATICA AUTO", "PRATICA TRASFERIMENTO", "AGENZIA PRATICHE", "DIRITTI MOTORIZZAZIONE",
+                "DIRITTI PRA", "TRASFERIMENTO PROPRIETA"))
+            return "PRATICHE_TRASFERIMENTO";
+        if (contiene(d, "AGENZIA", "PROVVIG", "COMMISSION", "SPESE ACCESSORIE", "TRASPORTO"))
+            return "SPESE_ACCESSORIE";
+        if (contiene(d, "SUBITO", "PUBBLICITA", "INSERZION", "ANNUNCIO")) return "PUBBLICITA_SUBITO";
+        if (contiene(d, "STAMPANTE", "TONER", "CARTA STAMP", "CARTUCCIA", "CARTUCCE")) return "STAMPANTE";
+        if (contiene(d, "COMMERCIALISTA", "CONSULENZA CONTABILE", "TENUTA CONTABIL")) return "COMMERCIALISTA";
+        if (contiene(d, "LAVAGG", "AUTOLAVAGG", "CARD LAVAGG", "VOUCHER LAVAGG")) return "LAVAGGI_CARD";
+        if (contiene(d, "CARBURANTE", "BENZINA", "GASOLIO", "DIESEL", "GPL", "METANO")) return "CARBURANTE";
+        if (contiene(d, "PASTO", "RISTORANTE", "BAR", "PRANZO", "CENA")) return "PASTO";
+        if (contiene(d, "AUTOVETTURA", "AUTOCARRO", "AUTOMOBILE", "VEICOLO USATO",
+                "ACQUISTO VEICOLO", "VENDITA VEICOLO")) return "VEICOLO_NON_N5";
+        if (d.isBlank()) return "SERVIZI_GENERALI_DA_VERIFICARE";
+        return "ALTRI_SERVIZI_GENERALI";
     }
 
     public static String tipologiaSpeciale(String tipoDocumentoXml, String natura) {
-        String td = normalizza(tipoDocumentoXml);
-        String n = normalizza(natura);
+        String td = normalizzaDescrizione(tipoDocumentoXml);
+        String n = normalizzaDescrizione(natura);
         if ("TD04".equals(td) || "TD05".equals(td)) return "NOTE_CREDITO_DEBITO";
         if ("TD02".equals(td) || "TD03".equals(td)) return "ACCONTI";
         if ("PERMUTA".equals(td)) return "PERMUTE";
@@ -57,17 +63,12 @@ public final class ClassificazioneEconomicaPreview {
     public static String certezza(String categoria, String descrizioni) {
         if ("VEICOLO_N5".equals(categoria)) return "PROPOSTA_N5_DA_PROVARE";
         if ("SERVIZI_GENERALI_DA_VERIFICARE".equals(categoria)
-                || "MISTO_DA_VERIFICARE".equals(categoria)) return "BASSA";
+                || "ALTRI_SERVIZI_GENERALI".equals(categoria)) return "BASSA";
         return descrizioni == null || descrizioni.isBlank() ? "BASSA" : "MEDIA";
     }
 
     private static boolean contiene(String testo, String... parole) {
         for (String parola : parole) if (testo.contains(parola)) return true;
         return false;
-    }
-
-    private static String normalizza(String value) {
-        return value == null ? "" : Normalizer.normalize(value.trim().toUpperCase(Locale.ROOT), Normalizer.Form.NFD)
-            .replaceAll("\\p{M}+", "");
     }
 }
