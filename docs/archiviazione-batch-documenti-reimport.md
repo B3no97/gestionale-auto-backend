@@ -6,6 +6,10 @@ Questa funzionalità non elimina fisicamente documenti, XML, PDF, allegati o ogg
 
 L'archiviazione documentale è consentita soltanto a documenti collegati a una coda importazione persistente. I documenti TEST, i documenti senza provenienza importazione verificabile e quelli con collegamenti IVA/contabili attivi sono bloccati. Gli snapshot IVA con `revisioneIva.stato=CONFERMATA_STAGING` sono bloccati.
 
+## Autorizzazione
+
+Tutte le API preview/execute/restore richiedono `ROLE_USER`, coerentemente con le API amministrative già esistenti. Nel progetto non è presente un ruolo amministrativo separato `ROLE_ADMIN`; se si vuole limitare l'archiviazione a un sottoinsieme di utenti occorre introdurre prima una policy/ruolo dedicato e assegnazioni verificate. La frase di conferma non sostituisce l'autorizzazione.
+
 ## API documenti
 
 - `POST /api/amministrazione/documenti/archiviazione/anteprima`
