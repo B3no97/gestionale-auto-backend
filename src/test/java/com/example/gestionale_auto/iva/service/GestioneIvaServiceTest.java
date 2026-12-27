@@ -95,7 +95,8 @@ class GestioneIvaServiceTest {
             java.time.LocalDate.of(2026, 1, 1), "Decisione iniziale già registrata."
         ));
 
-        assertEquals("Decisione iniziale già registrata.", response.note());
+        assertTrue(response.note().startsWith("Decisione iniziale già registrata."));
+        assertTrue(response.note().contains("periodicità IVA impostata a TRIMESTRALE"));
     }
 
     @Test
