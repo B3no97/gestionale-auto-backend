@@ -85,19 +85,25 @@ public class ArchiviazioneDocumentiService {
  public Map<String,Object> archivia(ArchiviazioneDocumentiRequest request) {
   List<Long> ids=normalizza(request.documentoIds());
   Map<String,Object> attuale=anteprima(ids);
-  if(!Objects.equals(attuale.get("tokenAnteprima"),request.tokenAnteprima()))
+  if(!Objects.equals(attuale.get("tokenAnteprima"),request.tokenAnteprima())) {
+   List<Map<String,Object>> retry = verificaRetry(ids, request.tokenAnteprima());
+   if(retry.size()==ids.size()) {
+    String batch = String.valueOf(retry.get(0).get("batchId"));
+    return Map.of("batchId",batch,"richiesti",ids.size(),"archiviati",ids.size(),"bloccati",0,"esiti",retry,"retryIdempotente",true);
+   }
    throw new ResponseStatusException(HttpStatus.CONFLICT,"Anteprima non più valida: documenti o stati modificati. Ricaricare l'anteprima.");
+  }
   String batchId=UUID.randomUUID().toString();
   List<Map<String,Object>> esiti=new ArrayList<>();
   for(Long id:ids) {
-   Map<String,Object> esito=new TransactionTemplate(transactionManager).execute(status->archiviaSingolo(id,batchId,request.motivo()));
+   Map<String,Object> esito=new TransactionTemplate(transactionManager).execute(status->archiviaSingolo(id,batchId,request.tokenAnteprima(),request.motivo()));
    esiti.add(esito==null?Map.of("documentoId",id,"esito","ERRORE"):esito);
   }
   return Map.of("batchId",batchId,"richiesti",ids.size(),"archiviati",esiti.stream().filter(e->"ARCHIVIATO".equals(e.get("esito"))).count(),
       "bloccati",esiti.stream().filter(e->"BLOCCATO".equals(e.get("esito"))).count(),"esiti",esiti);
  }
 
- private Map<String,Object> archiviaSingolo(Long id,String batchId,String motivo) {
+ private Map<String,Object> archiviaSingolo(Long id,String batchId,String token,String motivo) {
   DocumentoAmministrativo d=documenti.findByIdForUpdate(id).orElse(null);
   if(d==null) return Map.of("documentoId",id,"esito","NON_TROVATO");
   if(d.getStato()==DocumentoAmministrativo.Stato.ARCHIVIATO) return Map.of("documentoId",id,"esito","GIA_ARCHIVIATO");
@@ -108,7 +114,7 @@ public class ArchiviazioneDocumentiService {
    ObjectNode snapshot=parsed instanceof ObjectNode o?o:mapper.createObjectNode();
    ArrayNode audit=snapshot.withArray("auditArchiviazione");
    ObjectNode evento=mapper.createObjectNode();
-   evento.put("azione","ARCHIVIAZIONE_LOGICA"); evento.put("batchId",batchId); evento.put("utente",utente());
+   evento.put("azione","ARCHIVIAZIONE_LOGICA"); evento.put("batchId",batchId); evento.put("tokenAnteprima",token); evento.put("utente",utente());
    evento.put("data",Instant.now().toString()); evento.put("motivo",motivo.trim());
    evento.put("statoPrecedente",d.getStato().name()); evento.put("tipo",d.getTipo().name());
    evento.put("numeroDocumento",d.getNumeroDocumento()==null?"":d.getNumeroDocumento());
@@ -144,6 +150,23 @@ public class ArchiviazioneDocumentiService {
     return Map.of("documentoId",id,"stato","RIPRISTINATO");
    } catch(ResponseStatusException e){ throw e; } catch(Exception e){ throw new ResponseStatusException(HttpStatus.CONFLICT,"Audit non ripristinabile.",e); }
   });
+ }
+
+
+ private List<Map<String,Object>> verificaRetry(List<Long> ids,String token) {
+  List<Map<String,Object>> result=new ArrayList<>();
+  for(Long id:ids) {
+   DocumentoAmministrativo d=documenti.findById(id).orElse(null);
+   if(d==null||d.getStato()!=DocumentoAmministrativo.Stato.ARCHIVIATO||d.getDatiEstratti()==null) return List.of();
+   try {
+    JsonNode root=mapper.readTree(d.getDatiEstratti()); JsonNode audit=root.path("auditArchiviazione");
+    JsonNode match=null;
+    for(JsonNode event:audit) if("ARCHIVIAZIONE_LOGICA".equals(event.path("azione").asText())&&token.equals(event.path("tokenAnteprima").asText())) match=event;
+    if(match==null) return List.of();
+    result.add(Map.of("documentoId",id,"esito","ARCHIVIATO","batchId",match.path("batchId").asText(),"retryIdempotente",true));
+   } catch(Exception e){ return List.of(); }
+  }
+  return result;
  }
 
  private List<String> blocchi(DocumentoAmministrativo d, boolean ripristino) {
