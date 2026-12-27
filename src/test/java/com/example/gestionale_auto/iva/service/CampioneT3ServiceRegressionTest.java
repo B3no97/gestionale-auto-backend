@@ -38,9 +38,10 @@ class CampioneT3ServiceRegressionTest {
     @Test
     void deduplicaCopieDelleRigheXmlSenzaPerdereRigheDistinteEUsaDirezioneParti() {
         String row1="{\"NumeroLinea\":\"1\",\"Descrizione\":\"Fiat Doblò\",\"PrezzoTotale\":\"3600.00\",\"AliquotaIVA\":\"0.00\",\"Natura\":\"N5\"}";
+        String row1Variant="{\"numeroLinea\":\"1\",\"descrizione\":\"FIAT DOBLÒ\",\"prezzoTotale\":\"3600.000\",\"aliquotaIva\":\"0\",\"natura\":\"N5\"}";
         String row2="{\"NumeroLinea\":\"2\",\"Descrizione\":\"Componente aggiuntivo\",\"PrezzoTotale\":\"50.00\",\"AliquotaIVA\":\"22.00\"}";
         String snapshot="{\"campiDocumento\":{\"datiBeniServiziCompleti\":{\"DettaglioLinee\":["+row1+","+row2+"]},"
-            +"\"xmlCompleto\":{\"FatturaElettronicaBody\":{\"DatiBeniServizi\":{\"DettaglioLinee\":["+row1+","+row2+"]}}}},"
+            +"\"xmlCompleto\":{\"FatturaElettronicaBody\":{\"DatiBeniServizi\":{\"DettaglioLinee\":["+row1Variant+","+row2+"]}}}},"
             +"\"cedentePrestatore\":{\"partitaIva\":\"11111111111\",\"denominazione\":\"Fornitore Vendita Auto\"},"
             +"\"cessionarioCommittente\":{\"partitaIva\":\"02774460204\",\"denominazione\":\"M&C AUTO S.N.C.\"}}";
         DocumentoAmministrativo d=doc(1,snapshot,new BigDecimal("0.00"),new BigDecimal("3600.00"));
