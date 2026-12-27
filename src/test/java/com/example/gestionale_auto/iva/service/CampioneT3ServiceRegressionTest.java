@@ -106,6 +106,7 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(5,preview.get("riepiloghiIvaCanonici"));
         assertEquals(5,preview.get("componentiFiscali").getClass().cast(preview.get("componentiFiscali")) instanceof List<?> list ? list.size() : -1);
         assertEquals(5,preview.get("riepiloghiDocumento"));
+        assertEquals(5,((List<?>)preview.get("dettaglioIva")).size());
         assertEquals(5L,preview.get("righeDettaglioRiepiloghi"));
         assertEquals(true,preview.get("conteggiDettaglioCoerenti"));
         assertEquals(0,preview.get("documentiDaVerificare"));
@@ -121,7 +122,16 @@ class CampioneT3ServiceRegressionTest {
             "MARGINE_LORDO_PROPOSTO".equals(((Map<?,?>)row).get("proposta"))
                 &&"PRATICA_ACQUISTO_PROPOSTA".equals(((Map<?,?>)row).get("contestoEconomico"))));
         assertEquals("MARGINE_LORDO_PROPOSTO",preview.get("statoMargine"));
+        assertEquals(new BigDecimal("59.56"),preview.get("margineLordoProposto"));
         assertTrue(preview.get("condizioneMargine").toString().contains("regime IVA"));
+        List<?> documentiDettaglio=(List<?>)preview.get("dettaglioDocumenti");
+        assertTrue(documentiDettaglio.stream().anyMatch(row->"PRATICA_VENDITA".equals(((Map<?,?>)row).get("contestoEconomico"))));
+        assertTrue(documentiDettaglio.stream().anyMatch(row->"PRATICA_ACQUISTO_PROPOSTA".equals(((Map<?,?>)row).get("contestoEconomico"))));
+        Map<String,Object> dettaglioVeicolo=service(docs,autos).dettaglio(2L);
+        Map<?,?> suggerimento=(Map<?,?>)dettaglioVeicolo.get("suggerimentoVeicolo");
+        Map<?,?> veicolo=(Map<?,?>)((List<?>)suggerimento.get("candidati")).get(0);
+        assertEquals("NON_CLASSIFICATO_DA_CONFERMARE",veicolo.get("regimeIva"));
+        assertEquals(false,veicolo.get("regimeIvaConfermato"));
     }
 
     @Test
