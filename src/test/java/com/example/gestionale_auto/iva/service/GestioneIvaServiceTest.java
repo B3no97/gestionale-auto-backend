@@ -133,6 +133,7 @@ class GestioneIvaServiceTest {
         assertEquals(RegimeVersamentoTrimestrale.SPECIALE_ART74_COMMA4, response.regimeVersamentoTrimestrale());
         assertTrue(response.note().contains("Conferma operativa Simone"));
         assertTrue(response.note().contains("SPECIALE_ART74_COMMA4"));
+        assertTrue(response.note().contains("periodicità IVA impostata a TRIMESTRALE"));
     }
 
     @Test
