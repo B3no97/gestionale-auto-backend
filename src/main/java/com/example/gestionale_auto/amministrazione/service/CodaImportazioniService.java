@@ -293,7 +293,10 @@ public class CodaImportazioniService {
         if (includiPreview && elemento.getAnteprimaJson() != null && !elemento.getAnteprimaJson().isBlank()) {
             try {
                 JsonNode root = objectMapper.readTree(elemento.getAnteprimaJson());
-                if (!root.has("_vectoMetadata")) preview = objectMapper.treeToValue(root, ImportazionePreview.class);
+                if (!root.has("_vectoMetadata")) {
+                    JsonNode originale = root.has("_vectoOriginalPreview") ? root.path("_vectoOriginalPreview") : root;
+                    preview = objectMapper.treeToValue(originale, ImportazionePreview.class);
+                }
             } catch (IOException e) {
                 throw new IllegalStateException("Anteprima importazione non leggibile.", e);
             }
