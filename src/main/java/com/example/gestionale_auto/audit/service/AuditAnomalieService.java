@@ -196,8 +196,8 @@ public class AuditAnomalieService {
         counts.put("importazioniArchiviateStorico", archiviate);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal); result.put("al", al); result.put("statoAudit", "COMPLETATO");
-        result.put("versioneEndpoint", "2026-12-27.12");
-        result.put("apiVersionCorrente", "2026-12-27.12");
+        result.put("versioneEndpoint", "2026-12-27.13");
+        result.put("apiVersionCorrente", "2026-12-27.13");
         String backendCommit = primoValoreAmbiente("VECTO_BUILD_COMMIT", "RENDER_GIT_COMMIT", "GIT_COMMIT");
         String backendBuildVersion = primoValoreAmbiente("VECTO_BUILD_VERSION", "RENDER_SERVICE_ID");
         Map<String, Object> build = new LinkedHashMap<>();
