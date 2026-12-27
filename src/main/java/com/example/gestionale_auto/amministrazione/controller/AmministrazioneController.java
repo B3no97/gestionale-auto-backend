@@ -1,7 +1,11 @@
 package com.example.gestionale_auto.amministrazione.controller;
 
-import com.example.gestionale_auto.amministrazione.dto.AnagraficaRequest;\nimport com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiRequest;
-import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneCodaErroriRequest;\nimport com.example.gestionale_auto.amministrazione.dto.RipristinoDocumentoRequest;\nimport com.example.gestionale_auto.amministrazione.service.ArchiviazioneDocumentiService;\nimport org.springframework.security.access.prepost.PreAuthorize;
+import com.example.gestionale_auto.amministrazione.dto.AnagraficaRequest;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiRequest;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneCodaErroriRequest;
+import com.example.gestionale_auto.amministrazione.dto.RipristinoDocumentoRequest;
+import com.example.gestionale_auto.amministrazione.service.ArchiviazioneDocumentiService;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.example.gestionale_auto.amministrazione.dto.AutomazioneContabileView;
 import com.example.gestionale_auto.amministrazione.dto.DocumentoRequest;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
@@ -44,7 +48,8 @@ public class AmministrazioneController {
     private final ImportazioneAutomaticaService importazioneAutomatica;
     private final ImportazioneZipService importazioneZip;
     private final CodaImportazioniService codaImportazioni;
-    private final com.example.gestionale_auto.amministrazione.service.ConfermaMassivaImportazioniService confermaMassiva;\n    private final ArchiviazioneDocumentiService archiviazioneDocumenti;
+    private final com.example.gestionale_auto.amministrazione.service.ConfermaMassivaImportazioniService confermaMassiva;
+    private final ArchiviazioneDocumentiService archiviazioneDocumenti;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
