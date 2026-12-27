@@ -951,6 +951,10 @@ class RevisioneIvaServiceTest {
                 {"AliquotaIVA":"0.00","Natura":"N5","ImponibileImporto":"50.00","Imposta":"0.00","EsigibilitaIVA":"I","RiferimentoNormativo":"Regime del margine"}
                ]}}}
             """));
+        ObjectMapper legacyMapper = new ObjectMapper();
+        JsonNode legacyRoot = legacyMapper.readTree(d.getDatiEstratti());
+        ((com.fasterxml.jackson.databind.node.ObjectNode) legacyRoot).remove("rianalisiSnapshotVersione");
+        d.setDatiEstratti(legacyMapper.writeValueAsString(legacyRoot));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(d), PageRequest.of(0, 25), 1));
