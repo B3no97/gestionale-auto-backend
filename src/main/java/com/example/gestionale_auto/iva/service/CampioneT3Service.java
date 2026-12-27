@@ -3,7 +3,12 @@ package com.example.gestionale_auto.iva.service;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.model.Auto;
-import com.example.gestionale_auto.model.Movimento;\nimport com.example.gestionale_auto.iva.model.EsempioApprendimentoIva;\nimport com.example.gestionale_auto.iva.repository.EsempioApprendimentoIvaRepository;\nimport java.nio.charset.StandardCharsets;\nimport java.security.MessageDigest;\nimport java.time.Instant;
+import com.example.gestionale_auto.model.Movimento;
+import com.example.gestionale_auto.iva.model.EsempioApprendimentoIva;
+import com.example.gestionale_auto.iva.repository.EsempioApprendimentoIvaRepository;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
 import com.example.gestionale_auto.repository.AutoRepository;
 import com.example.gestionale_auto.repository.MovimentoRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -30,7 +35,8 @@ public class CampioneT3Service {
     private final DocumentoAmministrativoRepository documenti;
     private final AutoRepository auto;
     private final MovimentoRepository movimenti;
-    private final ObjectMapper mapper;\n    private final EsempioApprendimentoIvaRepository esempi;
+    private final ObjectMapper mapper;
+    private final EsempioApprendimentoIvaRepository esempi;
 
     @Transactional(readOnly = true)
     public Map<String,Object> seleziona(LocalDate dal, LocalDate al) {
@@ -108,6 +114,79 @@ public class CampioneT3Service {
             Map.entry("confermabileComeApprendimento",true),Map.entry("applicato",false),
             Map.entry("nessunaValidazioneFiscale",true),Map.entry("nessunaLiquidazione",true));
     }
+
+
+    @Transactional(readOnly = true)
+    public Map<String,Object> anteprimaAggregata(List<Long> ids) {
+        if(ids==null||ids.isEmpty()||ids.size()>100||new HashSet<>(ids).size()!=ids.size())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Selezionare da 1 a 100 documenti distinti.");
+        BigDecimal acquisti=BigDecimal.ZERO, vendite=BigDecimal.ZERO, ivaOrdinaria=BigDecimal.ZERO, ivaSospesa=BigDecimal.ZERO;
+        int n5=0, daVerificare=0;
+        for(Long id:ids){
+            DocumentoAmministrativo d=documento(id); JsonNode root=snapshot(d);
+            BigDecimal totale=d.getTotale()==null?BigDecimal.ZERO:d.getTotale();
+            BigDecimal imposta=d.getImposta()==null?BigDecimal.ZERO:d.getImposta();
+            if(contieneN5(root)){n5++;ivaSospesa=ivaSospesa.add(imposta);} else ivaOrdinaria=ivaOrdinaria.add(imposta);
+            if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO) acquisti=acquisti.add(totale);
+            else if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA) vendite=vendite.add(totale);
+            else daVerificare++;
+        }
+        return Map.of("documenti",ids.size(),"acquisti",acquisti,"vendite",vendite,"margineLordoSimulato",vendite.subtract(acquisti),
+            "creditoOrdinarioStimato",ivaOrdinaria,"creditoSospesoStimato",ivaSospesa,"documentiN5",n5,
+            "documentiDaVerificare",daVerificare,"natura","STIMA_NON_FISCALE","applicato",false,
+            "nessunaRegistrazione",true,"nessunaLiquidazione",true);
+    }
+
+    @Transactional
+    public Map<String,Object> conferma(Long id, Map<String,Object> input, String reviewer) {
+        if(reviewer==null||!"admin".equalsIgnoreCase(reviewer.trim()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Conferma campione T3 riservata all'utente admin.");
+        DocumentoAmministrativo d=documento(id); JsonNode root=snapshot(d);
+        Long vehicleId=longValue(input.get("veicoloId"));
+        String ruolo=Objects.toString(input.get("ruoloPratica"),"");
+        if(!Set.of("ACQUISTO","VENDITA").contains(ruolo))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Confermare manualmente il ruolo ACQUISTO o VENDITA.");
+        boolean provenienza=Boolean.TRUE.equals(input.get("provenienzaVerificata"));
+        boolean nonDetrazione=Boolean.TRUE.equals(input.get("mancataDetrazioneDocumentata"));
+        boolean n5=contieneN5(root);
+        if(n5&&(!provenienza||!nonDetrazione))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"N5 richiede provenienza verificata e mancata detrazione documentata.");
+        Auto selected=vehicleId==null?null:auto.findById(vehicleId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Veicolo non trovato."));
+        if(selected!=null&&!candidati(primo(root,"targa","Targa","numeroTarga","vehiclePlate"),primo(root,"vin","VIN","numeroTelaio","NumeroTelaio")).stream().anyMatch(a->a.getId().equals(vehicleId)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Veicolo non coerente con targa/VIN dello snapshot.");
+        String classificazione=Objects.toString(input.get("classificazione"),"CAMPIONE_T3_DA_VALUTARE");
+        String trattamento=Objects.toString(input.get("trattamento"),"NON_APPLICATO");
+        String motivazione=Objects.toString(input.get("motivazione"),"Conferma campione T3");
+        Map<String,Object> sample=new LinkedHashMap<>();
+        sample.put("origine","CAMPIONE_T3"); sample.put("applicato",false); sample.put("documentoId",id);
+        sample.put("snapshotOriginale",root); sample.put("veicoloId",vehicleId); sample.put("ruoloPratica",ruolo);
+        sample.put("provenienzaVerificata",provenienza); sample.put("mancataDetrazioneDocumentata",nonDetrazione);
+        sample.put("naturaN5",n5); sample.put("classificazioneCampione",classificazione);
+        sample.put("trattamentoCampione",trattamento); sample.put("motivazione",motivazione);
+        String feature;
+        try{feature=mapper.writeValueAsString(sample);}catch(Exception e){throw new IllegalStateException("Snapshot campione non serializzabile",e);}
+        String snapshotHash=sha256(root.toString()), fingerprint=sha256(id+"|CAMPIONE_T3|"+snapshotHash+"|"+feature);
+        Optional<EsempioApprendimentoIva> existing=esempi.findByFingerprint(fingerprint);
+        if(existing.isPresent()) return Map.of("esempioId",existing.get().getId(),"origine","CAMPIONE_T3","applicato",false,"idempotente",true);
+        EsempioApprendimentoIva e=new EsempioApprendimentoIva();
+        e.setDocumentoId(id); e.setVersioneRevisione(hashInt(fingerprint)); e.setNumeroRiga(0); e.setVersioneEsempio(1);
+        e.setFingerprint(fingerprint); e.setSnapshotHash(snapshotHash); e.setPatternKey(sha256("CAMPIONE_T3"));
+        e.setNumeroDocumento(d.getNumeroDocumento()); e.setDataDocumento(d.getDataDocumento()); e.setDirezione(ruolo);
+        e.setTipoDocumento("T3"); e.setNatura(n5?"N5":"ND");
+        e.setTarga(selected==null?primo(root,"targa","Targa","numeroTarga","vehiclePlate"):selected.getTarga());
+        e.setVin(selected==null?primo(root,"vin","VIN","numeroTelaio","NumeroTelaio"):selected.getNumeroTelaio());
+        e.setVeicoloId(vehicleId); e.setIntestatarioPratica(ruolo); e.setCategoria("CAMPIONE_T3");
+        e.setRegimeVeicolo("NON_APPLICATO"); e.setTrattamento(trattamento); e.setClassificazione(classificazione);
+        e.setMotivazione(motivazione); e.setConfidenza(BigDecimal.ONE); e.setRevisore("admin"); e.setConfermatoIl(Instant.now());
+        e.setFeatureJson(feature);
+        EsempioApprendimentoIva saved=esempi.saveAndFlush(e);
+        return Map.of("esempioId",saved.getId(),"origine","CAMPIONE_T3","revisore","admin","applicato",false,
+            "idempotente",false,"nessunaValidazioneFiscale",true,"nessunaLiquidazione",true);
+    }
+
+    private Long longValue(Object value){try{return value==null?null:Long.valueOf(value.toString());}catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Identificativo veicolo non valido.");}}
+    private String sha256(String value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}catch(Exception e){throw new IllegalStateException(e);}}
+    private int hashInt(String value){return (int)(Long.parseLong(value.substring(0,8),16)&0x7fffffffL);}
 
     private boolean ammesso(DocumentoAmministrativo d) {
         return d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
