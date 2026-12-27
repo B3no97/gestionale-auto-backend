@@ -102,10 +102,7 @@ public class TestDocumentCleanupService {
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> counts = (Map<String, Object>) preview.get("conteggi");
-        if (((Number) counts.get("bloccati")).longValue() > 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Cleanup bloccato: esistono record TEST con registrazioni, movimenti o prima nota ancora attivi.");
-        }
+        // I record bloccati restano intatti: il batch archivia esclusivamente gli ID eleggibili inclusi nell'hash.
         List<Map<String, Object>> results = new ArrayList<>();
         for (Long id : ids) results.add(archiviaDocumentoTest(id, motivo));
         Map<String, Object> after = anteprimaCleanup();
