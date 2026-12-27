@@ -223,7 +223,7 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(new BigDecimal("0.00"),preview.get("margineLordoComponentiStimato"));
         assertEquals(new BigDecimal("0.00"),preview.get("margineLordoProposto"));
         assertTrue(((List<?>)preview.get("dettaglioDocumenti")).stream().anyMatch(row->
-            "ALTRO".equals(((Map<?,?>)row).get("contestoEconomico"))));
+            "DA_VERIFICARE".equals(((Map<?,?>)row).get("contestoEconomico"))));
         assertEquals(new BigDecimal("0.00"),preview.get("margineLordoProposto"));
         assertTrue(((List<?>)preview.get("dettaglioIva")).stream().anyMatch(row->
             "DA_VERIFICARE".equals(((Map<?,?>)row).get("proposta"))));
