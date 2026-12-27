@@ -99,8 +99,12 @@ public class PeriodiContabiliService {
                 .anyMatch(n -> n.getStato() == StatoPrimaNota.CONTABILIZZATA);
             if (!primaNotaContabilizzata)
                 blocchiDocumenti.add("Documento #" + documento.getId() + ": prima nota non contabilizzata.");
-            if (documento.getAnagrafica() == null) {
-                blocchiDocumenti.add("Documento #" + documento.getId() + ": controparte amministrativa assente.");
+            if (documento.getAnagrafica() == null
+                    || (documento.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA
+                        && !java.util.Set.of(com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE,
+                            com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.ENTRAMBI)
+                            .contains(documento.getAnagrafica().getRuolo()))) {
+                blocchiDocumenti.add("Documento #" + documento.getId() + ": controparte cliente assente o con ruolo non compatibile.");
             } else {
                 boolean partitaControparte = scrittureDocumento.stream()
                     .filter(n -> n.getStato() == StatoPrimaNota.CONTABILIZZATA)
@@ -108,7 +112,13 @@ public class PeriodiContabiliService {
                     .anyMatch(r -> r.getAnagrafica() != null
                         && documento.getAnagrafica().getId().equals(r.getAnagrafica().getId())
                         && r.getConto() != null
-                        && r.getConto().getTipoPartitario() != com.example.gestionale_auto.contabilita.model.TipoPartitarioConto.NESSUNO);
+                        && ((documento.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA
+                                && r.getConto().getTipoPartitario() == com.example.gestionale_auto.contabilita.model.TipoPartitarioConto.CLIENTE)
+                            || (documento.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+                                && r.getConto().getTipoPartitario() == com.example.gestionale_auto.contabilita.model.TipoPartitarioConto.FORNITORE)
+                            || (documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_VENDITA
+                                && documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+                                && r.getConto().getTipoPartitario() != com.example.gestionale_auto.contabilita.model.TipoPartitarioConto.NESSUNO)));
                 if (!partitaControparte)
                     blocchiDocumenti.add("Documento #" + documento.getId() + ": partita cliente/fornitore non raccordata alla prima nota.");
             }

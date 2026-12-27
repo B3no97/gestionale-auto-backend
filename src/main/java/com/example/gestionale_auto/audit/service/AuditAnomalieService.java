@@ -62,7 +62,10 @@ public class AuditAnomalieService {
 
         List<Map<String, Object>> anomalie = new ArrayList<>();
         List<Long> venditeSenzaControparte = docs.stream()
-            .filter(d -> d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA && d.getAnagrafica() == null)
+            .filter(d -> d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA
+                && (d.getAnagrafica() == null
+                    || !Set.of(AnagraficaAmministrativa.Ruolo.CLIENTE, AnagraficaAmministrativa.Ruolo.ENTRAMBI)
+                        .contains(d.getAnagrafica().getRuolo())))
             .map(DocumentoAmministrativo::getId).toList();
         add(anomalie, "P0", "VENDITE_SENZA_CONTROPARTE", venditeSenzaControparte.size(),
             "Fatture di vendita prive di anagrafica cliente; revisione IVA e chiusura periodo devono restare bloccate.",
@@ -84,7 +87,13 @@ public class AuditAnomalieService {
                 .anyMatch(r -> r.getAnagrafica() != null
                     && d.getAnagrafica().getId().equals(r.getAnagrafica().getId())
                     && r.getConto() != null
-                    && r.getConto().getTipoPartitario() != com.example.gestionale_auto.contabilita.model.TipoPartitarioConto.NESSUNO);
+                    && ((d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA
+                            && r.getConto().getTipoPartitario() == com.example.gestionale_auto.contabilita.model.TipoPartitarioConto.CLIENTE)
+                        || (d.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+                            && r.getConto().getTipoPartitario() == com.example.gestionale_auto.contabilita.model.TipoPartitarioConto.FORNITORE)
+                        || (d.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_VENDITA
+                            && d.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+                            && r.getConto().getTipoPartitario() != com.example.gestionale_auto.contabilita.model.TipoPartitarioConto.NESSUNO)));
             if (!partita) senzaPartitario.add(d.getId());
             if (contieneN5(d.getDatiEstratti()) && !documentiMargine.contains(d.getId())) n5SenzaMargine.add(d.getId());
         }

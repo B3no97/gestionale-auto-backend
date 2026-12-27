@@ -133,9 +133,13 @@ public class RevisioneIvaService {
         if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Documento archiviato: riattivarlo con ripristino controllato prima di revisionare IVA.");
         }
-        if (request != null && "VENDITA".equalsIgnoreCase(request.direzione()) && documento.getAnagrafica() == null) {
+        if (request != null && "VENDITA".equalsIgnoreCase(request.direzione())
+                && (documento.getAnagrafica() == null
+                    || !Set.of(com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE,
+                               com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.ENTRAMBI)
+                        .contains(documento.getAnagrafica().getRuolo()))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Vendita senza controparte amministrativa: collegare l'anagrafica cliente prima della revisione IVA.");
+                "Vendita senza controparte cliente valida: collegare un'anagrafica con ruolo CLIENTE o ENTRAMBI prima della revisione IVA.");
         }
         verificaPeriodoAperto(documento.getDataDocumento());
         ObjectNode root = snapshot(documento.getDatiEstratti());
