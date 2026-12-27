@@ -9,7 +9,6 @@ import com.example.gestionale_auto.contabilita.model.*;
 import com.example.gestionale_auto.contabilita.repository.CausaleContabileRepository;
 import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
 import com.example.gestionale_auto.iva.model.RegistrazioneIva;
-import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
 import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -68,7 +67,7 @@ public class ConfigurazioneCausaliGruppoService {
                 d.getDataDocumento() + " · " + (d.getTotale() == null ? "importo assente" : d.getTotale().toPlainString() + " " + d.getValuta()))
                 .toList();
             long bloccati = docs.stream().filter(d -> d.getTotale() == null
-                || NON_DEFINITO.equals(parte(d, 1)) || NON_DEFINITO.equals(parte(d, 2))).count();
+                || NON_DEFINITO.equals(parte(d, 1, ivaPerDocumento)) || NON_DEFINITO.equals(parte(d, 2, ivaPerDocumento))).count();
             return new GruppoCausaleDocumentoResponse(entry.getKey(), parti[0], parti[1], parti[2],
                 docs.size(), bloccati, totale, valuta(docs), suggerita == null ? null : suggerita.getId(),
                 suggerita == null ? null : suggerita.getCodice(), esempi, blocchi);
@@ -123,7 +122,7 @@ public class ConfigurazioneCausaliGruppoService {
             && r.isAssociaAnagraficaDocumento())) {
             docs.stream().filter(d -> d.getAnagrafica() == null).forEach(d -> bloccatiDocumenti.add(d.getId()));
         }
-        if (docs.stream().anyMatch(d -> !chiave(d).equals(request.chiaveGruppo()))) blocchi.add("Il gruppo è cambiato durante la verifica.");
+        if (docs.stream().anyMatch(d -> !chiave(d, ivaPerDocumento).equals(request.chiaveGruppo()))) blocchi.add("Il gruppo è cambiato durante la verifica.");
 
         BigDecimal totale = docs.stream().map(DocumentoAmministrativo::getTotale)
             .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
