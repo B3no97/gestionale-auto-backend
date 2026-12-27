@@ -1239,6 +1239,7 @@ public class RevisioneIvaService {
     private Map<String, Object> elaboraRianalisiSnapshot(LocalDate dal, LocalDate al, boolean persisti) {
         validaPeriodo(dal, al);
         int analizzati = 0, corretti = 0, invariati = 0, nonRianalizzabili = 0;
+        int snapshotParserObsoleti = 0, differenzeReali = 0, rumoreTecnico = 0, hashMancanti = 0;
         Map<String, BigDecimal> primaImponibili = new TreeMap<>(), primaImposte = new TreeMap<>();
         Map<String, Integer> primaConteggi = new TreeMap<>();
         Map<String, BigDecimal> dopoImponibili = new TreeMap<>(), dopoImposte = new TreeMap<>();
@@ -1285,17 +1286,28 @@ public class RevisioneIvaService {
                 else normalizedLines.add(normalizzaDettaglioLinea(sourceLines));
                 if (recovered.isEmpty() || normalizedLines.isEmpty()) { nonRianalizzabili++; continue; }
 
+                boolean rawValuesChanged = !Objects.equals(current.toString(), recovered.toString());
                 boolean valuesChanged = !riepiloghiUguali(current, recovered);
+                if (rawValuesChanged && !valuesChanged) rumoreTecnico++;
+                if (valuesChanged) differenzeReali++;
+
                 Map<String, Object> quadratura = quadraturaSnapshot(fields, recovered, normalizedLines);
                 boolean versionChanged = fields.path("versioneParserIva").asInt(0) < 3;
+                if (versionChanged) snapshotParserObsoleti++;
                 boolean qChanged = !quadraturaSnapshotUguale(fields.path("quadraturaIva"), quadratura);
-                if (valuesChanged || versionChanged || qChanged) {
+                String hashRiepiloghi = hashRiepiloghiIva(recovered);
+                boolean hashChanged = !hashRiepiloghi.equals(fields.path("hashRiepiloghiIva").asText(""));
+                if (!fields.hasNonNull("hashRiepiloghiIva")) hashMancanti++;
+
+                if (valuesChanged || versionChanged || qChanged || hashChanged) {
                     if (persisti) {
                         root.set("riepiloghiIva", recovered);
                         fields.put("versioneParserIva", 3);
                         fields.put("conteggioRiepiloghiIva", recovered.size());
                         fields.put("conteggioRigheDettaglio", normalizedLines.size());
                         fields.set("quadraturaIva", mapper.valueToTree(quadratura));
+                        fields.put("hashRiepiloghiIva", hashRiepiloghi);
+                        fields.put("versioneHashRiepiloghiIva", 1);
                         root.put("rianalisiSnapshotVersione", 3);
                         root.put("rianalisiSnapshotIl", Instant.now().toString());
                         documento.setDatiEstratti(serializza(root));
@@ -1317,37 +1329,69 @@ public class RevisioneIvaService {
             ? "Nessun documento con snapshot XML nel periodo selezionato: rianalisi completata senza modifiche."
             : nonRianalizzabili > 0
                 ? "Rianalisi parziale: alcuni snapshot legacy non contengono DatiRiepilogo e DettaglioLinee sufficienti."
-                : "Rianalisi completata; verificare l'anteprima prima/dopo.");
+                : differenzeReali > 0
+                    ? "Rianalisi completata: sono presenti differenze sostanziali tra snapshot e XML sorgente."
+                    : snapshotParserObsoleti > 0 || hashMancanti > 0 || rumoreTecnico > 0
+                        ? "Rianalisi completata: aggiornamento tecnico parser/fingerprint; nessuna differenza fiscale sostanziale rilevata."
+                        : "Snapshot già allineati: nessuna modifica necessaria.");
         esito.put("anteprimaPrima", riepilogoRianalisi(primaImponibili, primaImposte, primaConteggi));
         esito.put("anteprimaDopo", riepilogoRianalisi(dopoImponibili, dopoImposte, dopoConteggi));
         esito.put("idempotente", true);
         esito.put("modalita", persisti ? "ESECUZIONE" : "ANTEPRIMA_NON_MUTANTE");
         esito.put("modifichePersistite", persisti && corretti > 0);
         esito.put("parserVersioneRichiesta", 3);
-        esito.put("stale", persisti ? 0 : corretti);
+        esito.put("stale", persisti ? 0 : snapshotParserObsoleti);
+        esito.put("snapshotParserObsoleti", snapshotParserObsoleti);
+        esito.put("differenzeReali", differenzeReali);
+        esito.put("rumoreTecnicoOrdinamentoFormatoDefault", rumoreTecnico);
+        esito.put("hashMancantiODiversi", hashMancanti);
+        esito.put("documentiDaAggiornare", corretti);
         esito.put("rianalizzati", persisti ? corretti : 0);
         esito.put("soloSnapshot", true);
         esito.put("nessunaDuplicazione", true);
-        esito.put("nota", "Riconcilia lo snapshot strutturato archiviato con DatiBeniServiziCompleti/XMLCompleto. Non legge né modifica registrazioni, liquidazioni o dati contabili reali.");
+        esito.put("nota", "Confronto semantico dei riepiloghi IVA: importi numerici normalizzati, campi testuali normalizzati e righe confrontate come insieme ordinato in modo deterministico. Hash SHA-256 limitato ai riepiloghi IVA; nessun dato identificativo incluso. Non legge né modifica registrazioni, liquidazioni o contabilità.");
         return esito;
     }
 
     private boolean riepiloghiUguali(JsonNode current, JsonNode recovered) {
-        if (!current.isArray() || current.size() != recovered.size()) return false;
+        if (!current.isArray() || !recovered.isArray() || current.size() != recovered.size()) return false;
+        List<String> left = current.findParents("imponibile").stream()
+            .map(node -> firmaRiepilogo(node)).sorted().toList();
+        List<String> right = recovered.findParents("imponibile").stream()
+            .map(node -> firmaRiepilogo(node)).sorted().toList();
+        return left.equals(right);
+    }
+
+    private String firmaRiepilogo(JsonNode row) {
         String[] fields = {"aliquotaIva", "natura", "imponibile", "imposta", "speseAccessorie",
             "arrotondamento", "esigibilitaIva", "riferimentoNormativo"};
-        for (int i = 0; i < recovered.size(); i++) {
-            JsonNode a = current.get(i), b = recovered.get(i);
-            for (String field : fields) {
-                String av = a.path(field).isMissingNode() || a.path(field).isNull() ? "" : a.path(field).asText();
-                String bv = b.path(field).isMissingNode() || b.path(field).isNull() ? "" : b.path(field).asText();
-                BigDecimal an = decTesto(av), bn = decTesto(bv);
-                if (an != null && bn != null) {
-                    if (an.compareTo(bn) != 0) return false;
-                } else if (!av.trim().equalsIgnoreCase(bv.trim())) return false;
+        List<String> values = new ArrayList<>();
+        for (String field : fields) {
+            String value = row.path(field).isMissingNode() || row.path(field).isNull()
+                ? "" : row.path(field).asText("").trim();
+            if (Set.of("aliquotaIva", "imponibile", "imposta", "speseAccessorie", "arrotondamento").contains(field)) {
+                BigDecimal number = decTesto(value);
+                values.add(number == null ? "" : number.stripTrailingZeros().toPlainString());
+            } else if ("riferimentoNormativo".equals(field)) {
+                values.add(value.replaceAll("\\s+", " ").toUpperCase(Locale.ROOT));
+            } else {
+                values.add(value.toUpperCase(Locale.ROOT));
             }
         }
-        return true;
+        return String.join("\u001f", values);
+    }
+
+    private String hashRiepiloghiIva(JsonNode rows) {
+        try {
+            List<String> signatures = new ArrayList<>();
+            if (rows != null && rows.isArray()) rows.forEach(row -> signatures.add(firmaRiepilogo(row)));
+            Collections.sort(signatures);
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(String.join("\n", signatures).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 non disponibile", e);
+        }
     }
 
     private BigDecimal decTesto(String value) {
