@@ -25,6 +25,10 @@ public interface DocumentoAmministrativoRepository extends JpaRepository<Documen
     Page<DocumentoAmministrativo> findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
         LocalDate dal, LocalDate al, Pageable pageable);
 
+    @EntityGraph(attributePaths = "anagrafica")
+    List<DocumentoAmministrativo> findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
+        LocalDate dal, LocalDate al, DocumentoAmministrativo.Stato stato);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT d FROM DocumentoAmministrativo d WHERE d.id = :id")
     Optional<DocumentoAmministrativo> findByIdForUpdate(@Param("id") Long id);
