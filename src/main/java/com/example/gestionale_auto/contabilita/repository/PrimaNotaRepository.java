@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.time.LocalDate;
@@ -26,6 +27,12 @@ public interface PrimaNotaRepository extends JpaRepository<PrimaNota, Long> {
 
     @EntityGraph(attributePaths = {"documento", "righe", "righe.conto", "righe.anagrafica", "stornoDi", "storno"})
     List<PrimaNota> findAllByOrderByDataRegistrazioneDescIdDesc();
+
+    @EntityGraph(attributePaths = {"documento", "righe", "righe.conto", "righe.anagrafica", "stornoDi", "storno"})
+    List<PrimaNota> findAllByDocumentoIdIn(Collection<Long> documentoIds);
+
+    @EntityGraph(attributePaths = {"documento", "righe", "righe.conto", "righe.anagrafica", "stornoDi", "storno"})
+    List<PrimaNota> findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(LocalDate dal, LocalDate al);
 
     Optional<PrimaNota> findByChiaveIdempotenza(String chiaveIdempotenza);
     @EntityGraph(attributePaths = {"documento", "righe", "righe.conto", "stornoDi", "storno"})
