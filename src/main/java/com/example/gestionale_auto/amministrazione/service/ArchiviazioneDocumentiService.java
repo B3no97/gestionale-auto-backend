@@ -162,6 +162,11 @@ public class ArchiviazioneDocumentiService {
                                 "Esiste già un documento attivo con lo stesso hash: ripristino impedito per evitare duplicati.");
                         }
                     }
+                    if (!Objects.equals(altro.getId(), item.getId())
+                            && altro.getStato() == ImportazioneDocumentale.Stato.DA_REVISIONARE) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Esiste una nuova importazione in coda con lo stesso hash: completarla o archiviarla prima del ripristino.");
+                    }
                 }
             }
         }
