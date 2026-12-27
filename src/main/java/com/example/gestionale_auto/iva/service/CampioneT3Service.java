@@ -439,7 +439,7 @@ public class CampioneT3Service {
             String semantic = normalizzaNatura(valoreDiretto(row,"natura","Natura")) + "|"
                 + decimalKey(decimalDiretto(row,"aliquotaIva","AliquotaIVA","aliquota","Aliquota")) + "|"
                 + decimalKey(decimalDiretto(row,"imponibile","ImponibileImporto")) + "|"
-                + decimalKey(decimalDiretto(row,"imposta","Imposta"));
+                + decimalKey(decimalDiretto(row,"imposta","Imposta")) + "|"\n                + normalizzaNatura(valoreDiretto(row,"esigibilitaIva","EsigibilitaIVA"));
             canonical.putIfAbsent(semantic, row);
         }
         return new ArrayList<>(canonical.values());
