@@ -42,6 +42,21 @@ class OperazioniMargineIvaServiceTest {
     }
 
 
+
+    @Test
+    void bloccaCreazioneOperazioneMargineSuDocumentoArchiviato() {
+        Auto auto = new Auto(); auto.setId(1L);
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(2L); documento.setStato(DocumentoAmministrativo.Stato.ARCHIVIATO);
+        when(autoRepository.findById(1L)).thenReturn(Optional.of(auto));
+        when(documenti.findById(2L)).thenReturn(Optional.of(documento));
+        var request = new com.example.gestionale_auto.iva.dto.OperazioneMargineIvaRequest(
+            1L, 2L, TipoOperazioneMargineIva.ACQUISTO, new BigDecimal("100.00"),
+            new BigDecimal("22.00"), "1", null);
+        assertThrows(ResponseStatusException.class, () -> service.crea(request));
+        verify(operazioni, never()).save(any());
+    }
+
     @Test
     void bloccaCreazioneOperazioneMargineSuDocumentoArchiviato() {
         Auto auto = new Auto(); auto.setId(1L);
