@@ -201,8 +201,9 @@ class IvaCollaudoTestE2EIntegrationTest {
         assertEquals(StatoRegistrazioneIva.ANNULLATA,
             registrazioneService.annulla(bozzaAnnullata.id(), "TEST annullamento bozza").stato());
 
+        Long autoIdPerTestDuplicato = auto.getId();
         assertThrows(ResponseStatusException.class, () -> operazioniService.crea(
-            new OperazioneMargineIvaRequest(auto.getId(), acquistoN5.getId(),
+            new OperazioneMargineIvaRequest(autoIdPerTestDuplicato, acquistoN5.getId(),
                 TipoOperazioneMargineIva.ACQUISTO, new BigDecimal("3600.00"), null,
                 "TEST-DUPLICATO", "TEST duplicato operazione acquisto")));
 
