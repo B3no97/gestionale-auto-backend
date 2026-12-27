@@ -6,7 +6,9 @@ import java.util.List;
 import java.time.LocalDate;
 
 public interface EsempioApprendimentoIvaRepository extends JpaRepository<EsempioApprendimentoIva,Long> {
-    boolean existsByDocumentoIdAndVersioneRevisioneAndNumeroRiga(Long documentoId,Integer versioneRevisione,Integer numeroRiga);\n    java.util.Optional<EsempioApprendimentoIva> findByFingerprint(String fingerprint);\n    List<EsempioApprendimentoIva> findAllByDocumentoIdOrderByConfermatoIlDescIdDesc(Long documentoId);
+    boolean existsByDocumentoIdAndVersioneRevisioneAndNumeroRiga(Long documentoId,Integer versioneRevisione,Integer numeroRiga);
+    java.util.Optional<EsempioApprendimentoIva> findByFingerprint(String fingerprint);
+    List<EsempioApprendimentoIva> findAllByDocumentoIdOrderByConfermatoIlDescIdDesc(Long documentoId);
     boolean existsByPivaFornitoreAndTipoDocumentoAndNumeroDocumentoAndDataDocumentoAndNumeroRigaAndDocumentoIdNot(
         String pivaFornitore,String tipoDocumento,String numeroDocumento,LocalDate dataDocumento,Integer numeroRiga,Long documentoId);
     List<EsempioApprendimentoIva> findAllByOrderByConfermatoIlAscIdAsc();
