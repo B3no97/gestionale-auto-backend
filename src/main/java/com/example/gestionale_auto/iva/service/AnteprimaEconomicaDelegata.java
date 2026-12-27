@@ -42,6 +42,8 @@ public final class AnteprimaEconomicaDelegata {
                 sample.put("categoria", e.categoria());
                 sample.put("sottogruppo", e.sottogruppo());
                 sample.put("trattamentoProposto", e.trattamento());
+                sample.put("effettoCredito", e.effetto());
+                sample.put("effettoMargine", effettoMargine(e));
                 sample.put("motivazione", e.motivazione());
                 sample.put("verifiche", e.eccezione() == null ? List.of() : List.of(e.eccezione()));
                 sample.put("soloCampione", true);
@@ -185,6 +187,17 @@ public final class AnteprimaEconomicaDelegata {
     private static String norm(String s) { return s == null ? "" : s.toUpperCase(Locale.ROOT).replace('À','A').replace('È','E').replace('É','E').replace('Ì','I').replace('Ò','O').replace('Ù','U'); }
     private static BigDecimal money(BigDecimal v) { return v.setScale(2, RoundingMode.HALF_UP); }
 
+    private static String effettoMargine(Esito e) {
+        if (e.sottogruppo().contains("ACCESSORIO_ACQUISTO_MARGINE"))
+            return "COSTO ACCESSORIO MARGINE LORDO (N1/N4 NEUTRI)";
+        if (e.sottogruppo().contains("PRATICA_VENDITA_CLIENTE"))
+            return "FUORI COSTO MARGINE";
+        if ("RICAMBI_RIPARAZIONI".equals(e.categoria()))
+            return "MARGINE SOLO CON COLLEGAMENTO UNIVOCO A STOCK";
+        if (e.trattamento().contains("MARGINE")) return "COSTO LORDO/CONDIZIONATO";
+        return "FUORI MARGINE O SOSPESO";
+    }
+
     private static final class MutableGroup {
         final Esito e; final Set<Long> docs = new HashSet<>();
         BigDecimal imponibile=BigDecimal.ZERO, imposta=BigDecimal.ZERO, totale=BigDecimal.ZERO, totaleRiepiloghi=BigDecimal.ZERO;
@@ -207,17 +220,7 @@ public final class AnteprimaEconomicaDelegata {
             m.put("imponibileXml",money(imponibile));m.put("impostaXml",money(imposta));
             m.put("totaleRiepiloghi",imponibileCompleto && impostaCompleta ? money(totaleRiepiloghi) : null);
             m.put("totaleDocumenti",totaleKnown?money(totale):null);m.put("effettoCredito",e.effetto());
-            String marginEffect;
-            if (e.sottogruppo().contains("ACCESSORIO_ACQUISTO_MARGINE"))
-                marginEffect = "COSTO ACCESSORIO MARGINE LORDO (N1/N4 NEUTRI)";
-            else if (e.sottogruppo().contains("PRATICA_VENDITA_CLIENTE"))
-                marginEffect = "FUORI COSTO MARGINE";
-            else if ("RICAMBI_RIPARAZIONI".equals(e.categoria()))
-                marginEffect = "MARGINE SOLO CON COLLEGAMENTO UNIVOCO A STOCK";
-            else if (e.trattamento().contains("MARGINE"))
-                marginEffect = "COSTO LORDO/CONDIZIONATO";
-            else marginEffect = "FUORI MARGINE O SOSPESO";
-            m.put("effettoMargine",marginEffect);
+            m.put("effettoMargine",effettoMargine(e));
             m.put("motivazione",e.motivazione());m.put("eccezione",e.eccezione());
             m.put("soloAnteprima",true);return m;
         }
