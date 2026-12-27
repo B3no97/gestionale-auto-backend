@@ -4,7 +4,7 @@
 
 Questa funzionalità non elimina fisicamente documenti, XML, PDF, allegati o oggetti storage. Non cancella scritture, registrazioni IVA, operazioni margine, eventi o anagrafiche. Le tabelle esistenti sono riutilizzate: nessuna colonna, tabella o migrazione viene introdotta.
 
-L'archiviazione documentale è consentita soltanto a documenti collegati a una coda importazione persistente. I documenti TEST, i documenti senza provenienza importazione verificabile e quelli con collegamenti IVA/contabili attivi sono bloccati. Gli snapshot IVA con `revisioneIva.stato=CONFERMATA_STAGING` sono bloccati.
+L'archiviazione documentale è consentita soltanto a documenti collegati a una coda importazione persistente. I documenti TEST, i documenti senza un elemento di coda persistente collegato e quelli con collegamenti IVA/contabili attivi sono bloccati. Le righe storiche con coda ma senza batch ID sono selezionabili solo con avviso e richiedono verifica manuale di hash e percorso entry. Gli snapshot IVA con `revisioneIva.stato=CONFERMATA_STAGING` sono bloccati.
 
 ## Autorizzazione
 
@@ -14,7 +14,7 @@ Tutte le API preview/execute/restore richiedono `ROLE_USER`, coerentemente con l
 
 - `POST /api/amministrazione/documenti/archiviazione/anteprima`
   - body: `{ "documentoIds": [..], "batchId": null }`
-  - restituisce token, conteggi, totali, elementi inclusi, blocchi, avvisi, queue IDs, hash e allegati.
+  - restituisce token, conteggi, totali, elementi inclusi/esclusi, blocchi, avvisi, queue IDs, hash, percorso ZIP e inventario dei collegamenti IVA/contabili/scadenze/storage/automazione.
 - `POST /api/amministrazione/documenti/archiviazione/esegui`
   - body: `{ "documentoIds": [..], "batchId": null, "previewToken": "...", "motivo": "...", "operazioneId": "...", "conferma": "ARCHIVIA 50 DOCUMENTI" }`
   - token ricalcolato server-side; ogni documento ha transazione indipendente; risposta con esiti parziali.
@@ -45,7 +45,7 @@ Queste API accettano esclusivamente elementi `ERRORE` o `IGNORATA` senza `docume
 
 ## Limite storico da non nascondere
 
-Le righe coda create prima dell'introduzione dei metadati batch non hanno un batch ID ZIP persistito. Per queste righe la UI deve mostrare `IMPORTAZIONE_STORICA_NON_CLASSIFICATA`; non deve dedurre che siano ZIP dal solo nome file o dalla vicinanza temporale. Per il batch live preesistente, Muse deve selezionare manualmente i 50 documenti verificando gli ID, la coda collegata e gli hash mostrati; il server verifica che i 50 siano archiviabili e che gli altri 4 selezionati/esclusi non entrino nel batch. Se la preview non mostra esattamente 50 archiviabili e zero blocchi, interrompere.
+Le righe coda create prima dell'introduzione dei metadati batch non hanno un batch ID ZIP persistito. Per queste righe la UI deve mostrare `IMPORTAZIONE_STORICA_NON_CLASSIFICATA`; non deve dedurre che siano ZIP dal solo nome file o dalla vicinanza temporale. Per il batch live preesistente, Muse deve selezionare manualmente i 50 documenti verificando gli ID, la coda collegata e gli hash mostrati; il server verifica soltanto gli ID selezionati e i loro collegamenti/stati. Se i metadati storici non contengono batch ID o percorso entry, il server non può inferire da solo quali 50 appartengano al vecchio ZIP: Muse deve confrontare ogni hash SHA-256 e nome/percorso entry con il manifest originale. I 3 preesistenti e il TEST archiviato devono apparire nell'elenco esclusi. Se la preview non mostra esattamente 50 archiviabili e zero blocchi, interrompere.
 
 ## Collegamenti controllati
 
@@ -59,10 +59,10 @@ Le righe coda create prima dell'introduzione dei metadati batch non hanno un bat
 
 1. Aprire Amministrazione → Documenti, vista Attivi.
 2. Filtrare Origine importazione e stato coda registrata; selezionare soltanto le 50 fatture note del batch ZIP storico. Verificare che i 3 documenti preesistenti non siano selezionati e che il TEST archiviato sia escluso.
-3. Richiedere l'anteprima server-side. Deve riportare 50 selezionati, 50 archiviabili, 0 bloccati; verificare i 50 ID e gli hash, non soltanto il totale.
+3. Richiedere l'anteprima server-side. Deve riportare 50 selezionati, 50 archiviabili, 0 bloccati; verificare i 50 ID, gli hash e, se presente, il percorso entry; controllare l'avviso di provenienza storica non classificata. Il server non certifica la corrispondenza col manifest ZIP originale quando i metadati batch mancano.
 4. Se l'anteprima non è esatta, non procedere. Non usare "seleziona tutti filtrati" senza aver controllato gli ID.
 5. Inserire motivo e frase `ARCHIVIA 50 DOCUMENTI`; inviare una sola volta. Conservare il riepilogo esiti.
-6. Verificare che i 50 documenti passino ad ARCHIVIATO, le 50 righe coda collegate siano ARCHIVIATA, i 3 documenti manuali restino attivi, il TEST resti archiviato e gli allegati siano ancora scaricabili.
+6. Verificare che i 50 documenti passino ad ARCHIVIATO, le 50 righe coda collegate siano ARCHIVIATA, i 3 documenti preesistenti restino attivi, il TEST resti archiviato e gli allegati siano ancora scaricabili.
 7. Archiviare separatamente eventuali elementi `ERRORE` con anteprima coda dedicata. Non includere metadati AdE già ignorati dal parser come documenti.
 8. Selezionare lo ZIP originale e chiamare l'anteprima ZIP riepilogativa. Per il pacchetto atteso verificare 50 XML, 50 metadati ignorati e zero errori di parsing prima dell'acquisizione.
 9. Solo dopo verifica, acquisire lo ZIP. La deduplicazione consente il reimport perché i vecchi documenti sono archiviati, ma impedisce duplicati se trova un documento attivo con lo stesso hash.
