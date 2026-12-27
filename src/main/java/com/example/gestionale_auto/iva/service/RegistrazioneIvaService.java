@@ -340,7 +340,7 @@ public class RegistrazioneIvaService {
             }
         }
         String prima = serializza(registrazione);
-        protocolli.assegna(registrazione);
+        if (protocolli != null) protocolli.assegna(registrazione);
         registrazione.setStato(StatoRegistrazioneIva.VALIDATA);
         RegistrazioneIva salvata = registrazioni.save(registrazione);
         registraEvento(salvata, EventoRegistrazioneIva.Tipo.VALIDAZIONE, motivo, prima, serializza(salvata));
