@@ -214,7 +214,7 @@ public class CampioneT3Service {
                 &&d.getTipo()!=DocumentoAmministrativo.Tipo.ATTO_ACQUISTO
                 &&d.getTipo()!=DocumentoAmministrativo.Tipo.FATTURA_VENDITA
                 &&d.getTipo()!=DocumentoAmministrativo.Tipo.ATTO_VENDITA;
-            if(richiedeVerifica(d,root)||riepilogoIncerto||tipoNonDirezionale)daVerificare++;
+            if(richiedeVerifica(d,root)||riepilogoIncerto||tipoNonDirezionale||"ALTRO".equals(contesto))daVerificare++;
             if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_ACQUISTO)acquisti=acquisti.add(totale);
             else if(d.getTipo()==DocumentoAmministrativo.Tipo.FATTURA_VENDITA||d.getTipo()==DocumentoAmministrativo.Tipo.ATTO_VENDITA)vendite=vendite.add(totale);
             if("RIPARAZIONE_MARGINE".equals(contesto)) {
@@ -322,6 +322,8 @@ public class CampioneT3Service {
         boolean veicoloInStock=veicoloUnivoco&&collegamenti.get(0).getStato()==Auto.StatoAuto.Disponibile;
         List<String> nature=raccogliRiepiloghi(root).stream()
             .map(r->Objects.toString(valoreDiretto(r,"natura","Natura"),"")).toList();
+        if(!nature.isEmpty()&&nature.stream().map(this::normalizzaNatura).allMatch(n->n.startsWith("N5"))
+                &&!"DA_CONFERMARE".equals(direzione))return "VEICOLO_N5";
         var economica=ClassificazioneEconomicaPreview.classificaDocumento(fornitore,descrizioni.toString(),nature);
         if(economica.conflitto())return "DA_VERIFICARE";
         String categoria=economica.categoria();
