@@ -107,6 +107,6 @@ class ClassificazioneEconomicaDocumentoFixtureTest {
               <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA></DatiRiepilogo>
             </DatiBeniServizi></FatturaElettronicaBody></FatturaElettronica>
             """;
-        assertEquals("RIPARAZIONI", classify(xml).categoria());
+        assertEquals("RICAMBI_RIPARAZIONI", classify(xml).categoria());
     }
 }
