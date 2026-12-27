@@ -138,7 +138,7 @@ public class CodaImportazioniService {
     private ImportazioneCodaView salva(MultipartFile file, ImportazionePreview preview, String errore, boolean includiPreview, boolean compattaPreview) {
         try {
             String hash = sha256(file);
-            var duplicato = repository.findFirstBySha256OrderByCreatoIlDesc(hash);
+            var duplicato = repository.findFirstBySha256AndStatoNotOrderByCreatoIlDesc(hash, ImportazioneDocumentale.Stato.ARCHIVIATA);
             if (duplicato.isPresent()) return vista(duplicato.get(), includiPreview, compattaPreview);
 
             String percorso = storage.salva(file);
