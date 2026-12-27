@@ -18,7 +18,9 @@ public class EventoRegistrazioneIva {
         CREAZIONE_BOZZA,
         MODIFICA_DATI,
         VALIDAZIONE,
-        RIAPERTURA
+        RIAPERTURA,
+        ANNULLAMENTO,
+        STORNO
     }
 
     @Id
