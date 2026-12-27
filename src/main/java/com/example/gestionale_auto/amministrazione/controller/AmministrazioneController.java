@@ -1,6 +1,7 @@
 package com.example.gestionale_auto.amministrazione.controller;
 
-import com.example.gestionale_auto.amministrazione.dto.AnagraficaRequest;\nimport com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiRequest;\nimport com.example.gestionale_auto.amministrazione.dto.RipristinoDocumentoRequest;\nimport com.example.gestionale_auto.amministrazione.service.ArchiviazioneDocumentiService;\nimport org.springframework.security.access.prepost.PreAuthorize;
+import com.example.gestionale_auto.amministrazione.dto.AnagraficaRequest;\nimport com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiRequest;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneCodaErroriRequest;\nimport com.example.gestionale_auto.amministrazione.dto.RipristinoDocumentoRequest;\nimport com.example.gestionale_auto.amministrazione.service.ArchiviazioneDocumentiService;\nimport org.springframework.security.access.prepost.PreAuthorize;
 import com.example.gestionale_auto.amministrazione.dto.AutomazioneContabileView;
 import com.example.gestionale_auto.amministrazione.dto.DocumentoRequest;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
@@ -80,6 +81,13 @@ public class AmministrazioneController {
     public ImportazioneMassivaRiepilogo riepilogoImportazioniMassivo(
             @RequestBody(required = false) Map<String, List<Long>> body) {
         return confermaMassiva.riepilogo(body == null ? null : body.get("ids"));
+    }
+
+
+    @PostMapping("/importazioni/errori/archivia")
+    @PreAuthorize("hasRole('USER')")
+    public Map<String,Object> archiviaErroriImportazione(@Valid @RequestBody ArchiviazioneCodaErroriRequest request) {
+        return codaImportazioni.archiviaErrori(request.importazioneIds(), request.motivo());
     }
 
     @PostMapping("/importazioni/conferma-massiva")
