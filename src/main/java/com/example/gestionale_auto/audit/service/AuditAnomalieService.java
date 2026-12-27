@@ -46,20 +46,19 @@ public class AuditAnomalieService {
         List<DocumentoAmministrativo> docs = documenti.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
             dal, al, DocumentoAmministrativo.Stato.ARCHIVIATO);
         List<RegistrazioneIva> iva = registrazioniIva.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(dal, al);
-        List<PrimaNota> tutteLeNote = primaNota.findAllByOrderByDataRegistrazioneDescIdDesc();
-        List<PrimaNota> note = tutteLeNote.stream()
-            .filter(p -> !p.getDataRegistrazione().isBefore(dal) && !p.getDataRegistrazione().isAfter(al)).toList();
-        List<OperazioneMargineIva> tutteLeOperazioniMargine = operazioniMargine.findAllByOrderByDataOperazioneDescIdDesc();
-        List<OperazioneMargineIva> margine = tutteLeOperazioniMargine.stream()
-            .filter(m -> !m.getDataOperazione().isBefore(dal) && !m.getDataOperazione().isAfter(al)).toList();
+        List<Long> documentoIds = docs.stream().map(DocumentoAmministrativo::getId).filter(Objects::nonNull).toList();
+        List<PrimaNota> note = primaNota.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(dal, al);
+        List<PrimaNota> noteCollegate = documentoIds.isEmpty() ? List.of() : primaNota.findAllByDocumentoIdIn(documentoIds);
+        List<OperazioneMargineIva> margine = operazioniMargine.findAllByDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(dal, al);
+        List<OperazioneMargineIva> margineCollegate = documentoIds.isEmpty() ? List.of() : operazioniMargine.findAllByDocumentoIdIn(documentoIds);
         List<Auto> autos = autoRepository.findAll();
         List<AnagraficaAmministrativa> anag = anagrafiche.findAllByOrderByDenominazioneAsc();
         Map<Long, RegistrazioneIva> ivaPerDocumento = new HashMap<>();
         iva.forEach(r -> { if (r.getDocumento() != null) ivaPerDocumento.put(r.getDocumento().getId(), r); });
         Map<Long, List<PrimaNota>> notePerDocumento = new HashMap<>();
-        tutteLeNote.forEach(p -> { if (p.getDocumento() != null) notePerDocumento.computeIfAbsent(p.getDocumento().getId(), k -> new ArrayList<>()).add(p); });
+        noteCollegate.forEach(p -> { if (p.getDocumento() != null) notePerDocumento.computeIfAbsent(p.getDocumento().getId(), k -> new ArrayList<>()).add(p); });
         Set<Long> documentiMargine = new HashSet<>();
-        tutteLeOperazioniMargine.forEach(m -> { if (m.getDocumento() != null) documentiMargine.add(m.getDocumento().getId()); });
+        margineCollegate.forEach(m -> { if (m.getDocumento() != null) documentiMargine.add(m.getDocumento().getId()); });
 
         List<Map<String, Object>> anomalie = new ArrayList<>();
         List<Long> venditeSenzaControparte = docs.stream()
@@ -78,7 +77,7 @@ public class AuditAnomalieService {
         List<Long> n5SenzaMargine = new ArrayList<>();
         for (DocumentoAmministrativo d : docs) {
             if (!fiscale(d.getTipo())) continue;
-            RegistrazioneIva registrazioneCollegata = registrazioniIva.findByDocumentoId(d.getId()).orElse(null);
+            RegistrazioneIva registrazioneCollegata = ivaPerDocumento.get(d.getId());
             if (registrazioneCollegata == null) senzaIva.add(d.getId());
             List<PrimaNota> linked = notePerDocumento.getOrDefault(d.getId(), List.of());
             List<PrimaNota> posted = linked.stream().filter(p -> p.getStato() == StatoPrimaNota.CONTABILIZZATA).toList();
