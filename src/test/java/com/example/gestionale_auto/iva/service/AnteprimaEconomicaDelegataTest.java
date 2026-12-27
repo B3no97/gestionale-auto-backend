@@ -73,6 +73,14 @@ class AnteprimaEconomicaDelegataTest {
         assertEquals(b("124.39"),byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria")))
             .map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO,BigDecimal::add));
+        Map<?,?> n1 = byCategory.values().stream()
+            .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria"))
+                && Objects.toString(g.get("sottogruppo"),"").contains("NATURA_N1")).findFirst().orElseThrow();
+        Map<?,?> n4 = byCategory.values().stream()
+            .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria"))
+                && Objects.toString(g.get("sottogruppo"),"").contains("NATURA_N4")).findFirst().orElseThrow();
+        assertEquals("COSTO ACCESSORIO MARGINE LORDO (N1/N4 NEUTRI)", n1.get("effettoMargine"));
+        assertEquals("FUORI COSTO MARGINE", n4.get("effettoMargine"));
         assertEquals(b("1327.41"),((Map<?,?>)preview.get("totali")).get("ivaXml"));
     }
 
