@@ -118,12 +118,15 @@ public class LiquidazionePeriodicaIvaService {
                 dal, al, PageRequest.of(0, 5));
         while (pagina != null && pagina.hasContent()) {
             for (DocumentoAmministrativo documento : pagina.getContent()) {
-                if (documento.getDatiEstratti() == null) continue;
+                DocumentoAmministrativo locked = documenti.findByIdForUpdate(documento.getId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Documento rimosso durante il preflight della liquidazione."));
+                if (locked.getDatiEstratti() == null) continue;
                 try {
-                    JsonNode snapshot = objectMapper.readTree(documento.getDatiEstratti());
+                    JsonNode snapshot = objectMapper.readTree(locked.getDatiEstratti());
                     boolean hasVatRows = snapshot.path("riepiloghiIva").isArray()
                         || snapshot.path("riepiloghiIvaManuali").isArray();
-                    if (hasVatRows && !approvazioneAggregataIvaService.documentoApprovato(documento)) {
+                    if (hasVatRows && !approvazioneAggregataIvaService.documentoApprovato(locked)) {
                         throw new ResponseStatusException(HttpStatus.CONFLICT,
                             "Liquidazione bloccata: esiste un documento IVA del periodo non incluso in un'anteprima aggregata esplicitamente approvata da Simone.");
                     }
