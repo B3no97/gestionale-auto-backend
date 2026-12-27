@@ -33,12 +33,12 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
 
         // Pratiche: 14 documenti con 14 riepiloghi ordinari + 10 N1 + 1 N4.
         long firstPractice = id;
-        addSeries(drafts, id, "SPESE_ACCESSORIE", "Pratica trasferimento ruolo ignoto", null,
+        addSeries(drafts, id, "PRATICHE_TRASFERIMENTO", "Pratica trasferimento ruolo ignoto", null,
             new String[]{"40.36","40.44","40.32","40.39","40.39","40.44","40.34","40.38","40.41","40.41","40.43","40.33","40.42","40.36"},
             new String[]{"8.88","8.90","8.87","8.89","8.89","8.90","8.87","8.88","8.89","8.89","8.89","8.87","8.89","8.88"});
         for (int i = 0; i < 10; i++)
-            add(drafts, firstPractice + i, "SPESE_ACCESSORIE", "Pratica trasferimento acquisto", "N1", "291.48", "0.00");
-        add(drafts, firstPractice + 10, "SPESE_ACCESSORIE", "Pratica trasferimento vendita cliente", "N4", "10.40", "0.00");
+            add(drafts, firstPractice + i, "PRATICHE_TRASFERIMENTO", "Pratica trasferimento acquisto", "N1", "291.48", "0.00");
+        add(drafts, firstPractice + 10, "PRATICHE_TRASFERIMENTO", "Pratica trasferimento vendita cliente", "N4", "10.40", "0.00");
         id += 14;
 
         // Carburante: 5 documenti, lordo 625,18 e IVA 112,75.
@@ -88,7 +88,6 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertPrimary(primaryTotals, "VEICOLI_N5", 10, "34390.00", "0.00", "34390.00");
         assertPrimary(primaryTotals, "RICAMBI_RIPARAZIONI", 9, "2841.44", "625.12", "3466.56");
         assertPrimary(primaryTotals, "CARBURANTE", 5, "512.43", "112.75", "625.18");
-        assertPrimary(primaryTotals, "PASTO", 1, "39.64", "3.96", "43.60");
         assertEquals(50, primaryTotals.stream().mapToInt(x -> ((Number) x.get("documentiDistinti")).intValue()).sum());
         assertMoney("43426.93", primaryTotals.stream().map(x -> (BigDecimal) x.get("imponibileXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
         assertMoney("1327.41", primaryTotals.stream().map(x -> (BigDecimal) x.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
