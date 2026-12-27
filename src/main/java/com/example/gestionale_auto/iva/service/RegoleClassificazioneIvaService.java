@@ -13,6 +13,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
@@ -26,6 +27,8 @@ public class RegoleClassificazioneIvaService {
     private final RegolaClassificazioneIvaRepository repository;
     private final DocumentoAmministrativoRepository documenti;
     private final ObjectMapper mapper;
+    @Value("${vecto.iva.regole.approvatore-username:}")
+    private String approvatoreUsername;
 
     @Transactional(readOnly=true) public List<RegolaClassificazioneIva> elenco(){ return repository.findAllByOrderByCodiceRegolaAscVersioneDesc(); }
 
@@ -88,11 +91,16 @@ public class RegoleClassificazioneIvaService {
     }
 
     @Transactional public RegolaClassificazioneIva approva(Long id,String conferma){
+        String actor=utente();
+        if(approvatoreUsername==null||approvatoreUsername.isBlank())
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Approvatore fiscale non configurato. Impostare VECTO_IVA_REGOLE_APPROVATORE_USERNAME con l'account Simone autorizzato.");
+        if(!actor.equalsIgnoreCase(approvatoreUsername.trim()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Solo l'account approvatore configurato può approvare le regole IVA.");
         if(!"APPROVO COME SIMONE".equals(conferma)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Conferma esplicita richiesta: digitare APPROVO COME SIMONE.");
         RegolaClassificazioneIva r=carica(id);
         if(r.getStato()!=RegolaClassificazioneIva.Stato.BOZZA) throw conflict("È approvabile soltanto una bozza.");
         Map<String,Object> impact=anteprima(id);
-        r.setStato(RegolaClassificazioneIva.Stato.APPROVATA); r.setApprovataDa(utente()); r.setApprovataIl(Instant.now());
+        r.setStato(RegolaClassificazioneIva.Stato.APPROVATA); r.setApprovataDa(actor); r.setApprovataIl(Instant.now());
         audit(r,"APPROVATA",Map.of("documentiAnteprima",impact.get("documentiCoinvolti"),"righeAnteprima",impact.get("righeCoinvolte")));
         return repository.save(r);
     }

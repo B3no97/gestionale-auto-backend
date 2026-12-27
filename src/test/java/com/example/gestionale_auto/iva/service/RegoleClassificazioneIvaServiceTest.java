@@ -19,11 +19,22 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.junit.jupiter.api.AfterEach;
 
 class RegoleClassificazioneIvaServiceTest {
     private final RegolaClassificazioneIvaRepository rules = mock(RegolaClassificazioneIvaRepository.class);
     private final DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
     private final RegoleClassificazioneIvaService service = new RegoleClassificazioneIvaService(rules, documents, new ObjectMapper());
+
+    @AfterEach void clearSecurityContext(){ SecurityContextHolder.clearContext(); }
+
+    private void approvatoreConfigurato(String username){
+        ReflectionTestUtils.setField(service,"approvatoreUsername","simone");
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(username,"test"));
+    }
 
     private RegolaClassificazioneIvaRequest request() {
         return new RegolaClassificazioneIvaRequest("Spese officina", "01234567890", "ACQUISTO",
@@ -83,6 +94,7 @@ class RegoleClassificazioneIvaServiceTest {
         RegolaClassificazioneIva draft = new RegolaClassificazioneIva();
         draft.setId(7L); draft.setCodiceRegola("R-7"); draft.setVersione(1);
         draft.setNome("Regola test"); draft.setStato(RegolaClassificazioneIva.Stato.BOZZA);
+        approvatoreConfigurato("simone");
         when(rules.findById(7L)).thenReturn(Optional.of(draft));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             any(LocalDate.class), any(LocalDate.class), any(Pageable.class)))
@@ -93,6 +105,19 @@ class RegoleClassificazioneIvaServiceTest {
         assertEquals(RegolaClassificazioneIva.Stato.APPROVATA, approved.getStato());
         assertNotNull(approved.getApprovataIl());
         assertTrue(approved.getAuditJson().contains("APPROVATA"));
+    }
+
+    @Test void approvazioneRifiutaAccountDiversoDaSimone() {
+        approvatoreConfigurato("muse");
+        assertThrows(ResponseStatusException.class, () -> service.approva(99L, "APPROVO COME SIMONE"));
+        verify(rules, never()).save(any());
+    }
+
+    @Test void approvazioneRifiutataSeAccountSimoneNonConfigurato() {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("simone","test"));
+        ReflectionTestUtils.setField(service,"approvatoreUsername","");
+        assertThrows(ResponseStatusException.class, () -> service.approva(99L, "APPROVO COME SIMONE"));
+        verify(rules, never()).save(any());
     }
 
     @Test void bozzaNonAttivabileDirettamente() {
