@@ -954,6 +954,7 @@ class RevisioneIvaServiceTest {
         ObjectMapper legacyMapper = new ObjectMapper();
         JsonNode legacyRoot = legacyMapper.readTree(d.getDatiEstratti());
         ((com.fasterxml.jackson.databind.node.ObjectNode) legacyRoot).remove("rianalisiSnapshotVersione");
+        ((com.fasterxml.jackson.databind.node.ObjectNode) legacyRoot.path("campiDocumento")).put("versioneParserIva", 2);
         d.setDatiEstratti(legacyMapper.writeValueAsString(legacyRoot));
         when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             eq(DAL), eq(AL), any(Pageable.class)))
