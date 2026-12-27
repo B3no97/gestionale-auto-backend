@@ -177,4 +177,28 @@ class AnteprimaEconomicaDelegataTest {
         return new AnteprimaEconomicaDelegata.Riga(id,cat,desc,"ACQUISTO",nature,taxable,vat,
             gross,false,false,false,false,false,false,false);
     }
+
+    @Test
+    void iconWashNonRestaNelGruppoNonDisambiguato() {
+        List<AnteprimaEconomicaDelegata.Riga> rows = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            BigDecimal vat = i == 5 ? b("8.09") : b("8.12");
+            rows.add(new AnteprimaEconomicaDelegata.Riga((long) i + 1,
+                ClassificazioneEconomicaPreview.categoria(null, "ICON WASH ricarica servizi lavaggio"),
+                "ICON WASH ricarica servizi lavaggio", "ACQUISTO", null,
+                b("30.00"), vat, null, false, false, false, false, false, false, false,
+                null, "ICON-WASH-" + i));
+        }
+        Map<String,Object> preview = AnteprimaEconomicaDelegata.genera(rows);
+        List<Map<String,Object>> groups = (List<Map<String,Object>>) preview.get("gruppi");
+        Map<?,?> wash = groups.stream()
+            .filter(g -> "LAVAGGI_CARD".equals(g.get("categoria"))).findFirst().orElseThrow();
+        assertEquals("ORDINARIO_CONDIZIONATO_VOUCHER", wash.get("sottogruppo"));
+        assertEquals(6, wash.get("documenti"));
+        assertEquals(b("48.69"), wash.get("impostaXml"));
+        assertFalse(groups.stream().anyMatch(g -> "NON_DISAMBIGUATO".equals(g.get("sottogruppo"))));
+        Map<?,?> primary = ((List<Map<?,?>>) preview.get("categoriePrimarie")).stream()
+            .filter(g -> "ALTRI_SERVIZI_GENERALI".equals(g.get("categoria"))).findFirst().orElseThrow();
+        assertEquals(6, primary.get("documentiDistinti"));
+    }
 }
