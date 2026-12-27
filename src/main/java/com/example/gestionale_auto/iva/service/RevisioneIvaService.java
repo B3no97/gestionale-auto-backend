@@ -1703,6 +1703,10 @@ public class RevisioneIvaService {
                 boolean note = Set.of("TD04", "TD05").contains(tipoXml.toUpperCase(Locale.ROOT))
                     && confirmed.path("documentoOrigineId").asText("").isBlank();
                 List<RegolaClassificazioneIva> matchedRules = regoleAttiveCorrispondenti(documento, root, original);
+                if (!matchedRules.isEmpty()) {
+                    int highestPriority = matchedRules.stream().mapToInt(RegolaClassificazioneIva::getPriorita).min().orElse(Integer.MAX_VALUE);
+                    matchedRules = matchedRules.stream().filter(rule -> rule.getPriorita() == highestPriority).toList();
+                }
                 int approvedRules = matchedRules.size();
                 RegolaClassificazioneIva uniqueRule = approvedRules == 1 ? matchedRules.get(0) : null;
                 boolean classified = "CONFERMATA_STAGING".equals(revisione.path("stato").asText())
@@ -1759,8 +1763,8 @@ public class RevisioneIvaService {
         String details = root.path("campiDocumento").path("datiBeniServiziCompleti").toString().toLowerCase(Locale.ROOT);
         String supplier = root.path("campiDocumento").path("datiGeneraliCompleti").toString();
         return regoleIva.findAllByStatoOrderByPrioritaAsc(RegolaClassificazioneIva.Stato.ATTIVA).stream()
-            .filter(rule -> rule.getValidaDal() == null || !documento.getDataDocumento().isBefore(rule.getValidaDal()))
-            .filter(rule -> rule.getValidaAl() == null || !documento.getDataDocumento().isAfter(rule.getValidaAl()))
+            .filter(rule -> rule.getValidaDal() == null || (documento.getDataDocumento() != null && !documento.getDataDocumento().isBefore(rule.getValidaDal())))
+            .filter(rule -> rule.getValidaAl() == null || (documento.getDataDocumento() != null && !documento.getDataDocumento().isAfter(rule.getValidaAl())))
             .filter(rule -> blankOrEquals(rule.getDirezione(), direction))
             .filter(rule -> blankOrEquals(rule.getTipoDocumento(), tipo))
             .filter(rule -> blankOrEquals(rule.getNatura(), nature))

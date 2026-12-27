@@ -103,7 +103,10 @@ public class RegoleClassificazioneIvaService {
         if(r.getDirezione()!=null&&!r.getDirezione().isBlank()&&!r.getDirezione().equalsIgnoreCase(root.path("campiDocumento").path("direzioneSuggerita").asText(""))) return false;
         if(r.getTipoDocumento()!=null&&!r.getTipoDocumento().isBlank()&&!r.getTipoDocumento().equalsIgnoreCase(root.path("campiDocumento").path("tipoDocumento").asText(""))) return false;
         if(r.getNatura()!=null&&!r.getNatura().isBlank()&&!r.getNatura().equalsIgnoreCase(row.path("natura").asText(""))) return false;
-        if(r.getAliquota()!=null && (row.path("aliquotaIva").isMissingNode()||new java.math.BigDecimal(row.path("aliquotaIva").asText("0")).compareTo(r.getAliquota())!=0)) return false;
+        if(r.getAliquota()!=null) {
+            try { if(row.path("aliquotaIva").isMissingNode() || new java.math.BigDecimal(row.path("aliquotaIva").asText("0")).compareTo(r.getAliquota())!=0) return false; }
+            catch(NumberFormatException ex) { return false; }
+        }
         if(r.getDescrizioneContiene()!=null&&!r.getDescrizioneContiene().isBlank()){
             String details=root.path("campiDocumento").path("datiBeniServiziCompleti").toString().toLowerCase(Locale.ROOT);
             if(!details.contains(r.getDescrizioneContiene().toLowerCase(Locale.ROOT))) return false;
