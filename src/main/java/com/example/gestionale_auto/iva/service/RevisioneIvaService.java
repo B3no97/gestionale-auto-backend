@@ -109,7 +109,7 @@ public class RevisioneIvaService {
         for (DocumentoAmministrativo documento : documentiPeriodo) {
             if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO || !documentoFiscale(documento.getTipo())) continue;
             items.add(anteprimaDocumento(documento, autos, autoIds, regoleAttive, configurazione));
-            righeEconomiche.addAll(righeAnteprimaEconomica(documento));
+            righeEconomiche.addAll(righeAnteprimaEconomica(documento, regoleAttive));
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal);
@@ -144,7 +144,7 @@ public class RevisioneIvaService {
     }
 
     /** Classifica ogni riga economica XML separatamente; importi IVA ripartiti esattamente sul riepilogo sorgente. */
-    private List<AnteprimaEconomicaDelegata.Riga> righeAnteprimaEconomica(DocumentoAmministrativo documento) {
+    private List<AnteprimaEconomicaDelegata.Riga> righeAnteprimaEconomica(DocumentoAmministrativo documento, List<RegolaClassificazioneIva> regoleAttive) {
         if (documento.getDatiEstratti() == null || documento.getDatiEstratti().isBlank()) return List.of();
         ObjectNode root = snapshot(documento.getDatiEstratti());
         JsonNode riepiloghi = righeIvaDocumento(root);
@@ -174,7 +174,8 @@ public class RevisioneIvaService {
             BigDecimal summaryTax = dec(summary.path("imposta"));
             if (matching.isEmpty()) {
                 String description = Objects.toString(summary.path("riferimentoNormativo").asText(""), "");
-                String category = ClassificazioneEconomicaPreview.categoria(summary.path("natura").asText(null), description);
+                String category = categoriaDaRegolaApprovata(regoleAttive, pivaFornitore, direction, summary.path("natura").asText(null), description);
+                if (category == null) category = ClassificazioneEconomicaPreview.categoria(summary.path("natura").asText(null), description);
                 result.add(new AnteprimaEconomicaDelegata.Riga(documento.getId(), category, description, direction,
                     summary.path("natura").asText(null), summaryTaxable, summaryTax,
                     documentTotalAssigned ? null : documento.getTotale(),
@@ -187,9 +188,10 @@ public class RevisioneIvaService {
                 documentTotalAssigned = true;
                 continue;
             }
-            BigDecimal totalWeight = matching.stream().map(line -> dec(line.has("prezzoTotale")
-                    ? line.path("prezzoTotale") : line.path("PrezzoTotale")))
-                .filter(Objects::nonNull).map(BigDecimal::abs).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal totalWeight = matching.stream().map(line -> {
+                    BigDecimal weight = dec(line.has("prezzoTotale") ? line.path("prezzoTotale") : line.path("PrezzoTotale"));
+                    return weight == null ? BigDecimal.ONE : weight.abs();
+                }).reduce(BigDecimal.ZERO, BigDecimal::add);
             BigDecimal allocatedTaxable = ZERO;
             BigDecimal allocatedTax = ZERO;
             for (int i = 0; i < matching.size(); i++) {
@@ -215,7 +217,8 @@ public class RevisioneIvaService {
                 String description = line.has("descrizione") ? line.path("descrizione").asText("")
                     : line.path("Descrizione").asText("");
                 String nature = summary.path("natura").asText(null);
-                String category = ClassificazioneEconomicaPreview.categoria(nature, description);
+                String category = categoriaDaRegolaApprovata(regoleAttive, pivaFornitore, direction, nature, description);
+                if (category == null) category = ClassificazioneEconomicaPreview.categoria(nature, description);
                 result.add(new AnteprimaEconomicaDelegata.Riga(
                     documento.getId(), category, description, direction, nature, taxablePart, taxPart,
                     documentTotalAssigned ? null : documento.getTotale(),
@@ -232,6 +235,28 @@ public class RevisioneIvaService {
         return result;
     }
 
+    /** Only approved/active patterns override economic category; they never set tax eligibility. */
+    private String categoriaDaRegolaApprovata(List<RegolaClassificazioneIva> regole, String piva,
+            String direzione, String natura, String descrizione) {
+        if (regole == null || regole.isEmpty()) return null;
+        String pivaNorm = ClassificazioneEconomicaPreview.normalizzaPartitaIva(piva);
+        String descNorm = ClassificazioneEconomicaPreview.normalizzaDescrizione(descrizione);
+        Set<String> matches = new TreeSet<>();
+        for (RegolaClassificazioneIva rule : regole) {
+            if (rule.getStato() != RegolaClassificazioneIva.Stato.ATTIVA) continue;
+            String rulePiva = ClassificazioneEconomicaPreview.normalizzaPartitaIva(rule.getPivaFornitore());
+            if (!rulePiva.isBlank() && !rulePiva.equals(pivaNorm)) continue;
+            if (rule.getDirezione() != null && !rule.getDirezione().isBlank() && !rule.getDirezione().equalsIgnoreCase(direzione)) continue;
+            if (rule.getNatura() != null && !rule.getNatura().isBlank() && !rule.getNatura().equalsIgnoreCase(Objects.toString(natura, ""))) continue;
+            String pattern = ClassificazioneEconomicaPreview.normalizzaDescrizione(rule.getDescrizioneContiene());
+            if (pattern.isBlank() || !descNorm.contains(pattern)) continue;
+            String classification = Objects.toString(rule.getClassificazione(), "").toUpperCase(Locale.ROOT);
+            if (classification.contains("RIPARAZIONE")) matches.add("RIPARAZIONI");
+            else if (classification.contains("ACCESSORIA") || classification.contains("TRASFER")) matches.add("PRATICHE_TRASFERIMENTO");
+            else if (classification.contains("ACQUISTO_VEICOLO") || classification.contains("VENDITA_VEICOLO")) matches.add("VEICOLO_NON_N5");
+        }
+        return matches.size() == 1 ? matches.iterator().next() : null;
+    }
     @Transactional(readOnly = true)
     public Map<String, Object> dettaglio(Long documentoId) {
         DocumentoAmministrativo documento = carica(documentoId);
