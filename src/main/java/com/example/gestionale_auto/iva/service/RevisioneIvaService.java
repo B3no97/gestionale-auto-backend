@@ -1402,6 +1402,12 @@ public class RevisioneIvaService {
         result.put("versioneParserIva", versioneParser);
         result.put("snapshotStale", !quadraturaSnapshotOk(root));
         result.put("rianalisiSnapshotVersione", root.path("rianalisiSnapshotVersione").asInt(0));
+        result.put("conteggioRigheDettaglio", root.path("campiDocumento").path("conteggioRigheDettaglio").asInt(0));
+        result.put("conteggioRiepiloghiIva", riepiloghi.isArray() ? riepiloghi.size() : 0);
+        int versioneParser = root.path("campiDocumento").path("versioneParserIva").asInt(0);
+        result.put("versioneParserIva", versioneParser);
+        result.put("snapshotStale", !quadraturaSnapshotOk(root));
+        result.put("rianalisiSnapshotVersione", root.path("rianalisiSnapshotVersione").asInt(0));
         result.put("ammessaAlMargineDocumentata", root.path("prevalidazioneMargineN5").path("ammessaAlMargine").asBoolean(
             root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false)));
         result.put("veicoloMarginePrevalidatoId", root.path("prevalidazioneMargineN5").path("veicoloId").asText(null));
