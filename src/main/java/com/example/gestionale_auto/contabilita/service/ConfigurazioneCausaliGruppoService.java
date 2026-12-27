@@ -31,6 +31,7 @@ public class ConfigurazioneCausaliGruppoService {
     private final CausaleContabileRepository causali;
     private final PrimaNotaRepository primaNota;
     private final RegistrazioneIvaRepository registrazioniIva;
+    private final PropostaContabileService simulatore;
     private final ObjectMapper mapper;
 
     @Transactional(readOnly = true)
@@ -126,6 +127,24 @@ public class ConfigurazioneCausaliGruppoService {
         }
         if (docs.stream().anyMatch(d -> !chiave(d, ivaPerDocumento).equals(request.chiaveGruppo()))) blocchi.add("Il gruppo è cambiato durante la verifica.");
 
+        Map<Long, PropostaContabileService.SimulazionePropostaContabile> simulazioni = docs.stream()
+            .collect(Collectors.toMap(DocumentoAmministrativo::getId,
+                d -> simulatore.simulaBozza(d.getId(), causale.getId())));
+        simulazioni.forEach((id, esito) -> { if (!esito.quadrata()) bloccatiDocumenti.add(id); });
+        long quadrati = simulazioni.values().stream().filter(PropostaContabileService.SimulazionePropostaContabile::quadrata).count();
+        long nonQuadrati = docs.size() - quadrati;
+        if (nonQuadrati > 0) blocchi.add(nonQuadrati + " documenti non superano la simulazione contabile individuale.");
+        BigDecimal dareAggregato = simulazioni.values().stream().map(PropostaContabileService.SimulazionePropostaContabile::dare)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal avereAggregato = simulazioni.values().stream().map(PropostaContabileService.SimulazionePropostaContabile::avere)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<String> quadrature = docs.stream().limit(3).map(d -> {
+            var esito = simulazioni.get(d.getId());
+            return d.getDataDocumento() + " · Dare " + esito.dare().toPlainString()
+                + " / Avere " + esito.avere().toPlainString()
+                + " · " + (esito.quadrata() ? "quadrato" : "bloccato");
+        }).toList();
+
         BigDecimal totale = docs.stream().map(DocumentoAmministrativo::getTotale)
             .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
         List<String> esempi = docs.stream().limit(3).map(d ->
@@ -141,7 +160,8 @@ public class ConfigurazioneCausaliGruppoService {
         long idonei = docs.size() - bloccatiDocumenti.size();
         return new AnteprimaConfigurazioneCausaleResponse(request.chiaveGruppo(), docs.size(), idonei,
             bloccatiDocumenti.size(), totale, valuta(docs), causale.getId(), causale.getCodice(),
-            causale.getVersione(), false, conti, esempi, effetti, blocchi, blocchi.isEmpty());
+            causale.getVersione(), (int) quadrati, (int) nonQuadrati, dareAggregato, avereAggregato,
+            quadrature, false, conti, esempi, effetti, blocchi, blocchi.isEmpty());
     }
 
     private String chiave(DocumentoAmministrativo d, Map<Long, RegistrazioneIva> ivaPerDocumento) {
