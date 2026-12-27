@@ -283,7 +283,8 @@ public class OperazioniMargineIvaService {
         DocumentoAmministrativo documento = e.getDocumento();
         return new OperazioneMargineIvaResponse(e.getId(), auto.getId(), auto.getTarga(),
             auto.getMarca() + " " + auto.getModello(), documento.getId(), documento.getNumeroDocumento(),
-            documento.getDataDocumento(), e.getTipo(), e.getDataOperazione(), e.getImportoLordo(),
+            documento.getDataDocumento(), e.getTipo(), e.getDataOperazione(), e.getAnnoProtocollo(),
+            e.getNumeroProtocollo(), e.getImportoLordo(),
             e.getAliquotaIva(), e.getRiferimentoRiga(), e.getNote(), e.getStato(), e.getMetodoMargineSnapshot(),
             e.getRiferimentoNormativo(), e.getCreataDa(), e.getValidataDa(), e.getValidataIl());
     }
