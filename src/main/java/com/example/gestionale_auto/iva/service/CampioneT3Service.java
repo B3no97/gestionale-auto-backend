@@ -87,7 +87,6 @@ public class CampioneT3Service {
         risultato.put("ruoloPraticaSuggerito",ruolo(d,root));
         risultato.put("classificazioneProposta",contestoEconomico(d,root));
         risultato.put("diagnosticaAnteprima",diagnosticaDocumento(d,root));
-        risultato.put("diagnosticaAnteprima",diagnosticaDocumento(d,root));
         risultato.put("attestazioneN5",Map.of("naturaN5Presente",contieneN5(root),
             "provenienzaVerificata",false,"mancataDetrazioneDocumentata",false,
             "richiedeConfermaManuale",true));
@@ -162,7 +161,6 @@ public class CampioneT3Service {
             JsonNode root=snapshot(d);
             BigDecimal totale=d.getTotale()==null?BigDecimal.ZERO:d.getTotale();
             String contesto=contestoEconomico(d,root);
-            Map<String,Object> diagnostica=diagnosticaDocumento(d,root);
             Map<String,Object> diagnostica=diagnosticaDocumento(d,root);
             List<JsonNode> riepiloghi=raccogliRiepiloghi(root);
             BigDecimal dichiarata=d.getImposta();
