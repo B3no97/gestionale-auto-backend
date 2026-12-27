@@ -60,7 +60,7 @@ class RegistrazioneIvaServiceTest {
         registrazione.setDocumento(documento);
         registrazione.setDataRegistrazione(LocalDate.of(2026, 11, 12));
         registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
-        when(registrazioni.findById(50L)).thenReturn(Optional.of(registrazione));
+        when(registrazioni.findByIdForUpdate(50L)).thenReturn(Optional.of(registrazione));
         when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken("operatore-test", "n/a", java.util.List.of()));
@@ -93,7 +93,7 @@ class RegistrazioneIvaServiceTest {
         registrazione.setDocumento(documento);
         registrazione.setDataRegistrazione(LocalDate.of(2026, 11, 12));
         registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
-        when(registrazioni.findById(51L)).thenReturn(Optional.of(registrazione));
+        when(registrazioni.findByIdForUpdate(51L)).thenReturn(Optional.of(registrazione));
         when(liquidazioniPeriodiche.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
             StatoLiquidazionePeriodicaIva.CONFERMATA, registrazione.getDataRegistrazione(), registrazione.getDataRegistrazione()))
             .thenReturn(true);
