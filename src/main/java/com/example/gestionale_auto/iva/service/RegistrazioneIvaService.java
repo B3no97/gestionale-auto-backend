@@ -21,6 +21,8 @@ import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
 import com.example.gestionale_auto.iva.repository.OperazioneMargineIvaRepository;
 import com.example.gestionale_auto.iva.repository.MovimentoF24Repository;
+import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
+import com.example.gestionale_auto.iva.model.StatoLiquidazioneMargineGlobale;
 import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
 import com.example.gestionale_auto.contabilita.model.StatoPrimaNota;
 import com.example.gestionale_auto.iva.model.StatoOperazioneMargineIva;
@@ -51,6 +53,7 @@ public class RegistrazioneIvaService {
     private final OperazioneMargineIvaRepository operazioniMargine;
     private final MovimentoF24Repository movimentiF24;
     private final PrimaNotaRepository primeNote;
+    private final LiquidazioneMargineGlobaleRepository liquidazioniMargine;
 
     @Transactional(readOnly = true)
     public List<RegistrazioneIvaResponse> elenco() {
@@ -424,6 +427,11 @@ public class RegistrazioneIvaService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Operazione bloccata: esiste un'operazione del margine collegata non ancora stornata.");
         }
+        if (data != null && liquidazioniMargine.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+                StatoLiquidazioneMargineGlobale.CONFERMATA, data, data)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Operazione bloccata: la chiusura del margine del periodo è già confermata.");
+        }
         if (data != null && movimentiF24.existsByDataPagamentoBetweenAndStatoNot(
                 data.withDayOfMonth(1), data.withDayOfMonth(data.lengthOfMonth()), StatoMovimentoF24.ANNULLATO)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -467,6 +475,7 @@ public class RegistrazioneIvaService {
     private String serializza(RegistrazioneIva registrazione) {
         try {
             var snapshot = new java.util.LinkedHashMap<String, Object>();
+            snapshot.put("documentoId", registrazione.getDocumento() == null ? null : registrazione.getDocumento().getId());
             snapshot.put("dataRegistrazione", registrazione.getDataRegistrazione());
             snapshot.put("direzione", registrazione.getDirezione());
             snapshot.put("stato", registrazione.getStato());
