@@ -151,7 +151,7 @@ public class CodaImportazioniService {
                     }
                 }
             }
-            String markerHash = "\\\"importazioneCodaSha256\\\":\\\"" + hash + "\\\"";
+            String markerHash = "\"importazioneCodaSha256\":\"" + hash + "\"";
             DocumentoAmministrativo documentoAttivo = documenti.findFirstByDatiEstrattiContaining(markerHash).orElse(null);
             if (documentoAttivo != null && documentoAttivo.getStato() != DocumentoAmministrativo.Stato.ARCHIVIATO) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
