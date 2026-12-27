@@ -120,7 +120,7 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(new BigDecimal("0.00"),preview.get("differenzaQuadraturaCampione"));
         assertEquals(0,preview.get("documentiDaVerificare"));
         assertEquals(5,preview.get("riepiloghiIvaAnalizzati"),"la fonte canonica esclude le copie annidate e le varianti di stato");
-        assertEquals(5,preview.get("righeDettaglioRiepiloghi"));
+        assertEquals(5L,preview.get("righeDettaglioRiepiloghi"));
         assertEquals(true,preview.get("conteggiDettaglioCoerenti"));
         assertEquals(true,preview.get("classificazioneDisgiunta"));
         assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",preview.get("statoStima"));
