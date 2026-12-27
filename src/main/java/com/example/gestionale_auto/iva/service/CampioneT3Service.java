@@ -59,8 +59,10 @@ public class CampioneT3Service {
                 m.put("riepiloghiIva", raccogliRiepiloghi(root).size());
                 return m;
             }).toList();
-        return Map.of("dal",dal,"al",al,"documenti",rows,"totale",rows.size(),
-            "solaLettura",true,"percorso","CAMPIONE_T3","nessunaValidazioneReale",true);
+        return Map.ofEntries(Map.entry("versioneEndpoint","2026-12-27.21"),
+            Map.entry("versioneContratto","2026-12-27.21"),Map.entry("dal",dal),Map.entry("al",al),
+            Map.entry("documenti",rows),Map.entry("totale",rows.size()),Map.entry("solaLettura",true),
+            Map.entry("percorso","CAMPIONE_T3"),Map.entry("nessunaValidazioneReale",true));
     }
 
     @Transactional(readOnly = true)
