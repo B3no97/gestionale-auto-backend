@@ -264,7 +264,7 @@ public class CampioneT3Service {
             Map.entry("impostaDichiarataDocumenti",impostaDichiarataDocumenti.setScale(2,RoundingMode.HALF_UP)),
             Map.entry("impostaDichiarataIvaRiconciliata",impostaDichiarataIvaRiconciliata.setScale(2,RoundingMode.HALF_UP)),
             Map.entry("differenzaQuadraturaCampione",differenza),Map.entry("quadraturaCampione",quadraturaCampione),
-            Map.entry("dettaglioIva",dettaglio),Map.entry("dettaglioDocumenti",dettaglioDocumenti),
+            Map.entry("dettaglioIva",dettaglio),Map.entry("dettaglioDocumenti",dettaglioDocumenti),\n            Map.entry("riepiloghiIvaCanonici",riepiloghiLetti),Map.entry("righeDettaglioRiepiloghi",dettaglio.stream().filter(row -> !"NON_DISPONIBILE".equals(row.get("natura")) || !"DA_VERIFICARE".equals(row.get("proposta"))).count()),\n            Map.entry("conteggiDettaglioCoerenti",dettaglio.size()==riepiloghiLetti),Map.entry("classificazioneDisgiunta",true),Map.entry("statoStima","STIMA_PROPOSTA_NON_CONFERMATA"),
             Map.entry("documentiN5",n5),Map.entry("documentiDaVerificare",daVerificare),
             Map.entry("riepiloghiIvaAnalizzati",riepiloghiLetti),Map.entry("natura","STIMA_PROPOSTA_NON_CONFERMATA"),
             Map.entry("applicato",false),Map.entry("nessunaRegistrazione",true),
@@ -308,7 +308,7 @@ public class CampioneT3Service {
 
     private String normalizzaNatura(String value) {
         String n=normalizza(Objects.toString(value,""));
-        return Set.of("NONESPOSTA","NONDISPONIBILE","ND","NULL","NONE").contains(n)?"":n;
+        return Set.of("NONESPOSTA","NONDISPONIBILE","DAVERIFICARE","ND","NULL","NONE").contains(n)?"":n;
     }
 
     @Transactional
@@ -414,28 +414,63 @@ public class CampioneT3Service {
         if(semantic.replace("|","").isBlank())return row.toString();
         return semantic;
     }
+    /**
+     * Unica fonte canonica dei riepiloghi IVA: preferisce la proiezione normalizzata
+     * dell'importazione e usa i nodi XML soltanto come fallback. Non attraversa
+     * ricorsivamente l'intero snapshot: dettagli, audit e copie diagnostiche non
+     * possono diventare nuove righe fiscali.
+     */
     private List<JsonNode> raccogliRiepiloghi(JsonNode root) {
-        LinkedHashMap<String,JsonNode> found=new LinkedHashMap<>();
-        raccogliRiepiloghi(root,found);
-        return new ArrayList<>(found.values());
+        JsonNode source = primaArrayNonVuoto(
+            root.path("riepiloghiIva"),
+            root.path("campiDocumento").path("riepiloghiIva"),
+            root.path("campiDocumento").path("datiBeniServiziCompleti").path("DatiRiepilogo"),
+            root.path("campiDocumento").path("datiBeniServiziCompleti").path("datiRiepilogo"),
+            trovaArrayDatiRiepilogo(root.path("campiDocumento").path("xmlCompleto")),
+            trovaArrayDatiRiepilogo(root.path("xmlCompleto")),
+            trovaArrayDatiRiepilogo(root)
+        );
+        if (source == null || !source.isArray()) return List.of();
+        LinkedHashMap<String,JsonNode> canonical = new LinkedHashMap<>();
+        for (JsonNode row : source) {
+            if (row == null || !row.isObject()) continue;
+            String semantic = normalizzaNatura(valoreDiretto(row,"natura","Natura")) + "|"
+                + decimalKey(decimalDiretto(row,"aliquotaIva","AliquotaIVA","aliquota","Aliquota")) + "|"
+                + decimalKey(decimalDiretto(row,"imponibile","ImponibileImporto")) + "|"
+                + decimalKey(decimalDiretto(row,"imposta","Imposta"));
+            canonical.putIfAbsent(semantic, row);
+        }
+        return new ArrayList<>(canonical.values());
     }
-    private void raccogliRiepiloghi(JsonNode node,Map<String,JsonNode> found) {
-        if(node==null)return;
-        if(node.isObject()) {
-            JsonNode imposta=campoDiretto(node,"imposta");
-            JsonNode natura=campoDiretto(node,"natura");
-            JsonNode aliquota=campoDiretto(node,"aliquotaIva");
-            JsonNode imponibile=campoDiretto(node,"imponibile");
-            if(imposta!=null&&(natura!=null||aliquota!=null||imponibile!=null)) {
-                String semantic=normalizzaNatura(valoreDiretto(node,"natura","Natura"))+"|"
-                    +decimalKey(decimalDiretto(node,"aliquotaIva","AliquotaIVA","aliquota","Aliquota"))+"|"
-                    +decimalKey(decimalDiretto(node,"imponibile","ImponibileImporto"))+"|"
-                    +decimalKey(decimalDiretto(node,"imposta","Imposta"))+"|"
-                    +normalizza(valoreDiretto(node,"esigibilitaIva","EsigibilitaIVA"));
-                found.putIfAbsent(semantic,node);
+
+    private JsonNode primaArrayNonVuoto(JsonNode... candidates) {
+        for (JsonNode candidate : candidates)
+            if (candidate != null && candidate.isArray() && !candidate.isEmpty()) return candidate;
+        return null;
+    }
+
+    /** Cerca esclusivamente un array con nome DatiRiepilogo, non oggetti che gli assomigliano. */
+    private JsonNode trovaArrayDatiRiepilogo(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) return null;
+        if (node.isObject()) {
+            Iterator<Map.Entry<String,JsonNode>> fields = node.fields();
+            while (fields.hasNext()) {
+                Map.Entry<String,JsonNode> entry = fields.next();
+                if (entry.getKey().equalsIgnoreCase("DatiRiepilogo") && entry.getValue().isArray()
+                        && !entry.getValue().isEmpty()) return entry.getValue();
             }
-            node.elements().forEachRemaining(child->raccogliRiepiloghi(child,found));
-        } else if(node.isArray())node.forEach(child->raccogliRiepiloghi(child,found));
+            Iterator<JsonNode> children = node.elements();
+            while (children.hasNext()) {
+                JsonNode found = trovaArrayDatiRiepilogo(children.next());
+                if (found != null) return found;
+            }
+        } else if (node.isArray()) {
+            for (JsonNode child : node) {
+                JsonNode found = trovaArrayDatiRiepilogo(child);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
     private JsonNode campoDiretto(JsonNode node,String key) {
         if(node==null||!node.isObject())return null;
