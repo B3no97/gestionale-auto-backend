@@ -24,7 +24,7 @@ class ConfigurazioneCausaliGruppoServiceTest {
         documento.setDataDocumento(LocalDate.of(2026, 12, 1));
         documento.setTotale(new BigDecimal("122.00"));
         documento.setValuta("EUR");
-        documento.setDatiEstratti("{\"direzione\":\"ACQUISTO\",\"riepiloghiIva\":[{\"trattamento\":\"ORDINARIO\"}]}");
+        documento.setDatiEstratti("{\"directionConfirmed\":\"ACQUISTO\",\"riepiloghiIva\":[{\"trattamento\":\"ORDINARIO\"}]}");
 
         DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
         CausaleContabileRepository causali = mock(CausaleContabileRepository.class);
