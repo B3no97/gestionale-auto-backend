@@ -25,6 +25,10 @@ import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiPre
 import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiExecuteRequest;
 import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneDocumentiEsito;
 import com.example.gestionale_auto.amministrazione.dto.RipristinoDocumentoRequest;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneCodaPreviewRequest;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneCodaPreviewResponse;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneCodaExecuteRequest;
+import com.example.gestionale_auto.amministrazione.dto.ArchiviazioneCodaEsito;
 import org.springframework.security.access.prepost.PreAuthorize;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -98,6 +102,20 @@ public class AmministrazioneController {
     public Map<String, Object> ripristinaDocumento(
             @PathVariable Long id, @Valid @RequestBody RipristinoDocumentoRequest request) {
         return archiviazioneDocumenti.ripristina(id, request);
+    }
+
+    @PostMapping("/importazioni/coda/archiviazione/anteprima")
+    @PreAuthorize("hasRole('USER')")
+    public ArchiviazioneCodaPreviewResponse anteprimaArchiviazioneCoda(
+            @Valid @RequestBody ArchiviazioneCodaPreviewRequest request) {
+        return archiviazioneDocumenti.anteprimaCoda(request);
+    }
+
+    @PostMapping("/importazioni/coda/archiviazione/esegui")
+    @PreAuthorize("hasRole('USER')")
+    public ArchiviazioneCodaEsito eseguiArchiviazioneCoda(
+            @Valid @RequestBody ArchiviazioneCodaExecuteRequest request) {
+        return archiviazioneDocumenti.archiviaCoda(request);
     }
 
 
