@@ -202,10 +202,10 @@ public class AuditAnomalieService {
         result.put("versioneContratto", VectoBuildInfo.VERSION);
         result.put("versioneGateCampioneT3", VectoBuildInfo.VERSION);
         String backendCommit = primoValoreAmbiente("VECTO_BUILD_COMMIT", "RENDER_GIT_COMMIT", "GIT_COMMIT");
-        String backendBuildVersion = primoValoreAmbiente("VECTO_BUILD_VERSION", "RENDER_SERVICE_ID");
+        String backendBuildVersion = VectoBuildInfo.VERSION;
         Map<String, Object> build = new LinkedHashMap<>();
         build.put("commit", backendCommit);
-        build.put("versione", backendBuildVersion);
+        build.put("versione", VectoBuildInfo.VERSION);
         build.put("fonteCommit", backendCommit.equals("unknown") ? "NON_ESPOSTA_DAL_RUNTIME" : "ENV_RUNTIME");
         result.put("build", build);
         result.put("backendCommit", backendCommit);
