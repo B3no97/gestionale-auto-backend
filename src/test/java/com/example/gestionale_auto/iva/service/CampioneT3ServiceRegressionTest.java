@@ -59,7 +59,7 @@ class CampioneT3ServiceRegressionTest {
         DocumentoAmministrativo practiceBuy=doc(2,
             "{\"targa\":\"TEST001\",\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}],"
                 +"\"xmlCompleto\":{\"DatiRiepilogo\":[{\"AliquotaIVA\":\"22\",\"ImponibileImporto\":\"20.730\",\"Imposta\":\"4.560\",\"Natura\":\"NON_ESPOSTA\"}]}}",
-            "Pratica acquisto trasferimento proprietà","4.56","25.29");
+            "Pratica acquisto trasferimento proprietà intestatario M&C AUTO S.N.C.","4.56","25.29");
         DocumentoAmministrativo practiceSell=doc(3,
             "{\"targa\":\"TEST002\",\"cedentePrestatore\":{\"partitaIva\":\"02774460204\",\"denominazione\":\"M&C AUTO S.N.C.\"},"
                 +"\"riepiloghiIva\":[{\"aliquotaIva\":\"22.00\",\"imponibile\":\"37.55\",\"imposta\":\"8.26\"}],"
@@ -91,9 +91,9 @@ class CampioneT3ServiceRegressionTest {
         Map<String,Object> preview=service(docs,autos).anteprimaAggregata(
             List.of(1L,2L,3L,4L,5L,6L,7L,8L),DAL,AL);
 
-        assertEquals("2026-12-27.24",preview.get("versioneEndpoint"));
-        assertEquals("2026-12-27.24",preview.get("versioneContratto"));
-        assertEquals("2026-12-27.24",preview.get("versioneGate"));
+        assertEquals("2026-12-27.25",preview.get("versioneEndpoint"));
+        assertEquals("2026-12-27.25",preview.get("versioneContratto"));
+        assertEquals("2026-12-27.25",preview.get("versioneGate"));
         assertEquals(new BigDecimal("348.14"),preview.get("creditoOrdinarioStimato"));
         assertEquals(new BigDecimal("71.74"),preview.get("creditoSospesoStimato"));
         assertEquals(new BigDecimal("0.00"),preview.get("ivaDaVerificareStimata"));
@@ -104,6 +104,8 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(new BigDecimal("479.44"),preview.get("impostaDichiarataDocumenti"));
         assertEquals(new BigDecimal("419.88"),preview.get("impostaDichiarataIvaRiconciliata"));
         assertEquals(5,preview.get("riepiloghiIvaCanonici"));
+        assertEquals(5,preview.get("componentiFiscali").getClass().cast(preview.get("componentiFiscali")) instanceof List<?> list ? list.size() : -1);
+        assertEquals(5,preview.get("riepiloghiDocumento"));
         assertEquals(5L,preview.get("righeDettaglioRiepiloghi"));
         assertEquals(true,preview.get("conteggiDettaglioCoerenti"));
         assertEquals(0,preview.get("documentiDaVerificare"));
@@ -116,8 +118,10 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(8,((List<?>)preview.get("dettaglioDocumenti")).size());
         assertEquals(5,((List<?>)preview.get("dettaglioIva")).size());
         assertTrue(((List<?>)preview.get("dettaglioIva")).stream().anyMatch(row->
-            "MARGINE_LORDO".equals(((Map<?,?>)row).get("proposta"))
-                &&"PRATICA_ACQUISTO".equals(((Map<?,?>)row).get("contestoEconomico"))));
+            "MARGINE_LORDO_PROPOSTO".equals(((Map<?,?>)row).get("proposta"))
+                &&"PRATICA_ACQUISTO_PROPOSTA".equals(((Map<?,?>)row).get("contestoEconomico"))));
+        assertEquals("MARGINE_LORDO_PROPOSTO",preview.get("statoMargine"));
+        assertTrue(preview.get("condizioneMargine").toString().contains("regime IVA"));
     }
 
     @Test
