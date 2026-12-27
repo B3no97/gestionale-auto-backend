@@ -20,7 +20,9 @@ class AnteprimaEconomicaDelegataTest {
     }
 
     @Test
-    void fixtureQ3RiproduceEsattamenteConteggiEImportiFornitiSenzaApplicareClassificazioni() {
+    void fixtureCategorieEconomicheVerificaLeClassificazioniEIVA() {
+        // Fixture classificatoria parziale: la quadratura completa dei 50 documenti e 66 riepiloghi
+        // è verificata da AnteprimaEconomicaDelegataLiveRegressionTest.
         List<AnteprimaEconomicaDelegata.Riga> rows = new ArrayList<>();
         long id = 1;
         for (int i=0;i<10;i++) rows.add(r(id++,"VEICOLO_N5","acquisto veicolo N5","N5","0.00",null,"VEICOLO",null));
@@ -51,7 +53,7 @@ class AnteprimaEconomicaDelegataTest {
                 BigDecimal.ZERO, null, false, false, false, false, false, false, false));
         }
         Map<String,Object> preview = AnteprimaEconomicaDelegata.genera(rows);
-        assertEquals("Q3-DELEGATO-5", preview.get("versioneMotore"));
+        assertEquals("Q3-DELEGATO-6", preview.get("versioneMotore"));
         assertEquals(50, ((Map<?,?>)preview.get("totali")).get("documenti"));
         assertEquals(50, ((Map<?,?>)preview.get("totali")).get("documentiDistinti"));
         assertEquals(66, ((Map<?,?>)preview.get("totali")).get("riepiloghiIva"));

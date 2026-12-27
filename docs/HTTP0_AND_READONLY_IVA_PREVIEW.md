@@ -15,7 +15,7 @@ La data di cutoff del rilascio è esplicita nel servizio audit. Se il backend no
 - `GET /api/auth/health`: prova soltanto che il processo Spring risponde. `database=NOT_CHECKED` è intenzionale: non apre connessioni DB.
 - `GET /api/auth/version`: espone `apiVersion`, commit Render, service ID e deploy ID, senza interrogare repository.
 - `GET /api/audit/anomalie?dal=YYYY-MM-DD&al=YYYY-MM-DD`: audit read-only, con provenienza build/runtime.
-- `GET /api/iva/revisione/documenti?dal=YYYY-MM-DD&al=YYYY-MM-DD`: restituisce le proposte per riga; l'anteprima economica Q3-DELEGATO-4 classifica le singole righe di dettaglio usando descrizioni normalizzate e regole IVA ATTIVE/approvate compatibili con P.IVA, direzione e Natura; la regola influenza soltanto la categoria economica, mai il trattamento o l'eleggibilità. Gli importi dei riepiloghi vengono ripartiti proporzionalmente sulle righe con residuo assegnato all'ultima riga, preservando il totale al centesimo. I totali documento sono esposti soltanto a livello globale, mai attribuiti a un gruppo di categoria.
+- `GET /api/iva/revisione/documenti?dal=YYYY-MM-DD&al=YYYY-MM-DD`: restituisce le proposte per riga; l'anteprima economica Q3-DELEGATO-6 classifica le singole righe di dettaglio usando descrizioni normalizzate e regole IVA ATTIVE/approvate compatibili con P.IVA, direzione e Natura; la regola influenza soltanto la categoria economica, mai il trattamento o l'eleggibilità. Gli importi dei riepiloghi vengono ripartiti proporzionalmente sulle righe con residuo assegnato all'ultima riga, preservando il totale al centesimo. I totali documento sono esposti soltanto a livello globale, mai attribuiti a un gruppo di categoria.
 
 ## Interpretazione HTTP 0
 
@@ -41,7 +41,7 @@ Il frontend ritenta al massimo due volte le sole GET dopo status 0/502/503/504, 
 Il codice non può leggere i log privati, la memoria o gli eventi di Render. La causa effettiva di un incidente deve essere confermata confrontando timestamp della richiesta, Render Events/Logs/Metrics e la risposta dei due endpoint leggeri. La health probe non è un readiness check del database.
 
 
-## Classificazione economica per riga (API 2026-12-27.8)
+## Classificazione economica per riga (API 2026-12-27.9)
 
 - Ogni DettaglioLinee abbinata a DatiRiepilogo per aliquota/Natura diventa una riga economica distinta. P.IVA controparte, descrizione normalizzata, categoria, trattamento proposto ed effetto credito restano campi separati.
 - Soltanto regole in stato `ATTIVA` possono fornire un override di categoria; il match usa P.IVA quando valorizzata, direzione, Natura e descrizione normalizzata. Match multipli discordanti non vengono applicati.
