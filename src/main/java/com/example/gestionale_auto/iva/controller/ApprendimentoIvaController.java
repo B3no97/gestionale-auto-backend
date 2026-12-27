@@ -13,8 +13,8 @@ public class ApprendimentoIvaController {
     private final ApprendimentoSupervisionatoIva apprendimento;
     private final RegoleClassificazioneIvaService regole;
 
-    @GetMapping("/metriche") public Map<String,Object> metriche(){return apprendimento.metriche();}
-    @GetMapping("/candidati") public Object candidati(){return apprendimento.candidati();}
+    @GetMapping("/metriche") public Map<String,Object> metriche(){apprendimento.richiediUtenteAutorizzato(); return apprendimento.metriche();}
+    @GetMapping("/candidati") public Object candidati(){apprendimento.richiediUtenteAutorizzato(); return apprendimento.candidati();}
     @PostMapping("/candidati/{patternKey}/promuovi")
     public Object promuovi(@PathVariable String patternKey,@RequestBody Map<String,String> body){
         var candidate=apprendimento.candidatoRegola(patternKey,body.get("versioneCandidata"),body.get("conferma"));
