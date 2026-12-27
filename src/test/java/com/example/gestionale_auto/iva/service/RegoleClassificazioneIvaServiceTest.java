@@ -1,6 +1,7 @@
 package com.example.gestionale_auto.iva.service;
 
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.iva.dto.RegolaClassificazioneIvaRequest;
 import com.example.gestionale_auto.iva.model.RegolaClassificazioneIva;
 import com.example.gestionale_auto.iva.repository.RegolaClassificazioneIvaRepository;
@@ -35,6 +36,37 @@ class RegoleClassificazioneIvaServiceTest {
             new BigDecimal("100"), 10, null, null);
         assertThrows(ResponseStatusException.class, () -> service.crea(invalid));
         verify(rules, never()).save(any());
+    }
+
+    @Test void pivaFornitoreSegueDirezioneE_NONCorrispondeSePresenteSoloNelCliente() throws Exception {
+        RegolaClassificazioneIva rule = new RegolaClassificazioneIva();
+        rule.setId(21L); rule.setStato(RegolaClassificazioneIva.Stato.BOZZA); rule.setPriorita(10);
+        rule.setPivaFornitore("01234567890"); rule.setDirezione("ACQUISTO"); rule.setTipoDocumento("TD01");
+        rule.setNatura("N4"); rule.setAliquota(new BigDecimal("22"));
+        when(rules.findById(21L)).thenReturn(Optional.of(rule));
+        DocumentoAmministrativo match = new DocumentoAmministrativo(); match.setId(101L);
+        match.setDataDocumento(java.time.LocalDate.of(2026,7,3));
+        match.setDatiEstratti("""
+            {"cedentePrestatore":{"partitaIva":"01234567890"},"cessionarioCommittente":{"partitaIva":"99999999999"},
+             "campiDocumento":{"direzioneSuggerita":"ACQUISTO","tipoDocumento":"TD01",
+               "datiBeniServiziCompleti":{"DettaglioLinee":[{"Descrizione":"manutenzione"}]}},
+             "riepiloghiIva":[{"natura":"N4","aliquotaIva":"22.00"}]}
+            """);
+        DocumentoAmministrativo falseMatch = new DocumentoAmministrativo(); falseMatch.setId(102L);
+        falseMatch.setDataDocumento(java.time.LocalDate.of(2026,7,4));
+        falseMatch.setDatiEstratti("""
+            {"cedentePrestatore":{"partitaIva":"88888888888"},"cessionarioCommittente":{"partitaIva":"01234567890"},
+             "campiDocumento":{"direzioneSuggerita":"ACQUISTO","tipoDocumento":"TD01",
+               "datiBeniServiziCompleti":{"DettaglioLinee":[{"Descrizione":"manutenzione"}]}},
+             "riepiloghiIva":[{"natura":"N4","aliquotaIva":"22.00"}]}
+            """);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(match,falseMatch), PageRequest.of(0,50), 2));
+        var preview = service.anteprima(21L);
+        assertEquals(1, preview.get("documentiCoinvolti"));
+        @SuppressWarnings("unchecked") List<Map<String,Object>> rows = (List<Map<String,Object>>) preview.get("anteprima");
+        assertEquals(101L, rows.get(0).get("documentoId"));
     }
 
     @Test void nuovaRegolaNasceSempreBozzaENonAttiva() {
