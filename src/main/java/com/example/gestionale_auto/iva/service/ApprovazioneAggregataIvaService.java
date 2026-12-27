@@ -48,6 +48,11 @@ public class ApprovazioneAggregataIvaService {
     @Value("${vecto.iva.aggregate-approval.enabled:false}")
     private boolean enabled;
 
+    @Value("${vecto.environment.isolated:false}")
+    private boolean isolated;
+
+    private boolean abilitata() { return enabled && isolated; }
+
     @Transactional(readOnly = true)
     public Map<String, Object> anteprima(LocalDate dal, LocalDate al) {
         validaPeriodo(dal, al);
@@ -65,14 +70,14 @@ public class ApprovazioneAggregataIvaService {
             Map.entry("stato", stati.stream().allMatch(s -> Boolean.TRUE.equals(s.get("approvato")))
                 ? "APPROVATA" : "DA_APPROVARE"),
             Map.entry("dettaglio", stati), Map.entry("nessunaScritturaFiscale", true),
-            Map.entry("schemaModificato", false), Map.entry("abilitata", enabled),
-            Map.entry("bloccoAmbiente", enabled ? "" :
-                "Approvazione disabilitata: attivarla solo dopo aver configurato un backend/database di staging isolato."));
+            Map.entry("schemaModificato", false), Map.entry("abilitata", abilitata()),
+            Map.entry("bloccoAmbiente", abilitata() ? "" :
+                "Approvazione disabilitata: richiede sia vecto.iva.aggregate-approval.enabled=true sia vecto.environment.isolated=true su un backend/database isolato."));
     }
 
     @Transactional
     public Map<String, Object> approva(Map<String, Object> request) {
-        if (!enabled) {
+        if (!abilitata()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "Approvazione aggregata disabilitata su questo backend: configurare prima un ambiente/database di staging isolato.");
         }
