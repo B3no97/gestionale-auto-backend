@@ -15,19 +15,19 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         List<AnteprimaEconomicaDelegata.Riga> rows = new ArrayList<>();
         long id = 1;
 
-        id = add(rows, id, 9, "RIPARAZIONI", "Ricambio filtro olio", null,
+        id = addGross(rows, id, 9, "RIPARAZIONI", "Ricambio filtro olio", null,
             "3466.56", "625.12");
         // Il primo riepilogo pratica è N1 neutro; il residuo resta eccezione per ruolo non identificato.
         id = addPracticeRows(rows, id);
-        id = add(rows, id, 5, "CARBURANTE", "Gasolio autotrazione", null,
+        id = addGross(rows, id, 5, "CARBURANTE", "Gasolio autotrazione", null,
             "625.18", "112.75");
-        id = add(rows, id, 5, "STAMPANTE", "Toner stampante", null,
+        id = addGross(rows, id, 5, "STAMPANTE", "Toner stampante", null,
             "795.42", "206.25");
-        id = add(rows, id, 5, "COMMERCIALISTA", "Tenuta contabilità", null,
+        id = addGross(rows, id, 5, "COMMERCIALISTA", "Tenuta contabilità", null,
             "795.42", "206.25");
-        id = add(rows, id, 5, "LAVAGGI_CARD", "Card lavaggio auto", null,
+        id = addGross(rows, id, 5, "LAVAGGI_CARD", "Card lavaggio auto", null,
             "795.42", "78.66");
-        id = add(rows, id, 5, "PASTO", "Pranzo ristorante", null,
+        id = addGross(rows, id, 5, "PASTO", "Pranzo ristorante", null,
             "795.42", "78.67");
 
         // Due documenti N5 con nove righe economiche ciascuno completano 50 documenti e 66 righe.
@@ -59,15 +59,23 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertCategory(rows, preview, "PASTO", 5, "795.42", "78.67");
         assertCombinedCategories(rows, Set.of("STAMPANTE", "COMMERCIALISTA", "LAVAGGI_CARD", "PASTO"),
             20, "3181.68", "569.83");
-        assertMoney("10888.43", totals.get("imponibileEconomicoAttribuito"));
+        assertMoney("9456.34", totals.get("imponibileEconomicoAttribuito"));
+        assertMoney("10888.43", totals.get("totaleRiepiloghiAttribuito"));
+        assertMoney("10888.43", totals.get("totaleLordoEconomicoAttribuito"));
+        assertMoney("10888.43", totals.get("totaleDocumentiUnivoci"));
         assertMoney("1432.09", totals.get("impostaEconomicaAttribuita"));
+        assertEquals("Q3-DELEGATO-5", preview.get("versioneMotore"));
+        Map<String,Object> repairGroupCheck = ((List<Map<String,Object>>) preview.get("gruppi")).stream()
+            .filter(group -> "RICAMBI_RIPARAZIONI".equals(group.get("categoria"))).findFirst().orElseThrow();
+        assertMoney("2841.44", repairGroupCheck.get("imponibileXml"));
+        assertMoney("625.12", repairGroupCheck.get("impostaXml"));
+        assertMoney("3466.56", repairGroupCheck.get("totaleLordoXml"));
         Map<String,Object> repairGroup = ((List<Map<String,Object>>) preview.get("gruppi")).stream()
             .filter(group -> "RICAMBI_RIPARAZIONI".equals(group.get("categoria"))).findFirst().orElseThrow();
         assertTrue(((List<String>) repairGroup.get("fornitoriPiva")).contains(PIVA_ANONIMA));
         assertTrue(((List<String>) repairGroup.get("descrizioniNormalizzate")).contains("RICAMBIO FILTRO OLIO"));
-        // Live .6 baseline was 4/2610.80/470.80, 8/2765.01/73.97 and 6/644.68/116.27.
-        // The row-level fixture above asserts the corrected 9/3466.56/625.12, 14/3615.01/124.39
-        // and 5/625.18/112.75 outputs, not the old aggregate labels.
+        // These reference amounts are gross document totals, inclusive of the separately exposed VAT.
+        // The fixture derives taxable bases as gross minus VAT; it never stores gross in imponibile.
 
 
         assertMoney("412.50", totals.get("creditoPotenzialeNonValidato"));
@@ -104,23 +112,24 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertTrue(categories.contains("CARBURANTE"));
     }
 
-    private static long add(List<AnteprimaEconomicaDelegata.Riga> rows, long firstId, int docs,
-            String category, String description, String nature, String taxable, String tax) {
-        BigDecimal[] bases = split(new BigDecimal(taxable), docs);
+    private static long addGross(List<AnteprimaEconomicaDelegata.Riga> rows, long firstId, int docs,
+            String category, String description, String nature, String gross, String tax) {
+        BigDecimal[] totals = split(new BigDecimal(gross), docs);
         BigDecimal[] taxes = split(new BigDecimal(tax), docs);
         for (int i = 0; i < docs; i++)
-            rows.add(riga(firstId + i, category, description, nature, bases[i].toPlainString(), taxes[i].toPlainString()));
+            rows.add(rigaConTotale(firstId + i, category, description, nature,
+                totals[i].subtract(taxes[i]).toPlainString(), taxes[i].toPlainString(), totals[i].toPlainString()));
         return firstId + docs;
     }
 
     private static long addPracticeRows(List<AnteprimaEconomicaDelegata.Riga> rows, long firstId) {
-        BigDecimal[] bases = split(new BigDecimal("3615.01"), 14);
-        rows.add(riga(firstId, "PRATICHE_TRASFERIMENTO", "Pratica trasferimento ruolo ignoto",
-            "N1", bases[0].toPlainString(), "104.68"));
+        BigDecimal[] gross = split(new BigDecimal("3615.01"), 14);
+        rows.add(rigaConTotale(firstId, "PRATICHE_TRASFERIMENTO", "Pratica trasferimento ruolo ignoto",
+            "N1", gross[0].subtract(new BigDecimal("104.68")).toPlainString(), "104.68", gross[0].toPlainString()));
         BigDecimal[] remainingTax = split(new BigDecimal("19.71"), 13);
         for (int i = 1; i < 14; i++)
-            rows.add(riga(firstId + i, "PRATICHE_TRASFERIMENTO", "Pratica trasferimento ruolo ignoto",
-                null, bases[i].toPlainString(), remainingTax[i - 1].toPlainString()));
+            rows.add(rigaConTotale(firstId + i, "PRATICHE_TRASFERIMENTO", "Pratica trasferimento ruolo ignoto",
+                null, gross[i].subtract(remainingTax[i - 1]).toPlainString(), remainingTax[i - 1].toPlainString(), gross[i].toPlainString()));
         return firstId + 14;
     }
 
@@ -128,6 +137,13 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
             String nature, String taxable, String tax) {
         return new AnteprimaEconomicaDelegata.Riga(id, category, description, "ACQUISTO", nature,
             new BigDecimal(taxable), new BigDecimal(tax), null,
+            false, false, false, false, true, false, false, PIVA_ANONIMA);
+    }
+
+    private static AnteprimaEconomicaDelegata.Riga rigaConTotale(long id, String category, String description,
+            String nature, String taxable, String tax, String gross) {
+        return new AnteprimaEconomicaDelegata.Riga(id, category, description, "ACQUISTO", nature,
+            new BigDecimal(taxable), new BigDecimal(tax), new BigDecimal(gross),
             false, false, false, false, true, false, false, PIVA_ANONIMA);
     }
 
@@ -145,6 +161,7 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
     private static void assertCategory(List<AnteprimaEconomicaDelegata.Riga> rows,
             Map<String,Object> preview, String category, int expectedDocs, String taxable, String tax) {
         Set<Long> docs = new HashSet<>();
+        BigDecimal gross = BigDecimal.ZERO;
         BigDecimal base = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
         for (AnteprimaEconomicaDelegata.Riga row : rows) {
@@ -154,10 +171,12 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
                 docs.add(row.documentoId());
                 base = base.add(row.imponibile());
                 vat = vat.add(row.imposta());
+                gross = gross.add(row.imponibile()).add(row.imposta());
             }
         }
         assertEquals(expectedDocs, docs.size(), category + " document count");
-        assertEquals(new BigDecimal(taxable), base, category + " taxable");
+        assertEquals(new BigDecimal(taxable), gross, category + " gross document total");
+        assertEquals(new BigDecimal(taxable).subtract(new BigDecimal(tax)), base, category + " taxable base");
         assertEquals(new BigDecimal(tax), vat, category + " VAT");
     }
 
@@ -165,6 +184,7 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
     private static void assertCombinedCategories(List<AnteprimaEconomicaDelegata.Riga> rows,
             Set<String> categories, int expectedDocs, String taxable, String tax) {
         Set<Long> docs = new HashSet<>();
+        BigDecimal gross = BigDecimal.ZERO;
         BigDecimal base = BigDecimal.ZERO;
         BigDecimal vat = BigDecimal.ZERO;
         for (AnteprimaEconomicaDelegata.Riga row : rows) {
@@ -173,10 +193,12 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
                 docs.add(row.documentoId());
                 base = base.add(row.imponibile());
                 vat = vat.add(row.imposta());
+                gross = gross.add(row.imponibile()).add(row.imposta());
             }
         }
         assertEquals(expectedDocs, docs.size());
-        assertEquals(new BigDecimal(taxable), base);
+        assertEquals(new BigDecimal(taxable), gross);
+        assertEquals(new BigDecimal(taxable).subtract(new BigDecimal(tax)), base);
         assertEquals(new BigDecimal(tax), vat);
     }
 

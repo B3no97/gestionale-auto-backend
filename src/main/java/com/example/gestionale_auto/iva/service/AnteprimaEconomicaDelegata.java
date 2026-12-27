@@ -115,6 +115,7 @@ public final class AnteprimaEconomicaDelegata {
         totals.put("imponibileEconomicoAttribuito", money(groups.stream().map(g -> (BigDecimal)g.get("imponibileXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
         totals.put("impostaEconomicaAttribuita", money(groups.stream().map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
         totals.put("totaleRiepiloghiAttribuito", money(groups.stream().map(g -> (BigDecimal)g.get("totaleRiepiloghi")).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add)));
+        totals.put("totaleLordoEconomicoAttribuito", totals.get("totaleRiepiloghiAttribuito"));
         totals.put("ivaXml", money(groups.stream().map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
         totals.put("creditoPotenzialeNonValidato", money(groups.stream()
             .filter(g -> "POTENZIALE_NON_VALIDATO".equals(g.get("effettoCredito")))
@@ -124,7 +125,7 @@ public final class AnteprimaEconomicaDelegata {
             .map(g -> (BigDecimal)g.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add)));
         totals.put("creditoConfermato", BigDecimal.ZERO.setScale(2));
         Map<String,Object> result = new LinkedHashMap<>();
-        result.put("versioneMotore", "Q3-DELEGATO-4");
+        result.put("versioneMotore", "Q3-DELEGATO-5");
         result.put("soloAnteprima", true);
         result.put("applicato", false);
         result.put("validazioneFiscaleEseguita", false);
@@ -299,6 +300,7 @@ public final class AnteprimaEconomicaDelegata {
             m.put("descrizioniNormalizzate",List.copyOf(descrizioni));
             m.put("imponibileXml",money(imponibile));m.put("impostaXml",money(imposta));
             m.put("totaleRiepiloghi",imponibileCompleto && impostaCompleta ? money(totaleRiepiloghi) : null);
+            m.put("totaleLordoXml",imponibileCompleto && impostaCompleta ? money(totaleRiepiloghi) : null);
             // The invoice total is unique per document and is exposed only in the global totals.
             m.put("totaleDocumenti",null);m.put("effettoCredito",e.effetto());
             m.put("effettoMargine",effettoMargine(e));
