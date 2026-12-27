@@ -6,7 +6,8 @@ public record ArchiviazioneDocumentiPreviewResponse(String previewToken, int sel
  int bloccati, BigDecimal totaleArchiviabile, List<Elemento> elementi, List<UsoAnagrafica> anagrafiche) {
  public record Elemento(Long documentoId, String tipo, String numeroDocumento, LocalDate dataDocumento,
   BigDecimal totale, String valuta, String stato, String origine, String batchId,
-  List<Long> importazioneIds, List<String> hash, int allegati,
+  List<Long> importazioneIds, List<String> hash, int allegati, List<Collegamento> collegamenti,
   List<String> blocchi, List<String> avvisi, String fingerprint) {}
+ public record Collegamento(String tipo, String stato, int conteggio, String dettaglio) {}
  public record UsoAnagrafica(Long anagraficaId, int documentiAttiviFuoriSelezione, String esito) {}
 }
