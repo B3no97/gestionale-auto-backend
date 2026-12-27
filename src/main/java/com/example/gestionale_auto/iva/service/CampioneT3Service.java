@@ -644,7 +644,7 @@ public class CampioneT3Service {
             "denominazioneIntestatario","soggettoIntestatario","clienteIntestatario");
         if(intestatario!=null&&!intestatario.isBlank()) {
             boolean intestatarioMc=corrispondeMcDenominazione(intestatario);
-            if((intestatarioMc&&mcCedente)||( !intestatarioMc&&mcCessionario))return "DA_CONFERMARE";
+            if(intestatarioMc&&mcCedente)return "DA_CONFERMARE";
             return intestatarioMc?"ACQUISTO":"VENDITA";
         }
         if(mcCedente&&mcCessionario)return "DA_CONFERMARE";
