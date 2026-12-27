@@ -1663,6 +1663,10 @@ public class RevisioneIvaService {
         result.put("conteggioRigheDettaglio", detailCount);
         result.put("differenzaConteggioDettaglioRiepilogo", detailCount - summaryCount);
         result.put("differenzeAnalitiche", q.path("gruppi"));
+        result.put("differenzaTotale", q.path("differenzaTotale"));
+        result.put("totaleCalcolato", q.path("totaleCalcolato"));
+        result.put("totaleDichiarato", q.path("totaleDichiarato"));
+        result.put("tolleranzaQuadratura", q.path("tolleranzaDocumentata"));
         result.put("anomalieQuadratura", q.path("anomalie"));
         result.put("differenzeAnalitichePresenti", !q.path("coerente").asBoolean(false)
             || (q.path("anomalie").isArray() && !q.path("anomalie").isEmpty()));
