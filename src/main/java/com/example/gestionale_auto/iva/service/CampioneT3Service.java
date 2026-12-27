@@ -103,9 +103,14 @@ public class CampioneT3Service {
         }
         BigDecimal costoFattura = valore(root,"totaleDocumento","totale","importoTotale");
         if (costoFattura==null) costoFattura=d.getTotale()==null?BigDecimal.ZERO:d.getTotale();
-        BigDecimal costoMovimenti = selected==null?null:movimenti.findByVeicoloIdAndTipo(selected.getId(), Movimento.TipoMovimento.Costo)
-            .stream().map(Movimento::getImporto).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add);
+        List<Movimento> costiVeicolo=selected==null?List.of():movimenti.findByVeicoloIdAndTipo(selected.getId(), Movimento.TipoMovimento.Costo);
+        BigDecimal costoMovimenti = costiVeicolo.isEmpty()?null:costiVeicolo.stream().map(Movimento::getImporto)
+            .filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add);
         BigDecimal scarto = costoMovimenti==null?null:costoFattura.subtract(costoMovimenti).setScale(2,RoundingMode.HALF_UP);
+        String statoRiconciliazione=scarto==null?"NON_CALCOLABILE"
+            :scarto.abs().compareTo(new BigDecimal("0.02"))<=0?"COERENTE":"DA_RICONCILIARE";
+        String esitoRiconciliazione=scarto==null?"NON_CALCOLABILE"
+            :scarto.abs().compareTo(new BigDecimal("0.02"))<=0?"COERENTE":"SCARTO";
         boolean n5=contieneN5(root);
         return Map.ofEntries(
             Map.entry("documentoId",documentoId),Map.entry("veicoloConfermato",selected==null?Map.of():autoView(selected)),
@@ -114,7 +119,7 @@ public class CampioneT3Service {
                 "mancataDetrazioneDocumentata",mancataDetrazioneDocumentata,
                 "completa",!n5||(provenienzaVerificata&&mancataDetrazioneDocumentata))),
             Map.entry("riconciliazione",Map.of("costoFattura",costoFattura,"costoMovimenti",Objects.toString(costoMovimenti,"NON_DISPONIBILE"),
-                "scarto",Objects.toString(scarto,"NON_CALCOLABILE"),"stato",scarto==null?"DA_RICONCILIARE":scarto.abs().compareTo(new BigDecimal("0.02"))<=0?"COERENTE":"SCARTO")),
+                "scarto",Objects.toString(scarto,"NON_CALCOLABILE"),"stato",statoRiconciliazione,"esito",esitoRiconciliazione)),
             Map.entry("effettoCampione",Map.of("margine","SIMULAZIONE_NON_CONTABILE",
                 "creditoOrdinario","NON_CALCOLATO_SENZA_CLASSIFICAZIONE_CONFERMATA",
                 "creditoSospeso","IMPORTO_NON_VALIDATO")),

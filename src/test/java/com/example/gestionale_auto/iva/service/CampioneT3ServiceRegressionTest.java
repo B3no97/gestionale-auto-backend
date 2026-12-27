@@ -94,6 +94,7 @@ class CampioneT3ServiceRegressionTest {
         assertEquals(new BigDecimal("3600.00"),reconciliation.get("costoFattura"));
         assertEquals("3500.00",reconciliation.get("costoMovimenti"));
         assertEquals("100.00",reconciliation.get("scarto"));
-        assertEquals("SCARTO",reconciliation.get("stato"));
+        assertEquals("DA_RICONCILIARE",reconciliation.get("stato"));
+        assertEquals("SCARTO",reconciliation.get("esito"));
     }
 }
