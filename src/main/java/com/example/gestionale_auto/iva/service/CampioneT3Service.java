@@ -103,7 +103,7 @@ public class CampioneT3Service {
         Auto selected = veicoloId==null?null:auto.findById(veicoloId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND,"Veicolo campione non trovato"));
         if (selected!=null && !candidati(primo(root,"targa","Targa","numeroTarga","vehiclePlate"),
-                primo(root,"vin","VIN","numeroTelaio","NumeroTelaio")).stream().anyMatch(a->a.getId().equals(selected.getId()))) {
+                primo(root,"vin","VIN","telaio","numeroTelaio","NumeroTelaio")).stream().anyMatch(a->a.getId().equals(selected.getId()))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Veicolo non coerente con targa/VIN estratti; serve revisione manuale.");
         }
         BigDecimal costoFattura = valore(root,"totaleDocumento","totale","importoTotale");
