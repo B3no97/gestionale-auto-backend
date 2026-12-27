@@ -17,6 +17,14 @@ import org.springframework.security.core.context.SecurityContextHolder;
 public class CampioneT3Controller {
     private final CampioneT3Service service;
 
+    @GetMapping("/contratto")
+    public Map<String,Object> contratto() {
+        return Map.of("versioneEndpoint","2026-12-27.21","versioneContratto","2026-12-27.21",
+            "anteprimaAggregata","/api/iva/campione-t3/anteprima-aggregata",
+            "periodoCanonico","2026-T3","dal","2026-07-01","al","2026-09-30",
+            "solaLettura",true,"nessunaValidazioneFiscale",true,"nessunaLiquidazione",true);
+    }
+
     @GetMapping("/documenti")
     public Map<String,Object> documenti(@RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate dal,
             @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate al) {
