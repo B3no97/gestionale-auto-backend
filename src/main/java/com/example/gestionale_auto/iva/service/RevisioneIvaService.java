@@ -88,8 +88,11 @@ public class RevisioneIvaService {
             page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
             for (DocumentoAmministrativo documento : page.getContent()) {
                 if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) continue;
-                JsonNode riepiloghi = righeIvaDocumento(snapshot(documento.getDatiEstratti()));
-                if (riepiloghi.isArray() && !riepiloghi.isEmpty()) items.add(anteprimaDocumento(documento));
+                ObjectNode root = snapshot(documento.getDatiEstratti());
+                JsonNode riepiloghi = righeIvaDocumento(root);
+                JsonNode detailLines = root.path("campiDocumento").path("datiBeniServiziCompleti").path("DettaglioLinee");
+                if ((riepiloghi.isArray() && !riepiloghi.isEmpty()) || (detailLines.isArray() && !detailLines.isEmpty()))
+                    items.add(anteprimaDocumento(documento));
             }
             if (page.hasNext()) pageRequest = page.nextPageable();
         } while (page.hasNext());
@@ -101,8 +104,16 @@ public class RevisioneIvaService {
         result.put("confermatiStaging", items.stream().filter(x -> "CONFERMATA_STAGING".equals(x.get("statoRevisione"))).count());
         result.put("daConfermare", items.stream().filter(x -> !"CONFERMATA_STAGING".equals(x.get("statoRevisione"))).count());
         result.put("documentiAnalizzati", items.size());
+        long coerenti = items.stream().filter(x -> "COERENTE".equals(x.get("statoQuadratura"))).count();
+        long nonCoerenti = items.stream().filter(x -> "NON_COHERENTE".equals(x.get("statoQuadratura"))).count();
+        long stale = items.stream().filter(x -> "STALE".equals(x.get("statoQuadratura"))).count();
+        long nonRianalizzabili = items.stream().filter(x -> "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
+        long differenze = items.stream().filter(x -> ((Number)x.getOrDefault("differenzaConteggioDettaglioRiepilogo", 0)).intValue() != 0
+            || Boolean.TRUE.equals(x.get("differenzeAnalitichePresenti"))).count();
         result.put("quadraturaDocumenti", Map.of("totale", items.size(), "confermati", result.get("confermatiStaging"),
-            "daConfermare", result.get("daConfermare"), "coerente", items.size() == ((Number) result.get("confermatiStaging")).intValue() + ((Number) result.get("daConfermare")).intValue()));
+            "daConfermare", result.get("daConfermare"), "coerenti", coerenti, "nonCoerenti", nonCoerenti,
+            "stale", stale, "nonRianalizzabili", nonRianalizzabili, "documentiConDifferenze", differenze,
+            "quadraturaConteggi", items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili));
         result.put("nota", "Revisione isolata: i dati non sono registrazioni IVA e non alimentano registri o liquidazioni persistenti.");
         return result;
     }
@@ -1641,8 +1652,18 @@ public class RevisioneIvaService {
         result.put("versioneRianalisiSnapshot", snapshotVersion);
         result.put("snapshotStale", snapshotStale);
         result.put("rianalizzatoIl", root.path("rianalisiSnapshotIl").asText(null));
-        result.put("conteggioRigheDettaglio", fields.path("datiBeniServiziCompleti").path("DettaglioLinee").size());
-        result.put("conteggioRiepiloghiIva", riepiloghi.isArray() ? riepiloghi.size() : 0);
+        int detailCount = fields.path("datiBeniServiziCompleti").path("DettaglioLinee").size();
+        int summaryCount = riepiloghi.isArray() ? riepiloghi.size() : 0;
+        JsonNode q = fields.path("quadraturaIva");
+        String qState = parserVersion < 3 ? "STALE" :
+            (summaryCount == 0 ? "NON_RIANALIZZABILE" : q.path("coerente").asBoolean(false) ? "COERENTE" : "NON_COHERENTE");
+        result.put("statoQuadratura", qState);
+        result.put("conteggioRigheDettaglio", detailCount);
+        result.put("differenzaConteggioDettaglioRiepilogo", detailCount - summaryCount);
+        result.put("differenzeAnalitiche", q.path("gruppi"));
+        result.put("anomalieQuadratura", q.path("anomalie"));
+        result.put("differenzeAnalitichePresenti", q.path("anomalie").isArray() && !q.path("anomalie").isEmpty());
+        result.put("conteggioRiepiloghiIva", summaryCount);
         result.put("ammessaAlMargineDocumentata", root.path("prevalidazioneMargineN5").path("ammessaAlMargine").asBoolean(
             root.path("campiDocumento").path("ammessaAlMargine").asBoolean(false)));
         result.put("veicoloMarginePrevalidatoId", root.path("prevalidazioneMargineN5").path("veicoloId").asText(null));
