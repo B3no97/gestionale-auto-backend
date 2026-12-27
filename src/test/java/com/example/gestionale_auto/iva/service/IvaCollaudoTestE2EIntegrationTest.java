@@ -10,6 +10,7 @@ import com.example.gestionale_auto.model.Auto;
 import com.example.gestionale_auto.repository.AutoRepository;
 import com.example.gestionale_auto.repository.MovimentoRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -264,6 +265,27 @@ class IvaCollaudoTestE2EIntegrationTest {
         assertEquals(StatoRegistrazioneIva.STORNATA,
             registrazioneService.storna(validataDaStornare.id(), "TEST storno registrazione").stato());
 
+        DocumentoAmministrativo senzaApprovazioneAggregata = documento(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
+            "TEST-AGGREGATO-NON-APPROVATO-001", LocalDate.of(2026, 10, 12), "100.00", "22.00", "122.00", false, null);
+        try {
+            ObjectNode snapshotNonApprovato = (ObjectNode) mapper.readTree(senzaApprovazioneAggregata.getDatiEstratti());
+            snapshotNonApprovato.put("liquidazioneAggregataApprovata", false);
+            senzaApprovazioneAggregata.setDatiEstratti(mapper.writeValueAsString(snapshotNonApprovato));
+            documenti.saveAndFlush(senzaApprovazioneAggregata);
+        } catch (Exception e) {
+            throw new IllegalStateException("Fixture TEST non serializzabile", e);
+        }
+        RegistrazioneIvaResponse bozzaNonApprovata =
+            registrazioneService.creaBozzaDaDocumento(senzaApprovazioneAggregata.getId());
+        RegistrazioneIvaResponse classificataNonApprovata = aggiornaRiga(bozzaNonApprovata,
+            TrattamentoRigaIva.ORDINARIO, new BigDecimal("100.00"), RegistrazioneIva.Direzione.ACQUISTO);
+        assertThrows(ResponseStatusException.class,
+            () -> registrazioneService.valida(classificataNonApprovata.id(), "TEST gate approvazione aggregata"));
+        assertEquals(StatoRegistrazioneIva.ANNULLATA,
+            registrazioneService.annulla(classificataNonApprovata.id(), "TEST annulla dopo blocco gate").stato());
+
+        assertEquals("ARCHIVIATO", cleanupService.archiviaDocumentoTest(senzaApprovazioneAggregata.getId(),
+            "TEST documento non approvato e annullato").get("stato"));
         assertEquals("ARCHIVIATO", cleanupService.archiviaDocumentoTest(daAnnullare.getId(),
             "TEST documento con registrazione annullata").get("stato"));
         assertEquals("ARCHIVIATO", cleanupService.archiviaDocumentoTest(daStornare.getId(),
@@ -283,10 +305,10 @@ class IvaCollaudoTestE2EIntegrationTest {
             StatoRegistrazioneIva.VALIDATA, DAL, AL).size());
         assertEquals(3, operazioniMargine.findAllByStatoAndDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(
             StatoOperazioneMargineIva.VALIDATA, DAL, AL).size());
-        assertEquals(11, documenti.count(), "Seeding H2: solo 11 documenti sintetici TEST-");
+        assertEquals(12, documenti.count(), "Seeding H2: solo 12 documenti sintetici TEST-");
         assertTrue(documenti.findAll().stream().allMatch(d -> d.getNumeroDocumento() != null
             && d.getNumeroDocumento().startsWith("TEST-")), "Nessun documento reale può entrare nella fixture");
-        assertEquals(8, registrazioni.count());
+        assertEquals(9, registrazioni.count());
         assertEquals(4, operazioniMargine.count());
         assertEquals(1, liquidazioniPeriodiche.count());
         assertEquals(1, liquidazioniMargine.count());
