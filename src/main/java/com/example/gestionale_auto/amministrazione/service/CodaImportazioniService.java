@@ -155,9 +155,10 @@ public class CodaImportazioniService {
                 if (duplicato.getStato() == ImportazioneDocumentale.Stato.DA_REVISIONARE) {
                     return vista(duplicato, includiPreview, compattaPreview);
                 }
-                if (duplicato.getStato() == ImportazioneDocumentale.Stato.REGISTRATA && duplicato.getDocumentoId() != null) {
-                    DocumentoAmministrativo documentoEsistente = documenti.findById(duplicato.getDocumentoId()).orElse(null);
-                    if (documentoEsistente != null && documentoEsistente.getStato() != DocumentoAmministrativo.Stato.ARCHIVIATO) {
+                if (duplicato.getStato() == ImportazioneDocumentale.Stato.REGISTRATA) {
+                    DocumentoAmministrativo documentoEsistente = duplicato.getDocumentoId() == null
+                        ? null : documenti.findById(duplicato.getDocumentoId()).orElse(null);
+                    if (documentoEsistente == null || documentoEsistente.getStato() != DocumentoAmministrativo.Stato.ARCHIVIATO) {
                         return vista(duplicato, includiPreview, compattaPreview);
                     }
                 }
