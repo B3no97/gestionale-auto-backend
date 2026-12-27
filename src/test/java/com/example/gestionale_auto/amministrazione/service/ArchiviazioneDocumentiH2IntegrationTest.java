@@ -176,10 +176,15 @@ class ArchiviazioneDocumentiH2IntegrationTest {
  void archiviaBatch50ConAuditEStatiCodaSenzaCancellareAllegati() {
   List<Long> ids = creaScenario50PiuQuattro().subList(0, 50);
   var preview = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(ids, null));
+  String operazioneId = UUID.randomUUID().toString();
   var esito = service.esegui(new ArchiviazioneDocumentiExecuteRequest(ids, null, preview.previewToken(),
-      "Reimport controllato del pacchetto ZIP", UUID.randomUUID().toString(),
-      "ARCHIVIA 50 DOCUMENTI"));
+      "Reimport controllato del pacchetto ZIP", operazioneId, "ARCHIVIA 50 DOCUMENTI"));
   assertEquals(50, esito.archiviati());
+  var retryPreview = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(ids, null));
+  var retry = service.esegui(new ArchiviazioneDocumentiExecuteRequest(ids, null, retryPreview.previewToken(),
+      "Reimport controllato del pacchetto ZIP", operazioneId, "ARCHIVIA 50 DOCUMENTI"));
+  assertEquals(50, retry.giaArchiviati());
+  assertEquals(0, retry.errori());
   assertEquals(0, esito.bloccati());
   assertEquals(50, documenti.findAllById(ids).stream()
       .filter(d -> d.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO).count());
