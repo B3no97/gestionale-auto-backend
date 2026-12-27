@@ -543,10 +543,11 @@ public class ImportazioneDocumentoService {
             if (rounding != null) arrotondamenti = arrotondamenti.add(rounding);
             imponibiliRiepiloghi.merge(key, base, BigDecimal::add);
         }
+        int anomaliePrimaCassa = anomalie.size();
         List<Map<String, Object>> componentiCassa = estraiCassePrevidenziali(datiGeneraliDocumento, anomalie);
         Map<String, BigDecimal> cassaPerGruppo = new LinkedHashMap<>();
         BigDecimal cassa = BigDecimal.ZERO;
-        boolean cassaCompleta = true;
+        boolean cassaCompleta = anomalie.size() == anomaliePrimaCassa;
         Set<String> firmeCassa = new LinkedHashSet<>();
         for (Map<String, Object> componente : componentiCassa) {
             String key = Objects.toString(componente.get("chiaveAliquotaNatura"), "");
