@@ -1492,7 +1492,6 @@ class RevisioneIvaServiceTest {
         verify(documents, never()).save(any());
     }
 
-}
 
     @Test
     void N5NonEleggibileSeConfigurazioneGlobaleManca() {
@@ -1518,3 +1517,5 @@ class RevisioneIvaServiceTest {
         assertTrue(((List<?>) detail.get("eccezioniEleggibilita"))
             .contains(ValutazioneEleggibilitaIva.Motivo.METODO_MARGINE_NON_CONFERMATO.name()));
     }
+
+}
