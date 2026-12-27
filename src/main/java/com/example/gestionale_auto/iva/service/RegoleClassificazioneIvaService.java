@@ -143,11 +143,21 @@ public class RegoleClassificazioneIvaService {
         }
         if(r.getVeicoloId()!=null && !r.getVeicoloId().toString().equals(root.path("prevalidazioneMargineN5").path("veicoloId").asText(""))) return false;
         if(r.getPivaFornitore()!=null&&!r.getPivaFornitore().isBlank()){
-            String party=root.path("campiDocumento").path("datiGeneraliCompleti").toString();
-            if(!party.contains(r.getPivaFornitore())) return false;
+            String partyVat=partitaIvaControparte(root,direction);
+            if(!r.getPivaFornitore().replaceAll("\\s","").equals(partyVat)) return false;
         }
         return true;
     }
+    private String partitaIvaControparte(JsonNode root,String direction){
+        String key="ACQUISTO".equalsIgnoreCase(direction)?"cedentePrestatore":"VENDITA".equalsIgnoreCase(direction)?"cessionarioCommittente":"";
+        if(key.isBlank()) return "";
+        JsonNode fields=root.path(key);
+        if(fields.isMissingNode()) fields=root.path("campiDocumento").path(key);
+        String vat=fields.path("partitaIva").asText("");
+        if(vat.isBlank()) vat=fields.path("DatiAnagrafici").path("IdFiscaleIVA").path("IdCodice").asText("");
+        return vat.replaceAll("\\s","").trim();
+    }
+
     private boolean overlap(RegolaClassificazioneIva a,RegolaClassificazioneIva b){
         LocalDate a1=a.getValidaDal()==null?LocalDate.MIN:a.getValidaDal(), a2=a.getValidaAl()==null?LocalDate.MAX:a.getValidaAl();
         LocalDate b1=b.getValidaDal()==null?LocalDate.MIN:b.getValidaDal(), b2=b.getValidaAl()==null?LocalDate.MAX:b.getValidaAl();
