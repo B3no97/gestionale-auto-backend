@@ -39,7 +39,6 @@ class RegistrazioneIvaServiceManualTest {
         var f24 = mock(MovimentoF24Repository.class);
         var journal = mock(PrimaNotaRepository.class);
         var marginLiquidations = mock(LiquidazioneMargineGlobaleRepository.class);
-        var marginLiquidations = mock(LiquidazioneMargineGlobaleRepository.class);
         DocumentoAmministrativo doc = new DocumentoAmministrativo();
         doc.setId(54L);
         doc.setTipo(DocumentoAmministrativo.Tipo.NOTA_CREDITO);
