@@ -82,25 +82,34 @@ public class RevisioneIvaService {
     public Map<String, Object> elenco(LocalDate dal, LocalDate al) {
         validaPeriodo(dal, al);
         List<Map<String, Object>> items = new ArrayList<>();
+        List<DocumentoAmministrativo> documentiPeriodo = new ArrayList<>();
         Pageable pageRequest = PageRequest.of(0, 5);
         Page<DocumentoAmministrativo> page;
         do {
             page = documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(dal, al, pageRequest);
-            for (DocumentoAmministrativo documento : page.getContent()) {
-                if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) continue;
-                ObjectNode root = snapshot(documento.getDatiEstratti());
-                JsonNode riepiloghi = righeIvaDocumento(root);
-                JsonNode detailLines = root.path("campiDocumento").path("datiBeniServiziCompleti").path("DettaglioLinee");
-                if ((riepiloghi.isArray() && !riepiloghi.isEmpty()) || (detailLines.isArray() && !detailLines.isEmpty()))
-                    items.add(anteprimaDocumento(documento));
-            }
+            documentiPeriodo.addAll(page.getContent());
             if (page.hasNext()) pageRequest = page.nextPageable();
         } while (page.hasNext());
+        // I documenti senza snapshot non devono sparire dai conteggi: sono visibili come NON_RIANALIZZABILE.
+        List<DocumentoAmministrativo> senzaSnapshot = documenti
+            .findAllByDataDocumentoBetweenAndStatoNotAndDatiEstrattiIsNullOrderByDataDocumentoAscIdAsc(
+                dal, al, DocumentoAmministrativo.Stato.ARCHIVIATO);
+        if (senzaSnapshot != null) documentiPeriodo.addAll(senzaSnapshot);
+        documentiPeriodo.sort(Comparator.comparing(DocumentoAmministrativo::getDataDocumento)
+            .thenComparing(DocumentoAmministrativo::getId));
+        for (DocumentoAmministrativo documento : documentiPeriodo) {
+            if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO || !documentoFiscale(documento.getTipo())) continue;
+            items.add(anteprimaDocumento(documento));
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("dal", dal);
         result.put("al", al);
         result.put("documenti", items);
         result.put("totaleDocumenti", items.size());
+        result.put("documentiElaborati", items.size());
+        result.put("documentiSenzaSnapshot", documentiPeriodo.stream().filter(d -> d.getDatiEstratti() == null || d.getDatiEstratti().isBlank()).count());
+        result.put("statoElaborazione", "COMPLETATA");
+        result.put("erroreTecnico", false);
         result.put("confermatiStaging", items.stream().filter(x -> "CONFERMATA_STAGING".equals(x.get("statoRevisione"))).count());
         result.put("daConfermare", items.stream().filter(x -> !"CONFERMATA_STAGING".equals(x.get("statoRevisione"))).count());
         result.put("documentiAnalizzati", items.size());
@@ -110,12 +119,15 @@ public class RevisioneIvaService {
         long nonRianalizzabili = items.stream().filter(x -> "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
         long differenze = items.stream().filter(x -> ((Number)x.getOrDefault("differenzaConteggioDettaglioRiepilogo", 0)).intValue() != 0
             || Boolean.TRUE.equals(x.get("differenzeAnalitichePresenti"))
-            || "NON_COHERENTE".equals(x.get("statoQuadratura"))).count();
+            || "NON_COHERENTE".equals(x.get("statoQuadratura"))
+            || "NON_RIANALIZZABILE".equals(x.get("statoQuadratura"))).count();
+        boolean conteggiQuadraturaCoerenti = items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili;
+        result.put("conteggiQuadraturaCoerenti", conteggiQuadraturaCoerenti);
         result.put("quadraturaDocumenti", Map.of("totale", items.size(), "confermati", result.get("confermatiStaging"),
             "daConfermare", result.get("daConfermare"), "coerenti", coerenti, "nonCoerenti", nonCoerenti,
             "stale", stale, "nonRianalizzabili", nonRianalizzabili, "documentiConDifferenze", differenze,
-            "quadraturaConteggi", items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili,
-            "coerente", items.size() == coerenti + nonCoerenti + stale + nonRianalizzabili));
+            "quadraturaConteggi", conteggiQuadraturaCoerenti,
+            "coerente", conteggiQuadraturaCoerenti));
         result.put("nota", "Revisione isolata: i dati non sono registrazioni IVA e non alimentano registri o liquidazioni persistenti.");
         return result;
     }
@@ -132,6 +144,14 @@ public class RevisioneIvaService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
         if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Documento archiviato: riattivarlo con ripristino controllato prima di revisionare IVA.");
+        }
+        if (request != null && "VENDITA".equalsIgnoreCase(request.direzione())
+                && (documento.getAnagrafica() == null
+                    || !Set.of(com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE,
+                               com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.ENTRAMBI)
+                        .contains(documento.getAnagrafica().getRuolo()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Vendita senza controparte cliente valida: collegare un'anagrafica con ruolo CLIENTE o ENTRAMBI prima della revisione IVA.");
         }
         verificaPeriodoAperto(documento.getDataDocumento());
         ObjectNode root = snapshot(documento.getDatiEstratti());
@@ -440,6 +460,11 @@ public class RevisioneIvaService {
             selected.add(d);
             if (d.getDataDocumento().isBefore(request.dal()) || d.getDataDocumento().isAfter(request.al())) {
                 esclusi.add(Map.of("documentoId", id, "motivi", List.of("FUORI_PERIODO")));
+                continue;
+            }
+            boolean snapshotAssente = d.getDatiEstratti() == null || d.getDatiEstratti().isBlank();
+            if (snapshotAssente) {
+                esclusi.add(Map.of("documentoId", id, "motivi", List.of("SNAPSHOT_ASSENTE_NON_RIANALIZZABILE")));
                 continue;
             }
             ObjectNode root = snapshot(d.getDatiEstratti());
@@ -1611,8 +1636,16 @@ public class RevisioneIvaService {
         };
     }
 
+    private boolean documentoFiscale(DocumentoAmministrativo.Tipo tipo) {
+        return tipo == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+            || tipo == DocumentoAmministrativo.Tipo.FATTURA_VENDITA
+            || tipo == DocumentoAmministrativo.Tipo.NOTA_CREDITO
+            || tipo == DocumentoAmministrativo.Tipo.NOTA_DEBITO;
+    }
+
     private Map<String, Object> anteprimaDocumento(DocumentoAmministrativo d) {
-        ObjectNode root = snapshot(d.getDatiEstratti());
+        boolean snapshotAssente = d.getDatiEstratti() == null || d.getDatiEstratti().isBlank();
+        ObjectNode root = snapshotAssente ? mapper.createObjectNode() : snapshot(d.getDatiEstratti());
         JsonNode riepiloghi = righeIvaDocumento(root);
         JsonNode revision = root.path("revisioneIva");
         List<Map<String, Object>> rows = new ArrayList<>();
@@ -1648,7 +1681,7 @@ public class RevisioneIvaService {
         JsonNode fields = root.path("campiDocumento");
         int parserVersion = fields.path("versioneParserIva").asInt(0);
         int snapshotVersion = root.path("rianalisiSnapshotVersione").asInt(0);
-        boolean snapshotStale = parserVersion < 3;
+        boolean snapshotStale = !snapshotAssente && parserVersion < 3;
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
         result.put("versioneParserSnapshot", parserVersion);
         result.put("versioneParserCorrente", 3);
@@ -1658,8 +1691,11 @@ public class RevisioneIvaService {
         int detailCount = fields.path("datiBeniServiziCompleti").path("DettaglioLinee").size();
         int summaryCount = riepiloghi.isArray() ? riepiloghi.size() : 0;
         JsonNode q = fields.path("quadraturaIva");
-        String qState = parserVersion < 3 ? "STALE" :
-            (summaryCount == 0 ? "NON_RIANALIZZABILE" : q.path("coerente").asBoolean(false) ? "COERENTE" : "NON_COHERENTE");
+        String statoRianalisi = q.path("statoRianalisi").asText("");
+        String qState = snapshotAssente || summaryCount == 0 || !q.has("coerente")
+            || "NON_RIANALIZZABILE".equals(statoRianalisi) ? "NON_RIANALIZZABILE"
+            : parserVersion < 3 ? "STALE"
+            : q.path("coerente").asBoolean(false) ? "COERENTE" : "NON_COHERENTE";
         result.put("statoQuadratura", qState);
         result.put("conteggioRigheDettaglio", detailCount);
         result.put("differenzaConteggioDettaglioRiepilogo", detailCount - summaryCount);

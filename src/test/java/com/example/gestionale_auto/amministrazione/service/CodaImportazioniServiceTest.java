@@ -150,7 +150,10 @@ class CodaImportazioniServiceTest {
              "cedentePrestatore":{},"cessionarioCommittente":{},"righe":[],"riepiloghiIva":[],
              "pagamenti":[],"veicolo":{},"avvisi":[]}
             """);
-        when(repository.findTop100ByOrderByCreatoIlDesc()).thenReturn(List.of(elemento));
+        when(repository.findTop100ByStatoInOrderByCreatoIlDesc(List.of(
+            ImportazioneDocumentale.Stato.DA_REVISIONARE,
+            ImportazioneDocumentale.Stato.ERRORE
+        ))).thenReturn(List.of(elemento));
         CodaImportazioniService service = new CodaImportazioniService(
             mock(ImportazioneDocumentoService.class), mock(ImportazioneZipService.class),
             mock(ImportazioneAutomaticaService.class), repository, mock(DocumentoAmministrativoRepository.class),
@@ -250,5 +253,24 @@ class CodaImportazioniServiceTest {
 
         assertThrows(ResponseStatusException.class, () -> service.ignora(11L));
         verify(repository, never()).save(any());
+    }
+
+    @Test
+    void codaEscludeImportazioniGiaRegistrateEArchiviate() {
+        ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
+        when(repository.findTop100ByStatoInOrderByCreatoIlDesc(List.of(
+            ImportazioneDocumentale.Stato.DA_REVISIONARE,
+            ImportazioneDocumentale.Stato.ERRORE
+        ))).thenReturn(List.of());
+        CodaImportazioniService service = new CodaImportazioniService(
+            mock(ImportazioneDocumentoService.class), mock(ImportazioneZipService.class),
+            mock(ImportazioneAutomaticaService.class), repository,
+            mock(DocumentoAmministrativoRepository.class), mock(StorageDocumentiService.class), new ObjectMapper()
+        );
+        assertTrue(service.coda().isEmpty());
+        verify(repository).findTop100ByStatoInOrderByCreatoIlDesc(List.of(
+            ImportazioneDocumentale.Stato.DA_REVISIONARE,
+            ImportazioneDocumentale.Stato.ERRORE
+        ));
     }
 }

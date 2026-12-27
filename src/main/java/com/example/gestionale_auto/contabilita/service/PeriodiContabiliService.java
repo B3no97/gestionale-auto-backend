@@ -1,6 +1,11 @@
 package com.example.gestionale_auto.contabilita.service;
 
 import com.example.gestionale_auto.contabilita.dto.*;
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
+import com.example.gestionale_auto.iva.model.RegistrazioneIva;
+import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
+import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
 import com.example.gestionale_auto.contabilita.model.*;
 import com.example.gestionale_auto.contabilita.repository.*;
 import com.example.gestionale_auto.exception.NotFoundException;
@@ -26,6 +31,8 @@ public class PeriodiContabiliService {
     private final PrimaNotaRepository primaNota;
     private final RigaPrimaNotaRepository righe;
     private final ContoContabileRepository conti;
+    private final DocumentoAmministrativoRepository documenti;
+    private final RegistrazioneIvaRepository registrazioniIva;
 
     @Transactional(readOnly = true)
     public List<PeriodoContabileResponse> periodi() {
@@ -64,6 +71,62 @@ public class PeriodiContabiliService {
         if (bozze > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Non è possibile chiudere il periodo: sono presenti " + bozze + " bozze di prima nota da completare o annullare.");
+        }
+        long contabilizzate = primaNota.countByDataRegistrazioneBetweenAndStato(
+            periodo.getDataInizio(), periodo.getDataFine(), StatoPrimaNota.CONTABILIZZATA);
+        if (contabilizzate == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Chiusura bloccata: nessuna scrittura contabilizzata nel periodo. La chiusura non può essere usata per certificare un periodo vuoto.");
+        }
+        List<DocumentoAmministrativo> documentiPeriodo = documenti.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(
+            periodo.getDataInizio(), periodo.getDataFine(), DocumentoAmministrativo.Stato.ARCHIVIATO);
+        List<String> blocchiDocumenti = new java.util.ArrayList<>();
+        for (DocumentoAmministrativo documento : documentiPeriodo) {
+            boolean documentoFiscale = switch (documento.getTipo()) {
+                case FATTURA_ACQUISTO, FATTURA_VENDITA, NOTA_CREDITO, NOTA_DEBITO -> true;
+                default -> false;
+            };
+            if (!documentoFiscale) continue;
+            RegistrazioneIva registrazione = registrazioniIva.findByDocumentoId(documento.getId()).orElse(null);
+            if (registrazione == null || !java.util.Set.of(StatoRegistrazioneIva.VALIDATA, StatoRegistrazioneIva.CONTABILIZZATA)
+                    .contains(registrazione.getStato())) {
+                blocchiDocumenti.add("Documento #" + documento.getId() + ": registrazione IVA assente o non validata.");
+                continue;
+            }
+            List<com.example.gestionale_auto.contabilita.model.PrimaNota> scrittureDocumento =
+                primaNota.findAllByDocumentoId(documento.getId());
+            boolean primaNotaContabilizzata = scrittureDocumento.stream()
+                .anyMatch(n -> n.getStato() == StatoPrimaNota.CONTABILIZZATA);
+            if (!primaNotaContabilizzata)
+                blocchiDocumenti.add("Documento #" + documento.getId() + ": prima nota non contabilizzata.");
+            if (documento.getAnagrafica() == null
+                    || (documento.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA
+                        && !java.util.Set.of(com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE,
+                            com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.ENTRAMBI)
+                            .contains(documento.getAnagrafica().getRuolo()))) {
+                blocchiDocumenti.add("Documento #" + documento.getId() + ": controparte cliente assente o con ruolo non compatibile.");
+            } else {
+                boolean partitaControparte = scrittureDocumento.stream()
+                    .filter(n -> n.getStato() == StatoPrimaNota.CONTABILIZZATA)
+                    .flatMap(n -> n.getRighe().stream())
+                    .anyMatch(r -> r.getAnagrafica() != null
+                        && documento.getAnagrafica().getId().equals(r.getAnagrafica().getId())
+                        && r.getConto() != null
+                        && ((documento.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA
+                                && r.getConto().getTipoPartitario() == com.example.gestionale_auto.contabilita.model.TipoPartitarioConto.CLIENTE)
+                            || (documento.getTipo() == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+                                && r.getConto().getTipoPartitario() == com.example.gestionale_auto.contabilita.model.TipoPartitarioConto.FORNITORE)
+                            || (documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_VENDITA
+                                && documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO
+                                && r.getConto().getTipoPartitario() != com.example.gestionale_auto.contabilita.model.TipoPartitarioConto.NESSUNO)));
+                if (!partitaControparte)
+                    blocchiDocumenti.add("Documento #" + documento.getId() + ": partita cliente/fornitore non raccordata alla prima nota.");
+            }
+        }
+        if (!blocchiDocumenti.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Chiusura bloccata: la catena documento → IVA → contabilità non è completa. "
+                    + String.join(" ", blocchiDocumenti.subList(0, Math.min(10, blocchiDocumenti.size()))));
         }
         periodo.setStato(StatoPeriodoContabile.CHIUSO);
         periodo.setChiusoIl(java.time.Instant.now());

@@ -70,6 +70,10 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativo d = new DocumentoAmministrativo();
         d.setId(41L);
         d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_VENDITA);
+        var cliente = new com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa();
+        cliente.setId(8L); cliente.setDenominazione("Cliente sintetico");
+        cliente.setRuolo(com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE);
+        d.setAnagrafica(cliente);
         d.setDataDocumento(LocalDate.of(2026, 10, 15));
         d.setNumeroDocumento("FT-41");
         d.setDatiEstratti(snapshotConQuadratura("""
@@ -99,6 +103,51 @@ class RevisioneIvaServiceTest {
         } catch (Exception e) {
             throw new IllegalArgumentException("Fixture IVA non valida", e);
         }
+    }
+
+    @Test
+    void elencoIncludeDocumentiSenzaSnapshotComeNonRianalizzabiliEConteggiCompleti() {
+        DocumentoAmministrativo d = new DocumentoAmministrativo();
+        d.setId(900L); d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        d.setDataDocumento(DAL); d.setDatiEstratti(null);
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 5), 0));
+        when(documents.findAllByDataDocumentoBetweenAndStatoNotAndDatiEstrattiIsNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), eq(DocumentoAmministrativo.Stato.ARCHIVIATO))).thenReturn(List.of(d));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        Map<String,Object> result = service.elenco(DAL, AL);
+        assertEquals(1, result.get("totaleDocumenti"));
+        assertEquals("COMPLETATA", result.get("statoElaborazione"));
+        assertEquals(true, result.get("conteggiQuadraturaCoerenti"));
+        @SuppressWarnings("unchecked") List<Map<String,Object>> rows = (List<Map<String,Object>>) result.get("documenti");
+        assertEquals("NON_RIANALIZZABILE", rows.get(0).get("statoQuadratura"));
+    }
+
+    @Test
+    void bloccaRevisioneVenditaSenzaControparte() {
+        DocumentoAmministrativo d = document();
+        d.setAnagrafica(null);
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        assertThrows(ResponseStatusException.class, () -> service.conferma(41L, venditaOrdinaria()));
+        verify(documents, never()).save(any());
+    }
+
+    @Test
+    void classificaSnapshotSenzaRiepiloghiComeNonRianalizzabileE_NONComeErroreDiQuadratura() throws Exception {
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA"},"riepiloghiIva":[]}
+            """));
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        when(documents.findById(41L)).thenReturn(Optional.of(d));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        assertEquals("NON_RIANALIZZABILE", service.dettaglio(41L).get("statoQuadratura"));
     }
 
     private RevisioneIvaDocumentoRequest venditaOrdinaria() {

@@ -88,7 +88,10 @@ public class CodaImportazioniService {
 
     @Transactional(readOnly = true)
     public List<ImportazioneCodaView> coda() {
-        return repository.findTop100ByOrderByCreatoIlDesc().stream().map(elemento -> vista(elemento, true, true)).toList();
+        return repository.findTop100ByStatoInOrderByCreatoIlDesc(List.of(
+            ImportazioneDocumentale.Stato.DA_REVISIONARE,
+            ImportazioneDocumentale.Stato.ERRORE
+        )).stream().map(elemento -> vista(elemento, true, true)).toList();
     }
 
     @Transactional
