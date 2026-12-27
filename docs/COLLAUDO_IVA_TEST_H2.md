@@ -6,7 +6,7 @@ Questa suite è un collaudo di servizi reali su H2 (`create-drop`) e transazione
 
 Ogni documento ha numero `TEST-` e descrizione di test. Il test verifica i conteggi iniziali a zero e, dopo il rollback, verifica di nuovo a zero documenti, registrazioni, operazioni margine, liquidazioni, F24 ed esempi di apprendimento.
 
-La conferma campione scrive esclusivamente nella tabella già esistente degli esempi di apprendimento H2 e mantiene `applicato=false`. Non attiva regole, non modifica documenti, veicoli o movimenti.
+La conferma campione scrive esclusivamente nella tabella già esistente degli esempi di apprendimento H2 e mantiene `applicato=false`. Non attiva regole, non modifica documenti, veicoli o movimenti. La fixture di collaudo preimposta `liquidazioneAggregataApprovata=true` sui documenti del percorso principale per esercitare i servizi a valle; una regressione separata verifica che senza quel flag la validazione venga bloccata.
 
 ## Percorso coperto
 
@@ -20,6 +20,7 @@ La conferma campione scrive esclusivamente nella tabella già esistente degli es
 8. Crea e conferma la liquidazione IVA T3 TEST con credito iniziale €50: saldo €73,56.
 9. Crea e annulla un movimento F24 TEST con codice 6033, solo dopo liquidazione TEST confermata; nessuna trasmissione o pagamento.
 10. Verifica duplicati, periodo chiuso, annullamento bozza, storno registrazione e operazione, archiviazione soft di documenti TEST non più collegati ad attività attive.
+11. Verifica esplicitamente che una registrazione con righe IVA e senza `liquidazioneAggregataApprovata=true` non possa essere validata.
 
 ## Numeri attesi
 
