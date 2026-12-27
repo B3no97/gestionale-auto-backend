@@ -53,7 +53,7 @@ class RegoleClassificazioneIvaServiceTest {
         RegolaClassificazioneIva draft = new RegolaClassificazioneIva();
         draft.setId(8L); draft.setStato(RegolaClassificazioneIva.Stato.BOZZA);
         when(rules.findById(8L)).thenReturn(Optional.of(draft));
-        assertThrows(ResponseStatusException.class, () -> service.attiva(8L));
+        assertThrows(ResponseStatusException.class, () -> service.attiva(8L, null));
         verify(rules, never()).save(any());
     }
 
@@ -67,8 +67,11 @@ class RegoleClassificazioneIvaServiceTest {
         active.setPriorita(10); active.setValidaDal(java.time.LocalDate.of(2026,6,1));
         active.setValidaAl(java.time.LocalDate.of(2027,5,31)); active.setNatura("N4");
         when(rules.findById(9L)).thenReturn(Optional.of(approved));
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(any(), any()))
+            .thenReturn(List.of());
         when(rules.findAllByStatoOrderByPrioritaAsc(RegolaClassificazioneIva.Stato.ATTIVA)).thenReturn(List.of(active));
-        assertThrows(ResponseStatusException.class, () -> service.attiva(9L));
+        String fingerprint = service.anteprima(9L).get("fingerprint").toString();
+        assertThrows(ResponseStatusException.class, () -> service.attiva(9L, fingerprint));
         verify(rules, never()).save(any());
     }
 }
