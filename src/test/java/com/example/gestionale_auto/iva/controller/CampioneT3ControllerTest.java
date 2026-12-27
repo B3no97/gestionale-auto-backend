@@ -66,17 +66,19 @@ class CampioneT3ControllerTest {
 
     @Test
     void esponeLaRouteDiAnteprimaAggregata() throws Exception {
-        when(service.anteprimaAggregata(List.of(42L, 43L)))
-            .thenReturn(Map.of("documenti", 2, "natura", "STIMA_NON_FISCALE"));
+        List<Long> ids=List.of(42L,43L,44L,45L,46L,47L,48L,49L);
+        LocalDate dal=LocalDate.of(2026,7,1), al=LocalDate.of(2026,9,30);
+        when(service.anteprimaAggregata(ids,dal,al))
+            .thenReturn(Map.of("documentiSelezionati",8,"natura","STIMA_PROPOSTA_NON_CONFERMATA"));
 
         mvc.perform(post("/api/iva/campione-t3/anteprima-aggregata")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"documentoIds\":[42,43]}"))
+                .content("{\"dal\":\"2026-07-01\",\"al\":\"2026-09-30\",\"documentoIds\":[42,43,44,45,46,47,48,49]}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.documenti").value(2))
-            .andExpect(jsonPath("$.natura").value("STIMA_NON_FISCALE"));
+            .andExpect(jsonPath("$.documentiSelezionati").value(8))
+            .andExpect(jsonPath("$.natura").value("STIMA_PROPOSTA_NON_CONFERMATA"));
 
-        verify(service).anteprimaAggregata(List.of(42L, 43L));
+        verify(service).anteprimaAggregata(ids,dal,al);
     }
 
     @Test
