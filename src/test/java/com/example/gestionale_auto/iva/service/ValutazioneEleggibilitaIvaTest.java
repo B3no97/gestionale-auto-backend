@@ -16,7 +16,7 @@ class ValutazioneEleggibilitaIvaTest {
             2, 2, true, "ACQUISTO", "TD01", false, false,
             veicolo, veicolo, provenienza, mancataDetrazione,
             provenienza && mancataDetrazione ? "Fascicolo acquisto #12" : "",
-            false, false, false,
+            false, false, false, true,
             List.of(new ValutazioneEleggibilitaIva.Riga(
                 "N5", n("0"), n("10000"), n("0"), "I",
                 false, false, 0, false, false, null)));
@@ -45,7 +45,7 @@ class ValutazioneEleggibilitaIvaTest {
         var row = new ValutazioneEleggibilitaIva.Riga("N4", n("0"), n("100"), n("0"),
             "I", false, false, 0, false, false, null);
         var input = new ValutazioneEleggibilitaIva.Documento(2, 2, true, "ACQUISTO", "TD01",
-            false, false, true, true, true, true, "Fascicolo #1", false, false, false, List.of(row));
+            false, false, true, true, true, true, "Fascicolo #1", false, false, false, true, List.of(row));
         var result = ValutazioneEleggibilitaIva.valuta(input);
         assertFalse(result.eleggibileMassiva());
         assertTrue(result.eccezioni().contains(ValutazioneEleggibilitaIva.Motivo.REGOLA_ASSENTE));
@@ -57,7 +57,7 @@ class ValutazioneEleggibilitaIvaTest {
         var row = new ValutazioneEleggibilitaIva.Riga("N4", n("0"), n("100"), n("0"),
             "I", false, false, 1, true, true, "ESENTE");
         var input = new ValutazioneEleggibilitaIva.Documento(2, 2, true, "ACQUISTO", "TD01",
-            false, false, false, false, false, false, "", false, false, false, List.of(row));
+            false, false, false, false, false, false, "", false, false, false, true, List.of(row));
         var result = ValutazioneEleggibilitaIva.valuta(input);
         assertTrue(result.eleggibileMassiva());
         assertEquals("ELEGIBILE_REGOLA_APPROVATA", result.stato());
@@ -69,7 +69,7 @@ class ValutazioneEleggibilitaIvaTest {
         var row = new ValutazioneEleggibilitaIva.Riga("22", n("22"), n("100"), n("22"),
             "I", false, false, 2, true, true, "ORDINARIO");
         var input = new ValutazioneEleggibilitaIva.Documento(2, 2, true, "VENDITA", "TD01",
-            false, false, false, false, false, false, "", false, false, false, List.of(row));
+            false, false, false, false, false, false, "", false, false, false, true, List.of(row));
         assertTrue(ValutazioneEleggibilitaIva.valuta(input).eccezioni()
             .contains(ValutazioneEleggibilitaIva.Motivo.REGOLA_CONFLITTO));
     }
@@ -79,7 +79,7 @@ class ValutazioneEleggibilitaIvaTest {
         var row = new ValutazioneEleggibilitaIva.Riga("N6.7", n("0"), n("100"), n("0"),
             "D", true, true, 0, false, false, null);
         var input = new ValutazioneEleggibilitaIva.Documento(1, 2, false, "ACQUISTO", "TD01",
-            true, true, false, false, false, false, "", false, false, false, List.of(row));
+            true, true, false, false, false, false, "", false, false, false, true, List.of(row));
         var result = ValutazioneEleggibilitaIva.valuta(input);
         assertFalse(result.eleggibileMassiva());
         assertTrue(result.eccezioni().containsAll(List.of(
@@ -96,7 +96,7 @@ class ValutazioneEleggibilitaIvaTest {
         var row = new ValutazioneEleggibilitaIva.Riga("N5", n("0"), n("100"), n("0"),
             "I", false, false, 0, false, false, null);
         var input = new ValutazioneEleggibilitaIva.Documento(2, 2, true, "ACQUISTO", "TD01",
-            false, false, true, true, true, true, "Prova", true, true, true, List.of(row));
+            false, false, true, true, true, true, "Prova", true, true, true, true, List.of(row));
         var result = ValutazioneEleggibilitaIva.valuta(input);
         assertFalse(result.eleggibileMassiva());
         assertTrue(result.eccezioni().containsAll(List.of(
