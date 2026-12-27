@@ -780,12 +780,16 @@ public class CampioneT3Service {
             "intestatoA","intestataA","proprietarioAttuale","intestatarioNuovo");
         for(String key:keys)collectNamedValues(root,key,names,sources);
         String text=descrizioniDocumento(d,root);
-        Pattern pattern=Pattern.compile("(?i)\\b(?:INTESTATARIO(?:\\s+(?:DEL\\s+)?VEICOLO)?|PROPRIETARIO(?:\\s+(?:DEL\\s+)?VEICOLO)?|INTESTATO\\s+A|INTESTATA\\s+A|INTESTAZIONE\\s+A|CLIENTE\\s+INTESTATARIO)\\s*[:=\\-]\\s*([^;|\\n,]+?)(?=\\s+[A-Z]{2}\\d{3}[A-Z]{2}\\b|\\s+[A-HJ-NPR-Z0-9]{17}\\b|[;|,\\n]|$)");
+        Pattern pattern=Pattern.compile("(?i)\\b(INTESTATARIO(?:\\s+(?:DEL\\s+)?VEICOLO)?|PROPRIETARIO(?:\\s+(?:DEL\\s+)?VEICOLO)?|INTESTATO\\s+A|INTESTATA\\s+A|INTESTAZIONE\\s+A|CLIENTE\\s+INTESTATARIO)\\s*[:=\\-]\\s*([^;|\\n,]+?)(?=\\s+[A-Z]{2}\\d{3}[A-Z]{2}\\b|\\s+[A-HJ-NPR-Z0-9]{17}\\b|[;|,\\n]|$)");
         java.util.regex.Matcher matcher=pattern.matcher(text);
+        LinkedHashMap<String,String> descrizioniPerEtichetta=new LinkedHashMap<>();
         while(matcher.find()) {
-            String name=pulisciIntestatario(matcher.group(1));
-            if(!name.isBlank()){names.putIfAbsent(normalizza(name),name);sources.add("DESCRIZIONE_ETICHETTATA");}
+            String label=normalizza(matcher.group(1));
+            String name=pulisciIntestatario(matcher.group(2));
+            if(!name.isBlank())descrizioniPerEtichetta.putIfAbsent(label,name);
         }
+        if(!descrizioniPerEtichetta.isEmpty())sources.add("DESCRIZIONE_ETICHETTATA");
+        descrizioniPerEtichetta.values().forEach(name->names.putIfAbsent(normalizza(name),name));
         if(d.getAnagrafica()!=null&&d.getAnagrafica().getRuolo()==com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE) {
             String name=d.getAnagrafica().getDenominazione();
             name=pulisciIntestatario(name);
