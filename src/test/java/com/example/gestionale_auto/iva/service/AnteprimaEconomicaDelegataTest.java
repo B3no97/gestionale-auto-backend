@@ -80,7 +80,7 @@ class AnteprimaEconomicaDelegataTest {
         assertEquals(b("2914.80"),byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria"))
                 && Objects.toString(g.get("sottogruppo"),"").contains("NATURA_N1"))
-            .map(g -> (BigDecimal)g.get("totaleDocumenti")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
+            .map(g -> (BigDecimal)g.get("totaleRiepiloghi")).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add));
         assertEquals(b("10.40"),byCategory.values().stream()
             .filter(g -> "PRATICHE_TRASFERIMENTO".equals(g.get("categoria"))
                 && Objects.toString(g.get("sottogruppo"),"").contains("NATURA_N4"))
