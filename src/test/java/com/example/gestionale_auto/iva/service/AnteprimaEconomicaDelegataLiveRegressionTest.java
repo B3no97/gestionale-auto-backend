@@ -93,10 +93,7 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertMoney("43426.93", primaryTotals.stream().map(x -> (BigDecimal) x.get("imponibileXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
         assertMoney("1327.41", primaryTotals.stream().map(x -> (BigDecimal) x.get("impostaXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
         assertMoney("44754.34", primaryTotals.stream().map(x -> (BigDecimal) x.get("totaleLordoXml")).reduce(BigDecimal.ZERO, BigDecimal::add));
-        assertPrimary(primaryTotals, "PUBBLICITA_SUBITO", 3, "461.42", "96.54", "557.96");
-        assertPrimary(primaryTotals, "STAMPANTE", 1, "355.48", "75.72", "431.20");
-        assertPrimary(primaryTotals, "COMMERCIALISTA", 1, "1103.30", "240.24", "1343.54");
-        assertPrimary(primaryTotals, "LAVAGGI_CARD", 6, "232.60", "48.69", "281.29");
+        assertPrimary(primaryTotals, "ALTRI_SERVIZI_GENERALI", 12, "2192.44", "465.15", "2657.59");
         assertEquals(66, ((Number) totals.get("riepiloghiIva")).intValue());
         assertEquals(66, ((Number) totals.get("righeEconomiche")).intValue());
         assertEquals(0L, totals.get("documentiConCategorieMultiple"));
@@ -113,11 +110,7 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertEquals(9, docsByCategory.get("RICAMBI_RIPARAZIONI"));
         assertEquals(14, docsByCategory.get("PRATICHE_TRASFERIMENTO"));
         assertEquals(5, docsByCategory.get("CARBURANTE"));
-        assertEquals(3, docsByCategory.get("PUBBLICITA_SUBITO"));
-        assertEquals(1, docsByCategory.get("STAMPANTE"));
-        assertEquals(1, docsByCategory.get("COMMERCIALISTA"));
-        assertEquals(6, docsByCategory.get("LAVAGGI_CARD"));
-        assertEquals(1, docsByCategory.get("PASTO"));
+        assertEquals(12, docsByCategory.get("ALTRI_SERVIZI_GENERALI"));
 
         assertCategory(groups, "RICAMBI_RIPARAZIONI", "2841.44", "625.12", "3466.56");
         assertCategory(groups, "PRATICHE_TRASFERIMENTO", "3490.62", "124.39", "3615.01");
