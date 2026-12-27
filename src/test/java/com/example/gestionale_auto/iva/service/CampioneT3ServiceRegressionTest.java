@@ -143,7 +143,7 @@ class CampioneT3ServiceRegressionTest {
     @Test
     void praticaAcquistoSenzaEvidenzaEsplicitaDelMargineNonVieneClassificataOrdinaria() {
         DocumentoAmministrativo pratica=doc(31,
-            "{\\"riepiloghiIva\\":[{\\"aliquotaIva\\":\\"22\\",\\"imponibile\\":\\"20.73\\",\\"imposta\\":\\"4.56\\"}]}",
+            "{\"riepiloghiIva\":[{\"aliquotaIva\":\"22\",\"imponibile\":\"20.73\",\"imposta\":\"4.56\"}]}",
             new BigDecimal("4.56"),new BigDecimal("25.29"));
         pratica.setDescrizione("Pratica acquisto");
         List<DocumentoAmministrativo> candidates=new java.util.ArrayList<>();
