@@ -35,7 +35,8 @@ public class ScadenziarioDocumentaleService {
     public List<ScadenzaDocumentaleResponse> elenco() {
         Map<Long, PrimaNota> scritturePerDocumento = new HashMap<>();
         for (PrimaNota primaNota : primeNote.findAllByOrderByDataRegistrazioneDescIdDesc()) {
-            if (primaNota.getDocumento() == null || primaNota.getStato() == StatoPrimaNota.ANNULLATA) continue;
+            if (primaNota.getDocumento() == null
+                    || (primaNota.getStato() != StatoPrimaNota.CONTABILIZZATA && primaNota.getStato() != StatoPrimaNota.STORNATA)) continue;
             scritturePerDocumento.putIfAbsent(primaNota.getDocumento().getId(), primaNota);
         }
 
