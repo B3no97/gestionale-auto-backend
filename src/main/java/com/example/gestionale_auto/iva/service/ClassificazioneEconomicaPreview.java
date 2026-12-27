@@ -43,12 +43,22 @@ public final class ClassificazioneEconomicaPreview {
             "TENUTA CONTABILITA", "ELABORAZIONE CONTABILITA", "ELABORAZIONE DATI CONTABILI",
             "CASSA PREVIDENZIALE", "CONTRIBUTO CASSA", "SERVIZI CONTABILI",
             "ADEMPIMENTI FISCALI", "DICHIARAZIONE IVA", "DICHIARAZIONE REDDITI",
-            "COMPENSO CONTABILE", "ONORARIO COMMERCIALISTA")),\n        // Indicatori fiscali/contabili forti: prevalgono su ogni riferimento generico a pratica.\n        new PatternCategoria("COMMERCIALISTA", 150, List.of(\n            "ELABORAZIONI CONTABILI", "ELABORAZIONE CONTABILE", "MODELLO UNICO",\n            "MODELLO 770", "MODELLO770", "IRAP", "ISA", "BILANCIO",\n            "SPESE ART 15", "SPESE ART. 15", "DICHIARAZIONE REDDITI",\n            "ADEMPIMENTI FISCALI", "CASSA PREVIDENZIALE", "TENUTA CONTABILITA")),
+            "COMPENSO CONTABILE", "ONORARIO COMMERCIALISTA")),
+        // Indicatori fiscali/contabili forti: prevalgono su ogni riferimento generico a pratica.
+        new PatternCategoria("COMMERCIALISTA", 150, List.of(
+            "ELABORAZIONI CONTABILI", "ELABORAZIONE CONTABILE", "MODELLO UNICO",
+            "MODELLO 770", "MODELLO770", "IRAP", "ISA", "BILANCIO",
+            "SPESE ART 15", "SPESE ART. 15", "DICHIARAZIONE REDDITI",
+            "ADEMPIMENTI FISCALI", "CASSA PREVIDENZIALE", "TENUTA CONTABILITA")),
         new PatternCategoria("STAMPANTE", 100, List.of(
             "STAMPANTE", "STAMPANTE LASER", "STAMPANTE MULTIFUNZIONE", "TONER", "CARTUCCIA",
             "CARTUCCE", "FUSORE STAMPANTE", "TAMBURO STAMPANTE", "CARTA PER STAMPANTE",
             "MATERIALE DI STAMPA", "CONSUMABILI STAMPANTE", "APPARECCHIATURA DI STAMPA",
-            "DISPOSITIVO MULTIFUNZIONE", "MULTIFUNZIONE")),\n        // Indicatori tecnici specifici del dispositivo, anche senza il sostantivo stampante.\n        new PatternCategoria("STAMPANTE", 150, List.of(\n            "EPSON", "EPSO", "INKJET", "MF INKJET", "ADF WIFI", "ADF WI FI",\n            "SCANNER ADF", "MFP", "ECOTANK", "WORKFORCE")),
+            "DISPOSITIVO MULTIFUNZIONE", "MULTIFUNZIONE")),
+        // Indicatori tecnici specifici del dispositivo, anche senza il sostantivo stampante.
+        new PatternCategoria("STAMPANTE", 150, List.of(
+            "EPSON", "EPSO", "INKJET", "MF INKJET", "ADF WIFI", "ADF WI FI",
+            "SCANNER ADF", "MFP", "ECOTANK", "WORKFORCE")),
         new PatternCategoria("LAVAGGI_CARD", 100, List.of(
             "AUTOLAVAGGIO", "LAVAGGIO AUTO", "LAVAGGI", "CARD LAVAGGIO", "VOUCHER LAVAGGIO",
             "RICARICA CARD LAVAGGIO", "CAR WASH", "WASH CARD", "PULIZIA VEICOLI",
