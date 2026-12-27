@@ -123,7 +123,7 @@ class ArchiviazioneDocumentiH2IntegrationTest {
   q.setStato(ImportazioneDocumentale.Stato.REGISTRATA);
   importazioni.saveAndFlush(q);
   var duplicatoAttivo = codaService.acquisisciZip(archivio);
-  assertEquals(queueId, duplicatoAttivo.get(0).id());
+  assertEquals(secondaAcquisizione.get(0).id(), duplicatoAttivo.get(0).id());
   assertEquals(2, importazioni.findAllBySha256(xmlHash).size());
  }
 
