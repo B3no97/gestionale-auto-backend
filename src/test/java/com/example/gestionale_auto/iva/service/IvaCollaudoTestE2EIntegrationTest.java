@@ -70,12 +70,18 @@ class IvaCollaudoTestE2EIntegrationTest {
     @BeforeEach
     void inizializzaServiziEVerificaDatabasePulito() {
         assertEquals(0, documenti.count(), "H2 deve iniziare senza documenti preesistenti");
+        assertEquals(0, autoRepository.count());
+        assertEquals(0, regimiVeicoli.count());
+        assertEquals(0, configurazioni.count());
         assertEquals(0, registrazioni.count());
+        assertEquals(0, eventiRegistrazione.count());
         assertEquals(0, operazioniMargine.count());
+        assertEquals(0, eventiMargine.count());
         assertEquals(0, liquidazioniMargine.count());
         assertEquals(0, liquidazioniPeriodiche.count());
         assertEquals(0, movimentiF24.count());
         assertEquals(0, esempi.count());
+        assertEquals(0, primeNote.count());
 
         mapper = new ObjectMapper().findAndRegisterModules();
         protocolli = new ProtocolloIvaService(configurazioni, registrazioni, operazioniMargine);
@@ -305,12 +311,18 @@ class IvaCollaudoTestE2EIntegrationTest {
         assertEquals(12, documenti.count(), "Seeding H2: solo 12 documenti sintetici TEST-");
         assertTrue(documenti.findAll().stream().allMatch(d -> d.getNumeroDocumento() != null
             && d.getNumeroDocumento().startsWith("TEST-")), "Nessun documento reale può entrare nella fixture");
+        assertEquals(1, autoRepository.count());
+        assertEquals(1, regimiVeicoli.count());
+        assertEquals(1, configurazioni.count());
         assertEquals(9, registrazioni.count());
+        assertTrue(eventiRegistrazione.count() > 0);
         assertEquals(4, operazioniMargine.count());
+        assertTrue(eventiMargine.count() > 0);
         assertEquals(1, liquidazioniPeriodiche.count());
         assertEquals(1, liquidazioniMargine.count());
         assertEquals(1, esempi.count());
         assertEquals(1, movimentiF24.count());
+        assertEquals(0, primeNote.count(), "Il collaudo IVA TEST non deve generare prima nota contabile");
     }
 
     private DocumentoAmministrativo documento(DocumentoAmministrativo.Tipo tipo, String numero,
@@ -367,11 +379,17 @@ class IvaCollaudoTestE2EIntegrationTest {
     @AfterTransaction
     void verificaRollbackCompletoNessunDatoResiduo() {
         assertEquals(0, documenti.count(), "Rollback H2: nessun documento TEST residuo");
+        assertEquals(0, autoRepository.count(), "Rollback H2: nessun veicolo TEST residuo");
+        assertEquals(0, regimiVeicoli.count(), "Rollback H2: nessun regime veicolo TEST residuo");
+        assertEquals(0, configurazioni.count(), "Rollback H2: nessuna configurazione TEST residua");
         assertEquals(0, registrazioni.count(), "Rollback H2: nessuna registrazione residua");
+        assertEquals(0, eventiRegistrazione.count(), "Rollback H2: nessun evento registrazione residuo");
         assertEquals(0, operazioniMargine.count(), "Rollback H2: nessuna operazione margine residua");
+        assertEquals(0, eventiMargine.count(), "Rollback H2: nessun evento margine residuo");
         assertEquals(0, liquidazioniMargine.count(), "Rollback H2: nessuna chiusura margine residua");
         assertEquals(0, liquidazioniPeriodiche.count(), "Rollback H2: nessuna liquidazione IVA residua");
         assertEquals(0, movimentiF24.count(), "Rollback H2: nessun F24 TEST residuo");
         assertEquals(0, esempi.count(), "Rollback H2: nessun esempio di apprendimento residuo");
+        assertEquals(0, primeNote.count(), "Rollback H2: nessuna prima nota residua");
     }
 }
