@@ -77,6 +77,21 @@ class AnteprimaEconomicaDelegataLiveRegressionTest {
         assertEquals(Boolean.FALSE, preview.get("validazioneFiscaleEseguita"));
     }
 
+
+    @Test void contaUnaVoltaIlRiepilogoSorgenteEspansoInPiuRigheEconomiche() {
+        AnteprimaEconomicaDelegata.Riga first = new AnteprimaEconomicaDelegata.Riga(
+            91L, "RIPARAZIONI", "Ricambio filtro", "ACQUISTO", null,
+            new BigDecimal("60.00"), new BigDecimal("13.20"), null,
+            false, false, false, false, true, false, false, PIVA_ANONIMA, "91:RIEPILOGO:0");
+        AnteprimaEconomicaDelegata.Riga second = new AnteprimaEconomicaDelegata.Riga(
+            91L, "RIPARAZIONI", "Manodopera officina", "ACQUISTO", null,
+            new BigDecimal("40.00"), new BigDecimal("8.80"), null,
+            false, false, false, false, true, false, false, PIVA_ANONIMA, "91:RIEPILOGO:0");
+        Map<String,Object> totals = (Map<String,Object>) AnteprimaEconomicaDelegata.genera(List.of(first, second)).get("totali");
+        assertEquals(1, ((Number) totals.get("riepiloghiIva")).intValue());
+        assertEquals(2, ((Number) totals.get("righeEconomiche")).intValue());
+    }
+
     @Test void additivoNonAlimentaIlGruppoCarburante() {
         List<AnteprimaEconomicaDelegata.Riga> rows = List.of(
             riga(1L, "MATERIALI_CONSUMO", "Additivo diesel", null, "100.00", "22.00"),

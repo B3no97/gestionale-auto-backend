@@ -179,7 +179,9 @@ public class RevisioneIvaService {
         if ((pivaFornitore == null || pivaFornitore.isBlank()) && "ACQUISTO".equals(direction)
                 && documento.getAnagrafica() != null) pivaFornitore = documento.getAnagrafica().getPartitaIva();
         boolean documentTotalAssigned = false;
-        for (JsonNode summary : riepiloghi) {
+        for (int summaryIndex = 0; summaryIndex < riepiloghi.size(); summaryIndex++) {
+            JsonNode summary = riepiloghi.get(summaryIndex);
+            String summaryKey = documento.getId() + ":RIEPILOGO:" + summaryIndex;
             List<JsonNode> matching = detailLines.stream().filter(line -> stessaChiaveIva(
                 summary.path("aliquotaIva"), summary.path("natura"),
                 line.has("aliquotaIva") ? line.path("aliquotaIva") : line.path("AliquotaIVA"),
@@ -198,7 +200,7 @@ public class RevisioneIvaService {
                     root.path("collegamentoVeicoloStockUnivoco").asBoolean(false),
                     root.path("costoSostenutoDaMc").asBoolean(false),
                     root.path("riaddebitatoComeAnticipazione").asBoolean(false),
-                    root.path("voucherVerificato").asBoolean(false), pivaFornitore));
+                    root.path("voucherVerificato").asBoolean(false), pivaFornitore, summaryKey));
                 documentTotalAssigned = true;
                 continue;
             }
@@ -242,7 +244,7 @@ public class RevisioneIvaService {
                         || summary.path("collegamentoVeicoloStockUnivoco").asBoolean(false),
                     root.path("costoSostenutoDaMc").asBoolean(false),
                     root.path("riaddebitatoComeAnticipazione").asBoolean(false),
-                    root.path("voucherVerificato").asBoolean(false), pivaFornitore));
+                    root.path("voucherVerificato").asBoolean(false), pivaFornitore, summaryKey));
                 documentTotalAssigned = true;
             }
         }
