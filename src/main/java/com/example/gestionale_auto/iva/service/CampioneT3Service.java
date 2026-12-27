@@ -388,6 +388,14 @@ public class CampioneT3Service {
         boolean intestatarioEsplicito=primo(root,"intestatario","intestatarioVeicolo","proprietario","proprietarioVeicolo","denominazioneIntestatario","soggettoIntestatario","clienteIntestatario")!=null;
         boolean anagraficaPresente=d.getAnagrafica()!=null;
         boolean ordinary=regimeVeicoloOrdinarioConfermato(root);
+        String supplier=d.getAnagrafica()==null?Objects.toString(primo(root,"denominazione","Denominazione"),""):Objects.toString(d.getAnagrafica().getDenominazione(),"");
+        StringBuilder descriptions=new StringBuilder(Objects.toString(d.getDescrizione(),""));
+        String snapshotDescription=primo(root,"descrizione","causale","tipoPratica","categoria");
+        if(snapshotDescription!=null)descriptions.append(" ").append(snapshotDescription);
+        for(JsonNode line:lines){String value=valoreDiretto(line,"descrizione","Descrizione");if(value!=null)descriptions.append(" ").append(value);}
+        List<String> nature=raccogliRiepiloghi(root).stream().map(x->Objects.toString(valoreDiretto(x,"natura","Natura"),"")).toList();
+        var economic=ClassificazioneEconomicaPreview.classificaDocumento(supplier,descriptions.toString(),nature);
+        String proposed=contestoEconomico(d,root);
         List<String> reasons=new ArrayList<>();
         if((targa==null||targa.isBlank())&&(vin==null||vin.isBlank()))reasons.add("IDENTIFICATIVO_VEICOLO_ASSENTE");
         if(((targa!=null&&!targa.isBlank())||(vin!=null&&!vin.isBlank()))&&matches.isEmpty())reasons.add("NESSUN_VEICOLO_COINCIDENTE");
@@ -395,13 +403,16 @@ public class CampioneT3Service {
         if(!ordinary)reasons.add("REGIME_NON_CLASSIFICATO_DA_CONFERMARE");
         if(!intestatarioEsplicito&&!anagraficaPresente)reasons.add("INTESTATARIO_NON_DISPONIBILE");
         if("DA_CONFERMARE".equals(role))reasons.add("RUOLO_PRATICA_AMBIGUO");
+        if(economic.conflitto())reasons.add("CATEGORIA_ECONOMICA_IN_CONFLITTO");
         if(lines.isEmpty()&&(d.getDescrizione()==null||d.getDescrizione().isBlank()))reasons.add("DESCRIZIONI_ASSENTI");
         Map<String,Object> out=new LinkedHashMap<>();
         out.put("documentoId",d.getId());
         out.put("veicolo",Map.of("targaPresente",targa!=null&&!targa.isBlank(),"vinPresente",vin!=null&&!vin.isBlank(),"candidati",matches.size(),"univoco",matches.size()==1));
         out.put("regimeVeicolo",Map.of("confermato",ordinary,"stato",ordinary?"ORDINARIO_CONFERMATO":"NON_CLASSIFICATO_DA_CONFERMARE"));
         out.put("intestatario",Map.of("esplicitoPresente",intestatarioEsplicito,"anagraficaCollegata",anagraficaPresente,"ruolo",role));
-        out.put("descrizioni",Map.of("documentoPresente",d.getDescrizione()!=null&&!d.getDescrizione().isBlank(),"righeXml",lines.size()));
+        out.put("categoriaEconomica",economic.categoria());
+        out.put("classificazioneProposta",proposed);
+        out.put("descrizioni",Map.of("documentoPresente",d.getDescrizione()!=null&&!d.getDescrizione().isBlank(),"snapshotPresente",snapshotDescription!=null&&!snapshotDescription.isBlank(),"righeXml",lines.size(),"testoPresente",!descriptions.toString().isBlank()));
         out.put("motivi",reasons);
         out.put("motivoStato",reasons.isEmpty()?"EVIDENZE_MINIME_PRESENTI":String.join("|",reasons));
         return out;
