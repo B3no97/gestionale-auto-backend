@@ -363,7 +363,9 @@ public class ArchiviazioneDocumentiService {
         evento.put("anagraficaId", documento.getAnagrafica() == null ? null : documento.getAnagrafica().getId());
         evento.put("totale", documento.getTotale() == null ? null : documento.getTotale().toPlainString());
         evento.put("valuta", documento.getValuta());
-        evento.put("hashAllegati", hashAllegati(importazioni.findAllByDocumentoId(id)));
+        evento.put("hashXmlImportati", String.join(",", importazioni.findAllByDocumentoId(id).stream()
+            .map(ImportazioneDocumentale::getSha256).filter(Objects::nonNull).distinct().sorted().toList()));
+        evento.put("allegatiConservati", allegati.findAllByDocumentoIdOrderByCaricatoIlDesc(id).size());
 
         ObjectNode archivio = root.putObject("archiviazioneDocumento");
         archivio.put("operazioneId", operazioneId);
@@ -446,12 +448,40 @@ public class ArchiviazioneDocumentiService {
 
         List<Long> queueIds = queue.stream().map(ImportazioneDocumentale::getId).sorted().toList();
         List<String> hashes = queue.stream().map(ImportazioneDocumentale::getSha256).filter(Objects::nonNull).distinct().sorted().toList();
+        List<ArchiviazioneDocumentiPreviewResponse.Collegamento> collegamenti = new ArrayList<>();
+        collegamenti.add(new ArchiviazioneDocumentiPreviewResponse.Collegamento("SNAPSHOT_REVISIONE_IVA",
+            statoRevisione.isBlank() ? "NON_PRESENTE" : statoRevisione, statoRevisione.isBlank() ? 0 : 1,
+            statoRevisione.startsWith("CONFERMATA") ? "Revisione IVA confermata; blocca archiviazione."
+                : "Stato snapshot IVA; la revisione non viene cancellata."));
+        collegamenti.add(new ArchiviazioneDocumentiPreviewResponse.Collegamento("REGISTRAZIONI_IVA",
+            iva.isEmpty() ? "ASSENTE" : iva.stream().map(r -> r.getStato().name()).distinct().sorted().toList().toString(),
+            iva.size(), iva.isEmpty() ? "Nessuna registrazione IVA collegata." : "Registrazioni ed eventi restano conservati."));
+        collegamenti.add(new ArchiviazioneDocumentiPreviewResponse.Collegamento("OPERAZIONI_MARGINE",
+            margineDoc.isEmpty() ? "ASSENTE" : margineDoc.stream().map(r -> r.getStato().name()).distinct().sorted().toList().toString(),
+            margineDoc.size(), margineDoc.isEmpty() ? "Nessuna operazione margine collegata." : "Le operazioni margine non vengono cancellate."));
+        collegamenti.add(new ArchiviazioneDocumentiPreviewResponse.Collegamento("PRIMA_NOTA",
+            note.isEmpty() ? "ASSENTE" : note.stream().map(n -> n.getStato().name()).distinct().sorted().toList().toString(),
+            note.size(), note.isEmpty() ? "Nessuna prima nota collegata." : "Le scritture e gli storni restano conservati."));
+        collegamenti.add(new ArchiviazioneDocumentiPreviewResponse.Collegamento("SCADENZE_PARTITE",
+            documento.getDataScadenza() == null ? "NESSUNA_SCADENZA_DOCUMENTALE" : "SOLO_SCADENZA_DOCUMENTALE",
+            documento.getDataScadenza() == null ? 0 : 1,
+            documento.getDataScadenza() == null ? "Nessuna data scadenza documentale."
+                : "Data " + documento.getDataScadenza() + "; non esistono partite/pagamenti persistenti verificabili, residuo non determinabile."));
+        collegamenti.add(new ArchiviazioneDocumentiPreviewResponse.Collegamento("ALLEGATI_STORAGE",
+            files.isEmpty() ? "ASSENTE" : "CONSERVATO", files.size(),
+            files.isEmpty() ? "Nessun allegato collegato." : "File e riferimenti storage conservati; nessuna cancellazione fisica."));
+        collegamenti.add(new ArchiviazioneDocumentiPreviewResponse.Collegamento("CODA_IMPORTAZIONE",
+            queue.isEmpty() ? "ASSENTE" : queue.stream().map(q -> q.getStato().name()).distinct().sorted().toList().toString(),
+            queue.size(), queue.isEmpty() ? "Provenienza non verificabile." : "Gli elementi collegati vengono archiviati insieme al documento."));
+        collegamenti.add(new ArchiviazioneDocumentiPreviewResponse.Collegamento("AUTOMAZIONE",
+            statoAutomazione.isBlank() ? "NON_PRESENTE" : statoAutomazione, statoAutomazione.isBlank() ? 0 : 1,
+            statoAutomazione.isBlank() ? "Nessun evento automazione nello snapshot." : "Stato automazione conservato nello snapshot."));
         String fingerprint = fingerprint(documento, queue, files, iva, margineDoc, note);
         var elemento = new ArchiviazioneDocumentiPreviewResponse.Elemento(
             documento.getId(), documento.getTipo().name(), documento.getNumeroDocumento(),
             documento.getDataDocumento(), documento.getTotale(), documento.getValuta(),
             documento.getStato().name(), origine, batchRilevato, queueIds, hashes, files.size(),
-            List.copyOf(blocchi), List.copyOf(avvisi), fingerprint);
+            List.copyOf(collegamenti), List.copyOf(blocchi), List.copyOf(avvisi), fingerprint);
         return new Valutazione(elemento);
     }
 
