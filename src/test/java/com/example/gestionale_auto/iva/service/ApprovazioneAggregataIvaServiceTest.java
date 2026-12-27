@@ -72,7 +72,7 @@ class ApprovazioneAggregataIvaServiceTest {
         List<Long> ids = (List<Long>) preview.get("documentoIds");
         Map<String, Object> approval = service.approva(Map.of(
             "dal", dal.toString(), "al", al.toString(), "documentoIds", ids,
-            "snapshotHash", preview.get("snapshotHash"), "ttlMinuti", 60, "motivo", "Verifica campione TEST"));
+            "snapshotHash", preview.get("snapshotHash"), "versioneContratto", "2026-12-27.21", "ttlMinuti", 60, "motivo", "Verifica campione TEST"));
         assertEquals("APPROVATA", approval.get("stato"));
         assertTrue(service.documentoApprovato(first));
         assertTrue(service.documentoApprovato(second));
