@@ -133,7 +133,7 @@ public class AuthController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
             "status", "UP",
             "service", "VECTO backend",
-            "apiVersion", "2026-12-27.19",
+            "apiVersion", "2026-12-27.21",
             "commit", firstEnvironmentValue("RENDER_GIT_COMMIT", "VECTO_BUILD_COMMIT", "GIT_COMMIT"),
             "serviceId", firstEnvironmentValue("RENDER_SERVICE_ID", "VECTO_BUILD_VERSION"),
             "deployId", firstEnvironmentValue("RENDER_DEPLOY_ID", "VECTO_DEPLOY_ID"),
