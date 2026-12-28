@@ -1301,8 +1301,8 @@ class RevisioneIvaServiceTest {
             mock(LiquidazioneMargineGlobaleRepository.class), simulator)
             .anteprimaAggregata(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 9, 30), new BigDecimal("100.00"), new BigDecimal("200.00"));
 
-        assertEquals("2026-12-27.27", result.get("versioneEndpoint"));
-        assertEquals("2026-12-27.27", result.get("versioneContratto"));
+        assertEquals("2026-12-28.28", result.get("versioneEndpoint"));
+        assertEquals("2026-12-28.28", result.get("versioneContratto"));
         assertEquals(50, result.get("documentiAnalizzati"));
         assertEquals(50, result.get("totaleDocumentiUnici"));
         assertEquals(66, result.get("riepiloghiAnalizzati"));
