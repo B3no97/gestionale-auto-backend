@@ -895,7 +895,8 @@ public class CampioneT3Service {
         if(!descrizioniPerEtichetta.isEmpty())sources.add("DESCRIZIONE_ETICHETTATA");
         descrizioniPerEtichetta.values().forEach(name->names.putIfAbsent(normalizza(name),name));
         collectLinkedAnagrafica(root,names,sources);
-        if(d.getAnagrafica()!=null&&Set.of(com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE,com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.ENTRAMBI).contains(d.getAnagrafica().getRuolo())) {
+        if(d.getAnagrafica()!=null&&(d.getAnagrafica().getRuolo()==com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE
+                ||d.getAnagrafica().getRuolo()==com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.ENTRAMBI)) {
             String name=d.getAnagrafica().getDenominazione();
             name=pulisciIntestatario(name);
             if(name!=null&&!name.isBlank()){names.putIfAbsent(normalizza(name),name);sources.add("ANAGRAFICA_CLIENTE");}
