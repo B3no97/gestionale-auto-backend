@@ -182,6 +182,7 @@ class CampioneT3ParserPipelineIntegrationTest {
         Map<String,Object> repair=service.dettaglio(106L);
         Map<String,Object> linkedSale=service.dettaglio(107L);
         assertEquals("PRATICA_VENDITA",sale.get("classificazioneProposta"));
+        assertEquals(1,((List<?>)sale.get("riepiloghiIva")).size(),mapper.writeValueAsString(sale.get("diagnosticaAnteprima")));
         assertEquals("MARGINE_LORDO_PROPOSTO",purchase.get("classificazioneProposta"));
         assertEquals("MARGINE_LORDO_PROPOSTO",repair.get("classificazioneProposta"));
         assertEquals("PRATICA_VENDITA",linkedSale.get("classificazioneProposta"));
