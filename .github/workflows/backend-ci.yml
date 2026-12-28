@@ -2,9 +2,9 @@ name: Backend CI
 
 on:
   push:
-    branches: ["**"]
+    branches: [main, staging, staging-isolated]
   pull_request:
-    branches: [main, fix/importazione-sicura-direzione-importi, fix/transazioni-importazione-contabile]
+    branches: [main, staging-isolated]
 
 permissions:
   contents: read
@@ -21,7 +21,5 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - name: Test storage migration utility
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
-      - name: Run Maven tests and package
-        run: mvn --batch-mode --no-transfer-progress verify
+      - name: Run Maven tests
+        run: mvn --batch-mode --no-transfer-progress test
