@@ -27,18 +27,18 @@ class StagingEnvironmentGuardTest {
         assertThrows(IllegalStateException.class, () -> StagingEnvironmentGuard.validateStaging(e));
     }
     @Test void rejectsProductionDatabaseAndBuckets() {
-        Map<String,String> e=valid(); e.put("DATABASE_URL","jdbc:mysql://gestionale-db.example.net:4000/gestionale_auto");
-        assertThrows(IllegalStateException.class, () -> StagingEnvironmentGuard.validateStaging(e));
-        e=valid(); e.put("SUPABASE_BUCKET","auto-images");
-        Map<String,String> finalE=e;
-        assertThrows(IllegalStateException.class, () -> StagingEnvironmentGuard.validateStaging(finalE));
+        Map<String,String> productionDb=valid();
+        productionDb.put("DATABASE_URL","jdbc:mysql://gestionale-db.example.net:4000/gestionale_auto");
+        assertThrows(IllegalStateException.class, () -> StagingEnvironmentGuard.validateStaging(productionDb));
+        Map<String,String> productionBucket=valid();
+        productionBucket.put("SUPABASE_BUCKET","auto-images");
+        assertThrows(IllegalStateException.class, () -> StagingEnvironmentGuard.validateStaging(productionBucket));
     }
     @Test void rejectsWeakJwtAndWildcardCors() {
-        Map<String,String> e=valid(); e.put("JWT_SECRET","weak");
-        assertThrows(IllegalStateException.class, () -> StagingEnvironmentGuard.validateStaging(e));
-        e=valid(); e.put("CORS_ALLOWED_ORIGINS","*");
-        Map<String,String> finalE=e;
-        assertThrows(IllegalStateException.class, () -> StagingEnvironmentGuard.validateStaging(finalE));
+        Map<String,String> weakJwt=valid(); weakJwt.put("JWT_SECRET","weak");
+        assertThrows(IllegalStateException.class, () -> StagingEnvironmentGuard.validateStaging(weakJwt));
+        Map<String,String> wildcardCors=valid(); wildcardCors.put("CORS_ALLOWED_ORIGINS","*");
+        assertThrows(IllegalStateException.class, () -> StagingEnvironmentGuard.validateStaging(wildcardCors));
     }
     @Test void productionRejectsStagingSeed() {
         assertThrows(IllegalStateException.class, () -> StagingEnvironmentGuard.validateProduction(Map.of("STAGING_SEED_ADMIN_ENABLED","true")));
