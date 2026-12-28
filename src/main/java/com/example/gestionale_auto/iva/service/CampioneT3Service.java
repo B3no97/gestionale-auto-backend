@@ -786,7 +786,17 @@ public class CampioneT3Service {
             if(before<plates.size()+vins.size())sources.add("SNAPSHOT_XML_O_LEGACY");
         } else if(node.isObject()) {
             Iterator<Map.Entry<String,JsonNode>> it=node.fields();
-            while(it.hasNext()){Map.Entry<String,JsonNode> e=it.next();raccogliIdentificativiSnapshot(e.getValue(),plates,vins,sources);}
+            while(it.hasNext()){
+                Map.Entry<String,JsonNode> e=it.next();String key=e.getKey().toLowerCase(Locale.ROOT);
+                if(e.getValue().isValueNode()&&Set.of("targa","numerotarga","vehicleplate","vin","telaio","numerotelaio","chassisnumber").contains(key)) {
+                    String raw=e.getValue().asText();
+                    if(Set.of("targa","numerotarga","vehicleplate").contains(key)) {
+                        String plate=normalizzaTarga(raw);if(!plate.isBlank()&&plate.length()>=5&&plate.length()<=15)plates.add(plate);
+                    } else {String chassis=normalizzaVin(raw);if(chassis.length()==17)vins.add(chassis);}
+                    sources.add("CAMPO_VEICOLO_STRUTTURATO");
+                }
+                raccogliIdentificativiSnapshot(e.getValue(),plates,vins,sources);
+            }
         } else if(node.isArray())node.forEach(v->raccogliIdentificativiSnapshot(v,plates,vins,sources));
     }
     private void estraiIdentificativi(String text,Set<String> plates,Set<String> vins) {
@@ -919,7 +929,7 @@ public class CampioneT3Service {
             while(it.hasNext()) {
                 Map.Entry<String,JsonNode> e=it.next();
                 String key=e.getKey().toLowerCase(Locale.ROOT);
-                if(Set.of("anagrafica","anagraficacollegata","anagraficaassociata","intestatarioanagrafica","anagraficacliente").contains(key)
+                if(Set.of("anagraficacollegata","anagraficaassociata","intestatarioanagrafica","anagraficacliente").contains(key)
                         &&e.getValue().isObject()) {
                     JsonNode linked=e.getValue();
                     String role=normalizza(primo(linked,"ruolo","tipoRuolo"));
