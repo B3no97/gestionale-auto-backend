@@ -58,3 +58,6 @@ The startup guard fails before Spring initializes the datasource if required val
 - Verify frontend banner reports STAGING, backend version, and health UP.
 
 The GitHub Pages runtime API URL is a public non-secret setting in `public/vecto-runtime-config.js`; Muse should set `apiUrl` to the new Render staging API base ending in `/api` once the service exists. Until then it is intentionally empty and the UI reports API NON CONFIGURATA.
+
+
+PR staging validation: this document is maintained with the staging branch workflow so the complete Maven suite runs for staging-targeted pull requests.
