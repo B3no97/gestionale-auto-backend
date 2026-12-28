@@ -88,7 +88,7 @@ public class CampioneT3Service {
         risultato.put("numeroDocumento",d.getNumeroDocumento()); risultato.put("dataDocumento",d.getDataDocumento());
         risultato.put("intestatario",d.getAnagrafica()==null?null:d.getAnagrafica().getDenominazione());
         risultato.put("descrizioneDocumento",d.getDescrizione());
-        risultato.put("righeXml",righe); risultato.put("riepiloghiIva",primaArray(root,"riepiloghiIva","DatiRiepilogo"));
+        risultato.put("righeXml",righe); risultato.put("riepiloghiIva",raccogliRiepiloghi(root));
         risultato.put("suggerimentoVeicolo",Map.of("targaRilevata",Objects.toString(targa,""),
             "vinRilevato",Objects.toString(vin,""),"candidati",candidati.stream().map(this::autoView).toList(),
             "richiedeConfermaManuale",true));
