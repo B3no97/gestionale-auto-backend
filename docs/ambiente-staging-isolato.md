@@ -7,9 +7,9 @@ This branch is deliberately not merged to `main`. No Render service, database, b
 Create a **new Web Service**, separate from production:
 - Repository: `B3no97/gestionale-auto-backend`
 - Branch: `staging` (after this PR is merged into staging)
-- Runtime: Docker if using the repository Dockerfile; otherwise Java
-- Build command (native Java): `./mvnw clean package -DskipTests` (or `mvn clean package -DskipTests` if no wrapper)
-- Start command (native Java): `java -jar target/gestionale_auto-0.0.1-SNAPSHOT.jar`
+- Runtime: Docker (repository `Dockerfile`)
+- Build command: Dockerfile default (`./mvnw package -DskipTests` in the build stage)
+- Start command: Dockerfile `ENTRYPOINT` (`java -jar app.jar`); no custom start command needed
 - Set `SPRING_PROFILES_ACTIVE=staging`
 - Health check path: `/api/auth/health`
 - Keep auto-deploy enabled only for the new staging service.
