@@ -21,7 +21,7 @@ class ApprovazioneAggregataIvaControllerTest {
         MockMvc mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders
             .standaloneSetup(new ApprovazioneAggregataIvaController(service)).build();
         when(service.anteprima(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 9, 30)))
-            .thenReturn(Map.of("versioneEndpoint", "2026-12-28.28", "versioneContratto", "2026-12-28.28", "stato", "DA_APPROVARE", "documenti", 2, "snapshotHash", "sha256-test"));
+            .thenReturn(Map.of("versioneEndpoint", "2026-12-28.29", "versioneContratto", "2026-12-28.29", "stato", "DA_APPROVARE", "documenti", 2, "snapshotHash", "sha256-test"));
         when(service.approva(any())).thenReturn(Map.of("id", "approval-test", "stato", "APPROVATA"));
         when(service.revoca(anyString(), anyString())).thenReturn(Map.of("id", "approval-test", "stato", "REVOCATA"));
 
@@ -33,7 +33,7 @@ class ApprovazioneAggregataIvaControllerTest {
 
         mvc.perform(post("/api/iva/revisione/anteprima-aggregata/approvazione")
                 .contentType("application/json")
-                .content("{\"dal\":\"2026-07-01\",\"al\":\"2026-09-30\",\"documentoIds\":[1,2],\"snapshotHash\":\"sha256-test\",\"versioneContratto\":\"2026-12-28.28\",\"ttlMinuti\":60,\"motivo\":\"TEST\"}"))
+                .content("{\"dal\":\"2026-07-01\",\"al\":\"2026-09-30\",\"documentoIds\":[1,2],\"snapshotHash\":\"sha256-test\",\"versioneContratto\":\"2026-12-28.29\",\"ttlMinuti\":60,\"motivo\":\"TEST\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.stato").value("APPROVATA"));
 

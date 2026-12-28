@@ -16,8 +16,8 @@ class AuthControllerVersionTest {
         mvc.perform(get("/api/auth/version"))
             .andExpect(status().isOk())
             .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
-            .andExpect(jsonPath("$.apiVersion").value("2026-12-28.28"))
-            .andExpect(jsonPath("$.buildVersion").value("2026-12-28.28"))
+            .andExpect(jsonPath("$.apiVersion").value("2026-12-28.29"))
+            .andExpect(jsonPath("$.buildVersion").value("2026-12-28.29"))
             .andExpect(jsonPath("$.status").value("UP"))
             .andExpect(jsonPath("$.commit").exists());
     }
