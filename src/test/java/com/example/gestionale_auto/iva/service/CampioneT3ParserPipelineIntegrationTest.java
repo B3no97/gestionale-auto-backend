@@ -261,7 +261,7 @@ class CampioneT3ParserPipelineIntegrationTest {
         Auto second=new Auto();second.setId(901L);second.setMarca("TEST");second.setModello("ALTRO");second.setNumeroTelaio("WVWZZZ1JZXW000001");second.setStato(Auto.StatoAuto.Disponibile);
         com.fasterxml.jackson.databind.node.ObjectNode absentRoot=(com.fasterxml.jackson.databind.node.ObjectNode)mapper.readTree(absent.getDatiEstratti());
         ((com.fasterxml.jackson.databind.node.ObjectNode)absentRoot.path("veicolo")).put("targa","BB123CC");
-        absent.setDatiEstratti(mapper.writeValueAsString(absentRoot));
+        absent.setDatiEstratti(mapper.writeValueAsString(absentRoot).replace("AA123BB","BB123CC"));
         AutoRepository autos=mock(AutoRepository.class);
         when(autos.findByTargaIgnoreCase("AA123BB")).thenReturn(Optional.of(stock()));
         when(autos.findByTargaIgnoreCase("BB123CC")).thenReturn(Optional.empty());
