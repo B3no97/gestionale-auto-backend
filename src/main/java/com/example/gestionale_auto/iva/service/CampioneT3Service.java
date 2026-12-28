@@ -471,10 +471,13 @@ public class CampioneT3Service {
         out.put("categoriaEconomica",economic.categoria());
         out.put("classificazioneProposta",classificazionePubblica(context));
         out.put("statoProposta",statoProposta(context));
+        boolean xmlFallback=!root.path("xmlCompleto").isMissingNode()||!root.path("campiDocumento").path("xmlCompleto").isMissingNode();
+        String fallback=xmlFallback&&(!root.has("righe")||!root.has("veicolo"))?"XML_COMPLETO_READ_ONLY"
+            :descriptions.isBlank()?"RIANALISI_NECESSARIA":"SNAPSHOT_STRUTTURATO";
         out.put("descrizioni",Map.of("documentoPresente",d.getDescrizione()!=null&&!d.getDescrizione().isBlank(),
             "snapshotPresente",snapshotDescription!=null&&!snapshotDescription.isBlank(),"righeXml",lines.size(),
-            "campiDescrittiviPresenti",descrizioniSnapshotPresenti(root),"xmlCompletoPresente",!root.path("xmlCompleto").isMissingNode(),
-            "testoPresente",!descriptions.isBlank()));
+            "campiDescrittiviPresenti",descrizioniSnapshotPresenti(root),"xmlCompletoPresente",xmlFallback,
+            "testoPresente",!descriptions.isBlank(),"fallbackUsato",fallback));
         out.put("motivi",reasons);
         out.put("motivoStato",reasons.isEmpty()?"EVIDENZE_MINIME_PRESENTI":String.join("|",reasons));
         out.put("condizioni",conditions);
