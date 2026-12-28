@@ -121,6 +121,7 @@ public class AuthController {
     public ResponseEntity<?> health() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
             "status", "UP",
+            "environment", runtimeEnvironment(),
             "service", "VECTO backend",
             "database", "NOT_CHECKED",
             "check", "LIGHTWEIGHT_PROCESS_ONLY",
@@ -133,6 +134,7 @@ public class AuthController {
     public ResponseEntity<?> version() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
             "status", "UP",
+            "environment", runtimeEnvironment(),
             "service", "VECTO backend",
             "apiVersion", VectoBuildInfo.VERSION,
             "buildVersion", VectoBuildInfo.VERSION,
