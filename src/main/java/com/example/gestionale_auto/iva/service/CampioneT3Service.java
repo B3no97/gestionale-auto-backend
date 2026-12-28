@@ -935,7 +935,9 @@ public class CampioneT3Service {
         Pattern vehiclePractice=Pattern.compile("(?i)\\b(?:VEICOLO|VEI\\.?)(?:\\s*[:#-])?\\s*"
             +"([A-Z]{2}[\\s.-]*[0-9]{3}[\\s.-]*[A-Z]{2})\\s*(?:[,;|:/-]\\s*)?"
             +"(?:PRATICA|PR\\.?)(?:\\s*(?:N(?:UMERO)?\\.?|NO\\.?|N°))?\\s*[:=#.-]?\\s*"
-            +"[0-9]{1,8}\\s*[/.-]\\s*[0-9]{2,4}\\s*(?:[,;|:/-]\\s*)?([^;|\\n]+)");
+            +"[0-9]{1,8}\\s*[/.-]\\s*[0-9]{2,4}\\s*(?:[,;|:/-]\\s*)?(.+?)"
+            +"(?=\\s+(?:[A-Z]{2}[\\s.-]*[0-9]{3}[\\s.-]*[A-Z]{2}|[A-HJ-NPR-Z0-9]{17}|"
+            +"PRATICA\\s+(?:TRASFERIMENTO|ACQUISTO)|VEICOLO\\s*[:]|VEI\\.?\\s+)|[;|\\n]|$)");
         java.util.regex.Matcher vehiclePracticeMatcher=vehiclePractice.matcher(text);
         while(vehiclePracticeMatcher.find()) {
             String name=pulisciIntestatario(vehiclePracticeMatcher.group(2));
