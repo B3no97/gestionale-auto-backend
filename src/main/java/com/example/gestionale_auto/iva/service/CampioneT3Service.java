@@ -368,12 +368,11 @@ public class CampioneT3Service {
         boolean identificativo=veicolo.identificativoPresente();
         List<Auto> collegamenti=veicolo.candidati();
         boolean veicoloUnivoco=collegamenti.size()==1;
-        boolean veicoloInStock=veicoloUnivoco&&collegamenti.get(0).getStato()==Auto.StatoAuto.Disponibile;
         boolean ordinario=regimeVeicoloOrdinarioConfermato(root);
         if("PRATICHE_TRASFERIMENTO".equals(categoria)) {
             if("VENDITA".equals(direzione))return "PRATICA_VENDITA";
             if(!"ACQUISTO".equals(direzione)||!intestatarioMCEsplicito(d,root))return "DA_VERIFICARE";
-            if(ordinario||!identificativo||!veicoloUnivoco||!veicoloInStock)return "DA_VERIFICARE";
+            if(ordinario||!identificativo||!veicoloUnivoco)return "DA_VERIFICARE";
             return "PRATICA_ACQUISTO_PROPOSTA";
         }
         if("RICAMBI_RIPARAZIONI".equals(categoria)) {
@@ -442,7 +441,6 @@ public class CampioneT3Service {
         if(target&&!identifier)reasons.add("IDENTIFICATIVO_VEICOLO_ASSENTE");
         if(target&&identifier&&matches.isEmpty())reasons.add("NESSUN_VEICOLO_COINCIDENTE");
         if(target&&matches.size()>1)reasons.add("VEICOLO_NON_UNIVOCO");
-        if(target&&matches.size()==1&&matches.get(0).getStato()!=Auto.StatoAuto.Disponibile)reasons.add("VEICOLO_NON_DISPONIBILE");
         if(target&&ordinary)reasons.add("REGIME_ORDINARIO_CONFERMATO_BLOCCA_MARGINE");
         if("PRATICHE_TRASFERIMENTO".equals(economic.categoria())) {
             if(holder.conflitto())reasons.add("INTESTATARIO_CONFLITTUALE");
@@ -455,7 +453,7 @@ public class CampioneT3Service {
                 &&!reasons.contains("REGIME_ORDINARIO_CONFERMATO_BLOCCA_MARGINE")
                 &&!reasons.contains("INTESTATARIO_NON_DISPONIBILE")&&!reasons.contains("INTESTATARIO_CONFLITTUALE")
                 &&!reasons.contains("IDENTIFICATIVO_VEICOLO_ASSENTE")&&!reasons.contains("NESSUN_VEICOLO_COINCIDENTE")
-                &&!reasons.contains("VEICOLO_NON_UNIVOCO")&&!reasons.contains("VEICOLO_NON_DISPONIBILE"))
+                &&!reasons.contains("VEICOLO_NON_UNIVOCO"))
             reasons.add("DESCRIZIONE_NON_COHERENTE_CON_PROPOSTA");
         boolean proposed=Set.of("PRATICA_ACQUISTO_PROPOSTA","RIPARAZIONE_MARGINE_PROPOSTA").contains(context);
         if(proposed&&!ordinary)conditions.add("REGIME_NON_CLASSIFICATO_DA_CONFERMARE");
@@ -784,7 +782,7 @@ public class CampioneT3Service {
             Iterator<Map.Entry<String,JsonNode>> it=node.fields();
             while(it.hasNext()) {
                 Map.Entry<String,JsonNode> e=it.next();String key=e.getKey().toLowerCase(Locale.ROOT);
-                if(Set.of("descrizione","causale","tipopratica","descrizioneriga","testo","testoocr","ocr","contenutotesto").contains(key)
+                if(Set.of("descrizione","causale","tipopratica","descrizioneriga","testo","testoocr","ocr","contenutotesto","xmlcompleto","xmloriginale","contenutoxml","rawxml").contains(key)
                         &&e.getValue().isValueNode()) {
                     String value=e.getValue().asText();
                     if(!value.isBlank()&&seen.add(value))out.append(' ').append(value);
@@ -863,6 +861,7 @@ public class CampioneT3Service {
         }
         if(!descrizioniPerEtichetta.isEmpty())sources.add("DESCRIZIONE_ETICHETTATA");
         descrizioniPerEtichetta.values().forEach(name->names.putIfAbsent(normalizza(name),name));
+        collectLinkedAnagrafica(root,names,sources);
         if(d.getAnagrafica()!=null&&d.getAnagrafica().getRuolo()==com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE) {
             String name=d.getAnagrafica().getDenominazione();
             name=pulisciIntestatario(name);
@@ -877,6 +876,27 @@ public class CampioneT3Service {
         if(!conflict&&!names.isEmpty())role=corrispondeMcDenominazione(names.values().iterator().next())?"ACQUISTO":"VENDITA";
         return new IntestatarioEvidence(role,names.isEmpty()?"ASSENTE":conflict?"CONFLITTUALE":"RILEVATO",
             new ArrayList<>(sources),conflict);
+    }
+
+    private void collectLinkedAnagrafica(JsonNode node,Map<String,String> names,Set<String> sources) {
+        if(node==null||node.isNull())return;
+        if(node.isObject()) {
+            Iterator<Map.Entry<String,JsonNode>> it=node.fields();
+            while(it.hasNext()) {
+                Map.Entry<String,JsonNode> e=it.next();
+                String key=e.getKey().toLowerCase(Locale.ROOT);
+                if(Set.of("anagrafica","anagraficacollegata","anagraficaassociata","intestatarioanagrafica","anagraficacliente").contains(key)
+                        &&e.getValue().isObject()) {
+                    JsonNode linked=e.getValue();
+                    String role=normalizza(primo(linked,"ruolo","tipoRuolo"));
+                    String name=pulisciIntestatario(primo(linked,"denominazione","ragioneSociale","nome"));
+                    if(!name.isBlank()&&("CLIENTE".equals(role)||"INTESTATARIO".equals(role))) {
+                        names.putIfAbsent(normalizza(name),name);sources.add("ANAGRAFICA_COLLEGATA_SNAPSHOT");
+                    }
+                }
+                collectLinkedAnagrafica(e.getValue(),names,sources);
+            }
+        } else if(node.isArray())node.forEach(v->collectLinkedAnagrafica(v,names,sources));
     }
 
     private String pulisciIntestatario(String value) {
