@@ -2,9 +2,9 @@ name: Backend CI
 
 on:
   push:
-    branches: [main, staging]
+    branches: [main, staging, 'feat/**']
   pull_request:
-    branches: [main]
+    branches: [main, staging]
 
 permissions:
   contents: read
