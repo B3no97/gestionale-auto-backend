@@ -843,7 +843,12 @@ public class CampioneT3Service {
                 String text=matcher.group(2).replaceAll("(?is)<[^>]+>"," ")
                     .replace("&amp;","&").replace("&lt;","<").replace("&gt;",">")
                     .replace("&quot;","\\\"").replace("&apos;","'");
-                if(!text.isBlank())out.append(' ').append(text);
+                if(!text.isBlank()) {
+                    String tag=matcher.group(1);
+                    if(Set.of("Intestatario","Proprietario","IntestatoA","IntestataA").contains(tag))
+                        out.append(' ').append(tag).append(": ").append(text);
+                    else out.append(' ').append(text);
+                }
             }
             return;
         }
