@@ -138,6 +138,107 @@ class CampioneT3ParserPipelineIntegrationTest {
         assertEquals(Boolean.TRUE,vehicleEvidence.get("univoco"));
     }
 
+    private void legacySoloXmlCompleto(DocumentoAmministrativo d,boolean spacedPlate,boolean linkedCustomer) throws Exception {
+        com.fasterxml.jackson.databind.node.ObjectNode original=(com.fasterxml.jackson.databind.node.ObjectNode)mapper.readTree(d.getDatiEstratti());
+        com.fasterxml.jackson.databind.node.ObjectNode legacy=mapper.createObjectNode();
+        legacy.set("xmlCompleto",original.path("campiDocumento").path("xmlCompleto").deepCopy());
+        if(spacedPlate) {
+            String serialized=mapper.writeValueAsString(legacy).replace("AA123BB","AA 123 BB");
+            legacy=(com.fasterxml.jackson.databind.node.ObjectNode)mapper.readTree(serialized);
+        }
+        if(linkedCustomer) {
+            com.fasterxml.jackson.databind.node.ObjectNode linked=mapper.createObjectNode();
+            linked.put("ruolo","CLIENTE");linked.put("denominazione","Cliente Collegato Anonimo");
+            legacy.set("anagraficaCollegata",linked);
+        }
+        d.setDatiEstratti(mapper.writeValueAsString(legacy));
+    }
+
+    @Test
+    void snapshotLegacySoloXmlRecuperaVeicoloIntestatarioEAllineaDettaglioAggregato() throws Exception {
+        List<DocumentoAmministrativo> docs=List.of(
+            parsed(101,"Toner stampante","Fornitore toner","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,"1582.45","348.14","1930.59",null,true),
+            parsed(102,"Pratica trasferimento proprietà - Intestatario: Cliente Test","Agenzia pratiche","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,"37.55","8.26","45.81",null,true),
+            parsed(103,"Carburante gasolio","Distributore carburante","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,"288.55","63.48","352.03",null,true),
+            parsed(104,"Pratica acquisto trasferimento proprietà - Intestatario: M&C AUTO S.N.C.","Agenzia pratiche","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,"20.73","4.56","25.29",null,true),
+            parsed(105,"Acquisto veicolo usato","Venditore veicolo","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,"3600.00","0.00","3600.00","N5.1",true),
+            parsed(106,"Riparazione veicolo e manodopera","Officina","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,"250.00","55.00","55.00",null,false),
+            parsed(107,"Pratica trasferimento proprietà","Agenzia pratiche","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,"0.00","0.00","0.00",null,false),
+            parsed(108,"Spese varie","Fornitore generico","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,"0.00","0.00","0.00",null,false));
+        legacySoloXmlCompleto(docs.get(1),true,false);
+        legacySoloXmlCompleto(docs.get(3),false,false);
+        legacySoloXmlCompleto(docs.get(5),false,false);
+        legacySoloXmlCompleto(docs.get(6),false,true);
+        DocumentoAmministrativoRepository repository=mock(DocumentoAmministrativoRepository.class);
+        when(repository.findAllByDataDocumentoBetweenAndStatoNotOrderByDataDocumentoAscIdAsc(dal,al,DocumentoAmministrativo.Stato.ARCHIVIATO)).thenReturn(docs);
+        for(DocumentoAmministrativo d:docs)when(repository.findById(d.getId())).thenReturn(Optional.of(d));
+        Auto sold=stock();sold.setStato(Auto.StatoAuto.Venduta);
+        AutoRepository autos=mock(AutoRepository.class);
+        when(autos.findByTargaIgnoreCase("AA123BB")).thenReturn(Optional.of(sold));
+        CampioneT3Service service=new CampioneT3Service(repository,autos,mock(MovimentoRepository.class),mapper,mock(EsempioApprendimentoIvaRepository.class));
+
+        Map<String,Object> sale=service.dettaglio(102L);
+        Map<String,Object> purchase=service.dettaglio(104L);
+        Map<String,Object> repair=service.dettaglio(106L);
+        Map<String,Object> linkedSale=service.dettaglio(107L);
+        assertEquals("PRATICA_VENDITA",sale.get("classificazioneProposta"));
+        assertEquals(1,((List<?>)sale.get("riepiloghiIva")).size(),mapper.writeValueAsString(sale.get("diagnosticaAnteprima")));
+        assertEquals("MARGINE_LORDO_PROPOSTO",purchase.get("classificazioneProposta"));
+        assertEquals("MARGINE_LORDO_PROPOSTO",repair.get("classificazioneProposta"));
+        assertEquals("PRATICA_VENDITA",linkedSale.get("classificazioneProposta"));
+        assertEquals("VENDITA",linkedSale.get("ruoloPraticaSuggerito"));
+        Map<?,?> purchaseDiag=(Map<?,?>)purchase.get("diagnosticaAnteprima");
+        assertTrue(((Map<?,?>)purchaseDiag.get("veicolo")).get("univoco").equals(Boolean.TRUE));
+        assertTrue(((List<?>)((Map<?,?>)purchaseDiag.get("veicolo")).get("targheEstratte")).contains("AA123BB"));
+        assertTrue(((List<?>)((Map<?,?>)purchaseDiag.get("intestatario")).get("fonti")).contains("DESCRIZIONE_ETICHETTATA"));
+        Map<?,?> repairDiag=(Map<?,?>)repair.get("diagnosticaAnteprima");
+        assertTrue(((List<?>)((Map<?,?>)repairDiag.get("veicolo")).get("fonti")).contains("SNAPSHOT_XML_O_LEGACY"));
+        assertTrue(((List<?>)repairDiag.get("condizioni")).contains("REGIME_NON_CLASSIFICATO_DA_CONFERMARE"));
+
+        Map<String,Object> aggregate=service.anteprimaAggregata(List.of(101L,102L,103L,104L,105L,106L,107L,108L),dal,al);
+        assertEquals(new BigDecimal("348.14"),aggregate.get("creditoOrdinarioStimato"));
+        assertEquals(new BigDecimal("71.74"),aggregate.get("creditoSospesoStimato"));
+        assertEquals(new BigDecimal("0.00"),aggregate.get("ivaDaVerificareStimata"));
+        assertEquals(new BigDecimal("419.88"),aggregate.get("totaleIvaRiconciliato"));
+        assertEquals(new BigDecimal("59.56"),aggregate.get("margineLordoProposto"));
+        assertEquals(5,((List<?>)aggregate.get("componentiFiscali")).size());
+        List<?> perDocumento=(List<?>)aggregate.get("dettaglioDocumenti");
+        for(DocumentoAmministrativo d:docs) {
+            Map<String,Object> single=service.dettaglio(d.getId());
+            Map<?,?> aggregateRow=(Map<?,?>)perDocumento.stream().filter(x->Objects.equals(((Map<?,?>)x).get("documentoId"),d.getId())).findFirst().orElseThrow();
+            assertEquals(single.get("classificazioneProposta"),aggregateRow.get("classificazioneProposta"));
+            assertEquals(single.get("statoProposta"),aggregateRow.get("statoProposta"));
+        }
+    }
+
+    @Test
+    void descrizioneDocumentoCompletaRecuperaTargaConFormatoLegacyEIntestatarioSenzaSnapshot() throws Exception {
+        DocumentoAmministrativo legacy=parsed(109,
+            "Pratica acquisto trasferimento proprietà - Targa AA 123-BB - Intestatario: M&C AUTO S.N.C.",
+            "Agenzia pratiche","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,
+            "20.73","4.56","25.29",null,true);
+        legacy.setDatiEstratti("{}");
+        Auto stored=stock();stored.setTarga("AA 123-BB");
+        AutoRepository autos=mock(AutoRepository.class);
+        when(autos.findAll()).thenReturn(List.of(stored));
+        DocumentoAmministrativoRepository documents=mock(DocumentoAmministrativoRepository.class);
+        when(documents.findById(109L)).thenReturn(Optional.of(legacy));
+        CampioneT3Service service=new CampioneT3Service(documents,autos,mock(MovimentoRepository.class),
+            mapper,mock(EsempioApprendimentoIvaRepository.class));
+
+        Map<String,Object> detail=service.dettaglio(109L);
+        assertEquals("MARGINE_LORDO_PROPOSTO",detail.get("classificazioneProposta"));
+        assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",detail.get("statoProposta"));
+        Map<?,?> diagnostic=(Map<?,?>)detail.get("diagnosticaAnteprima");
+        Map<?,?> vehicle=(Map<?,?>)diagnostic.get("veicolo");
+        assertEquals(Boolean.TRUE,vehicle.get("univoco"));
+        assertTrue(((List<?>)vehicle.get("targheEstratte")).contains("AA123BB"));
+        Map<?,?> descriptions=(Map<?,?>)diagnostic.get("descrizioni");
+        assertTrue(((List<?>)descriptions.get("fonti")).contains("DESCRIZIONE_DOCUMENTO"));
+        assertTrue(((List<?>)((Map<?,?>)diagnostic.get("intestatario")).get("fonti"))
+            .contains("DESCRIZIONE_ETICHETTATA"));
+    }
+
     @Test
     void blocchiMargineEIntestatarioSonoDistintiDalleCondizioniDiRegime() throws Exception {
         DocumentoAmministrativo unknown=parsed(20,"Pratica acquisto trasferimento proprietà","Agenzia pratiche","M&C AUTO S.N.C.",
@@ -161,7 +262,7 @@ class CampioneT3ParserPipelineIntegrationTest {
         Auto second=new Auto();second.setId(901L);second.setMarca("TEST");second.setModello("ALTRO");second.setNumeroTelaio("WVWZZZ1JZXW000001");second.setStato(Auto.StatoAuto.Disponibile);
         com.fasterxml.jackson.databind.node.ObjectNode absentRoot=(com.fasterxml.jackson.databind.node.ObjectNode)mapper.readTree(absent.getDatiEstratti());
         ((com.fasterxml.jackson.databind.node.ObjectNode)absentRoot.path("veicolo")).put("targa","BB123CC");
-        absent.setDatiEstratti(mapper.writeValueAsString(absentRoot));
+        absent.setDatiEstratti(mapper.writeValueAsString(absentRoot).replace("AA123BB","BB123CC"));
         AutoRepository autos=mock(AutoRepository.class);
         when(autos.findByTargaIgnoreCase("AA123BB")).thenReturn(Optional.of(stock()));
         when(autos.findByTargaIgnoreCase("BB123CC")).thenReturn(Optional.empty());
