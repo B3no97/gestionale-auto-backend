@@ -47,7 +47,7 @@ The startup guard fails before Spring initializes the datasource if required val
 2. Create a separate database/schema named `gestionale_auto` inside that new cluster (the current JPA model maps tables to this schema).
 3. Create a dedicated DB user with access only to that staging schema; use a distinct password and grant only the privileges needed by the app's current Hibernate `ddl-auto=update` behaviour.
 4. Put the new cluster's JDBC URL, username and password into the new Render service only. Verify its host is not the production cluster.
-5. Create a separate Supabase project and separate image/admin buckets, or separate R2 buckets and credentials. Do not copy production data or keys.
+5. Create a separate Supabase project and separate image/admin buckets (required by the current application configuration). If R2 is enabled, also create separate R2 buckets and credentials. Do not copy production data or keys.
 6. Only then enable the staging admin seed and provide its credentials as Render environment variables. Do not commit credentials.
 
 ## API verification after infrastructure exists
