@@ -211,6 +211,34 @@ class CampioneT3ParserPipelineIntegrationTest {
     }
 
     @Test
+    void descrizioneDocumentoCompletaRecuperaTargaConFormatoLegacyEIntestatarioSenzaSnapshot() throws Exception {
+        DocumentoAmministrativo legacy=parsed(109,
+            "Pratica acquisto trasferimento proprietà - Targa AA 123-BB - Intestatario: M&C AUTO S.N.C.",
+            "Agenzia pratiche","M&C AUTO S.N.C.",AnagraficaAmministrativa.Ruolo.FORNITORE,
+            "20.73","4.56","25.29",null,true);
+        legacy.setDatiEstratti("{}");
+        Auto stored=stock();stored.setTarga("AA 123-BB");
+        AutoRepository autos=mock(AutoRepository.class);
+        when(autos.findAll()).thenReturn(List.of(stored));
+        DocumentoAmministrativoRepository documents=mock(DocumentoAmministrativoRepository.class);
+        when(documents.findById(109L)).thenReturn(Optional.of(legacy));
+        CampioneT3Service service=new CampioneT3Service(documents,autos,mock(MovimentoRepository.class),
+            mapper,mock(EsempioApprendimentoIvaRepository.class));
+
+        Map<String,Object> detail=service.dettaglio(109L);
+        assertEquals("MARGINE_LORDO_PROPOSTO",detail.get("classificazioneProposta"));
+        assertEquals("STIMA_PROPOSTA_NON_CONFERMATA",detail.get("statoProposta"));
+        Map<?,?> diagnostic=(Map<?,?>)detail.get("diagnosticaAnteprima");
+        Map<?,?> vehicle=(Map<?,?>)diagnostic.get("veicolo");
+        assertEquals(Boolean.TRUE,vehicle.get("univoco"));
+        assertTrue(((List<?>)vehicle.get("targheEstratte")).contains("AA123BB"));
+        Map<?,?> descriptions=(Map<?,?>)diagnostic.get("descrizioni");
+        assertTrue(((List<?>)descriptions.get("fonti")).contains("DESCRIZIONE_DOCUMENTO"));
+        assertTrue(((List<?>)((Map<?,?>)diagnostic.get("intestatario")).get("fonti"))
+            .contains("DESCRIZIONE_ETICHETTATA"));
+    }
+
+    @Test
     void blocchiMargineEIntestatarioSonoDistintiDalleCondizioniDiRegime() throws Exception {
         DocumentoAmministrativo unknown=parsed(20,"Pratica acquisto trasferimento proprietà","Agenzia pratiche","M&C AUTO S.N.C.",
             AnagraficaAmministrativa.Ruolo.FORNITORE,"20.73","4.56","25.29",null,true);
