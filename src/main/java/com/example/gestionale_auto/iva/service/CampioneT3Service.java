@@ -672,8 +672,11 @@ public class CampioneT3Service {
             Iterator<Map.Entry<String,JsonNode>> fields = node.fields();
             while (fields.hasNext()) {
                 Map.Entry<String,JsonNode> entry = fields.next();
-                if (entry.getKey().equalsIgnoreCase("DatiRiepilogo") && entry.getValue().isArray()
-                        && !entry.getValue().isEmpty()) return entry.getValue();
+                if (entry.getKey().equalsIgnoreCase("DatiRiepilogo")) {
+                    if(entry.getValue().isArray()&&!entry.getValue().isEmpty())return entry.getValue();
+                    // Nel mapping XML legacy un solo elemento ripetibile resta un oggetto, non un array.
+                    if(entry.getValue().isObject())return mapper.createArrayNode().add(entry.getValue());
+                }
             }
             Iterator<JsonNode> children = node.elements();
             while (children.hasNext()) {
