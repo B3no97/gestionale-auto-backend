@@ -473,10 +473,15 @@ public class CampioneT3Service {
         boolean xmlFallback=!root.path("xmlCompleto").isMissingNode()||!root.path("campiDocumento").path("xmlCompleto").isMissingNode();
         String fallback=xmlFallback&&(!root.has("righe")||!root.has("veicolo"))?"XML_COMPLETO_READ_ONLY"
             :descriptions.isBlank()?"RIANALISI_NECESSARIA":"SNAPSHOT_STRUTTURATO";
+        List<String> fontiDescrizioni=new ArrayList<>();
+        if(d.getDescrizione()!=null&&!d.getDescrizione().isBlank())fontiDescrizioni.add("DESCRIZIONE_DOCUMENTO");
+        if(descrizioniSnapshotPresenti(root))fontiDescrizioni.add("SNAPSHOT_LEGACY_O_XML");
+        if(!lines.isEmpty())fontiDescrizioni.add("RIGHE_DETTAGLIO_LINEE");
+        if(xmlFallback)fontiDescrizioni.add("XML_COMPLETO_READ_ONLY");
         out.put("descrizioni",Map.of("documentoPresente",d.getDescrizione()!=null&&!d.getDescrizione().isBlank(),
             "snapshotPresente",snapshotDescription!=null&&!snapshotDescription.isBlank(),"righeXml",lines.size(),
             "campiDescrittiviPresenti",descrizioniSnapshotPresenti(root),"xmlCompletoPresente",xmlFallback,
-            "testoPresente",!descriptions.isBlank(),"fallbackUsato",fallback));
+            "testoPresente",!descriptions.isBlank(),"fallbackUsato",fallback,"fonti",fontiDescrizioni));
         out.put("motivi",reasons);
         out.put("motivoStato",reasons.isEmpty()?"EVIDENZE_MINIME_PRESENTI":String.join("|",reasons));
         out.put("condizioni",conditions);
@@ -741,22 +746,37 @@ public class CampioneT3Service {
     private JsonNode primaArray(JsonNode root,String... keys){for(String k:keys){JsonNode n=root.path(k);if(n.isArray())return n;}return mapper.createArrayNode();}
     private String primo(JsonNode root,String... keys){for(String k:keys){JsonNode n=findValueIgnoreCase(root,k);if(n!=null&&!n.isNull()&&!n.asText().isBlank())return n.asText().trim();}return null;}
     private List<Auto> candidati(String targa,String vin){
+        return candidatiNormalizzati(targa==null?Set.of():Set.of(normalizzaTarga(targa)),
+            vin==null?Set.of():Set.of(normalizzaVin(vin)));
+    }
+
+    /** Resolver condiviso: normalizza sia le evidenze estratte sia i valori persistiti nel DB. */
+    private List<Auto> candidatiNormalizzati(Set<String> plates,Set<String> vins) {
         Map<Long,Auto> found=new LinkedHashMap<>();
-        String plate=normalizzaTarga(targa);
-        String chassis=normalizzaVin(vin);
-        if(!plate.isBlank())auto.findByTargaIgnoreCase(plate).ifPresent(a->found.put(a.getId(),a));
-        if(!chassis.isBlank())auto.findByNumeroTelaioIgnoreCase(chassis).ifPresent(a->found.put(a.getId(),a));
+        for(String plate:plates)if(!plate.isBlank())
+            auto.findByTargaIgnoreCase(plate).ifPresent(a->found.put(a.getId(),a));
+        for(String chassis:vins)if(!chassis.isBlank())
+            auto.findByNumeroTelaioIgnoreCase(chassis).ifPresent(a->found.put(a.getId(),a));
+        // Il fallback confronta valori canonici per intercettare targhe/telai legacy
+        // memorizzati con spazi, trattini o separatori non uniformi.
+        for(Auto candidate:auto.findAll()) {
+            String storedPlate=normalizzaTarga(candidate.getTarga());
+            String storedVin=normalizzaVin(candidate.getNumeroTelaio());
+            if(plates.contains(storedPlate)||vins.contains(storedVin))
+                found.put(candidate.getId(),candidate);
+        }
         return new ArrayList<>(found.values());
     }
 
-    /** Estrae identificativi da tutte le proiezioni snapshot e interroga solo il repository veicoli in lettura. */
+    /** Estrae identificativi da tutte le proiezioni snapshot/XML e interroga i veicoli esclusivamente in lettura. */
     private VehicleEvidence veicoloEvidence(DocumentoAmministrativo d,JsonNode root) {
         LinkedHashSet<String> plates=new LinkedHashSet<>(), vins=new LinkedHashSet<>(), sources=new LinkedHashSet<>();
-        if(d.getDescrizione()!=null&&!d.getDescrizione().isBlank()){estraiIdentificativi(d.getDescrizione(),plates,vins);sources.add("DESCRIZIONE_DOCUMENTO");}
+        if(d.getDescrizione()!=null&&!d.getDescrizione().isBlank()){
+            estraiIdentificativi(d.getDescrizione(),plates,vins);sources.add("DESCRIZIONE_DOCUMENTO");
+        }
         raccogliIdentificativiSnapshot(root,plates,vins,sources);
         Map<Long,Auto> matches=new LinkedHashMap<>();
-        for(String plate:plates)auto.findByTargaIgnoreCase(plate).ifPresent(a->matches.put(a.getId(),a));
-        for(String chassis:vins)auto.findByNumeroTelaioIgnoreCase(chassis).ifPresent(a->matches.put(a.getId(),a));
+        for(Auto candidate:candidatiNormalizzati(plates,vins))matches.put(candidate.getId(),candidate);
         return new VehicleEvidence(List.copyOf(plates),List.copyOf(vins),List.copyOf(matches.values()),sources);
     }
     private void raccogliIdentificativiSnapshot(JsonNode node,Set<String> plates,Set<String> vins,Set<String> sources) {
@@ -784,14 +804,25 @@ public class CampioneT3Service {
             Iterator<Map.Entry<String,JsonNode>> it=node.fields();
             while(it.hasNext()) {
                 Map.Entry<String,JsonNode> e=it.next();String key=e.getKey().toLowerCase(Locale.ROOT);
-                if(Set.of("descrizione","causale","tipopratica","descrizioneriga","testo","testoocr","ocr","contenutotesto","xmlcompleto","xmloriginale","contenutoxml","rawxml").contains(key)
+                if(Set.of("descrizione","causale","tipopratica","descrizioneriga","testo","testoocr","ocr",
+                        "contenutotesto","xmlcompleto","xmloriginale","contenutoxml","rawxml","descrizionepratica").contains(key)
                         &&e.getValue().isValueNode()) {
-                    String value=e.getValue().asText();
-                    if(!value.isBlank()&&seen.add(value))out.append(' ').append(value);
+                    appendTestoEvidenza(e.getValue().asText(),out,seen);
                 }
                 appendDescrizioniSnapshot(e.getValue(),out,seen);
             }
         } else if(node.isArray())node.forEach(v->appendDescrizioniSnapshot(v,out,seen));
+        else if(node.isTextual())appendTestoEvidenza(node.asText(),out,seen);
+    }
+    /** Decodifica in memoria JSON legacy annidati; l'XML originale resta testo probatorio read-only. */
+    private void appendTestoEvidenza(String value,StringBuilder out,Set<String> seen) {
+        if(value==null||value.isBlank()||!seen.add(value))return;
+        String trimmed=value.trim();
+        if(trimmed.startsWith("{")||trimmed.startsWith("[")) {
+            try { appendDescrizioniSnapshot(mapper.readTree(trimmed),out,seen); return; }
+            catch(Exception ignored) { /* testo legacy non JSON: conserva la sorgente originale */ }
+        }
+        out.append(' ').append(value);
     }
     private boolean descrizioniSnapshotPresenti(JsonNode root) {
         StringBuilder out=new StringBuilder();appendDescrizioniSnapshot(root,out,new HashSet<>());
@@ -864,7 +895,7 @@ public class CampioneT3Service {
         if(!descrizioniPerEtichetta.isEmpty())sources.add("DESCRIZIONE_ETICHETTATA");
         descrizioniPerEtichetta.values().forEach(name->names.putIfAbsent(normalizza(name),name));
         collectLinkedAnagrafica(root,names,sources);
-        if(d.getAnagrafica()!=null&&d.getAnagrafica().getRuolo()==com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE) {
+        if(d.getAnagrafica()!=null&&Set.of(com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE,com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.ENTRAMBI).contains(d.getAnagrafica().getRuolo())) {
             String name=d.getAnagrafica().getDenominazione();
             name=pulisciIntestatario(name);
             if(name!=null&&!name.isBlank()){names.putIfAbsent(normalizza(name),name);sources.add("ANAGRAFICA_CLIENTE");}
