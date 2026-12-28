@@ -145,7 +145,15 @@ public class AuthController {
         ));
     }
 
-    private String runtimeEnvironment() {\n        String profile = System.getenv("SPRING_PROFILES_ACTIVE");\n        if (profile == null || profile.isBlank()) return "LOCAL_OR_DEFAULT";\n        return java.util.Arrays.stream(profile.split(",")).map(String::trim).anyMatch("staging"::equalsIgnoreCase) ? "STAGING" : "PRODUCTION";\n    }\n\n    private String firstEnvironmentValue(String... names) {
+    private String runtimeEnvironment() {
+        String profile = System.getenv("SPRING_PROFILES_ACTIVE");
+        if (profile == null || profile.isBlank()) return "LOCAL_OR_DEFAULT";
+        return java.util.Arrays.stream(profile.split(","))
+            .map(String::trim)
+            .anyMatch("staging"::equalsIgnoreCase) ? "STAGING" : "PRODUCTION";
+    }
+
+    private String firstEnvironmentValue(String... names) {
         for (String name : names) {
             String value = System.getenv(name);
             if (value != null && !value.isBlank()) return value.trim();
