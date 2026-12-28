@@ -405,7 +405,7 @@ public class CampioneT3Service {
         return switch(categoria) {
             case "PRATICHE_TRASFERIMENTO" -> List.of("PRATICA","TRASFER","PASSAG","VOLTUR","PROPRIET","INTESTAZ","PRA")
                 .stream().anyMatch(testo::contains);
-            case "RICAMBI_RIPARAZIONI" -> List.of("RIPAR","MANUTENZ","OFFICIN","CARROZZ","MANODOPER",
+            case "RICAMBI_RIPARAZIONI" -> List.of("RIPAR","MANUTENZ","CARROZZ","MANODOPER",
                 "RICAMB","TAGLIAND","PNEUMATIC","REVISION").stream().anyMatch(testo::contains);
             default -> true;
         };
@@ -939,7 +939,7 @@ public class CampioneT3Service {
             while(it.hasNext()) {
                 Map.Entry<String,JsonNode> e=it.next();
                 String key=e.getKey().toLowerCase(Locale.ROOT);
-                if(Set.of("anagraficacollegata","anagraficaassociata","intestatarioanagrafica","anagraficacliente").contains(key)
+                if(Set.of("anagraficacollegata","intestatarioanagrafica").contains(key)
                         &&e.getValue().isObject()) {
                     JsonNode linked=e.getValue();
                     String role=normalizza(primo(linked,"ruolo","tipoRuolo"));
