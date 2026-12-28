@@ -822,15 +822,25 @@ public class CampioneT3Service {
                 appendDescrizioniSnapshot(e.getValue(),out,seen);
             }
         } else if(node.isArray())node.forEach(v->appendDescrizioniSnapshot(v,out,seen));
-        else if(node.isTextual())appendTestoEvidenza(node.asText(),out,seen);
     }
-    /** Decodifica in memoria JSON legacy annidati; l'XML originale resta testo probatorio read-only. */
+    /** Decodifica JSON legacy annidati e legge dall'XML solo nodi descrittivi/intestatario, mai l'intero payload. */
     private void appendTestoEvidenza(String value,StringBuilder out,Set<String> seen) {
         if(value==null||value.isBlank()||!seen.add(value))return;
         String trimmed=value.trim();
         if(trimmed.startsWith("{")||trimmed.startsWith("[")) {
             try { appendDescrizioniSnapshot(mapper.readTree(trimmed),out,seen); return; }
-            catch(Exception ignored) { /* testo legacy non JSON: conserva la sorgente originale */ }
+            catch(Exception ignored) { /* continua con l'eventuale contenuto testuale */ }
+        }
+        if(trimmed.startsWith("<")) {
+            Pattern xmlText=Pattern.compile("(?is)<(?:[A-Za-z0-9_]+:)?(Descrizione|Causale|TipoPratica|Testo|TestoOCR|Intestatario|Proprietario|IntestatoA|IntestataA)\\b[^>]*>(.*?)</(?:[A-Za-z0-9_]+:)?\\1\\s*>");
+            java.util.regex.Matcher matcher=xmlText.matcher(trimmed);
+            while(matcher.find()) {
+                String text=matcher.group(2).replaceAll("(?is)<[^>]+>"," ")
+                    .replace("&amp;","&").replace("&lt;","<").replace("&gt;",">")
+                    .replace("&quot;","\\\"").replace("&apos;","'");
+                if(!text.isBlank())out.append(' ').append(text);
+            }
+            return;
         }
         out.append(' ').append(value);
     }
