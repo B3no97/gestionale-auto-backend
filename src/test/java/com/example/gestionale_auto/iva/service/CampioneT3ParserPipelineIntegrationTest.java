@@ -18,7 +18,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** End-to-end parser -> snapshot importabile -> dettaglio e anteprima aggregata. */
+/** End-to-end parser -> snapshot importabile -> dettaglio e anteprima aggregata, inclusi i pattern Vei./Pr. legacy. */
 class CampioneT3ParserPipelineIntegrationTest {
     private final ObjectMapper mapper=new ObjectMapper();
     private final LocalDate dal=LocalDate.of(2026,7,1), al=LocalDate.of(2026,9,30);
