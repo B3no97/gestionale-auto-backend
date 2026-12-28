@@ -822,6 +822,11 @@ public class CampioneT3Service {
                 appendDescrizioniSnapshot(e.getValue(),out,seen);
             }
         } else if(node.isArray())node.forEach(v->appendDescrizioniSnapshot(v,out,seen));
+        else if(node.isTextual()) {
+            String value=node.asText().trim();
+            if(value.startsWith("{")||value.startsWith("[")||value.startsWith("<"))
+                appendTestoEvidenza(value,out,seen);
+        }
     }
     /** Decodifica JSON legacy annidati e legge dall'XML solo nodi descrittivi/intestatario, mai l'intero payload. */
     private void appendTestoEvidenza(String value,StringBuilder out,Set<String> seen) {
