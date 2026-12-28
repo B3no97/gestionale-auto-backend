@@ -113,8 +113,7 @@ public class CampioneT3Service {
         JsonNode root = snapshot(d);
         Auto selected = veicoloId==null?null:auto.findById(veicoloId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND,"Veicolo campione non trovato"));
-        if (selected!=null && !candidati(primo(root,"targa","Targa","numeroTarga","vehiclePlate"),
-                primo(root,"vin","VIN","telaio","numeroTelaio","NumeroTelaio")).stream().anyMatch(a->a.getId().equals(selected.getId()))) {
+        if (selected!=null && !veicoloEvidence(d,root).candidati().stream().anyMatch(a->a.getId().equals(selected.getId()))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Veicolo non coerente con targa/VIN estratti; serve revisione manuale.");
         }
         BigDecimal costoFattura = valore(root,"totaleDocumento","totale","importoTotale");
@@ -377,7 +376,7 @@ public class CampioneT3Service {
         }
         if("RICAMBI_RIPARAZIONI".equals(categoria)) {
             if(!"ACQUISTO".equals(direzione))return "DA_VERIFICARE";
-            if(ordinario||!identificativo||!veicoloUnivoco||!veicoloInStock)return "DA_VERIFICARE";
+            if(ordinario||!identificativo||!veicoloUnivoco)return "DA_VERIFICARE";
             return "RIPARAZIONE_MARGINE_PROPOSTA";
         }
         if("ACQUISTO".equals(direzione)&&Set.of("STAMPANTE","COMMERCIALISTA","PUBBLICITA_SUBITO",
