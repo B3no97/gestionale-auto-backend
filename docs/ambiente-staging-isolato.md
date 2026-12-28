@@ -6,7 +6,7 @@ This branch is deliberately not merged to `main`. No Render service, database, b
 
 Create a **new Web Service**, separate from production:
 - Repository: `B3no97/gestionale-auto-backend`
-- Branch: `staging` (after this PR is merged into staging)
+- Branch: `staging-isolated` (current mainline plus isolated staging profile)
 - Runtime: Docker (repository `Dockerfile`)
 - Build command: Dockerfile default (`./mvnw package -DskipTests` in the build stage)
 - Start command: Dockerfile `ENTRYPOINT` (`java -jar app.jar`); no custom start command needed
@@ -64,4 +64,4 @@ PR staging validation: this document is maintained with the staging branch workf
 
 CI verification branch created after the staging guard fixture correction; no runtime configuration changes.
 
-CI verification for the isolated branch; no infrastructure or data operations are performed.
+CI verification PR: validate the complete staging-isolated source tree.
