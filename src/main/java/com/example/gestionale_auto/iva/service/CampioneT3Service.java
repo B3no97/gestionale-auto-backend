@@ -466,7 +466,8 @@ public class CampioneT3Service {
             "fonti",List.copyOf(veicolo.fonti())));
         out.put("regimeVeicolo",Map.of("confermato",ordinary,"stato",ordinary?"ORDINARIO_CONFERMATO":"NON_CLASSIFICATO_DA_CONFERMARE"));
         out.put("intestatario",Map.of("esplicitoPresente",holder.ruolo()!=null,"anagraficaCollegata",d.getAnagrafica()!=null,
-            "ruolo",Objects.toString(role,"DA_CONFERMARE"),"evidenza",holder.stato(),"fonti",holder.fonti(),"conflitto",holder.conflitto()));
+            "ruolo",Objects.toString(role,"DA_CONFERMARE"),"evidenza",holder.stato(),"fonti",holder.fonti(),
+            "patternVeicoloPratica",holder.fonti().contains("PATTERN_VEICOLO_PRATICA"),"conflitto",holder.conflitto()));
         out.put("categoriaEconomica",economic.categoria());
         out.put("classificazioneProposta",classificazionePubblica(context));
         out.put("statoProposta",statoProposta(context));
@@ -927,6 +928,22 @@ public class CampioneT3Service {
         }
         if(!descrizioniPerEtichetta.isEmpty())sources.add("DESCRIZIONE_ETICHETTATA");
         descrizioniPerEtichetta.values().forEach(name->names.putIfAbsent(normalizza(name),name));
+
+        // Formato gestionale: "Vei. <targa> Pr.: <numero>/<anno> <intestatario>".
+        // La cattura si ferma al delimitatore del campo successivo; il nominativo
+        // viene usato solo per la classificazione e non viene mai esposto in diagnostica.
+        Pattern vehiclePractice=Pattern.compile("(?i)\\b(?:VEICOLO|VEI\\.?)(?:\\s*[:#-])?\\s*"
+            +"([A-Z]{2}[\\s.-]*[0-9]{3}[\\s.-]*[A-Z]{2})\\s*(?:[,;|:/-]\\s*)?"
+            +"(?:PRATICA|PR\\.?)(?:\\s*(?:N(?:UMERO)?\\.?|NO\\.?|N°))?\\s*[:=#.-]?\\s*"
+            +"[0-9]{1,8}\\s*[/.-]\\s*[0-9]{2,4}\\s*(?:[,;|:/-]\\s*)?([^;|\\n]+)");
+        java.util.regex.Matcher vehiclePracticeMatcher=vehiclePractice.matcher(text);
+        while(vehiclePracticeMatcher.find()) {
+            String name=pulisciIntestatario(vehiclePracticeMatcher.group(2));
+            if(!name.isBlank()) {
+                names.putIfAbsent(normalizza(name),name);
+                sources.add("PATTERN_VEICOLO_PRATICA");
+            }
+        }
         collectLinkedAnagrafica(root,names,sources);
         if(d.getAnagrafica()!=null&&(d.getAnagrafica().getRuolo()==com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.CLIENTE
                 ||d.getAnagrafica().getRuolo()==com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.ENTRAMBI)) {
@@ -968,9 +985,10 @@ public class CampioneT3Service {
 
     private String pulisciIntestatario(String value) {
         if(value==null)return "";
-        return value.replaceAll("(?i)\\b[A-Z]{2}\\d{3}[A-Z]{2}\\b","")
+        return value.replaceAll("(?i)\\b[A-Z]{2}[\\s.-]*\\d{3}[\\s.-]*[A-Z]{2}\\b","")
             .replaceAll("(?i)\\b[A-HJ-NPR-Z0-9]{17}\\b","")
             .replaceAll("(?i)\\b(?:VIN|TELAIO|TARGA)\\b","")
+            .replaceAll("(?i)^[\\s,;|:/#.-]+|[\\s,;|:/#.-]+$","")
             .replaceAll("\\s+"," ").trim();
     }
 
