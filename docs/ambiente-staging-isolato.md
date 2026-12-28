@@ -61,3 +61,5 @@ The GitHub Pages runtime API URL is a public non-secret setting in `public/vecto
 
 
 PR staging validation: this document is maintained with the staging branch workflow so the complete Maven suite runs for staging-targeted pull requests.
+
+CI verification branch created after the staging guard fixture correction; no runtime configuration changes.
