@@ -192,7 +192,7 @@ class CampioneT3ParserPipelineIntegrationTest {
         assertTrue(((List<?>)((Map<?,?>)purchaseDiag.get("intestatario")).get("fonti")).contains("DESCRIZIONE_ETICHETTATA"));
         Map<?,?> repairDiag=(Map<?,?>)repair.get("diagnosticaAnteprima");
         assertTrue(((List<?>)((Map<?,?>)repairDiag.get("veicolo")).get("fonti")).contains("SNAPSHOT_XML_O_LEGACY"));
-        assertTrue(((List<?>)((Map<?,?>)repairDiag.get("condizioni"))).isEmpty());
+        assertTrue(((List<?>)repairDiag.get("condizioni")).contains("REGIME_NON_CLASSIFICATO_DA_CONFERMARE"));
 
         Map<String,Object> aggregate=service.anteprimaAggregata(List.of(101L,102L,103L,104L,105L,106L,107L,108L),dal,al);
         assertEquals(new BigDecimal("348.14"),aggregate.get("creditoOrdinarioStimato"));
