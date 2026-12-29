@@ -8,6 +8,7 @@ import com.example.gestionale_auto.iva.service.RevisioneIvaService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -19,6 +20,8 @@ import java.util.Map;
 public class RevisioneIvaController {
     private final RevisioneIvaService service;
     private final com.example.gestionale_auto.iva.service.ConfermaIvaSingolaService confermaIvaSingola;
+    @Value("${vecto.iva.conferma-massiva.enabled:false}")
+    private boolean confermaMassivaAbilitata;
 
     @GetMapping("/documenti")
     public Map<String, Object> elenco(@RequestParam LocalDate dal, @RequestParam LocalDate al) {
@@ -58,6 +61,11 @@ public class RevisioneIvaController {
 
     @PostMapping("/conferma-massiva")
     public Map<String, Object> confermaMassiva(@Valid @RequestBody RevisioneIvaMassivaRequest request) {
+        if (!confermaMassivaAbilitata) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+                "Conferma IVA massiva disabilitata: ogni fattura deve essere verificata e confermata singolarmente.");
+        }
         return service.confermaMassiva(request);
     }
 
