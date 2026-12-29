@@ -67,6 +67,18 @@ class ResetFisicoDocumentiServiceTest {
     }
 
     @Test
+    void nativeTableQualificationUsesTheActiveTiDbCatalogIncludingHyphens() {
+        assertEquals("`gestionale-auto-prod`.`admin_documenti`",
+            ResetFisicoDocumentiService.qualificaTabellaPerDatabase("MySQL", "gestionale-auto-prod", "admin_documenti"));
+        assertEquals("gestionale_auto.admin_documenti",
+            ResetFisicoDocumentiService.qualificaTabellaPerDatabase("H2", "RESET_TEST", "admin_documenti"));
+        assertThrows(IllegalArgumentException.class,
+            () -> ResetFisicoDocumentiService.qualificaTabellaPerDatabase("MySQL", "", "admin_documenti"));
+        assertThrows(IllegalArgumentException.class,
+            () -> ResetFisicoDocumentiService.qualificaTabellaPerDatabase("MySQL", "gestionale-auto-prod", "admin_documenti;DROP"));
+    }
+
+    @Test
     void backupContainsSnapshotsAndPrivateAttachmentBytesAndResetPreservesMasterData() throws Exception {
         jdbc.update("INSERT INTO gestionale_auto.admin_anagrafiche VALUES (1,'Fornitore')");
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,1,'REGISTRATO',NULL,'{\\\"snapshot\\\":true}')");
