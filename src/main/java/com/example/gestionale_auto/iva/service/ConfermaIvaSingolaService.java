@@ -38,7 +38,7 @@ public class ConfermaIvaSingolaService {
         RegistrazioneIvaResponse draft = registrazioni.creaBozzaDaDocumento(documentoId);
         String reason = request.motivo() == null || request.motivo().isBlank()
             ? "Conferma IVA singola da revisione fattura" : request.motivo().trim();
-        RegistrazioneIvaResponse validated = registrazioni.valida(draft.id(), reason);
+        RegistrazioneIvaResponse validated = registrazioni.validaDaConfermaSingola(draft.id(), reason);
         return Map.of("stato", "IVA_CONFERMATA", "revisione", snapshotConfermato,
             "registrazione", validated, "idempotente", false);
     }
