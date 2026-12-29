@@ -277,6 +277,61 @@ public class RegistrazioneIvaService {
 
     @Transactional
     public RegistrazioneIvaResponse valida(Long id, String motivo) {
+        return validaInterna(id, motivo, false, null, null);
+    }
+
+    /**
+     * Percorso riservato alla conferma esplicita della singola fattura.
+     * L'approvazione è legata allo snapshot corrente e viene registrata nello
+     * stesso LONGTEXT amministrativo, senza abilitare l'approvazione aggregata.
+     */
+    @Transactional
+    RegistrazioneIvaResponse validaDaConfermaSingola(Long id, String motivo) {
+        RegistrazioneIva registrazione = registrazioni.findById(id)
+            .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
+        if (registrazione.getDocumento() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "La conferma fiscale singola richiede il documento amministrativo collegato.");
+        }
+        DocumentoAmministrativo documento = documenti.findByIdForUpdate(registrazione.getDocumento().getId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                "Documento collegato non più disponibile."));
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication.getName() == null || "anonymousUser".equals(authentication.getName())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                "Utente autenticato obbligatorio per la conferma fiscale singola.");
+        }
+        try {
+            JsonNode parsed = objectMapper.readTree(documento.getDatiEstratti());
+            if (!(parsed instanceof com.fasterxml.jackson.databind.node.ObjectNode snapshot)
+                    || !snapshot.path("revisioneIva").isObject()
+                    || !"CONFERMATA_STAGING".equals(snapshot.path("revisioneIva").path("stato").asText())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "La revisione della fattura deve essere confermata prima dell'approvazione fiscale singola.");
+            }
+            String hash = hashSnapshotConfermaSingola(snapshot);
+            String utente = authentication.getName();
+            String istante = java.time.Instant.now().toString();
+            var audit = snapshot.withArray("auditConfermeIvaSingole");
+            var decisione = objectMapper.createObjectNode();
+            decisione.put("utente", utente.length() > 150 ? utente.substring(0, 150) : utente);
+            decisione.put("istante", istante);
+            decisione.put("snapshotHash", hash);
+            decisione.put("decisione", "APPROVAZIONE_FISCALE_SINGOLA");
+            decisione.put("motivo", motivo == null ? "" : motivo.trim());
+            audit.add(decisione);
+            documento.setDatiEstratti(objectMapper.writeValueAsString(snapshot));
+            documenti.save(documento);
+            return validaInterna(id, motivo, true, hash, utente);
+        } catch (JsonProcessingException e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Snapshot della fattura non leggibile: conferma IVA bloccata.", e);
+        }
+    }
+
+    private RegistrazioneIvaResponse validaInterna(Long id, String motivo,
+            boolean confermaSingola, String hashConferma, String utenteConferma) {
         RegistrazioneIva registrazione = registrazioni.findById(id)
             .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
         if (registrazione.getStato() != StatoRegistrazioneIva.DA_VERIFICARE) {
@@ -284,7 +339,6 @@ public class RegistrazioneIvaService {
         }
         verificaPeriodoNonChiuso(registrazione.getDataRegistrazione());
         if (registrazione.getDocumento() != null) {
-            // Lock documento: evita che il contenuto cambi tra verifica hash e validazione.
             documenti.findByIdForUpdate(registrazione.getDocumento().getId()).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.CONFLICT, "Documento collegato non più disponibile."));
         }
@@ -295,9 +349,11 @@ public class RegistrazioneIvaService {
                     || documentSnapshot.path("riepiloghiIvaManuali").isArray();
                 boolean aggregateApproved = hasVatRows && approvazioneAggregataIvaService != null
                     && approvazioneAggregataIvaService.documentoApprovato(registrazione.getDocumento());
-                if (hasVatRows && !aggregateApproved) {
+                boolean singleApproved = confermaSingola && hashConferma != null && utenteConferma != null
+                    && confermaSingolaValida(documentSnapshot, hashConferma, utenteConferma);
+                if (hasVatRows && !aggregateApproved && !singleApproved) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Registrazione non validabile: prima serve l'approvazione esplicita dell'anteprima IVA trimestrale aggregata. Nessun dato viene alimentato alla liquidazione.");
+                        "Registrazione non validabile: serve l'approvazione esplicita della singola fattura oppure, nel flusso separato, l'approvazione aggregata.");
                 }
             } catch (JsonProcessingException e) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -354,6 +410,30 @@ public class RegistrazioneIvaService {
         RegistrazioneIva salvata = registrazioni.save(registrazione);
         registraEvento(salvata, EventoRegistrazioneIva.Tipo.VALIDAZIONE, motivo, prima, serializza(salvata));
         return risposta(salvata);
+    }
+
+    private boolean confermaSingolaValida(JsonNode snapshot, String hashAtteso, String utente) {
+        JsonNode audit = snapshot.path("auditConfermeIvaSingole");
+        if (!audit.isArray() || audit.isEmpty()) return false;
+        JsonNode ultimo = audit.get(audit.size() - 1);
+        return "APPROVAZIONE_FISCALE_SINGOLA".equals(ultimo.path("decisione").asText())
+            && utente.equals(ultimo.path("utente").asText())
+            && hashAtteso.equals(ultimo.path("snapshotHash").asText())
+            && hashAtteso.equals(hashSnapshotConfermaSingola(snapshot));
+    }
+
+    private String hashSnapshotConfermaSingola(JsonNode snapshot) {
+        try {
+            JsonNode copia = snapshot.deepCopy();
+            if (copia instanceof com.fasterxml.jackson.databind.node.ObjectNode objectNode) {
+                objectNode.remove("auditConfermeIvaSingole");
+            }
+            byte[] contenuto = objectMapper.writeValueAsBytes(copia);
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(contenuto);
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (Exception e) {
+            throw new IllegalStateException("Impossibile calcolare hash dello snapshot di conferma IVA singola.", e);
+        }
     }
 
     @Transactional
