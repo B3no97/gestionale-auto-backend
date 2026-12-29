@@ -41,9 +41,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** Errori del database (es. vista non valida): 500 esplicito, senza dettagli all'esterno. */
     @ExceptionHandler(org.springframework.dao.DataAccessException.class)
-    public ResponseEntity<Map<String, String>> handleDataAccess(org.springframework.dao.DataAccessException ex) {
-        org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).error("Errore database", ex);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", "Errore temporaneo del database"));
+    public ResponseEntity<Map<String, String>> handleDataAccess(
+            org.springframework.dao.DataAccessException ex, WebRequest request) {
+        String diagnosticId = java.util.UUID.randomUUID().toString();
+        Throwable root = ex.getMostSpecificCause();
+        java.sql.SQLException sql = root instanceof java.sql.SQLException value ? value : null;
+        String path = request.getDescription(false);
+        log.error("Errore database diagnosticId={} path={} rootCause={} sqlState={} vendorCode={}",
+            diagnosticId, path, root.getClass().getSimpleName(),
+            sql == null ? "n/a" : sql.getSQLState(),
+            sql == null ? "n/a" : sql.getErrorCode(), ex);
+
+        Map<String, String> body = new LinkedHashMap<>();
+        body.put("error", "Errore temporaneo del database");
+        if (path != null && path.contains("/reset-fisico-documenti/")) {
+            body.put("codiceDiagnostico", "RESET_DB_FAILURE");
+            body.put("diagnosticId", diagnosticId);
+        }
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
     }
 
     @ExceptionHandler(IllegalStateException.class)

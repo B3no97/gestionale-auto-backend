@@ -85,7 +85,7 @@ public class ResetFisicoDocumentiService {
             try (ZipOutputStream zip = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
                 Map<String, Object> manifest = new LinkedHashMap<>();
                 manifest.put("creatoIl", Instant.now().toString());
-                manifest.put("schema", SCHEMA);
+                manifest.put("catalogoDatabase", catalogoManifest());
                 manifest.put("tabelle", new LinkedHashMap<>());
                 for (String table : BACKUP_TABLES) {
                     if (!tabellaEsiste(table)) continue;
@@ -356,8 +356,14 @@ public class ResetFisicoDocumentiService {
         try (Connection c = dataSource.getConnection()) {
             DatabaseMetaData md = c.getMetaData();
             String upper = parent.toUpperCase(Locale.ROOT);
-            for (String catalog : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT), null}) {
-                for (String schema : new String[]{null, SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)}) {
+            String[] catalogs = isMySqlCompatible(md)
+                ? new String[]{catalogoCorrente(c)}
+                : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT), null};
+            String[] schemas = isMySqlCompatible(md)
+                ? new String[]{null}
+                : new String[]{null, SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)};
+            for (String catalog : catalogs) {
+                for (String schema : schemas) {
                     for (String parentName : new String[]{parent, upper}) {
                         try (ResultSet rs = md.getExportedKeys(catalog, schema, parentName)) {
                             while (rs.next()) {
@@ -402,14 +408,23 @@ public class ResetFisicoDocumentiService {
         try (Connection c = dataSource.getConnection()) {
             DatabaseMetaData md = c.getMetaData();
             Set<String> tabelle = new LinkedHashSet<>();
-            for (String catalog : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT), null}) {
-                for (String schema : new String[]{null, SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)}) {
+            String[] catalogs = isMySqlCompatible(md)
+                ? new String[]{catalogoCorrente(c)}
+                : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT), null};
+            String[] schemas = isMySqlCompatible(md)
+                ? new String[]{null}
+                : new String[]{null, SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)};
+            for (String catalog : catalogs) {
+                for (String schema : schemas) {
                     try (ResultSet rs = md.getTables(catalog, schema, "%", new String[]{"TABLE"})) {
                         while (rs.next()) {
                             String tableSchema = rs.getString("TABLE_SCHEM");
                             String tableCatalog = rs.getString("TABLE_CAT");
-                            if (!(SCHEMA.equalsIgnoreCase(String.valueOf(tableSchema))
-                                    || SCHEMA.equalsIgnoreCase(String.valueOf(tableCatalog)))) continue;
+                            boolean inDatabase = isMySqlCompatible(md)
+                                ? catalog.equalsIgnoreCase(String.valueOf(tableCatalog))
+                                : SCHEMA.equalsIgnoreCase(String.valueOf(tableSchema))
+                                    || SCHEMA.equalsIgnoreCase(String.valueOf(tableCatalog));
+                            if (!inDatabase) continue;
                             String table = rs.getString("TABLE_NAME");
                             if (table != null) tabelle.add(table.toLowerCase(Locale.ROOT));
                         }
@@ -468,12 +483,19 @@ public class ResetFisicoDocumentiService {
     }
 
     private boolean tabellaEsiste(String table) {
+        if (table == null || !table.matches("[a-z0-9_]+"))
+            throw new IllegalArgumentException("Identificatore SQL non valido");
         try (Connection c = dataSource.getConnection()) {
             DatabaseMetaData md = c.getMetaData();
             String upper = table.toUpperCase(Locale.ROOT);
-            String schemaUpper = SCHEMA.toUpperCase(Locale.ROOT);
-            for (String catalog : new String[]{SCHEMA, schemaUpper, null}) {
-                for (String schema : new String[]{null, SCHEMA, schemaUpper}) {
+            String[] catalogs = isMySqlCompatible(md)
+                ? new String[]{catalogoCorrente(c)}
+                : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT), null};
+            String[] schemas = isMySqlCompatible(md)
+                ? new String[]{null}
+                : new String[]{null, SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)};
+            for (String catalog : catalogs) {
+                for (String schema : schemas) {
                     for (String name : new String[]{table, upper}) {
                         try (ResultSet rs = md.getTables(catalog, schema, name, new String[]{"TABLE"})) {
                             if (rs.next()) return true;
@@ -488,7 +510,48 @@ public class ResetFisicoDocumentiService {
     }
 
     private String q(String table) {
-        if (!table.matches("[a-z0-9_]+")) throw new IllegalArgumentException("Identificatore SQL non valido: " + table);
+        if (table == null || !table.matches("[a-z0-9_]+"))
+            throw new IllegalArgumentException("Identificatore SQL non valido");
+        try (Connection c = dataSource.getConnection()) {
+            DatabaseMetaData md = c.getMetaData();
+            String catalog = isMySqlCompatible(md) ? catalogoCorrente(c) : null;
+            return qualificaTabellaPerDatabase(md.getDatabaseProductName(), catalog, table);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Impossibile determinare il catalogo JDBC corrente", e);
+        }
+    }
+
+    private boolean isMySqlCompatible(DatabaseMetaData metadata) throws SQLException {
+        String product = metadata.getDatabaseProductName();
+        return product != null && (product.toLowerCase(Locale.ROOT).contains("mysql")
+            || product.toLowerCase(Locale.ROOT).contains("tidb"));
+    }
+
+    private String catalogoCorrente(Connection connection) throws SQLException {
+        String catalog = connection.getCatalog();
+        if (catalog == null || catalog.isBlank())
+            throw new IllegalStateException("Il catalogo JDBC corrente non è configurato");
+        return catalog;
+    }
+
+    private String catalogoManifest() {
+        try (Connection c = dataSource.getConnection()) {
+            DatabaseMetaData md = c.getMetaData();
+            return isMySqlCompatible(md) ? catalogoCorrente(c) : SCHEMA;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Impossibile determinare il catalogo del backup", e);
+        }
+    }
+
+    static String qualificaTabellaPerDatabase(String productName, String catalog, String table) {
+        if (table == null || !table.matches("[a-z0-9_]+"))
+            throw new IllegalArgumentException("Identificatore SQL non valido");
+        String product = productName == null ? "" : productName.toLowerCase(Locale.ROOT);
+        if (product.contains("mysql") || product.contains("tidb")) {
+            if (catalog == null || catalog.isBlank())
+                throw new IllegalArgumentException("Catalogo MySQL/TiDB obbligatorio");
+            return "`" + catalog.replace("`", "``") + "`.`" + table + "`";
+        }
         return SCHEMA + "." + table;
     }
 
