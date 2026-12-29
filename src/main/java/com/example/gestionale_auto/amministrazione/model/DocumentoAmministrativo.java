@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import com.example.gestionale_auto.model.Auto;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -58,12 +57,6 @@ public class DocumentoAmministrativo {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "anagrafica_id")
     private AnagraficaAmministrativa anagrafica;
-
-    /** Optional inventory vehicle link resolved from a manually verified plate. */
-    @JsonIgnore
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "veicolo_id")
-    private Auto veicolo;
 
     @Column(name = "imponibile", precision = 15, scale = 2)
     private BigDecimal imponibile;
