@@ -342,7 +342,6 @@ public class CompilazioneManualeAttiService {
         documento.setDataDocumento(dataAtto);
         documento.setTotale(prezzo);
         documento.setValuta("EUR");
-        documento.setVeicolo(veicolo);
         documento.setDescrizione("Atto di acquisto veicolo da " + venditore + " a " + acquirente
             + ". Compilazione manuale; classificazione fiscale DA_VERIFICARE.");
         documento.setDatiEstratti(serializza(root));
