@@ -86,7 +86,6 @@ public class ResetFisicoDocumentiService {
                 Map<String, Object> manifest = new LinkedHashMap<>();
                 manifest.put("creatoIl", Instant.now().toString());
                 manifest.put("catalogoDatabase", catalogoManifest());
-                manifest.put("schemaTestH2", SCHEMA);
                 manifest.put("tabelle", new LinkedHashMap<>());
                 for (String table : BACKUP_TABLES) {
                     if (!tabellaEsiste(table)) continue;
@@ -516,8 +515,7 @@ public class ResetFisicoDocumentiService {
         try (Connection c = dataSource.getConnection()) {
             DatabaseMetaData md = c.getMetaData();
             if (isMySqlCompatible(md)) {
-                String catalog = catalogoCorrente(c);
-                return quoteMySqlIdentifier(catalog) + "." + quoteMySqlIdentifier(table);
+                return qualificaTabellaPerDatabase(md.getDatabaseProductName(), catalogoCorrente(c), table);
             }
             return SCHEMA + "." + table;
         } catch (SQLException e) {
@@ -542,6 +540,15 @@ public class ResetFisicoDocumentiService {
         if (identifier == null || identifier.isBlank())
             throw new IllegalArgumentException("Identificatore database non valido");
         return "`" + identifier.replace("`", "``") + "`";
+    }
+
+    private String catalogoManifest() {
+        try (Connection c = dataSource.getConnection()) {
+            DatabaseMetaData md = c.getMetaData();
+            return isMySqlCompatible(md) ? catalogoCorrente(c) : SCHEMA;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Impossibile determinare il catalogo del backup", e);
+        }
     }
 
     static String qualificaTabellaPerDatabase(String productName, String catalog, String table) {
