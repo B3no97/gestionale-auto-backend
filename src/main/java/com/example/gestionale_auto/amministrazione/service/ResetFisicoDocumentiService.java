@@ -514,10 +514,8 @@ public class ResetFisicoDocumentiService {
             throw new IllegalArgumentException("Identificatore SQL non valido");
         try (Connection c = dataSource.getConnection()) {
             DatabaseMetaData md = c.getMetaData();
-            if (isMySqlCompatible(md)) {
-                return qualificaTabellaPerDatabase(md.getDatabaseProductName(), catalogoCorrente(c), table);
-            }
-            return SCHEMA + "." + table;
+            String catalog = isMySqlCompatible(md) ? catalogoCorrente(c) : null;
+            return qualificaTabellaPerDatabase(md.getDatabaseProductName(), catalog, table);
         } catch (SQLException e) {
             throw new IllegalStateException("Impossibile determinare il catalogo JDBC corrente", e);
         }
@@ -534,12 +532,6 @@ public class ResetFisicoDocumentiService {
         if (catalog == null || catalog.isBlank())
             throw new IllegalStateException("Il catalogo JDBC corrente non è configurato");
         return catalog;
-    }
-
-    private String quoteMySqlIdentifier(String identifier) {
-        if (identifier == null || identifier.isBlank())
-            throw new IllegalArgumentException("Identificatore database non valido");
-        return "`" + identifier.replace("`", "``") + "`";
     }
 
     private String catalogoManifest() {
