@@ -219,6 +219,14 @@ public class AmministrazioneController {
         return ResponseEntity.ok(codaImportazioni.salvaBozzaFattura(id, request));
     }
 
+
+    @PostMapping(value = "/importazioni/{id}/conferma-fattura", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<DocumentoAmministrativo> confermaBozzaFattura(@PathVariable Long id,
+            @Valid @RequestBody ImportazioneConfermaBozzaRequest request) throws IOException {
+        return ResponseEntity.ok(codaImportazioni.confermaBozzaFattura(id, request.versioneAttesa()));
+    }
+
     @PostMapping(value = "/importazioni/{id}/conferma-unificata", consumes = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('USER')")
     @org.springframework.transaction.annotation.Transactional
