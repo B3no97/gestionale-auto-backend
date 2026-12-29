@@ -19,7 +19,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -37,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @ExtendWith(SpringExtension.class)
 @ContextConfiguration(classes = ResetFisicoDocumentiControllerSecurityTest.Config.class)
+@TestPropertySource(properties = "vecto.iva.regole.approvatore.username=vecto-admin")
 class ResetFisicoDocumentiControllerSecurityTest {
     @jakarta.annotation.Resource private ResetFisicoDocumentiController controller;
     @jakarta.annotation.Resource private ResetFisicoDocumentiService reset;
@@ -131,9 +132,7 @@ class ResetFisicoDocumentiControllerSecurityTest {
         @Bean UserRepository users() { return mock(UserRepository.class); }
         @Bean ResetFisicoDocumentiService reset() { return mock(ResetFisicoDocumentiService.class); }
         @Bean ResetAdminAuthorizationService resetAdminAuthorizationService(UserRepository users) {
-            ResetAdminAuthorizationService service = new ResetAdminAuthorizationService(users);
-            ReflectionTestUtils.setField(service, "adminUsername", "vecto-admin");
-            return service;
+            return new ResetAdminAuthorizationService(users);
         }
         @Bean ResetFisicoDocumentiController controller(ResetFisicoDocumentiService reset,
                 ResetAdminAuthorizationService authorization) {
