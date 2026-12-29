@@ -96,3 +96,16 @@ DB e storage non condividono una transazione distribuita: dopo il commit, un err
 8. Confermare i documenti uno per volta, con decisione IVA esplicita nella normale procedura di conferma singola. Non usare endpoint di conferma massiva.
 
 Questa release non esegue reset, import ZIP o conferme su produzione.
+
+
+## Autorizzazione amministrativa — Fase B
+
+Tutti gli endpoint operativi `/backup`, `/anteprima`, `/esegui` e `/retry-storage` richiedono un amministratore verificato server-side. Il controller applica `@PreAuthorize` tramite `ResetAdminAuthorizationService`: un principal autenticato generico non è sufficiente.
+
+Il progetto non assegna attualmente `ROLE_ADMIN` nel modello `User` (gli account ordinari espongono `ROLE_USER`). La policy accetta:
+- `ROLE_ADMIN` soltanto se l'account esiste ed è attivo nel database;
+- in assenza del ruolo, esclusivamente l'username configurato nella proprietà già esistente `vecto.iva.regole.approvatore.username` / `VECTO_IVA_REGOLE_APPROVATORE_USERNAME`, verificato nuovamente contro la tabella `users` e gli stati enabled/non-expired/non-locked/non-expired credentials.
+
+Valore vuoto, account non trovato o account disabilitato comportano diniego (fail-closed). Non è stata introdotta alcuna variabile ambiente o colonna. L'endpoint autenticato `GET /accesso` restituisce soltanto il booleano della capability per la UI; non concede privilegi. La UI non considera più automaticamente admin ogni utente autenticato: menu e route vengono mostrati solo dopo risposta positiva del backend.
+
+Il token HMAC di anteprima include anche lo username dell'amministratore e non può essere riutilizzato da un altro account. La prova backup in memoria è anch'essa legata allo username oltre che al fingerprint e alla scadenza.
