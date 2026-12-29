@@ -137,7 +137,7 @@ public class ResetFisicoDocumentiService {
             boolean completo = fileManifest.stream().allMatch(x ->
                 "INCLUSO".equals(x.get("stato")) || "NESSUN_FILE_STORAGE".equals(x.get("stato")));
             if (completo) {
-                backupProofs.put(sha256Bytes(result),
+                backupProofs.put(chiaveBackup(sha256Bytes(result)),
                     new BackupProof(attore(), fingerprintPrima, Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond()));
             }
             return result;
@@ -152,7 +152,7 @@ public class ResetFisicoDocumentiService {
         Map<String, Long> counts = conteggi();
         verificaToken(previewToken, counts);
         String dataFingerprint = sha256(counts.toString() + "|" + hashDati());
-        BackupProof backupProof = backupSha256 == null ? null : backupProofs.get(backupSha256);
+        BackupProof backupProof = backupSha256 == null ? null : backupProofs.get(chiaveBackup(backupSha256));
         if (backupSha256 == null || backupSha256.isBlank() || backupProof == null
                 || backupProof.expiresAt() < Instant.now().getEpochSecond()
                 || !backupProof.fingerprint().equals(dataFingerprint) || !backupProof.username().equals(attore()))
@@ -163,7 +163,7 @@ public class ResetFisicoDocumentiService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Reset bloccato da collegamenti contabili: " + blockers);
         boolean datiResetPresenti = RESET_TABLES.stream().anyMatch(table -> counts.getOrDefault(table, 0L) > 0);
         if (!datiResetPresenti) {
-            backupProofs.remove(backupSha256);
+            backupProofs.remove(chiaveBackup(backupSha256));
             log.info("VECTO_DOCUMENT_RESET_NOOP actor={} counts=0", attore());
             return Map.of("esito", "NO_OP", "conteggi", counts, "storageEliminati", 0, "storageOrfani", List.of());
         }
@@ -547,8 +547,12 @@ public class ResetFisicoDocumentiService {
     }
 
     public boolean backupCompleto(byte[] value) {
-        BackupProof proof = backupProofs.get(sha256Bytes(value));
+        BackupProof proof = backupProofs.get(chiaveBackup(sha256Bytes(value)));
         return proof != null && proof.expiresAt() >= Instant.now().getEpochSecond();
+    }
+
+    private String chiaveBackup(String hash) {
+        return hash + ":" + attore();
     }
 
     private String sha256Bytes(byte[] value) {
