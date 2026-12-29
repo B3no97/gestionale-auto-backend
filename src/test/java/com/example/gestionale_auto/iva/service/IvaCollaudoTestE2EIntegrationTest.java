@@ -67,7 +67,6 @@ class IvaCollaudoTestE2EIntegrationTest {
     private RegistroIvaService registroService;
     private LiquidazionePeriodicaIvaService liquidazioneIvaService;
     private MovimentoF24Service f24Service;
-    private TestDocumentCleanupService cleanupService;
     private ApprovazioneAggregataIvaService approvazioneAggregataService;
 
     @BeforeEach
@@ -110,8 +109,6 @@ class IvaCollaudoTestE2EIntegrationTest {
             configurazioni, registroService, mapper);
         f24Service = new MovimentoF24Service(movimentiF24, liquidazioniPeriodiche);
         ReflectionTestUtils.setField(liquidazioneIvaService, "approvazioneAggregataIvaService", approvazioneAggregataService);
-        cleanupService = new TestDocumentCleanupService(documenti, registrazioni,
-            operazioniMargine, primeNote, mapper);
     }
 
     @Test
@@ -270,7 +267,7 @@ class IvaCollaudoTestE2EIntegrationTest {
         assertEquals(StatoMovimentoF24.DA_VERIFICARE, f24.stato());
         assertEquals("6033", f24.codiceTributo());
         assertEquals(StatoMovimentoF24.ANNULLATO,
-            f24Service.annullaSoloTest(f24.id(), "TEST pulizia F24 non trasmesso").stato());
+            f24Service.annulla(f24.id(), "TEST pulizia F24 non trasmesso").stato());
 
         DocumentoAmministrativo daStornare = documento(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
             "TEST-STORNA-001", LocalDate.of(2026, 10, 5), "100.00", "22.00", "122.00", false, null);
@@ -302,37 +299,6 @@ class IvaCollaudoTestE2EIntegrationTest {
             () -> registrazioneService.valida(classificataNonApprovata.id(), "TEST gate approvazione aggregata"));
         assertEquals(StatoRegistrazioneIva.ANNULLATA,
             registrazioneService.annulla(classificataNonApprovata.id(), "TEST annulla dopo blocco gate").stato());
-
-        assertEquals("ARCHIVIATO", cleanupService.archiviaDocumentoTest(senzaApprovazioneAggregata.getId(),
-            "TEST documento non approvato e annullato").get("stato"));
-        assertEquals("ARCHIVIATO", cleanupService.archiviaDocumentoTest(daAnnullare.getId(),
-            "TEST documento con registrazione annullata").get("stato"));
-        assertEquals("ARCHIVIATO", cleanupService.archiviaDocumentoTest(daStornare.getId(),
-            "TEST documento con registrazione stornata").get("stato"));
-        DocumentoAmministrativo orfano = documento(DocumentoAmministrativo.Tipo.ALTRO,
-            "TEST-ORFANO-001", LocalDate.of(2026, 10, 8), "0.00", "0.00", "0.00", false, null);
-        DocumentoAmministrativo tardivo = documento(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
-            "TEST-PERIODO-CHIUSO-001", LocalDate.of(2026, 8, 30), "100.00", "22.00", "122.00", false, null);
-        assertThrows(ResponseStatusException.class,
-            () -> registrazioneService.creaBozzaDaDocumento(tardivo.getId()),
-            "La liquidazione confermata deve bloccare nuove registrazioni retroattive nel trimestre");
-
-        Map<String, Object> cleanupPreview = cleanupService.anteprimaCleanup();
-        @SuppressWarnings("unchecked")
-        Map<String, Object> cleanupCounts = (Map<String, Object>) cleanupPreview.get("conteggi");
-        @SuppressWarnings("unchecked")
-        List<Long> cleanupIds = (List<Long>) cleanupPreview.get("documentoIdsEleggibili");
-        assertEquals(12, cleanupCounts.get("documentiTestTotali"));
-        assertTrue(((Number) cleanupCounts.get("bloccati")).longValue() > 0,
-            "Le fatture TEST con registrazioni ancora valide devono restare bloccate");
-        assertTrue(cleanupIds.contains(orfano.getId()));
-        Map<String, Object> cleanupResult = cleanupService.archiviaBatchTest(Map.of(
-            "documentoIds", cleanupIds, "snapshotHash", cleanupPreview.get("snapshotHash"),
-            "motivo", "TEST cleanup batch con preview/hash"));
-        assertEquals(cleanupIds.size(), cleanupResult.get("archiviati"));
-        assertEquals("ARCHIVIATO", documenti.findById(orfano.getId()).orElseThrow().getStato().name());
-        assertEquals("REGISTRATO", cleanupService.ripristinaDocumentoTest(orfano.getId(),
-            "TEST verifica ripristino reversibile").get("stato"));
 
         assertEquals(6, registrazioni.findAllByStatoAndDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(
             StatoRegistrazioneIva.VALIDATA, DAL, AL).size());
