@@ -1,0 +1,264 @@
+package com.example.gestionale_auto.amministrazione.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
+
+import javax.sql.DataSource;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.zip.ZipInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class ResetFisicoDocumentiServiceTest {
+    private static final String SECRET = "test-secret-with-at-least-thirty-two-characters";
+    private DataSource dataSource;
+    private JdbcTemplate jdbc;
+    private StorageDocumentiService storage;
+    private ResetFisicoDocumentiService service;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        var ds = new DriverManagerDataSource("jdbc:h2:mem:reset_" + System.nanoTime() + ";DB_CLOSE_DELAY=-1", "sa", "");
+        ds.setDriverClassName("org.h2.Driver");
+        dataSource = ds;
+        jdbc = new JdbcTemplate(dataSource);
+        storage = mock(StorageDocumentiService.class);
+        try (Connection c = dataSource.getConnection(); Statement st = c.createStatement()) {
+            st.execute("CREATE SCHEMA gestionale_auto");
+            st.execute("CREATE TABLE gestionale_auto.admin_documenti (id BIGINT PRIMARY KEY, anagrafica_id BIGINT, stato VARCHAR(20), data_scadenza DATE, dati_estratti CLOB)");
+            st.execute("CREATE TABLE gestionale_auto.admin_documenti_allegati (id BIGINT PRIMARY KEY, documento_id BIGINT, nome_originale VARCHAR(255), percorso_storage VARCHAR(500), CONSTRAINT fk_reset_attachment_doc FOREIGN KEY (documento_id) REFERENCES gestionale_auto.admin_documenti(id))");
+            st.execute("CREATE TABLE gestionale_auto.importazioni_documentali (id BIGINT PRIMARY KEY, documento_id BIGINT, stato VARCHAR(24), nome_originale VARCHAR(255), percorso_storage VARCHAR(500), CONSTRAINT fk_reset_queue_doc FOREIGN KEY (documento_id) REFERENCES gestionale_auto.admin_documenti(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_registrazioni (id BIGINT PRIMARY KEY, documento_id BIGINT, CONSTRAINT fk_reset_iva_doc FOREIGN KEY (documento_id) REFERENCES gestionale_auto.admin_documenti(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_registrazioni_righe (id BIGINT PRIMARY KEY, registrazione_id BIGINT, CONSTRAINT fk_reset_iva_righe FOREIGN KEY (registrazione_id) REFERENCES gestionale_auto.iva_registrazioni(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_registrazioni_eventi (id BIGINT PRIMARY KEY, registrazione_id BIGINT, CONSTRAINT fk_reset_iva_eventi FOREIGN KEY (registrazione_id) REFERENCES gestionale_auto.iva_registrazioni(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_operazioni_margine (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.iva_liquidazioni_periodiche (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.iva_liquidazioni_margine_globale (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.iva_movimenti_f24 (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.prima_nota (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.prima_nota_righe (id BIGINT PRIMARY KEY, prima_nota_id BIGINT)");
+            st.execute("CREATE TABLE gestionale_auto.iva_operazioni_margine_eventi (id BIGINT PRIMARY KEY, operazione_id BIGINT)");
+            st.execute("CREATE TABLE gestionale_auto.scadenze_generate (id BIGINT PRIMARY KEY, documento_id BIGINT, CONSTRAINT fk_reset_scadenza_doc FOREIGN KEY (documento_id) REFERENCES gestionale_auto.admin_documenti(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_esempi_apprendimento (id BIGINT PRIMARY KEY, documento_id BIGINT)");
+            st.execute("CREATE TABLE gestionale_auto.iva_regole_classificazione (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.admin_anagrafiche (id BIGINT PRIMARY KEY, denominazione VARCHAR(160))");
+            st.execute("CREATE TABLE gestionale_auto.auto (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.utenti (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.configurazioni (id BIGINT PRIMARY KEY)");
+        }
+        service = new ResetFisicoDocumentiService(jdbc, dataSource, new ObjectMapper(), storage,
+            new DataSourceTransactionManager(dataSource));
+        ReflectionTestUtils.setField(service, "jwtSecret", SECRET);
+    }
+
+    @Test
+    void backupContainsSnapshotsAndPrivateAttachmentBytesAndResetPreservesMasterData() throws Exception {
+        jdbc.update("INSERT INTO gestionale_auto.admin_anagrafiche VALUES (1,'Fornitore')");
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,1,'REGISTRATO',NULL,'{\\\"snapshot\\\":true}')");
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'atto.pdf','r2:amministrazione/uuid/atto.pdf')");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (30,10,'REGISTRATA','fattura.xml','r2:amministrazione/uuid/fattura.xml')");
+        jdbc.update("INSERT INTO gestionale_auto.iva_registrazioni VALUES (40,10)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_registrazioni_righe VALUES (50,40)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_registrazioni_eventi VALUES (60,40)");
+        jdbc.update("INSERT INTO gestionale_auto.auto VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.utenti VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.configurazioni VALUES (1)");
+        when(storage.leggi(anyString())).thenReturn("file-fixture".getBytes(StandardCharsets.UTF_8));
+        doNothing().when(storage).eliminaStrict(anyString());
+
+        Map<String, Object> preview = service.anteprima();
+        String token = (String) preview.get("token");
+        byte[] backup = service.backup(token);
+        String zipContents = unzip(backup);
+        assertTrue(zipContents.contains("snapshot"));
+        assertTrue(zipContents.contains("Fornitore"));
+        assertTrue(zipContents.contains("fattura.xml"));
+        assertTrue(zipContents.contains("iva_registrazioni"));
+        assertTrue(zipContents.contains("file-fixture"));
+        assertTrue(zipContents.contains("backupJsonSha256"));
+        String backupSha = service.hashBackup(backup);
+
+        Map<String, Object> result = service.esegui("RESET FISICO DOCUMENTI", token, backupSha);
+        assertEquals("COMPLETATO", result.get("esito"));
+        @SuppressWarnings("unchecked")
+        Map<String, Long> eliminati = (Map<String, Long>) result.get("conteggiEliminati");
+        assertFalse(eliminati.containsKey("admin_anagrafiche"));
+        assertFalse(eliminati.containsKey("iva_regole_classificazione"));
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.admin_documenti", Long.class));
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.admin_documenti_allegati", Long.class));
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.importazioni_documentali", Long.class));
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.iva_registrazioni", Long.class));
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.iva_registrazioni_righe", Long.class));
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.iva_registrazioni_eventi", Long.class));
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.admin_anagrafiche", Long.class));
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.auto", Long.class));
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.utenti", Long.class));
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.configurazioni", Long.class));
+        verify(storage, times(2)).eliminaStrict(anyString());
+    }
+
+    @Test
+    void stalePreviewAndExpiredTokenAreRejected() throws Exception {
+        String token = (String) service.anteprima().get("token");
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (1,NULL,'BOZZA',NULL,'{}')");
+        assertThrows(ResponseStatusException.class, () -> service.backup(token));
+
+        String freshToken = (String) service.anteprima().get("token");
+        String encodedPayload = freshToken.split("\\.", 2)[0];
+        String freshPayload = new String(java.util.Base64.getUrlDecoder().decode(encodedPayload), StandardCharsets.UTF_8);
+        String expiredPayload = "1|" + freshPayload.split("\\|", 2)[1];
+        String expiredToken = sign(expiredPayload);
+        assertThrows(ResponseStatusException.class, () -> service.backup(expiredToken));
+    }
+
+    @Test
+    void previewAndBackupProofAreInvalidatedWhenContentChangesWithoutCountChange() {
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (1,NULL,'REGISTRATO',NULL,'{\\\"v\\\":1}')");
+        Map<String, Object> firstPreview = service.anteprima();
+        byte[] firstBackup = service.backup((String) firstPreview.get("token"));
+        String firstBackupSha = service.hashBackup(firstBackup);
+
+        jdbc.update("UPDATE gestionale_auto.admin_documenti SET dati_estratti='{" + "\\\"v\\\":2" + "}' WHERE id=1");
+        assertThrows(ResponseStatusException.class, () -> service.backup((String) firstPreview.get("token")));
+
+        Map<String, Object> secondPreview = service.anteprima();
+        assertThrows(ResponseStatusException.class, () ->
+            service.esegui("RESET FISICO DOCUMENTI", (String) secondPreview.get("token"), firstBackupSha));
+    }
+
+    @Test
+    void accountingLinksBlockResetAndMissingBackupBlocksExecution() {
+        jdbc.update("INSERT INTO gestionale_auto.prima_nota VALUES (1)");
+        Map<String, Object> preview = service.anteprima();
+        assertEquals(false, preview.get("resetConsentito"));
+        assertTrue(((java.util.List<?>) preview.get("bloccanti")).stream().anyMatch(x -> x.toString().contains("prima_nota")));
+        byte[] backup = service.backup((String) preview.get("token"));
+        assertThrows(ResponseStatusException.class, () ->
+            service.esegui("RESET FISICO DOCUMENTI", (String) preview.get("token"), service.hashBackup(backup)));
+        assertThrows(ResponseStatusException.class, () ->
+            service.esegui("RESET FISICO DOCUMENTI", (String) preview.get("token"), null));
+    }
+
+    @Test
+    void unknownGeneratedDueDateForeignKeyBlocksReset() {
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (1,NULL,'REGISTRATO',NULL,'{}')");
+        jdbc.update("INSERT INTO gestionale_auto.scadenze_generate VALUES (2,1)");
+        Map<String, Object> preview = service.anteprima();
+        assertEquals(false, preview.get("resetConsentito"));
+        assertTrue(((java.util.List<?>) preview.get("bloccanti")).stream()
+            .anyMatch(x -> x.toString().contains("FK_NON_GESTITA:scadenze_generate.documento_id=1")));
+    }
+
+    @Test
+    void secondExecutionWithFreshZeroPreviewIsSafeNoOpEvenWhenMasterDataRemain() {
+        jdbc.update("INSERT INTO gestionale_auto.admin_anagrafiche VALUES (1,'Fornitore preservato')");
+        jdbc.update("INSERT INTO gestionale_auto.iva_regole_classificazione VALUES (1)");
+        byte[] backup = service.backup(null);
+        Map<String, Object> preview = service.anteprima();
+        Map<String, Object> result = service.esegui("RESET FISICO DOCUMENTI",
+            (String) preview.get("token"), service.hashBackup(backup));
+        assertEquals("NO_OP", result.get("esito"));
+    }
+
+    @Test
+    void queueMetadataWithoutStoredObjectIsExplicitlyListedInBackup() throws Exception {
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (1,NULL,'ERRORE','errore.xml',NULL)");
+        Map<String, Object> preview = service.anteprima();
+        byte[] backup = service.backup((String) preview.get("token"));
+        String contents = unzip(backup);
+        assertTrue(contents.contains("NESSUN_FILE_STORAGE"));
+        assertTrue(service.backupCompleto(backup));
+        verify(storage, never()).leggi(anyString());
+    }
+
+    @Test
+    void missingPrivateXmlIsListedInBackupAndPreventsReset() throws Exception {
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (1,NULL,'REGISTRATO',NULL,'{}')");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (2,1,'DA_REVISIONARE','missing.xml','r2:amministrazione/00000000-0000-0000-0000-000000000001/missing.xml')");
+        when(storage.leggi(anyString())).thenThrow(new java.io.IOException("not found"));
+
+        Map<String, Object> preview = service.anteprima();
+        byte[] backup = service.backup((String) preview.get("token"));
+        assertTrue(unzip(backup).contains("MANCANTE_O_NON_LEGGIBILE"));
+        assertFalse(service.backupCompleto(backup));
+        assertThrows(ResponseStatusException.class, () -> service.esegui(
+            "RESET FISICO DOCUMENTI", (String) preview.get("token"), service.hashBackup(backup)));
+    }
+
+    @Test
+    void storageRetryRefusesAnObjectStillReferencedByImportQueue() throws Exception {
+        String path = "r2:amministrazione/00000000-0000-0000-0000-000000000002/still-referenced.xml";
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (2,NULL,'ERRORE','still-referenced.xml','" + path + "')");
+        java.lang.reflect.Method method = ResetFisicoDocumentiService.class.getDeclaredMethod("tokenStorage", java.util.List.class);
+        method.setAccessible(true);
+        String token = (String) method.invoke(service, java.util.List.of(path));
+
+        assertThrows(ResponseStatusException.class, () -> service.retryStorage(null, token));
+        verify(storage, never()).eliminaStrict(anyString());
+    }
+
+    @Test
+    void storageOrphanCanBeRetriedWithSignedToken() throws Exception {
+        String path = "r2:amministrazione/00000000-0000-0000-0000-000000000001/orphan.xml";
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (1,NULL,'BOZZA',NULL,'{}')");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (2,1,'DA_REVISIONARE','orphan.xml','" + path + "')");
+        when(storage.leggi(anyString())).thenReturn("xml".getBytes(StandardCharsets.UTF_8));
+        org.mockito.Mockito.doThrow(new java.io.IOException("storage unavailable"))
+            .doNothing().when(storage).eliminaStrict(path);
+
+        Map<String, Object> preview = service.anteprima();
+        byte[] backup = service.backup((String) preview.get("token"));
+        Map<String, Object> result = service.esegui("RESET FISICO DOCUMENTI",
+            (String) preview.get("token"), service.hashBackup(backup));
+        assertEquals("COMPLETATO_CON_ORFANI", result.get("esito"));
+        assertEquals(java.util.List.of(path), result.get("storageOrfani"));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> retried = service.retryStorage(null,
+            (String) result.get("retryStorageToken"));
+        assertEquals(java.util.List.of(path), retried.get("storageEliminati"));
+        assertTrue(((java.util.List<?>) retried.get("storageOrfani")).isEmpty());
+    }
+
+    private String unzip(byte[] bytes) throws Exception {
+        StringBuilder all = new StringBuilder();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8)) {
+            var entry = zip.getNextEntry();
+            while (entry != null) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                out.write(zip.readAllBytes());
+                all.append(out.toString(StandardCharsets.UTF_8));
+                entry = zip.getNextEntry();
+            }
+        }
+        return all.toString();
+    }
+
+    private String shaCounts(Map<String, Long> counts) throws Exception {
+        return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+            .digest(counts.toString().getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private String sign(String payload) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        String encoded = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(payload.getBytes(StandardCharsets.UTF_8));
+        return encoded + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+    }
+}
