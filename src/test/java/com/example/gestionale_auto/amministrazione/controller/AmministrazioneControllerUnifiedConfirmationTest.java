@@ -1,0 +1,56 @@
+package com.example.gestionale_auto.amministrazione.controller;
+
+import com.example.gestionale_auto.amministrazione.dto.ConfermaFatturaUnificataRequest;
+import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.service.*;
+import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
+import com.example.gestionale_auto.iva.service.ConfermaIvaSingolaService;
+import com.example.gestionale_auto.iva.service.RevisioneIvaService;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class AmministrazioneControllerUnifiedConfirmationTest {
+    private AmministrazioneController controller(CodaImportazioniService coda, ConfermaIvaSingolaService iva) {
+        return new AmministrazioneController(
+            mock(AmministrazioneService.class),
+            mock(ImportazioneDocumentoService.class),
+            mock(ImportazioneAutomaticaService.class),
+            mock(ImportazioneZipService.class),
+            coda,
+            mock(CompilazioneManualeAttiService.class),
+            iva,
+            mock(RevisioneIvaService.class),
+            mock(ConfermaMassivaImportazioniService.class),
+            mock(ArchiviazioneDocumentiService.class)
+        );
+    }
+
+    @Test
+    void confermaUnificataETransazionaleEPropagaErroreIva() throws Exception {
+        CodaImportazioniService coda = mock(CodaImportazioniService.class);
+        ConfermaIvaSingolaService iva = mock(ConfermaIvaSingolaService.class);
+        DocumentoAmministrativo documento = mock(DocumentoAmministrativo.class);
+        when(documento.getId()).thenReturn(41L);
+        when(coda.confermaBozzaFattura(7L, 3L)).thenReturn(documento);
+        when(iva.conferma(eq(41L), any())).thenThrow(new ResponseStatusException(
+            org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "IVA non valida"));
+
+        var method = AmministrazioneController.class.getMethod("confermaFatturaUnificata",
+            Long.class, ConfermaFatturaUnificataRequest.class);
+        assertNotNull(method.getAnnotation(Transactional.class));
+
+        var request = new ConfermaFatturaUnificataRequest(3L,
+            new RevisioneIvaDocumentoRequest("ACQUISTO", "verifica sintetica", List.of()), null);
+        assertThrows(ResponseStatusException.class,
+            () -> controller(coda, iva).confermaFatturaUnificata(7L, request));
+        verify(coda).confermaBozzaFattura(7L, 3L);
+        verify(iva).conferma(eq(41L), any());
+    }
+}

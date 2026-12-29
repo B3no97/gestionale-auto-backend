@@ -29,4 +29,16 @@ class DocumentoAmministrativoMappingTest {
         assertEquals("anteprima_json", colonna.name());
         assertEquals("LONGTEXT", colonna.columnDefinition());
     }
+
+    @Test
+    void associazioneVeicoloNonRichiedeUnaColonnaDedicata() {
+        assertThrows(NoSuchFieldException.class,
+            () -> DocumentoAmministrativo.class.getDeclaredField("veicolo"));
+        assertFalse(java.util.Arrays.stream(DocumentoAmministrativo.class.getDeclaredFields())
+            .filter(field -> field.isAnnotationPresent(jakarta.persistence.JoinColumn.class))
+            .map(field -> field.getAnnotation(jakarta.persistence.JoinColumn.class).name())
+            .anyMatch("veicolo_id"::equals));
+    }
+
+
 }

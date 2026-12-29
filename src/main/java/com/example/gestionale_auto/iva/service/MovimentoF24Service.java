@@ -84,22 +84,6 @@ public class MovimentoF24Service {
         return risposta(movimenti.save(movimento));
     }
 
-    @Transactional
-    public MovimentoF24Response annullaSoloTest(Long id, String motivo) {
-        MovimentoF24 movimento = trova(id);
-        boolean testLabel = (movimento.getNote() != null && movimento.getNote().trim().toUpperCase().startsWith("TEST-"))
-            || (movimento.getProtocollo() != null && movimento.getProtocollo().trim().toUpperCase().startsWith("TEST-"));
-        if (!testLabel) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Pulizia riservata a movimenti F24 con nota o protocollo che iniziano esattamente con TEST-.");
-        }
-        if (movimento.getStato() != StatoMovimentoF24.DA_VERIFICARE) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Solo un movimento F24 TEST ancora da verificare può essere annullato con la pulizia test.");
-        }
-        return annulla(id, motivo);
-    }
-
     @Transactional(readOnly = true)
     public List<MovimentoF24Response> perLiquidazione(Long liquidazioneId) {
         if (!liquidazioni.existsById(liquidazioneId)) {

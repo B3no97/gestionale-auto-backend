@@ -9,7 +9,6 @@ import com.example.gestionale_auto.iva.service.MargineGlobaleService;
 import com.example.gestionale_auto.iva.service.LiquidazioneMargineGlobaleService;
 import com.example.gestionale_auto.iva.service.LiquidazionePeriodicaIvaService;
 import com.example.gestionale_auto.iva.service.MovimentoF24Service;
-import com.example.gestionale_auto.iva.service.TestDocumentCleanupService;
 import com.example.gestionale_auto.iva.dto.MotivoIvaRequest;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import jakarta.validation.Valid;
@@ -32,7 +31,6 @@ public class IvaController {
     private final LiquidazioneMargineGlobaleService liquidazioneMargineGlobaleService;
     private final LiquidazionePeriodicaIvaService liquidazionePeriodicaIvaService;
     private final MovimentoF24Service movimentoF24Service;
-    private final TestDocumentCleanupService testDocumentCleanupService;
 
     @PutMapping("/registrazioni/{id}")
     public RegistrazioneIvaResponse aggiornaRegistrazione(
@@ -99,12 +97,6 @@ public class IvaController {
     public MovimentoF24Response annullaMovimentoF24(
             @PathVariable Long id, @Valid @RequestBody MotivoIvaRequest request) {
         return movimentoF24Service.annulla(id, request.motivo());
-    }
-
-    @PostMapping("/f24/{id}/annulla-test")
-    public MovimentoF24Response annullaMovimentoF24Test(
-            @PathVariable Long id, @Valid @RequestBody MotivoIvaRequest request) {
-        return movimentoF24Service.annullaSoloTest(id, request.motivo());
     }
 
     @GetMapping("/liquidazioni-periodiche")
@@ -209,32 +201,6 @@ public class IvaController {
     @GetMapping("/documenti/{documentoId}/registrazione")
     public RegistrazioneIvaResponse registrazioneDocumento(@PathVariable Long documentoId) {
         return registrazioneService.perDocumento(documentoId);
-    }
-
-    @PostMapping("/documenti/{documentoId}/archivia-test")
-    @PreAuthorize("hasRole('USER')")
-    public java.util.Map<String, Object> archiviaDocumentoTest(
-            @PathVariable Long documentoId, @Valid @RequestBody MotivoIvaRequest request) {
-        return testDocumentCleanupService.archiviaDocumentoTest(documentoId, request.motivo());
-    }
-
-    @GetMapping("/documenti/test/cleanup/anteprima")
-    @PreAuthorize("hasRole('USER')")
-    public java.util.Map<String, Object> anteprimaCleanupTest() {
-        return testDocumentCleanupService.anteprimaCleanup();
-    }
-
-    @PostMapping("/documenti/test/cleanup")
-    @PreAuthorize("hasRole('USER')")
-    public java.util.Map<String, Object> cleanupBatchTest(@RequestBody java.util.Map<String, Object> request) {
-        return testDocumentCleanupService.archiviaBatchTest(request);
-    }
-
-    @PostMapping("/documenti/{documentoId}/ripristina-test")
-    @PreAuthorize("hasRole('USER')")
-    public java.util.Map<String, Object> ripristinaDocumentoTest(
-            @PathVariable Long documentoId, @Valid @RequestBody MotivoIvaRequest request) {
-        return testDocumentCleanupService.ripristinaDocumentoTest(documentoId, request.motivo());
     }
 
     @PostMapping("/documenti/{documentoId}/registrazione/bozza")
