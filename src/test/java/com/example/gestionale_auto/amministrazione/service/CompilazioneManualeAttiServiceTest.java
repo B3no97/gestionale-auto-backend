@@ -284,8 +284,8 @@ class CompilazioneManualeAttiServiceTest {
         assertEquals("NON_COERENTE", snapshot.path("quadraturaImportiVersati").path("stato").asText());
         assertEquals(44L, snapshot.path("veicoloInventario").path("autoId").asLong());
         assertEquals("INVENTARIO", snapshot.path("veicoloInventario").path("origine").asText());
-        assertNotNull(savedDocument.get().getVeicolo());
-        assertEquals(44L, savedDocument.get().getVeicolo().getId());
+        // Il collegamento veicolo resta nello snapshot, senza colonna dedicata nel database.
+        assertEquals(44L, snapshot.path("veicoloInventario").path("autoId").asLong());
         assertEquals(902L, created.documentoId());
     }
 
