@@ -16,6 +16,7 @@ import com.example.gestionale_auto.iva.repository.MovimentoF24Repository;
 import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
 import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
