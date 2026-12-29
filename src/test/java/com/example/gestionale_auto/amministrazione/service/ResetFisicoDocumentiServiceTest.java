@@ -235,6 +235,28 @@ class ResetFisicoDocumentiServiceTest {
         assertTrue(((java.util.List<?>) retried.get("storageOrfani")).isEmpty());
     }
 
+    @Test
+    void previewTokenAndBackupProofAreBoundToTheAdministratorUsername() throws Exception {
+        var original = org.springframework.security.core.context.SecurityContextHolder.getContext();
+        try {
+            var first = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+            first.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("vecto-admin", "test"));
+            org.springframework.security.core.context.SecurityContextHolder.setContext(first);
+            String previewToken = (String) service.anteprima().get("token");
+            byte[] backup = service.backup(previewToken);
+            String backupSha = service.hashBackup(backup);
+
+            var second = org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+            second.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("other-admin", "test"));
+            org.springframework.security.core.context.SecurityContextHolder.setContext(second);
+            assertThrows(ResponseStatusException.class, () -> service.backup(previewToken));
+            assertThrows(ResponseStatusException.class, () ->
+                service.esegui("RESET FISICO DOCUMENTI", previewToken, backupSha));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.setContext(original);
+        }
+    }
+
     private String unzip(byte[] bytes) throws Exception {
         StringBuilder all = new StringBuilder();
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8)) {
