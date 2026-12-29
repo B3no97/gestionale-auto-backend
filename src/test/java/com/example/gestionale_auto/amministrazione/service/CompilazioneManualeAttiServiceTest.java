@@ -285,7 +285,6 @@ class CompilazioneManualeAttiServiceTest {
         assertEquals(44L, snapshot.path("veicoloInventario").path("autoId").asLong());
         assertEquals("INVENTARIO", snapshot.path("veicoloInventario").path("origine").asText());
         // Il collegamento veicolo resta nello snapshot, senza colonna dedicata nel database.
-        assertEquals(44L, snapshot.path("veicoloInventario").path("autoId").asLong());
         assertEquals(902L, created.documentoId());
     }
 
