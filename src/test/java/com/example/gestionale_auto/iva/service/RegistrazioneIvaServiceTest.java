@@ -153,6 +153,64 @@ class RegistrazioneIvaServiceTest {
     }
 
     @Test
+    void confermaEsplicitaSingolaValidaXmlConRiepiloghiSenzaAbilitareGateAggregato() throws Exception {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(71L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setNumeroDocumento("FT-XML-71");
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {
+              "campiDocumento":{"tipoDocumento":"TD01"},
+              "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00"}],
+              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"ACQUISTO"}
+            }
+            """);
+
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setId(71L);
+        registrazione.setDocumento(documento);
+        registrazione.setTipoDocumentoXml("TD01");
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 12, 10));
+        registrazione.setDirezione(RegistrazioneIva.Direzione.ACQUISTO);
+        registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
+        RigaRegistrazioneIva riga = new RigaRegistrazioneIva();
+        riga.setId(711L);
+        riga.setNumeroRiga(1);
+        riga.setAliquotaIva(new java.math.BigDecimal("22.00"));
+        riga.setTrattamento(com.example.gestionale_auto.iva.model.TrattamentoRigaIva.ORDINARIO);
+        riga.setPercentualeDetraibilita(new java.math.BigDecimal("100.00"));
+        riga.setImponibile(new java.math.BigDecimal("100.00"));
+        riga.setImposta(new java.math.BigDecimal("22.00"));
+        registrazione.aggiungiRiga(riga);
+
+        when(registrazioni.findById(71L)).thenReturn(Optional.of(registrazione));
+        when(documenti.findByIdForUpdate(71L)).thenReturn(Optional.of(documento));
+        when(documenti.save(any(DocumentoAmministrativo.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken("revisore-fiscale", "n/a", java.util.List.of()));
+        try {
+            // Il percorso generico resta protetto quando il gate aggregato non è approvato.
+            assertThrows(ResponseStatusException.class, () -> service.valida(71L, "validazione generica"));
+            verify(registrazioni, never()).save(any(RegistrazioneIva.class));
+
+            var response = service.validaDaConfermaSingola(71L, "Conferma esplicita fattura FT-XML-71");
+
+            assertEquals(StatoRegistrazioneIva.VALIDATA, response.stato());
+            JsonNode saved = new ObjectMapper().readTree(documento.getDatiEstratti());
+            JsonNode audit = saved.path("auditConfermeIvaSingole").get(0);
+            assertEquals("revisore-fiscale", audit.path("utente").asText());
+            assertEquals("APPROVAZIONE_FISCALE_SINGOLA", audit.path("decisione").asText());
+            assertEquals(64, audit.path("snapshotHash").asText().length());
+            assertFalse(audit.path("istante").asText().isBlank());
+            verify(eventi).save(any());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
     void validaSoloDopoCheTuttiIDatiSonoCompleti() {
         DocumentoAmministrativo documento = new DocumentoAmministrativo();
         documento.setId(70L);
