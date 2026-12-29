@@ -90,7 +90,7 @@ class ResetFisicoDocumentiControllerSecurityTest {
     @Test
     void configuredActiveAdminCanUseAllSensitiveEndpoints() throws Exception {
         when(users.findByUsername("vecto-admin")).thenReturn(Optional.of(user("vecto-admin", true)));
-        authenticate("vecto-admin", "ROLE_ADMIN");
+        authenticate("vecto-admin", "ROLE_USER");
         mvc.perform(get("/api/amministrazione/reset-fisico-documenti/backup")).andExpect(status().isOk());
         mvc.perform(get("/api/amministrazione/reset-fisico-documenti/anteprima")).andExpect(status().isOk());
         mvc.perform(post("/api/amministrazione/reset-fisico-documenti/esegui").contentType("application/json").content("{}"))
