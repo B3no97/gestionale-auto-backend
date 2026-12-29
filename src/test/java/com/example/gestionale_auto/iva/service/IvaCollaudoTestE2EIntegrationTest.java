@@ -300,6 +300,14 @@ class IvaCollaudoTestE2EIntegrationTest {
         assertEquals(StatoRegistrazioneIva.ANNULLATA,
             registrazioneService.annulla(classificataNonApprovata.id(), "TEST annulla dopo blocco gate").stato());
 
+        DocumentoAmministrativo orfano = documento(DocumentoAmministrativo.Tipo.ALTRO,
+            "TEST-ORFANO-001", LocalDate.of(2026, 10, 8), "0.00", "0.00", "0.00", false, null);
+        DocumentoAmministrativo tardivo = documento(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO,
+            "TEST-PERIODO-CHIUSO-001", LocalDate.of(2026, 8, 30), "100.00", "22.00", "122.00", false, null);
+        assertThrows(ResponseStatusException.class,
+            () -> registrazioneService.creaBozzaDaDocumento(tardivo.getId()),
+            "La liquidazione confermata deve bloccare nuove registrazioni retroattive nel trimestre");
+
         assertEquals(6, registrazioni.findAllByStatoAndDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(
             StatoRegistrazioneIva.VALIDATA, DAL, AL).size());
         assertEquals(3, operazioniMargine.findAllByStatoAndDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(
