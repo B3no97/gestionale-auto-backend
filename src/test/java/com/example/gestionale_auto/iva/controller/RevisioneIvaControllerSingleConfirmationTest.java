@@ -11,7 +11,7 @@ class RevisioneIvaControllerSingleConfirmationTest {
     @Test
     void bloccaConfermaIvaMassivaNelProfiloPredefinito() {
         RevisioneIvaService service = mock(RevisioneIvaService.class);
-        RevisioneIvaController controller = new RevisioneIvaController(service);
+        RevisioneIvaController controller = new RevisioneIvaController(service, mock(com.example.gestionale_auto.iva.service.ConfermaIvaSingolaService.class));
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
             () -> controller.confermaMassiva(null));
