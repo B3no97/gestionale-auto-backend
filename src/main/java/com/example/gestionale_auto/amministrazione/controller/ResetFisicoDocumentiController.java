@@ -8,6 +8,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import com.example.gestionale_auto.amministrazione.service.ResetAdminAuthorizationService;
 import org.springframework.web.bind.annotation.*;
 
 import java.nio.charset.StandardCharsets;
@@ -19,6 +21,17 @@ import java.util.Map;
 @PreAuthorize("@resetAdminAuthorizationService.isAdmin(authentication)")
 public class ResetFisicoDocumentiController {
     private final ResetFisicoDocumentiService reset;
+    private final ResetAdminAuthorizationService resetAdminAuthorization;
+
+    /**
+     * Esposizione minimale del permesso corrente per la UI.
+     * La verifica è server-side e usa lo stesso criterio degli endpoint protetti.
+     */
+    @GetMapping("/accesso")
+    @PreAuthorize("isAuthenticated()")
+    public Map<String, Boolean> accesso(Authentication authentication) {
+        return Map.of("admin", resetAdminAuthorization.isAdmin(authentication));
+    }
 
     @GetMapping("/anteprima")
     public Map<String, Object> anteprima() {
