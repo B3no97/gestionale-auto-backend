@@ -186,7 +186,7 @@ public class ResetFisicoDocumentiService {
             }
             return paths;
         });
-        backupProofs.remove(backupSha256);
+        backupProofs.remove(chiaveBackup(backupSha256));
 
         List<String> orfani = new ArrayList<>();
         int eliminati = 0;
