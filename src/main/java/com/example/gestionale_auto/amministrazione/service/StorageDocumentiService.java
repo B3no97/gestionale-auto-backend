@@ -119,29 +119,36 @@ public class StorageDocumentiService {
     }
 
     public void elimina(String path) {
-        if (path != null && path.startsWith("r2:")) {
-            try {
-                R2StorageService r2 = r2Storage.getIfAvailable();
-                String key = r2 == null ? null : r2.privateDocumentKey(path);
-                if (key != null) r2.deletePrivateDocument(key);
-            } catch (Exception e) {
-                log.warn("Eliminazione allegato R2 non riuscita: eccezione={}", e.getClass().getSimpleName());
-            }
+        try {
+            eliminaStrict(path);
+        } catch (Exception e) {
+            log.warn("Eliminazione allegato non riuscita: eccezione={}", e.getClass().getSimpleName());
+        }
+    }
+
+    /** Variante fail-fast per workflow amministrativi che devono rendicontare gli oggetti orfani. */
+    public void eliminaStrict(String path) throws IOException {
+        if (path == null || path.isBlank()) return;
+        if (path.startsWith("r2:")) {
+            R2StorageService r2 = r2Storage.getIfAvailable();
+            String key = r2 == null ? null : r2.privateDocumentKey(path);
+            if (key == null) throw new IOException("Storage R2 non disponibile o percorso non valido");
+            r2.deletePrivateDocument(key);
             return;
         }
-        try {
-            String url = config.getStorageUrl() + "/object/" + bucket + "/" + path;
-            Request request = new Request.Builder()
-                .url(url)
-                .addHeader("Authorization", "Bearer " + config.getSupabaseKey())
-                .addHeader("apikey", config.getSupabaseKey())
-                .delete()
-                .build();
-            try (Response response = HTTP.newCall(request).execute()) {
-                if (!response.isSuccessful()) throw new IOException("Storage delete HTTP " + response.code());
-            }
-        } catch (Exception e) {
-            log.warn("Eliminazione allegato Supabase legacy non riuscita: eccezione={}", e.getClass().getSimpleName());
+        if (!path.matches("amministrazione/[0-9a-fA-F-]{36}/[A-Za-z0-9._ -]{1,180}"))
+            throw new IOException("Percorso storage legacy non valido");
+        String url = config.getStorageUrl() + "/object/" + bucket + "/" + path;
+        Request request = new Request.Builder()
+            .url(url)
+            .addHeader("Authorization", "Bearer " + config.getSupabaseKey())
+            .addHeader("apikey", config.getSupabaseKey())
+            .delete()
+            .build();
+        try (Response response = HTTP.newCall(request).execute()) {
+            // HTTP 404 è idempotente: l'oggetto è già assente.
+            if (!response.isSuccessful() && response.code() != 404)
+                throw new IOException("Storage delete HTTP " + response.code());
         }
     }
 
