@@ -1,6 +1,9 @@
 package com.example.gestionale_auto.amministrazione.service;
 
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
+import com.example.gestionale_auto.amministrazione.dto.DocumentoRequest;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneBozzaFatturaRequest;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneBozzaFatturaResponse;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneCodaView;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipElemento;
@@ -28,6 +31,13 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.LinkedHashMap;
+import java.math.BigDecimal;
+import java.time.Instant;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 @Service
 @RequiredArgsConstructor
@@ -93,6 +103,7 @@ public class CodaImportazioniService {
             ImportazioneDocumentale.Stato.ERRORE
         )).stream().map(elemento -> vista(elemento, true, true)).toList();
     }
+
 
     @Transactional
     public DocumentoAmministrativo conferma(Long id, ImportazioneConfermaRequest request) throws IOException {
@@ -380,4 +391,5 @@ public class CodaImportazioniService {
         @Override public InputStream getInputStream() { return new java.io.ByteArrayInputStream(contenuto); }
         @Override public void transferTo(File dest) throws IOException { Files.write(dest.toPath(), contenuto); }
     }
+
 }
