@@ -16,7 +16,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/amministrazione/reset-fisico-documenti")
 @RequiredArgsConstructor
-@PreAuthorize("isAuthenticated()")
+@PreAuthorize("@resetAdminAuthorizationService.isAdmin(authentication)")
 public class ResetFisicoDocumentiController {
     private final ResetFisicoDocumentiService reset;
 
