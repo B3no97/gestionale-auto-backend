@@ -19,6 +19,40 @@ import static org.mockito.Mockito.*;
 
 class ConfermaIvaSingolaServiceTest {
     @Test
+    void confermaUnificataValidaLaSingolaFatturaAttraversoApprovazioneEsplicita() {
+        DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
+        RegistrazioneIvaRepository repository = mock(RegistrazioneIvaRepository.class);
+        RevisioneIvaService revisione = mock(RevisioneIvaService.class);
+        RegistrazioneIvaService registrazioni = mock(RegistrazioneIvaService.class);
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(42L);
+        when(documenti.findByIdForUpdate(42L)).thenReturn(Optional.of(documento));
+        when(repository.findByDocumentoId(42L)).thenReturn(Optional.empty());
+        when(revisione.conferma(eq(42L), any())).thenReturn(Map.of("stato", "CONFERMATA"));
+        RegistrazioneIvaResponse draft = new RegistrazioneIvaResponse(
+            89L, 42L, "FT-2", LocalDate.of(2026, 12, 2), null, LocalDate.of(2026, 12, 2),
+            null, null, null, null, null, StatoRegistrazioneIva.DA_VERIFICARE,
+            null, List.of(), null, null);
+        RegistrazioneIvaResponse validated = new RegistrazioneIvaResponse(
+            89L, 42L, "FT-2", LocalDate.of(2026, 12, 2), null, LocalDate.of(2026, 12, 2),
+            null, null, null, null, null, StatoRegistrazioneIva.VALIDATA,
+            null, List.of(), null, null);
+        when(registrazioni.creaBozzaDaDocumento(42L)).thenReturn(draft);
+        when(registrazioni.validaDaConfermaSingola(89L, "Conferma IVA singola da revisione fattura"))
+            .thenReturn(validated);
+
+        ConfermaIvaSingolaService service = new ConfermaIvaSingolaService(
+            documenti, repository, revisione, registrazioni);
+        Map<String, Object> result = service.conferma(42L,
+            new RevisioneIvaDocumentoRequest("ACQUISTO", null, List.of()));
+
+        assertSame(validated, result.get("registrazione"));
+        assertEquals(false, result.get("idempotente"));
+        verify(registrazioni).validaDaConfermaSingola(89L, "Conferma IVA singola da revisione fattura");
+        verify(registrazioni, never()).valida(anyLong(), anyString());
+    }
+
+    @Test
     void retryDiRegistrazioneValidataNonDuplicaLaRegistrazione() {
         DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
         RegistrazioneIvaRepository repository = mock(RegistrazioneIvaRepository.class);
