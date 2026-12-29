@@ -59,7 +59,7 @@ public class ResetFisicoDocumentiService {
 
     @Value("${jwt.secret:}")
     private String jwtSecret;
-    private record BackupProof(String fingerprint, long expiresAt) {}
+    private record BackupProof(String username, String fingerprint, long expiresAt) {}
     private final Map<String, BackupProof> backupProofs = new ConcurrentHashMap<>();
 
     public Map<String, Object> anteprima() {
@@ -71,7 +71,6 @@ public class ResetFisicoDocumentiService {
         response.put("scadenzaToken", Instant.now().plusSeconds(TOKEN_TTL_SECONDS).toString());
         response.put("token", token(counts));
         response.put("resetConsentito", blockers.isEmpty());
-        response.put("notaAutorizzazione", "Endpoint autenticato: non esiste un ruolo ROLE_ADMIN dedicato. L'accesso è limitato a principal autenticati; frase esatta e token fresco sono ulteriori barriere, non equivalgono a un ruolo amministrativo.");
         response.put("preservati", List.of("veicoli", "utenti", "configurazioni", "anagrafiche"));
         return response;
     }
@@ -139,7 +138,7 @@ public class ResetFisicoDocumentiService {
                 "INCLUSO".equals(x.get("stato")) || "NESSUN_FILE_STORAGE".equals(x.get("stato")));
             if (completo) {
                 backupProofs.put(sha256Bytes(result),
-                    new BackupProof(fingerprintPrima, Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond()));
+                    new BackupProof(attore(), fingerprintPrima, Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond()));
             }
             return result;
         } catch (IOException e) {
@@ -156,7 +155,7 @@ public class ResetFisicoDocumentiService {
         BackupProof backupProof = backupSha256 == null ? null : backupProofs.get(backupSha256);
         if (backupSha256 == null || backupSha256.isBlank() || backupProof == null
                 || backupProof.expiresAt() < Instant.now().getEpochSecond()
-                || !backupProof.fingerprint().equals(dataFingerprint))
+                || !backupProof.fingerprint().equals(dataFingerprint) || !backupProof.username().equals(attore()))
             throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
                 "Scaricare il backup con questa anteprima e inviare il relativo SHA-256 prima del reset.");
         List<String> blockers = blocchiContabili();
@@ -513,7 +512,7 @@ public class ResetFisicoDocumentiService {
 
     private String token(Map<String, Long> counts) {
         long expires = Instant.now().plusSeconds(TOKEN_TTL_SECONDS).getEpochSecond();
-        String payload = expires + "|" + sha256(counts.toString() + "|" + hashDati());
+        String payload = expires + "|" + attore() + "|" + sha256(counts.toString() + "|" + hashDati());
         return Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes(StandardCharsets.UTF_8))
             + "." + firma(payload);
     }
@@ -524,10 +523,12 @@ public class ResetFisicoDocumentiService {
         try {
             String[] parts = token.split("\\.", 2);
             String payload = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8);
-            String[] fields = payload.split("\\|", 2);
+            String[] fields = payload.split("\\|", 3);
             long expiry = Long.parseLong(fields[0]);
-            if (Instant.now().getEpochSecond() > expiry || !MessageDigestSupport.equal(parts[1], firma(payload))
-                    || !fields[1].equals(sha256(counts.toString() + "|" + hashDati())))
+            if (fields.length != 3 || Instant.now().getEpochSecond() > expiry
+                    || !MessageDigestSupport.equal(parts[1], firma(payload))
+                    || !fields[1].equals(attore())
+                    || !fields[2].equals(sha256(counts.toString() + "|" + hashDati())))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Token scaduto o conteggi modificati: generare una nuova anteprima.");
         } catch (ResponseStatusException e) { throw e; }
         catch (Exception e) { throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Token preview non valido."); }
