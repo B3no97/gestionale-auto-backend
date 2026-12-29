@@ -18,6 +18,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class RevisioneIvaController {
     private final RevisioneIvaService service;
+    private final com.example.gestionale_auto.iva.service.ConfermaIvaSingolaService confermaIvaSingola;
 
     @GetMapping("/documenti")
     public Map<String, Object> elenco(@RequestParam LocalDate dal, @RequestParam LocalDate al) {
@@ -31,7 +32,7 @@ public class RevisioneIvaController {
 
     @PutMapping("/documenti/{id}/conferma")
     public Map<String, Object> conferma(@PathVariable Long id, @Valid @RequestBody RevisioneIvaDocumentoRequest request) {
-        return service.conferma(id, request);
+        return confermaIvaSingola.conferma(id, request);
     }
 
     @PostMapping("/documenti/{id}/riapri")
