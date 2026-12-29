@@ -187,6 +187,11 @@ class RegistrazioneIvaServiceTest {
 
         when(registrazioni.findById(71L)).thenReturn(Optional.of(registrazione));
         when(documenti.findByIdForUpdate(71L)).thenReturn(Optional.of(documento));
+        ApprovazioneAggregataIvaService approvazioneAggregata = mock(ApprovazioneAggregataIvaService.class);
+        when(approvazioneAggregata.documentoApprovato(documento)).thenReturn(false);
+        var aggregateField = RegistrazioneIvaService.class.getDeclaredField("approvazioneAggregataIvaService");
+        aggregateField.setAccessible(true);
+        aggregateField.set(service, approvazioneAggregata);
         when(documenti.save(any(DocumentoAmministrativo.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
         SecurityContextHolder.getContext().setAuthentication(
