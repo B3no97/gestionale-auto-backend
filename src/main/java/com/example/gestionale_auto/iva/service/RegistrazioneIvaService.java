@@ -312,10 +312,11 @@ public class RegistrazioneIvaService {
             }
             String hash = hashSnapshotConfermaSingola(snapshot);
             String utente = authentication.getName();
+            String utenteAudit = utente.length() > 150 ? utente.substring(0, 150) : utente;
             String istante = java.time.Instant.now().toString();
             var audit = snapshot.withArray("auditConfermeIvaSingole");
             var decisione = objectMapper.createObjectNode();
-            decisione.put("utente", utente.length() > 150 ? utente.substring(0, 150) : utente);
+            decisione.put("utente", utenteAudit);
             decisione.put("istante", istante);
             decisione.put("snapshotHash", hash);
             decisione.put("decisione", "APPROVAZIONE_FISCALE_SINGOLA");
@@ -323,7 +324,7 @@ public class RegistrazioneIvaService {
             audit.add(decisione);
             documento.setDatiEstratti(objectMapper.writeValueAsString(snapshot));
             documenti.save(documento);
-            return validaInterna(id, motivo, true, hash, utente);
+            return validaInterna(id, motivo, true, hash, utenteAudit);
         } catch (JsonProcessingException e) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Snapshot della fattura non leggibile: conferma IVA bloccata.", e);
