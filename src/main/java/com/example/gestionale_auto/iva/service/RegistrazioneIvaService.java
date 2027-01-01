@@ -286,6 +286,20 @@ public class RegistrazioneIvaService {
      * stesso LONGTEXT amministrativo, senza abilitare l'approvazione aggregata.
      */
     @Transactional
+    public void applicaDateDaConfermaSingola(Long id, java.time.LocalDate dataRicezione,
+            java.time.LocalDate dataCompetenzaDetrazione) {
+        RegistrazioneIva registrazione = registrazioni.findByIdForUpdate(id)
+            .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
+        if (dataRicezione != null && dataRicezione.isBefore(registrazione.getDocumento().getDataDocumento()))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "La data di ricezione non può precedere la data del documento.");
+        if (dataCompetenzaDetrazione != null && dataRicezione != null && dataCompetenzaDetrazione.isBefore(dataRicezione))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "La data di competenza della detrazione non può precedere la ricezione.");
+        registrazione.setDataRicezione(dataRicezione);
+        registrazione.setDataCompetenzaDetrazione(dataCompetenzaDetrazione);
+        registrazioni.save(registrazione);
+    }
+
+    @Transactional
     RegistrazioneIvaResponse validaDaConfermaSingola(Long id, String motivo) {
         RegistrazioneIva registrazione = registrazioni.findById(id)
             .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
