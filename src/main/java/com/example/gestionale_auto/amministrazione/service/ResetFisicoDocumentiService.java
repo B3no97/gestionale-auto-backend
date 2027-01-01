@@ -666,10 +666,13 @@ public class ResetFisicoDocumentiService {
     private Map<String,Object> riepilogoDiagnostica(List<Map<String,Object>> files) {
         Map<String,Object> totale = new LinkedHashMap<>();
         Map<String,Map<String,Long>> perTipo = new TreeMap<>();
+        Map<String,Map<String,Long>> perStatoDocumentoCoda = new TreeMap<>();
         for (Map<String,Object> file : files) {
             String tipo = Objects.toString(file.get("tipo"), Objects.toString(file.get("table"), "SCONOSCIUTO"));
             String stato = Objects.toString(file.get("stato"), "SCONOSCIUTO");
+            String statoCoda = Objects.toString(file.get("statoDocumentoCoda"), "NON_APPLICABILE");
             perTipo.computeIfAbsent(tipo, k -> new TreeMap<>()).merge(stato, 1L, Long::sum);
+            perStatoDocumentoCoda.computeIfAbsent(statoCoda, k -> new TreeMap<>()).merge(stato, 1L, Long::sum);
         }
         long attesi = files.size();
         long presenti = files.stream().filter(x -> "INCLUSO".equals(x.get("stato"))).count();
@@ -683,6 +686,7 @@ public class ResetFisicoDocumentiService {
         totale.put("eccezioniEsplicite", eccezioni); totale.put("mancanti", mancanti);
         totale.put("hashDiscordanti", discordanti); totale.put("nonLeggibili", nonLeggibili);
         totale.put("perTipo", perTipo);
+        totale.put("perStatoDocumentoCoda", perStatoDocumentoCoda);
         totale.put("eccezioni", files.stream().filter(x -> x.get("stato") != null
             && Objects.toString(x.get("stato")).startsWith("ECCEZIONE")).limit(100).toList());
         totale.put("bloccanti", files.stream().filter(x -> !Set.of("INCLUSO","ECCEZIONE_DB_VERIFICATO",
