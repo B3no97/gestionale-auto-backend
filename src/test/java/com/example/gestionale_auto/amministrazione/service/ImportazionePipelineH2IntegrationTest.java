@@ -7,6 +7,7 @@ import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativ
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
 import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale;
 import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
+import com.example.gestionale_auto.amministrazione.repository.AllegatoAmministrativoRepository;
 import com.example.gestionale_auto.amministrazione.repository.AnagraficaAmministrativaRepository;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.model.*;
@@ -86,6 +87,7 @@ class ImportazionePipelineH2IntegrationTest {
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private CodaImportazioniService codaImportazioni;
     @Autowired private ImportazioneDocumentaleRepository importazioni;
+    @Autowired private AllegatoAmministrativoRepository allegatiAmministrativi;
     @Autowired private ConfermaIvaSingolaService confermaIvaSingola;
     @Autowired private AmministrazioneController amministrazioneController;
     @Autowired private RegistrazioneIvaRepository registrazioniIva;
@@ -107,6 +109,7 @@ class ImportazionePipelineH2IntegrationTest {
         eventiIva.deleteAll();
         registrazioniIva.deleteAll();
         importazioni.deleteAll();
+        allegatiAmministrativi.deleteAll();
         primeNote.deleteAll();
         causali.deleteAll();
         periodi.deleteAll();
