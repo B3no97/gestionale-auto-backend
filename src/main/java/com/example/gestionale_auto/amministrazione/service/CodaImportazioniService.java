@@ -188,6 +188,12 @@ public class CodaImportazioniService {
             documento.numeroDocumento(), documento.dataDocumento(), documento.dataScadenza(), documento.anagraficaId(),
             documento.imponibile(), documento.imposta(), documento.totale(), documento.valuta(), documento.descrizione());
         root.put("direzioneConfermata", direzione);
+        // Il documento definitivo viene creato a partire dalla bozza corrente:
+        // marca la revisione tecnica come allineata al payload appena validato,
+        // evitando che il reload lo segnali stale solo perché manca il marker
+        // introdotto dalla rianalisi periodica.
+        root.put("rianalisiSnapshotVersione", 4);
+        root.put("rianalisiSnapshotIl", Instant.now().toString());
         root.put("confermatoSingolarmenteDa", utenteCorrente());
         root.put("confermatoSingolarmenteIl", Instant.now().toString());
         byte[] contenuto = storage.leggi(elemento.getPercorsoStorage());
@@ -238,6 +244,12 @@ public class CodaImportazioniService {
             documento.numeroDocumento(), documento.dataDocumento(), documento.dataScadenza(), documento.anagraficaId(),
             documento.imponibile(), documento.imposta(), documento.totale(), documento.valuta(), documento.descrizione());
         root.put("direzioneConfermata", direzione);
+        // Il documento definitivo viene creato a partire dalla bozza corrente:
+        // marca la revisione tecnica come allineata al payload appena validato,
+        // evitando che il reload lo segnali stale solo perché manca il marker
+        // introdotto dalla rianalisi periodica.
+        root.put("rianalisiSnapshotVersione", 4);
+        root.put("rianalisiSnapshotIl", Instant.now().toString());
         root.put("confermatoSingolarmenteDa", utenteCorrente());
         root.put("confermatoSingolarmenteIl", Instant.now().toString());
         byte[] contenuto = storage.leggi(elemento.getPercorsoStorage());
