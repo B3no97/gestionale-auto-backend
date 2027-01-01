@@ -2009,6 +2009,32 @@ public class RevisioneIvaService {
         return new MargineGlobaleSimulator.Richiesta(dal.getYear(), quarter, dal, al, carry, true, p, movimenti);
     }
 
+    /**
+     * Riallinea il riferimento tecnico della revisione al documento definitivo
+     * appena costruito dalla bozza corrente. Non conferma né registra IVA.
+     */
+    @Transactional
+    public void aggiornaRiferimentoAnalisi(Long documentoId) {
+        DocumentoAmministrativo documento = documenti.findByIdForUpdate(documentoId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
+        ObjectNode root = snapshot(documento.getDatiEstratti());
+        JsonNode riepiloghi = righeIvaDocumento(root);
+        if (!riepiloghi.isArray() || riepiloghi.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "ANALISI_IVA_ASSENTE: il documento non contiene riepiloghi IVA analizzabili; verificare l'XML prima della conferma.");
+        }
+        root.put("rianalisiSnapshotVersione", 4);
+        root.put("rianalisiSnapshotIl", Instant.now().toString());
+        root.put("hashRiepiloghiIva", hashRiepiloghiIva(riepiloghi));
+        root.put("versioneHashRiepiloghiIva", 1);
+        try {
+            documento.setDatiEstratti(mapper.writeValueAsString(root));
+        } catch (Exception e) {
+            throw new IllegalStateException("Impossibile aggiornare il riferimento dell'analisi IVA.", e);
+        }
+        documenti.save(documento);
+    }
+
     private JsonNode righeIvaDocumento(JsonNode root) {
         JsonNode xml = root.path("riepiloghiIva");
         if (xml.isArray() && !xml.isEmpty()) return xml;
