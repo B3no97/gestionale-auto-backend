@@ -36,12 +36,7 @@ public class ImportazioneZipBatchService {
   String filename=archivio.getOriginalFilename()==null?"archivio.zip":archivio.getOriginalFilename();
   if(!filename.toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Caricare un archivio ZIP.");
   String hash=sha256(archivio); String token=UUID.randomUUID().toString();
-  ImportazioneZipBatch batch;
-  try { batch=tx.execute(s->acquisisci(hash,archivio,token)); }
-  catch(DataIntegrityViolationException duplicateArchiveRace) {
-   // Unique hash constraint serializes simultaneous first uploads; retry lookup in a fresh transaction.
-   batch=tx.execute(s->acquisisci(hash,archivio,token));
-  }
+  final ImportazioneZipBatch batch=acquisisciBatch(hash,archivio,token);
   if(batch==null) throw new ResponseStatusException(HttpStatus.CONFLICT,"Batch ZIP già in elaborazione da un altro worker: riprovare dopo la scadenza lease.");
   try {
    zip.processa(archivio,voce->{
@@ -95,6 +90,13 @@ public class ImportazioneZipBatchService {
  public StatoBatch stato(Long id){
   ImportazioneZipBatch b=batches.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch ZIP non trovato."));
   return new StatoBatch(b.getId(),b.getHashArchivio(),b.getStato(),b.getTotaleVoci(),b.getVociCompletate(),b.getVociErrore(),b.getVociIgnorate(),b.getLeaseScadeIl(),b.getUltimoErrore());
+ }
+ private ImportazioneZipBatch acquisisciBatch(String hash,MultipartFile file,String token){
+  try { return tx.execute(s->acquisisci(hash,file,token)); }
+  catch(DataIntegrityViolationException duplicateArchiveRace) {
+   // Unique hash constraint serializes simultaneous first uploads; retry lookup in a fresh transaction.
+   return tx.execute(s->acquisisci(hash,file,token));
+  }
  }
  private ImportazioneZipBatch acquisisci(String hash,MultipartFile file,String token){
   ImportazioneZipBatch batch=batches.findByHashArchivio(hash).orElseGet(()->{
