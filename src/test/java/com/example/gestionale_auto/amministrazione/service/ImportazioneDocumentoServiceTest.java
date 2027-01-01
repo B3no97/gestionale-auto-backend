@@ -68,7 +68,7 @@ class ImportazioneDocumentoServiceTest {
         assertEquals("122.00", preview.pagamenti().get(0).get("importo"));
         assertEquals("DA_VERIFICARE", preview.campiDocumento().get("direzioneSuggerita"));
         assertTrue(preview.campiDocumento().containsKey("xmlCompleto"));
-        assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("namespace FatturaPA")));
+        assertFalse(preview.avvisi().stream().anyMatch(a -> a.contains("namespace FatturaPA")));
     }
 
 
