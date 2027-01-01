@@ -8,7 +8,7 @@ import lombok.Setter;
 import java.time.Instant;
 
 @Entity
-@Table(name = "iva_operazioni_margine_eventi", schema = "gestionale_auto",
+@Table(name = "iva_operazioni_margine_eventi",
        indexes = @Index(name = "idx_iva_margine_evento", columnList = "operazione_id, creato_il"))
 @Getter
 @Setter
