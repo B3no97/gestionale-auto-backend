@@ -1,4 +1,5 @@
 package com.example.gestionale_auto.iva.service;
+
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.iva.dto.RegistrazioneIvaResponse;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
@@ -9,13 +10,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
 import java.util.Map;
-@Service @RequiredArgsConstructor
+
+@Service
+@RequiredArgsConstructor
 public class ConfermaIvaSingolaService {
     private final DocumentoAmministrativoRepository documenti;
     private final RegistrazioneIvaRepository registrazioniRepository;
     private final RevisioneIvaService revisione;
     private final RegistrazioneIvaService registrazioni;
+
     @Transactional
     public Map<String, Object> conferma(Long documentoId, RevisioneIvaDocumentoRequest request) {
         documenti.findByIdForUpdate(documentoId).orElseThrow(() ->
@@ -23,8 +28,9 @@ public class ConfermaIvaSingolaService {
         var existing = registrazioniRepository.findByDocumentoId(documentoId);
         if (existing.isPresent()) {
             RegistrazioneIvaResponse current = registrazioni.perDocumento(documentoId);
-            if (current.stato() == StatoRegistrazioneIva.VALIDATA)
+            if (current.stato() == StatoRegistrazioneIva.VALIDATA) {
                 return Map.of("stato", "IVA_CONFERMATA", "registrazione", current, "idempotente", true);
+            }
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Esiste già una bozza IVA per questa fattura. Riallinearla dalla scheda singola prima della conferma IVA.");
         }

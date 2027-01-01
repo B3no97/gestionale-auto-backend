@@ -290,10 +290,15 @@ public class RegistrazioneIvaService {
             java.time.LocalDate dataCompetenzaDetrazione) {
         RegistrazioneIva registrazione = registrazioni.findByIdForUpdate(id)
             .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
-        if (dataRicezione != null && dataRicezione.isBefore(registrazione.getDocumento().getDataDocumento()))
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "La data di ricezione non può precedere la data del documento.");
-        if (dataCompetenzaDetrazione != null && dataRicezione != null && dataCompetenzaDetrazione.isBefore(dataRicezione))
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "La data di competenza della detrazione non può precedere la ricezione.");
+        if (dataRicezione != null && dataRicezione.isBefore(registrazione.getDocumento().getDataDocumento())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "La data di ricezione non può precedere la data del documento.");
+        }
+        if (dataCompetenzaDetrazione != null && dataRicezione != null
+                && dataCompetenzaDetrazione.isBefore(dataRicezione)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "La data di competenza della detrazione non può precedere la ricezione.");
+        }
         registrazione.setDataRicezione(dataRicezione);
         registrazione.setDataCompetenzaDetrazione(dataCompetenzaDetrazione);
         registrazioni.save(registrazione);
