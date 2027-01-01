@@ -117,10 +117,9 @@ public class ApprovedSchemaMigration implements InitializingBean {
 
     private boolean tableExists(Connection connection, String catalog, String table) throws SQLException {
         if (isH2(connection)) {
-            String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? AND LOWER(TABLE_NAME) = LOWER(?)";
+            String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE LOWER(TABLE_NAME) = LOWER(?)";
             try (var statement = connection.prepareStatement(sql)) {
-                statement.setString(1, connection.getSchema());
-                statement.setString(2, table);
+                statement.setString(1, table);
                 try (ResultSet rs = statement.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
             }
         }
@@ -138,12 +137,11 @@ public class ApprovedSchemaMigration implements InitializingBean {
         if (isH2(connection)) {
             sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA."
                     + ("column".equals(kind) ? "COLUMNS" : "INDEXES")
-                    + " WHERE TABLE_SCHEMA = ? AND LOWER(TABLE_NAME) = LOWER(?) AND LOWER("
+                    + " WHERE LOWER(TABLE_NAME) = LOWER(?) AND LOWER("
                     + ("column".equals(kind) ? "COLUMN_NAME" : "INDEX_NAME") + ") = LOWER(?)";
             try (var statement = connection.prepareStatement(sql)) {
-                statement.setString(1, connection.getSchema());
-                statement.setString(2, table);
-                statement.setString(3, object);
+                statement.setString(1, table);
+                statement.setString(2, object);
                 try (ResultSet rs = statement.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
             }
         }

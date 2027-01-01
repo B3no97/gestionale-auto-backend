@@ -105,23 +105,23 @@ class ApprovedSchemaMigrationTest {
     }
 
     private boolean columnExists(Connection c, String table, String column) throws Exception {
-        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND LOWER(TABLE_NAME) = LOWER(?) AND LOWER(COLUMN_NAME) = LOWER(?)";
+        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE LOWER(TABLE_NAME) = LOWER(?) AND LOWER(COLUMN_NAME) = LOWER(?)";
         try (var s = c.prepareStatement(sql)) {
-            s.setString(1, c.getSchema()); s.setString(2, table); s.setString(3, column);
+            s.setString(1, table); s.setString(2, column);
             try (ResultSet rs = s.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
         }
     }
     private boolean tableExists(Connection c, String table) throws Exception {
-        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? AND LOWER(TABLE_NAME) = LOWER(?)";
+        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE LOWER(TABLE_NAME) = LOWER(?)";
         try (var s = c.prepareStatement(sql)) {
-            s.setString(1, c.getSchema()); s.setString(2, table);
+            s.setString(1, table);
             try (ResultSet rs = s.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
         }
     }
     private boolean indexExists(Connection c, String table, String index) throws Exception {
-        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.INDEXES WHERE TABLE_SCHEMA = ? AND LOWER(TABLE_NAME) = LOWER(?) AND LOWER(INDEX_NAME) = LOWER(?)";
+        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.INDEXES WHERE LOWER(TABLE_NAME) = LOWER(?) AND LOWER(INDEX_NAME) = LOWER(?)";
         try (var s = c.prepareStatement(sql)) {
-            s.setString(1, c.getSchema()); s.setString(2, table); s.setString(3, index);
+            s.setString(1, table); s.setString(2, index);
             try (ResultSet rs = s.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
         }
     }
