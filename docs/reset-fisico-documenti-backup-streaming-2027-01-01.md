@@ -11,7 +11,7 @@ La risposta è `application/zip`, `Cache-Control: private, no-store, max-age=0`,
 - `X-Vecto-Backup-Complete: streaming-manifest-v2` identifica il contratto, non è un booleano di completezza.
 - `X-Vecto-Backup-Manifest: manifest.json` identifica il riepilogo finale.
 - Non vengono emessi `Content-Length` né `X-Vecto-Backup-SHA256`: con risposta streaming la lunghezza e l'hash globale ZIP non sono noti prima dell'invio.
-- `manifest.json` e `backup.json` contengono fingerprint, conteggi, hash SHA-256 per tabella/file e gruppi eccezioni/bloccanti per tabella, categoria e stato. Gli ID e gli hash dei percorsi sono campionati e limitati; nessun percorso, nome originale o contenuto personale è esposto nel manifest.
+- `manifest.json` e `backup.json` contengono fingerprint, conteggi, hash SHA-256 di tutte le tabelle e di tutti gli originali inclusi (`hashOriginali`), hash dei snapshot equivalenti raggruppati (`hashSnapshot`) e gruppi eccezioni/bloccanti per tabella, categoria e stato. Gli ID e gli hash dei percorsi sono campionati e limitati; nessun percorso, nome originale o contenuto personale è esposto nel manifest.
 - La prova HMAC è inserita come entry ZIP STORED `complete.marker` solo se tutte le verifiche sono complete e il fingerprint finale coincide con quello iniziale. Il marker contiene `VECTO-BACKUP-COMPLETE|<token>\n`. Il token è legato ad admin, fingerprint, scadenza e nonce; la prova server-side diventa valida solo dopo chiusura ZIP riuscita.
 - `POST /api/amministrazione/reset-fisico-documenti/esegui` usa il campo JSON `backupProof` (sostituisce `backupSha256`). Il token non è l'hash globale dello ZIP.
 
