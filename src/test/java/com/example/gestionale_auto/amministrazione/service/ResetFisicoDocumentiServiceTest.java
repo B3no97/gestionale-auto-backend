@@ -357,7 +357,7 @@ class ResetFisicoDocumentiServiceTest {
         assertEquals(1L, diagnostic.get("eccezioniEsplicite"));
         assertEquals(0L, diagnostic.get("mancanti"));
         byte[] backup = service.backup((String) preview.get("token"));
-        assertTrue(service.backupCompleto(backup));
+        assertTrue(service.backupCompleto(backup), unzip(backup));
         assertTrue(unzip(backup).contains("ECCEZIONE_DB_VERIFICATO"));
     }
 
