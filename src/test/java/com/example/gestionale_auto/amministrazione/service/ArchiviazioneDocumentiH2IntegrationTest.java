@@ -61,12 +61,13 @@ class ArchiviazioneDocumentiH2IntegrationTest {
  @Autowired private ImportazioneDocumentaleRepository importazioni;
  @Autowired private AllegatoAmministrativoRepository allegati;
  @Autowired private RegistrazioneIvaRepository registrazioni;
+ @Autowired private EventoRegistrazioneIvaRepository eventiRegistrazioni;
  @Autowired private OperazioneMargineIvaRepository margine;
  @Autowired private PrimaNotaRepository primeNote;
  @Autowired private AnagraficaAmministrativaRepository anagrafiche;
 
  @BeforeEach void pulizia() {
-  primeNote.deleteAll(); margine.deleteAll(); registrazioni.deleteAll(); allegati.deleteAll();
+  primeNote.deleteAll(); margine.deleteAll(); eventiRegistrazioni.deleteAll(); registrazioni.deleteAll(); allegati.deleteAll();
   importazioni.deleteAll(); documenti.deleteAll(); anagrafiche.deleteAll();
  }
 
