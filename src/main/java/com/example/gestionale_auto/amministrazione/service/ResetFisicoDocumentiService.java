@@ -97,10 +97,10 @@ public class ResetFisicoDocumentiService {
         return response;
     }
 
-    /** Compatibilità per i test e per i vecchi client interni; l'endpoint HTTP usa backupTo. */
+    /** Adapter byte[] package-private usato solo dai test; l'endpoint non passa da questo metodo. */
     byte[] backup(String previewToken) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        BackupGeneration generated = generaBackup(previewToken, null, bytes);
+        BackupGeneration generated = generaBackup(previewToken, bytes, false);
         byte[] result = bytes.toByteArray();
         if (generated.completo()) {
             backupProofs.put(chiaveBackup(sha256Bytes(result)),
@@ -109,46 +109,38 @@ public class ResetFisicoDocumentiService {
         return result;
     }
 
-    /** Token firmato, legato a admin, fingerprint e scadenza; la prova diventa valida solo a stream ZIP concluso. */
-    public String preparaBackupProof(String previewToken) {
-        // Il token anteprima è già firmato e contiene il fingerprint; la verifica dei dati correnti
-        // avviene una sola volta all'avvio dello stream ZIP, evitando una rilettura preliminare.
-        String fingerprint = fingerprintDaTokenPreview(previewToken);
+    /** Streaming HTTP: la prova HMAC viene generata e scritta nel marker solo dopo la verifica di completezza. */
+    public void backupTo(String previewToken, OutputStream output) {
+        BackupGeneration generated = generaBackup(previewToken, output, true);
+        if (!generated.completo() || generated.proofToken() == null) {
+            log.warn("VECTO_BACKUP_INCOMPLETE actor={} fileStates={} missingTables={}",
+                attore(), generated.diagnostica(),
+                RESET_TABLES.stream().filter(t -> !tabellaEsiste(t)).toList());
+        } else {
+            backupProofs.put(chiaveBackup(generated.proofToken()),
+                new BackupProof(attore(), generated.fingerprint(), Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond()));
+        }
+    }
+
+    private record BackupGeneration(boolean completo, String fingerprint, Map<String,Object> diagnostica, String proofToken) {}
+    private record StreamCopy(String sha256, long bytes) {}
+
+    private String creaBackupProofToken(String fingerprint) {
         long expires = Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond();
         String payload = "v2|" + expires + "|" + attore() + "|" + fingerprint + "|" + UUID.randomUUID();
         String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes(StandardCharsets.UTF_8));
         return encoded + "." + firma(payload);
     }
 
-    /** Scrive direttamente sullo stream HTTP. Nessun byte[] contiene il ZIP o un originale completo. */
-    public void backupTo(String previewToken, String proofToken, OutputStream output) {
-        if (proofToken == null || proofToken.isBlank())
-            throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED, "Prova backup mancante.");
-        BackupGeneration generated = generaBackup(previewToken, proofToken, output);
-        if (!generated.completo())
-            log.warn("VECTO_BACKUP_INCOMPLETE actor={} fileStates={} missingTables={}",
-                attore(), generated.diagnostica(),
-                RESET_TABLES.stream().filter(t -> !tabellaEsiste(t)).toList());
-        else
-            backupProofs.put(chiaveBackup(proofToken),
-                new BackupProof(attore(), generated.fingerprint(), Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond()));
-    }
-
-    private record BackupGeneration(boolean completo, String fingerprint, Map<String,Object> diagnostica) {}
-    private record StreamCopy(String sha256, long bytes) {}
-
-    private BackupGeneration generaBackup(String previewToken, String proofToken, OutputStream output) {
+    private BackupGeneration generaBackup(String previewToken, OutputStream output, boolean proofStream) {
         Map<String, Long> counts = conteggi();
         String fingerprintPrima = sha256(counts.toString() + "|" + hashDati());
-        if (proofToken != null) {
+        if (proofStream || (previewToken != null && !previewToken.isBlank()))
             verificaToken(previewToken, counts, fingerprintPrima);
-            verificaBackupProofToken(proofToken, fingerprintPrima);
-        } else if (previewToken != null && !previewToken.isBlank()) {
-            verificaToken(previewToken, counts, fingerprintPrima);
-        }
         List<Map<String, Object>> fileManifest = new ArrayList<>();
         Set<String> verifiedStorageHashes = new HashSet<>();
         boolean backupCompletoCalcolato = false;
+        String finalProofToken = null;
         Map<String, List<Map<String, Object>>> righeTabelle = new LinkedHashMap<>();
         if (tabellaEsiste("admin_documenti"))
             righeTabelle.put("admin_documenti", jdbc.queryForList("SELECT * FROM " + q("admin_documenti")));
@@ -198,7 +190,7 @@ public class ResetFisicoDocumentiService {
                     }
                     tableOut.flush();
                     zip.closeEntry();
-                    zip.flush(); // Emissione progressiva: evita lunghi periodi senza byte sul socket Render.
+                    zip.flush();
                     String tableHash = HexFormat.of().formatHex(tableDigest.digest());
                     ((Map<String, Object>) manifest.get("tabelle")).put(table,
                         Map.of("file", tableFile, "righe", rowCount, "sha256", tableHash));
@@ -251,7 +243,7 @@ public class ResetFisicoDocumentiService {
                                     "sha256Letto", copied.sha256(),
                                     "stato", reliable ? "HASH_DISCORDANTE_BLOCCANTE" : "HASH_ATTESO_NON_AFFIDABILE_BLOCCANTE",
                                     "categoria", reliable ? "HASH_DISCORDANTE_UNICO" : "HASH_ATTESO_NON_AFFIDABILE",
-                                    "motivazione", "Originale letto ma hash non verificato e nessun equivalente DB completo."));
+                                    "motivazione", "Originale letto ma hash non verificato e nessun equivalente verificato."));
                                 continue;
                             }
                             String state = matches ? "INCLUSO" : "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO";
@@ -329,8 +321,9 @@ public class ResetFisicoDocumentiService {
                 String fingerprintDopo = sha256(conteggi().toString() + "|" + hashDati());
                 if (!fingerprintPrima.equals(fingerprintDopo))
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "BACKUP_DATI_VARIATI: i dati sono cambiati durante la generazione; ripetere anteprima e download.");
-                if (backupCompletoCalcolato && proofToken != null) {
-                    byte[] marker = ("VECTO-BACKUP-COMPLETE|" + proofToken).getBytes(StandardCharsets.UTF_8);
+                if (backupCompletoCalcolato && proofStream) {
+                    finalProofToken = creaBackupProofToken(fingerprintPrima);
+                    byte[] marker = ("VECTO-BACKUP-COMPLETE|" + finalProofToken + "\n").getBytes(StandardCharsets.UTF_8);
                     CRC32 crc = new CRC32(); crc.update(marker);
                     ZipEntry complete = new ZipEntry("complete.marker");
                     complete.setMethod(ZipEntry.STORED); complete.setSize(marker.length);
@@ -340,7 +333,7 @@ public class ResetFisicoDocumentiService {
                 zip.finish();
                 if (!backupCompletoCalcolato)
                     log.warn("VECTO_BACKUP_INCOMPLETE actor={} diagnostica={}", attore(), diagnostic);
-                return new BackupGeneration(backupCompletoCalcolato, fingerprintPrima, diagnostic);
+                return new BackupGeneration(backupCompletoCalcolato, fingerprintPrima, diagnostic, finalProofToken);
             }
         } catch (ResponseStatusException ex) {
             throw ex;
@@ -350,35 +343,6 @@ public class ResetFisicoDocumentiService {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                 "BACKUP_STREAM_FAILED: generazione backup interrotta nella fase GENERAZIONE_ZIP.", ex);
         }
-    }
-
-    private String fingerprintDaTokenPreview(String token) {
-        if (token == null || token.isBlank() || jwtSecret == null || jwtSecret.length() < 32)
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Token preview non valido o JWT_SECRET non configurato in modo sicuro.");
-        try {
-            String[] parts = token.split("\\.", 2);
-            String payload = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8);
-            String[] fields = payload.split("\\|", 3);
-            if (fields.length != 3 || Instant.now().getEpochSecond() > Long.parseLong(fields[0])
-                    || !MessageDigestSupport.equal(parts[1], firma(payload)) || !fields[1].equals(attore()))
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Token preview scaduto o non appartenente all'admin corrente.");
-            return fields[2];
-        } catch (ResponseStatusException ex) { throw ex; }
-        catch (Exception ex) { throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Token preview non valido."); }
-    }
-
-    private void verificaBackupProofToken(String token, String fingerprint) {
-        try {
-            String[] parts = token.split("\\.", 2);
-            String payload = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8);
-            String[] fields = payload.split("\\|", 5);
-            if (fields.length != 5 || !"v2".equals(fields[0])
-                    || Instant.now().getEpochSecond() > Long.parseLong(fields[1])
-                    || !fields[2].equals(attore()) || !fields[3].equals(fingerprint)
-                    || !MessageDigestSupport.equal(parts[1], firma(payload)))
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "BACKUP_PROOF_INVALID: prova backup scaduta o non coerente con admin e fingerprint.");
-        } catch (ResponseStatusException ex) { throw ex; }
-        catch (Exception ex) { throw new ResponseStatusException(HttpStatus.FORBIDDEN, "BACKUP_PROOF_INVALID: prova backup non valida."); }
     }
 
     private StreamCopy copiaEHash(InputStream input, OutputStream output) throws Exception {
