@@ -1838,7 +1838,7 @@ class RevisioneIvaServiceTest {
 
         method.invoke(service, d);
         JsonNode repeated = new ObjectMapper().readTree(d.getDatiEstratti());
-        assertEquals(1, repeated.path("auditRevisioneIva").path("eventiRiconciliazione").size());
+        assertEquals(1, repeated.path("auditRiconciliazioneLegacy").path("eventi").size());
         verify(documents, times(1)).save(any());
     }
 
@@ -1847,7 +1847,7 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
         d.setDatiEstratti(snapshotRiepiloghiRiordinatiParserV2()
-            .replace("\\"imponibile\\":\\"50\\"", "\\"imponibile\\":\\"55\\""));
+            .replace("\"imponibile\":\"50\"", "\"imponibile\":\"55\""));
         RevisioneIvaService service = service(documents,
             mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
         var method = RevisioneIvaService.class.getDeclaredMethod("riconciliaSnapshotLegacy", DocumentoAmministrativo.class);
