@@ -106,6 +106,24 @@ class ResetFisicoDocumentiServiceTest {
         jdbc.update("INSERT INTO gestionale_auto.iva_registrazioni_righe VALUES (50,40)");
         jdbc.update("INSERT INTO gestionale_auto.iva_registrazioni_eventi VALUES (60,40)");
         jdbc.update("INSERT INTO gestionale_auto.auto VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_regimi_veicoli VALUES (61,1,10)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_operazioni_margine VALUES (70,10,1)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_operazioni_margine_eventi VALUES (71,70)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_liquidazioni_periodiche VALUES (80)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_liquidazioni_margine_globale VALUES (81)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_movimenti_f24 VALUES (82,80)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_liquidazioni_rettifiche VALUES (83,80)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_differimenti_trimestrali VALUES (84,80,80)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_proposte_f24 VALUES (85,80)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_riconciliazioni_annuali VALUES (86,2026)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_proposte_f24_annuali VALUES (87,86)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_riconciliazioni_acconti VALUES (88,50,50)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_operazioni_idempotenti VALUES (89,'CONFERMA','chiave')");
+        jdbc.update("INSERT INTO gestionale_auto.iva_prove_pagamento_documento VALUES (90,10,'r2:amministrazione/uuid/prova.pdf','790bde0887757b7ac9e967c7bc5279dd48376c6b9e687acd2e076f9c9cd14ffd')");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_zip_batch VALUES (91,'hash-zip')");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_zip_batch_voci VALUES (92,91,30)");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_zip_orphan_scan VALUES (93,'admin')");
+        jdbc.update("INSERT INTO gestionale_auto.iva_esempi_apprendimento VALUES (94,10)");
         jdbc.update("INSERT INTO gestionale_auto.utenti VALUES (1)");
         jdbc.update("INSERT INTO gestionale_auto.configurazioni VALUES (1)");
         when(storage.leggi(anyString())).thenReturn("file-fixture".getBytes(StandardCharsets.UTF_8));
@@ -139,7 +157,15 @@ class ResetFisicoDocumentiServiceTest {
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.auto", Long.class));
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.utenti", Long.class));
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.configurazioni", Long.class));
-        verify(storage, times(2)).eliminaStrict(anyString());
+        for (String table : java.util.List.of("iva_regimi_veicoli", "iva_operazioni_margine", "iva_operazioni_margine_eventi",
+                "iva_liquidazioni_periodiche", "iva_liquidazioni_margine_globale", "iva_movimenti_f24",
+                "iva_liquidazioni_rettifiche", "iva_differimenti_trimestrali", "iva_proposte_f24",
+                "iva_proposte_f24_annuali", "iva_riconciliazioni_annuali", "iva_riconciliazioni_acconti",
+                "iva_operazioni_idempotenti", "iva_prove_pagamento_documento", "importazioni_zip_batch",
+                "importazioni_zip_batch_voci", "importazioni_zip_orphan_scan", "iva_esempi_apprendimento")) {
+            assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto." + table, Long.class), table);
+        }
+        verify(storage, times(3)).eliminaStrict(anyString());
     }
 
     @Test
