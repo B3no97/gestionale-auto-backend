@@ -86,7 +86,7 @@ class GestioneF24AnnualeServiceH2IntegrationTest {
     void persisteTutteLeTabelleFiscalCoreApprovateConRelazioniEUnivocita() {
         LiquidazionePeriodicaIva liquidation = liquidazione(LocalDate.of(2026,1,1),
             LocalDate.of(2026,3,31),"150.00","fiscal-core");
-        liquidazione = liquidazioni.saveAndFlush(liquidation);
+        liquidation = liquidazioni.saveAndFlush(liquidation);
 
         LiquidazioneRettificaIva correction = new LiquidazioneRettificaIva();
         correction.setLiquidazione(liquidation); correction.setVersione(1);
