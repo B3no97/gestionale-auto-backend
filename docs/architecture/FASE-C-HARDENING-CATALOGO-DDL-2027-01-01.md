@@ -15,6 +15,12 @@
 
 Il censimento completo, con tabella, colonne JPA, FK, repository/query, configurazioni e differenze schema/mapping, è in `DDL-AUDIT-LEGACY-2027-01-01.md`.
 
+## Evidenza CI
+
+- Backend CI push: 538 test, 0 failure/error/skipped, BUILD SUCCESS.
+- Backend CI pull_request: 538 test, 0 failure/error/skipped, BUILD SUCCESS.
+- Test dedicato `SchemaBootstrapOrderIntegrationTest`: `ddl-auto=validate` valida l'entity probe sulla tabella creata dal runner prima dell'EntityManagerFactory.
+
 ## Limiti non aggirabili
 
 Non sono stati consultati TiDB/Render/Vercel né dati reali. Non è possibile certificare `ddl-auto=validate` senza un dump DDL/metadata aggiornato del catalogo reale; il default `none` impedisce invece a Hibernate di eseguire DDL autonomo. Il valore Render effettivo dell'override preesistente resta sconosciuto perché le variabili non sono state lette o modificate.

@@ -49,7 +49,7 @@ Le colonne seguenti sono i nomi fisici risultanti dalle annotazioni JPA e dalla 
 
 ## Query native e reset fisico
 
-La ricerca del codice non ha individuato query native di produzione che qualificano le tabelle con `gestionale_auto.`. I repository JPA usano JPQL/metodi derivati o query non qualificate. La stringa trovata nel test `ResetFisicoDocumentiServiceTest` è test-only.
+È presente un repository con query native di produzione: `TransazionePermutaRepository`. Le query `findAllComplete`, `findCompleteById`, `findCompleteByAutoVendutaId` e `findCompleteByAutoRicevutaId` leggono `transazioni_permuta` e fanno JOIN su `auto` senza prefisso schema/catalogo; non richiedono modifica. Gli altri repository usano JPQL/metodi derivati o query non qualificate. Non risultano query native di produzione con prefisso `gestionale_auto.`. La stringa qualificata trovata in `ResetFisicoDocumentiServiceTest` è test-only.
 
 `ResetFisicoDocumentiService` resta invariato. La costante `SCHEMA="gestionale_auto"` è usata come fallback per metadata e qualificazione H2; per MySQL/TiDB il servizio usa `Connection.getCatalog()` tramite `catalogoCorrente()` e qualifica la tabella con il catalogo effettivo. Il reset fisico, i blocker FK, la preview, il backup firmato, l'autorizzazione admin e le conferme non sono stati modificati.
 
@@ -76,7 +76,7 @@ Non si aggiungono FK ai movimenti, non si eliminano colonne/indici legacy e non 
 - Seconda esecuzione del runner: 11 tabelle additive presenti, nessuna duplicazione.
 - Test di contratto riflessivo fallisce se una qualsiasi entità JPA torna a dichiarare `@Table(schema=...)`.
 
-Questi test sono sintetici H2. Non equivalgono a un test TiDB/MySQL reale, che è escluso dai vincoli della Fase C.
+Questi test sono sintetici H2: 538 test superati, 0 failure, 0 error, 0 skipped nel run push e nel run pull_request sullo stesso HEAD. Non equivalgono a un test TiDB/MySQL reale, che è escluso dai vincoli della Fase C.
 
 ## Residui e condizioni di deploy
 
