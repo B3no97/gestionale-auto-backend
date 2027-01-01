@@ -5,7 +5,7 @@
 
 ## Esito del censimento
 
-La precedente documentazione B4 riportava 23 entità con `@Table(schema="gestionale_auto")`. Il sorgente effettivo ne conteneva **22**: `RegistrazioneIva` era già senza qualificatore e la matrice precedente la contava erroneamente. Le 22 annotazioni residue sono state rimosse. La tabella continua a essere quella indicata da `@Table(name=...)`; cambia soltanto la risoluzione del namespace, ora demandata al catalogo JDBC corrente.
+L'audit storico del 26/12/2026 riportava 23 entità con `@Table(schema="gestionale_auto")`. Alla partenza della Fase C (HEAD `851ae7126e159a84a2eb57f0f34b29d6099072d7`) il sorgente ne conteneva **22**: `RegimeIvaVeicolo` e `RegistrazioneIva` erano già senza qualificatore; nel frattempo era stata introdotta `RegolaClassificazioneIva` con qualificatore. La precedente documentazione B4 aveva mantenuto il conteggio storico 23 senza riallinearlo al sorgente. Le 22 annotazioni effettivamente presenti al HEAD di partenza sono state rimosse. La tabella continua a essere quella indicata da `@Table(name=...)`; cambia soltanto la risoluzione del namespace, ora demandata al catalogo JDBC corrente.
 
 Le entità `RegimeIvaVeicolo` e `RegistrazioneIva` erano già senza schema esplicito e restano tali. Le altre entità non qualificate (vetrina, movimenti, permute ed esempi IVA) non sono state modificate.
 
