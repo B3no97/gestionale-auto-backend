@@ -159,4 +159,17 @@
         </plugins>
     </build>
 
+    <!-- H2 is packaged only in the isolated staging JAR; production dependency scopes remain unchanged. -->
+    <profiles>
+        <profile>
+            <id>staging</id>
+            <dependencies>
+                <dependency>
+                    <groupId>com.h2database</groupId>
+                    <artifactId>h2</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
 </project>
