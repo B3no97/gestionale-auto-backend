@@ -30,6 +30,7 @@ import com.example.gestionale_auto.iva.model.StatoMovimentoF24;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -38,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
@@ -514,6 +516,7 @@ public class RegistrazioneIvaService {
         registrazione.setStato(StatoRegistrazioneIva.ANNULLATA);
         RegistrazioneIva salvata = registrazioni.save(registrazione);
         registraEvento(salvata, EventoRegistrazioneIva.Tipo.ANNULLAMENTO, motivo.trim(), prima, serializza(salvata));
+        aggiornaSnapshotStatoTerminale(salvata, "ANNULLATA_STAGING", "ANNULLAMENTO", motivo.trim());
         return risposta(salvata);
     }
 
@@ -544,7 +547,58 @@ public class RegistrazioneIvaService {
         registrazione.setStato(StatoRegistrazioneIva.STORNATA);
         RegistrazioneIva salvata = registrazioni.save(registrazione);
         registraEvento(salvata, EventoRegistrazioneIva.Tipo.STORNO, motivo.trim(), prima, serializza(salvata));
+        aggiornaSnapshotStatoTerminale(salvata, "STORNATA_STAGING", "STORNO", motivo.trim());
         return risposta(salvata);
+    }
+
+    /**
+     * Allinea lo stato di revisione nello snapshot documentale quando la registrazione
+     * IVA viene annullata/stornata. Lo snapshot e il relativo audit di conferma non
+     * vengono rimossi: viene aggiunto un evento append-only dedicato.
+     */
+    private void aggiornaSnapshotStatoTerminale(RegistrazioneIva registrazione,
+            String statoSnapshot, String azione, String motivo) {
+        DocumentoAmministrativo documento = registrazione.getDocumento();
+        if (documento == null || documento.getDatiEstratti() == null || documento.getDatiEstratti().isBlank()) return;
+        try {
+            JsonNode parsed = objectMapper.readTree(documento.getDatiEstratti());
+            if (!(parsed instanceof ObjectNode root)) return;
+            JsonNode revisione = root.path("revisioneIva");
+            if (revisione instanceof ObjectNode revisioneObject
+                    && revisioneObject.path("stato").asText("").startsWith("CONFERMATA")) {
+                revisioneObject.put("stato", statoSnapshot);
+                revisioneObject.put("registrazioneIvaId", registrazione.getId());
+            }
+            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+            String utente = authentication == null || authentication.getName() == null
+                ? "utente-non-identificato" : authentication.getName();
+            var audit = root.withArray("auditRegistrazioneIva");
+            boolean giaPresente = false;
+            for (JsonNode evento : audit) {
+                JsonNode eventoId = evento.path("registrazioneIvaId");
+                if (eventoId.isNumber() && registrazione.getId().equals(eventoId.longValue())
+                        && azione.equals(evento.path("azione").asText())
+                        && motivo.equals(evento.path("motivo").asText())) {
+                    giaPresente = true;
+                    break;
+                }
+            }
+            if (!giaPresente) {
+                ObjectNode evento = objectMapper.createObjectNode();
+                evento.put("registrazioneIvaId", registrazione.getId());
+                evento.put("azione", azione);
+                evento.put("statoRegistrazione", registrazione.getStato().name());
+                evento.put("utente", utente.length() > 150 ? utente.substring(0, 150) : utente);
+                evento.put("data", Instant.now().toString());
+                evento.put("motivo", motivo);
+                audit.add(evento);
+            }
+            documento.setDatiEstratti(objectMapper.writeValueAsString(root));
+            documenti.save(documento);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Impossibile aggiornare lo snapshot e l'audit IVA del documento.", e);
+        }
     }
 
     private void validaMotivoAzione(String motivo) {
