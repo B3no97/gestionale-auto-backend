@@ -56,7 +56,7 @@ class RegistrazioneIvaServiceTest {
     }
 
     @Test
-    void annullaRegistrazioneDaVerificareConservandoAuditEStatoLogico() {
+    void annullaRegistrazioneDaVerificareConservandoAuditEStatoLogico() throws Exception {
         DocumentoAmministrativo documento = new DocumentoAmministrativo();
         documento.setId(501L);
         documento.setDatiEstratti("{\"revisioneIva\":{\"stato\":\"CONFERMATA_STAGING\"},\"auditRevisioneIva\":[{\"azione\":\"CONFERMA\"}]}");
