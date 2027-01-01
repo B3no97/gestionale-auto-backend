@@ -265,6 +265,12 @@ public class AmministrazioneController {
         return zipBatch.stato(id);
     }
 
+    @GetMapping("/importazioni/zip-batch/{id}/voci")
+    @PreAuthorize("hasRole('USER')")
+    public List<com.example.gestionale_auto.amministrazione.dto.ImportazioneZipBatchVoceResponse> vociZipBatch(@PathVariable Long id) {
+        return zipBatch.voci(id);
+    }
+
     @PostMapping("/importazioni/zip-orphan-scan")
     @PreAuthorize("hasRole('USER')")
     public com.example.gestionale_auto.amministrazione.dto.OrphanScanResponse dryRunOrphanScan() {
