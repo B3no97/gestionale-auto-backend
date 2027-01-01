@@ -6,4 +6,5 @@ import java.util.Optional;
 
 public interface PropostaF24IvaRepository extends JpaRepository<PropostaF24Iva, Long> {
     Optional<PropostaF24Iva> findByChiaveIdempotenza(String chiaveIdempotenza);
+    java.util.List<PropostaF24Iva> findAllByLiquidazioneIdOrderByCreataIlDesc(Long liquidazioneId);
 }
