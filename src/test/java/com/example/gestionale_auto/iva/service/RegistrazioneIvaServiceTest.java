@@ -353,4 +353,90 @@ class RegistrazioneIvaServiceTest {
         assertEquals(9L, response.id());
         verify(registrazioni, never()).save(any());
     }
+
+    @Test
+    void notaCreditoTd04ImportataNormalizzaSegnoSenzaAlterareRiepilogoXmlOriginale() throws Exception {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(9404L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {"campiDocumento":{"tipoDocumento":"TD04"},"direzioneConfermata":"ACQUISTO",
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}]}
+            """);
+        when(documenti.findById(9404L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(9404L)).thenReturn(Optional.empty());
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.creaBozzaDaDocumento(9404L);
+
+        assertEquals(new java.math.BigDecimal("-100.00"), response.righe().get(0).imponibile());
+        assertEquals(new java.math.BigDecimal("-22.00"), response.righe().get(0).imposta());
+        var original = new ObjectMapper().readTree(response.righe().get(0).datiOriginali());
+        assertEquals("100.00", original.path("imponibile").asText());
+        assertEquals("22.00", original.path("imposta").asText());
+        assertEquals("TD04", response.tipoDocumentoXml());
+    }
+
+    @Test
+    void notaCreditoTd08ImportataNormalizzaSegno() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(9408L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {"campiDocumento":{"tipoDocumento":"TD08"},"direzioneConfermata":"ACQUISTO",
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"-100.00","imposta":"-22.00","esigibilitaIva":"I"}]}
+            """);
+        when(documenti.findById(9408L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(9408L)).thenReturn(Optional.empty());
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.creaBozzaDaDocumento(9408L);
+
+        assertEquals(new java.math.BigDecimal("-100.00"), response.righe().get(0).imponibile());
+        assertEquals(new java.math.BigDecimal("-22.00"), response.righe().get(0).imposta());
+    }
+
+    @Test
+    void notaDebitoTd05ImportataNormalizzaSegnoPositivo() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(9405L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {"campiDocumento":{"tipoDocumento":"TD05"},"direzioneConfermata":"ACQUISTO",
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"-100.00","imposta":"-22.00","esigibilitaIva":"I"}]}
+            """);
+        when(documenti.findById(9405L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(9405L)).thenReturn(Optional.empty());
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.creaBozzaDaDocumento(9405L);
+
+        assertEquals(new java.math.BigDecimal("100.00"), response.righe().get(0).imponibile());
+        assertEquals(new java.math.BigDecimal("22.00"), response.righe().get(0).imposta());
+        assertEquals("TD05", response.tipoDocumentoXml());
+    }
+
+    @Test
+    void notaDebitoTd09ImportataNormalizzaSegnoPositivo() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(9409L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {"campiDocumento":{"tipoDocumento":"TD09"},"direzioneConfermata":"ACQUISTO",
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}]}
+            """);
+        when(documenti.findById(9409L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(9409L)).thenReturn(Optional.empty());
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.creaBozzaDaDocumento(9409L);
+
+        assertEquals(new java.math.BigDecimal("100.00"), response.righe().get(0).imponibile());
+        assertEquals(new java.math.BigDecimal("22.00"), response.righe().get(0).imposta());
+    }
+
 }
