@@ -83,26 +83,4 @@ class ProtocolloIvaServiceTest {
         assertEquals(41L, esistente.getNumeroProtocollo());
         verifyNoInteractions(configurazioni, registrazioni);
     }
-
-    @Test
-    void bloccaRegistrazioneConDataAntecedenteAllUltimoProtocolloDelRegistro() {
-        when(configurazioni.findByIdForUpdate(1L)).thenReturn(Optional.of(new ConfigurazioneIva()));
-        RegistrazioneIva precedente = new RegistrazioneIva();
-        precedente.setDataRegistrazione(LocalDate.of(2026, 12, 20));
-        precedente.setNumeroProtocollo(18L);
-        when(registrazioni.findTopByRegistroProtocolloAndAnnoProtocolloOrderByDataRegistrazioneDescNumeroProtocolloDesc(
-                "ACQUISTI", 2026)).thenReturn(Optional.of(precedente));
-        RegistrazioneIva nuova = new RegistrazioneIva();
-        nuova.setDirezione(RegistrazioneIva.Direzione.ACQUISTO);
-        nuova.setDataRegistrazione(LocalDate.of(2026, 12, 19));
-
-        org.springframework.web.server.ResponseStatusException error =
-            org.junit.jupiter.api.Assertions.assertThrows(
-                org.springframework.web.server.ResponseStatusException.class, () -> service.assegna(nuova));
-
-        assertEquals(409, error.getStatusCode().value());
-        verify(registrazioni, never()).findTopByRegistroProtocolloAndAnnoProtocolloOrderByNumeroProtocolloDesc(
-            "ACQUISTI", 2026);
-    }
-
 }

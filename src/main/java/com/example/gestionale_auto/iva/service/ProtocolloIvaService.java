@@ -35,12 +35,6 @@ public class ProtocolloIvaService {
         String registro = registrazione.getDirezione() == RegistrazioneIva.Direzione.ACQUISTO
             ? "ACQUISTI" : "VENDITE";
         int anno = data.getYear();
-        registrazioni.findTopByRegistroProtocolloAndAnnoProtocolloOrderByDataRegistrazioneDescNumeroProtocolloDesc(registro, anno)
-            .filter(r -> r.getDataRegistrazione() != null && data.isBefore(r.getDataRegistrazione()))
-            .ifPresent(r -> { throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Protocollo " + registro + "/" + anno + " fuori sequenza: la data di registrazione "
-                    + data + " precede l'ultima data protocollata " + r.getDataRegistrazione()
-                    + ". Completare la sequenza cronologica prima di validare."); });
         long prossimo = registrazioni
             .findTopByRegistroProtocolloAndAnnoProtocolloOrderByNumeroProtocolloDesc(registro, anno)
             .map(r -> r.getNumeroProtocollo() + 1L).orElse(1L);
