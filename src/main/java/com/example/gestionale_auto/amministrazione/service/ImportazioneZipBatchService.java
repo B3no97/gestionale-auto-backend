@@ -19,7 +19,7 @@ import java.util.UUID;
  * Checkpoint ZIP: il client può ripresentare lo stesso archivio dopo un'interruzione.
  * Le entry COMPLETATA/IGNORATA non vengono reinserite; ERRORE viene ritentata.
  */
-@Service @RequiredArgsConstructor
+@Service
 public class ImportazioneZipBatchService {
  private static final Duration LEASE=Duration.ofMinutes(3);
  private final ImportazioneZipBatchRepository batches;
@@ -27,6 +27,7 @@ public class ImportazioneZipBatchService {
  private final ImportazioneZipService zip;
  private final CodaImportazioniService coda;
  private final TransactionTemplate tx;
+ public ImportazioneZipBatchService(ImportazioneZipBatchRepository batches,ImportazioneZipBatchVoceRepository voci,ImportazioneZipService zip,CodaImportazioniService coda,org.springframework.transaction.PlatformTransactionManager manager){this.batches=batches;this.voci=voci;this.zip=zip;this.coda=coda;this.tx=new TransactionTemplate(manager);}
 
  public Risultato processa(MultipartFile archivio) throws IOException {
   if(archivio==null||archivio.isEmpty()||archivio.getSize()>20L*1024*1024)
@@ -48,7 +49,7 @@ public class ImportazioneZipBatchService {
     });
     if(!daProcessare) return;
     ImportazioneCodaView queued=coda.acquisisciZipEntry(voce,hash);
-    String entryHash=voce.file()==null?null:sha256(voce.file());
+    String entryHash=voce.file()==null?null:sha256Unchecked(voce.file());
     tx.execute(s->{
      ImportazioneZipBatch locked=batches.findByIdForUpdate(batch.getId()).orElseThrow();verificaLease(locked,token);
      ImportazioneZipBatchVoce row=voci.findByBatchIdAndPercorsoEntry(batch.getId(),voce.percorsoEntry()).orElseThrow();
@@ -94,6 +95,7 @@ public class ImportazioneZipBatchService {
    throw new ResponseStatusException(HttpStatus.CONFLICT,"Lease batch ZIP scaduto o acquisito da un altro worker.");
  }
  private String sha256(MultipartFile file) throws IOException {try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file.getBytes()));}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
+ private String sha256Unchecked(MultipartFile file){try{return sha256(file);}catch(IOException e){throw new IllegalStateException("Impossibile calcolare hash entry ZIP",e);}}
  private String utente(){var a=org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();return a==null?"sistema":a.getName().substring(0,Math.min(150,a.getName().length()));}
  public record Risultato(Long batchId,String hashArchivio,String stato,int vociTotali,int completate,int errori,boolean revisioneManualeRichiesta){}
 }
