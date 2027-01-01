@@ -50,7 +50,7 @@ class ResetFisicoDocumentiServiceTest {
             st.execute("CREATE TABLE gestionale_auto.iva_liquidazioni_periodiche (id BIGINT PRIMARY KEY)");
             st.execute("CREATE TABLE gestionale_auto.iva_liquidazioni_margine_globale (id BIGINT PRIMARY KEY)");
             st.execute("CREATE TABLE gestionale_auto.iva_movimenti_f24 (id BIGINT PRIMARY KEY)");
-            st.execute("CREATE TABLE gestionale_auto.prima_nota (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.prima_nota (id BIGINT PRIMARY KEY, documento_id BIGINT, CONSTRAINT fk_reset_prima_nota_doc FOREIGN KEY (documento_id) REFERENCES gestionale_auto.admin_documenti(id))");
             st.execute("CREATE TABLE gestionale_auto.prima_nota_righe (id BIGINT PRIMARY KEY, prima_nota_id BIGINT)");
             st.execute("CREATE TABLE gestionale_auto.iva_operazioni_margine_eventi (id BIGINT PRIMARY KEY, operazione_id BIGINT)");
             st.execute("CREATE TABLE gestionale_auto.scadenze_generate (id BIGINT PRIMARY KEY, documento_id BIGINT, CONSTRAINT fk_reset_scadenza_doc FOREIGN KEY (documento_id) REFERENCES gestionale_auto.admin_documenti(id))");
@@ -60,6 +60,29 @@ class ResetFisicoDocumentiServiceTest {
             st.execute("CREATE TABLE gestionale_auto.auto (id BIGINT PRIMARY KEY)");
             st.execute("CREATE TABLE gestionale_auto.utenti (id BIGINT PRIMARY KEY)");
             st.execute("CREATE TABLE gestionale_auto.configurazioni (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.users (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.iva_configurazioni (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.conti_contabili (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.causali_contabili (id BIGINT PRIMARY KEY)");
+            st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD documento_id BIGINT");
+            st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD auto_id BIGINT");
+            st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD CONSTRAINT fk_reset_margine_doc FOREIGN KEY (documento_id) REFERENCES gestionale_auto.admin_documenti(id)");
+            st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD CONSTRAINT fk_reset_margine_auto FOREIGN KEY (auto_id) REFERENCES gestionale_auto.auto(id)");
+            st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine_eventi ADD CONSTRAINT fk_reset_margine_evento FOREIGN KEY (operazione_id) REFERENCES gestionale_auto.iva_operazioni_margine(id)");
+            st.execute("ALTER TABLE gestionale_auto.iva_movimenti_f24 ADD liquidazione_id BIGINT");
+            st.execute("ALTER TABLE gestionale_auto.iva_movimenti_f24 ADD CONSTRAINT fk_reset_f24_liquidazione FOREIGN KEY (liquidazione_id) REFERENCES gestionale_auto.iva_liquidazioni_periodiche(id)");
+            st.execute("CREATE TABLE gestionale_auto.iva_regimi_veicoli (id BIGINT PRIMARY KEY, auto_id BIGINT NOT NULL, documento_acquisto_id BIGINT, CONSTRAINT fk_reset_regime_auto FOREIGN KEY (auto_id) REFERENCES gestionale_auto.auto(id), CONSTRAINT fk_reset_regime_doc FOREIGN KEY (documento_acquisto_id) REFERENCES gestionale_auto.admin_documenti(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_riconciliazioni_acconti (id BIGINT PRIMARY KEY, riga_acconto_id BIGINT, riga_finale_id BIGINT, CONSTRAINT fk_reset_acconto_riga FOREIGN KEY (riga_acconto_id) REFERENCES gestionale_auto.iva_registrazioni_righe(id), CONSTRAINT fk_reset_finale_riga FOREIGN KEY (riga_finale_id) REFERENCES gestionale_auto.iva_registrazioni_righe(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_prove_pagamento_documento (id BIGINT PRIMARY KEY, documento_id BIGINT NOT NULL, percorso_prova VARCHAR(500) NOT NULL, sha256_prova VARCHAR(64) NOT NULL)");
+            st.execute("CREATE TABLE gestionale_auto.iva_operazioni_idempotenti (id BIGINT PRIMARY KEY, ambito VARCHAR(80), chiave VARCHAR(180))");
+            st.execute("CREATE TABLE gestionale_auto.iva_liquidazioni_rettifiche (id BIGINT PRIMARY KEY, liquidazione_id BIGINT, CONSTRAINT fk_reset_rettifica_liq FOREIGN KEY (liquidazione_id) REFERENCES gestionale_auto.iva_liquidazioni_periodiche(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_differimenti_trimestrali (id BIGINT PRIMARY KEY, liquidazione_id BIGINT, liquidazione_riscossione_id BIGINT, CONSTRAINT fk_reset_differimento_liq FOREIGN KEY (liquidazione_id) REFERENCES gestionale_auto.iva_liquidazioni_periodiche(id), CONSTRAINT fk_reset_differimento_rec FOREIGN KEY (liquidazione_riscossione_id) REFERENCES gestionale_auto.iva_liquidazioni_periodiche(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_riconciliazioni_annuali (id BIGINT PRIMARY KEY, anno INT)");
+            st.execute("CREATE TABLE gestionale_auto.iva_proposte_f24 (id BIGINT PRIMARY KEY, liquidazione_id BIGINT, CONSTRAINT fk_reset_proposta_liq FOREIGN KEY (liquidazione_id) REFERENCES gestionale_auto.iva_liquidazioni_periodiche(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_proposte_f24_annuali (id BIGINT PRIMARY KEY, riconciliazione_id BIGINT, CONSTRAINT fk_reset_proposta_annua FOREIGN KEY (riconciliazione_id) REFERENCES gestionale_auto.iva_riconciliazioni_annuali(id))");
+            st.execute("CREATE TABLE gestionale_auto.importazioni_zip_batch (id BIGINT PRIMARY KEY, hash_archivio VARCHAR(64))");
+            st.execute("CREATE TABLE gestionale_auto.importazioni_zip_batch_voci (id BIGINT PRIMARY KEY, batch_id BIGINT, importazione_id BIGINT, CONSTRAINT fk_reset_batch FOREIGN KEY (batch_id) REFERENCES gestionale_auto.importazioni_zip_batch(id), CONSTRAINT fk_reset_batch_import FOREIGN KEY (importazione_id) REFERENCES gestionale_auto.importazioni_documentali(id))");
+            st.execute("CREATE TABLE gestionale_auto.importazioni_zip_orphan_scan (id BIGINT PRIMARY KEY, operatore VARCHAR(150))");
         }
         service = new ResetFisicoDocumentiService(jdbc, dataSource, new ObjectMapper(), storage,
             new DataSourceTransactionManager(dataSource));
@@ -88,8 +111,33 @@ class ResetFisicoDocumentiServiceTest {
         jdbc.update("INSERT INTO gestionale_auto.iva_registrazioni_righe VALUES (50,40)");
         jdbc.update("INSERT INTO gestionale_auto.iva_registrazioni_eventi VALUES (60,40)");
         jdbc.update("INSERT INTO gestionale_auto.auto VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_regimi_veicoli VALUES (61,1,10)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_operazioni_margine VALUES (70,10,1)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_operazioni_margine_eventi VALUES (71,70)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_liquidazioni_periodiche VALUES (80)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_liquidazioni_margine_globale VALUES (81)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_movimenti_f24 VALUES (82,80)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_liquidazioni_rettifiche VALUES (83,80)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_differimenti_trimestrali VALUES (84,80,80)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_proposte_f24 VALUES (85,80)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_riconciliazioni_annuali VALUES (86,2026)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_proposte_f24_annuali VALUES (87,86)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_riconciliazioni_acconti VALUES (88,50,50)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_operazioni_idempotenti VALUES (89,'CONFERMA','chiave')");
+        jdbc.update("INSERT INTO gestionale_auto.iva_prove_pagamento_documento VALUES (90,10,'r2:amministrazione/uuid/prova.pdf','790bde0887757b7ac9e967c7bc5279dd48376c6b9e687acd2e076f9c9cd14ffd')");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_zip_batch VALUES (91,'hash-zip')");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_zip_batch_voci VALUES (92,91,30)");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_zip_orphan_scan VALUES (93,'admin')");
+        jdbc.update("INSERT INTO gestionale_auto.iva_esempi_apprendimento VALUES (94,10)");
         jdbc.update("INSERT INTO gestionale_auto.utenti VALUES (1)");
         jdbc.update("INSERT INTO gestionale_auto.configurazioni VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.users VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_configurazioni VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.conti_contabili VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.causali_contabili VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_regole_classificazione VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.prima_nota VALUES (1,NULL)");
+        jdbc.update("INSERT INTO gestionale_auto.prima_nota_righe VALUES (1,1)");
         when(storage.leggi(anyString())).thenReturn("file-fixture".getBytes(StandardCharsets.UTF_8));
         doNothing().when(storage).eliminaStrict(anyString());
 
@@ -103,6 +151,8 @@ class ResetFisicoDocumentiServiceTest {
         assertTrue(zipContents.contains("iva_registrazioni"));
         assertTrue(zipContents.contains("file-fixture"));
         assertTrue(zipContents.contains("backupJsonSha256"));
+        assertTrue(zipContents.contains("integritaTabelle"));
+        assertTrue(zipContents.contains("iva_regimi_veicoli"));
         String backupSha = service.hashBackup(backup);
 
         Map<String, Object> result = service.esegui("RESET FISICO DOCUMENTI", token, backupSha);
@@ -121,7 +171,19 @@ class ResetFisicoDocumentiServiceTest {
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.auto", Long.class));
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.utenti", Long.class));
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.configurazioni", Long.class));
-        verify(storage, times(2)).eliminaStrict(anyString());
+        for (String table : java.util.List.of("users", "iva_configurazioni", "conti_contabili", "causali_contabili",
+                "iva_regole_classificazione", "prima_nota", "prima_nota_righe")) {
+            assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto." + table, Long.class), table);
+        }
+        for (String table : java.util.List.of("iva_regimi_veicoli", "iva_operazioni_margine", "iva_operazioni_margine_eventi",
+                "iva_liquidazioni_periodiche", "iva_liquidazioni_margine_globale", "iva_movimenti_f24",
+                "iva_liquidazioni_rettifiche", "iva_differimenti_trimestrali", "iva_proposte_f24",
+                "iva_proposte_f24_annuali", "iva_riconciliazioni_annuali", "iva_riconciliazioni_acconti",
+                "iva_operazioni_idempotenti", "iva_prove_pagamento_documento", "importazioni_zip_batch",
+                "importazioni_zip_batch_voci", "importazioni_zip_orphan_scan", "iva_esempi_apprendimento")) {
+            assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto." + table, Long.class), table);
+        }
+        verify(storage, times(3)).eliminaStrict(anyString());
     }
 
     @Test
@@ -155,7 +217,8 @@ class ResetFisicoDocumentiServiceTest {
 
     @Test
     void accountingLinksBlockResetAndMissingBackupBlocksExecution() {
-        jdbc.update("INSERT INTO gestionale_auto.prima_nota VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,'{}')");
+        jdbc.update("INSERT INTO gestionale_auto.prima_nota VALUES (1,10)");
         Map<String, Object> preview = service.anteprima();
         assertEquals(false, preview.get("resetConsentito"));
         assertTrue(((java.util.List<?>) preview.get("bloccanti")).stream().anyMatch(x -> x.toString().contains("prima_nota")));
@@ -164,6 +227,20 @@ class ResetFisicoDocumentiServiceTest {
             service.esegui("RESET FISICO DOCUMENTI", (String) preview.get("token"), service.hashBackup(backup)));
         assertThrows(ResponseStatusException.class, () ->
             service.esegui("RESET FISICO DOCUMENTI", (String) preview.get("token"), null));
+    }
+
+    @Test
+    void unrelatedPrimaNotaRowsArePreservedAndDoNotBlockReset() {
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,'{}')");
+        jdbc.update("INSERT INTO gestionale_auto.prima_nota VALUES (1,NULL)");
+        Map<String, Object> preview = service.anteprima();
+        assertEquals(true, preview.get("resetConsentito"));
+        byte[] backup = service.backup((String) preview.get("token"));
+        Map<String, Object> result = service.esegui("RESET FISICO DOCUMENTI",
+            (String) preview.get("token"), service.hashBackup(backup));
+        assertEquals("COMPLETATO", result.get("esito"));
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.admin_documenti", Long.class));
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.prima_nota", Long.class));
     }
 
     @Test
