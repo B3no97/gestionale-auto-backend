@@ -99,4 +99,54 @@ public class ApprovedSchemaMigration implements InitializingBean {
             statement.execute(sql);
         }
     }
+}    private boolean tableExists(Connection connection, String catalog, String table) throws SQLException {
+        boolean h2 = connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("h2");
+        if (h2) {
+            try (ResultSet rs = connection.getMetaData().getTables(catalog, "PUBLIC", table, new String[]{"TABLE"})) {
+                return rs.next();
+            }
+        }
+        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?";
+        try (java.sql.PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, catalog);
+            statement.setString(2, table);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next() && rs.getInt(1) > 0;
+            }
+        }
+    }
+
+    private boolean exists(Connection connection, String catalog, String kind, String table, String object)
+            throws SQLException {
+        boolean h2 = connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("h2");
+        if (h2 && "column".equals(kind)) {
+            try (ResultSet rs = connection.getMetaData().getColumns(catalog, "PUBLIC", table, object)) {
+                return rs.next();
+            }
+        }
+        if (h2) {
+            try (ResultSet rs = connection.getMetaData().getIndexInfo(catalog, "PUBLIC", table, false, false)) {
+                while (rs.next()) if (object.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
+                return false;
+            }
+        }
+        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA."
+                + ("column".equals(kind) ? "COLUMNS" : "STATISTICS")
+                + " WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND "
+                + ("column".equals(kind) ? "COLUMN_NAME" : "INDEX_NAME") + " = ?";
+        try (java.sql.PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, catalog);
+            statement.setString(2, table);
+            statement.setString(3, object);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next() && rs.getInt(1) > 0;
+            }
+        }
+    }
+
+    private void execute(Connection connection, String sql) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        }
+    }
 }
