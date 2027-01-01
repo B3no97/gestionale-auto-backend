@@ -2019,7 +2019,7 @@ public class RevisioneIvaService {
     }
 
     private JsonNode childByLocalName(JsonNode parent, String localName) {
-        if (parent == null || !parent.isObject()) return mapper.missingNode();
+        if (parent == null || !parent.isObject()) return com.fasterxml.jackson.databind.node.MissingNode.getInstance();
         JsonNode exact = parent.get(localName);
         if (exact != null) return exact;
         Iterator<Map.Entry<String, JsonNode>> fields = parent.fields();
