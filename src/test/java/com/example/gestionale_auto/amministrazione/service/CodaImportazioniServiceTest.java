@@ -311,6 +311,26 @@ class CodaImportazioniServiceTest {
     }
 
     @Test
+    void ignoraImportazioneGiaIgnorataInModoIdempotente() {
+        ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
+        ImportazioneDocumentale elemento = new ImportazioneDocumentale();
+        elemento.setStato(ImportazioneDocumentale.Stato.IGNORATA);
+        when(repository.findByIdForUpdate(12L)).thenReturn(Optional.of(elemento));
+        CodaImportazioniService service = new CodaImportazioniService(
+            mock(ImportazioneDocumentoService.class),
+            mock(ImportazioneZipService.class),
+            mock(ImportazioneAutomaticaService.class),
+            repository,
+            mock(DocumentoAmministrativoRepository.class),
+            mock(StorageDocumentiService.class),
+            new ObjectMapper()
+        );
+
+        assertDoesNotThrow(() -> service.ignora(12L));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
     void nonConsenteDiIgnorareUnaImportazioneGiaRegistrata() {
         ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
         ImportazioneDocumentale elemento = new ImportazioneDocumentale();

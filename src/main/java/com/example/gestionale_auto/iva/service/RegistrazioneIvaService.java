@@ -685,9 +685,18 @@ public class RegistrazioneIvaService {
         if (registrazione.getTipoDocumentoXml() == null) {
             avvisi.add("Tipo documento FatturaPA non disponibile nello snapshot.");
         }
+        JsonNode revisioneConfermata = snapshot.path("revisioneIva");
+        JsonNode righeRevisione = revisioneConfermata.path("righe");
+        boolean revisioneDisponibile = "CONFERMATA_STAGING".equals(revisioneConfermata.path("stato").asText())
+            && righeRevisione.isArray() && righeRevisione.size() == riepiloghi.size();
         int numeroRiga = 0;
         for (JsonNode riepilogo : riepiloghi) {
             numeroRiga++;
+            JsonNode decisioneRiga = revisioneDisponibile ? righeRevisione.get(numeroRiga - 1) : com.fasterxml.jackson.databind.node.MissingNode.getInstance();
+            if (revisioneDisponibile && decisioneRiga.path("numeroRiga").asInt(-1) != numeroRiga) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Revisione IVA non allineata: numero riga atteso " + numeroRiga + ". Riaprire e salvare la classificazione.");
+            }
             RigaRegistrazioneIva riga = new RigaRegistrazioneIva();
             riga.setNumeroRiga(numeroRiga);
             riga.setAliquotaIva(decimal(riepilogo.path("aliquotaIva")));
@@ -698,7 +707,20 @@ public class RegistrazioneIvaService {
             riga.setImposta(normalizzaSegnoFiscale(riga.getImposta(), notaCredito, notaDebito));
             riga.setEsigibilitaIva(text(riepilogo.path("esigibilitaIva")));
             riga.setRiferimentoNormativo(text(riepilogo.path("riferimentoNormativo")));
-            riga.setTrattamento(TrattamentoRigaIva.DA_VERIFICARE);
+            String trattamentoConfermato = decisioneRiga.path("trattamento").asText("");
+            if (revisioneDisponibile && !trattamentoConfermato.isBlank()) {
+                try {
+                    riga.setTrattamento(TrattamentoRigaIva.valueOf(trattamentoConfermato));
+                    if (decisioneRiga.hasNonNull("percentualeDetraibilita")) {
+                        riga.setPercentualeDetraibilita(decimal(decisioneRiga.path("percentualeDetraibilita")));
+                    }
+                } catch (IllegalArgumentException ex) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Trattamento IVA non riconosciuto alla riga " + numeroRiga + ": " + trattamentoConfermato + ".");
+                }
+            } else {
+                riga.setTrattamento(TrattamentoRigaIva.DA_VERIFICARE);
+            }
             try {
                 riga.setDatiOriginali(objectMapper.writeValueAsString(riepilogo));
             } catch (JsonProcessingException e) {

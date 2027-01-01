@@ -224,9 +224,22 @@ public class AmministrazioneController {
 
     @PostMapping(value = "/importazioni/{id}/conferma-fattura", consumes = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('USER')")
-    public ResponseEntity<DocumentoAmministrativo> confermaBozzaFattura(@PathVariable Long id,
+    public ResponseEntity<Map<String, Object>> confermaBozzaFattura(@PathVariable Long id,
             @Valid @RequestBody ImportazioneConfermaBozzaRequest request) throws IOException {
-        return ResponseEntity.ok(codaImportazioni.confermaBozzaFattura(id, request.versioneAttesa()));
+        DocumentoAmministrativo documento = codaImportazioni.confermaBozzaFattura(id, request.versioneAttesa());
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("id", documento.getId());
+        body.put("tipo", documento.getTipo() == null ? null : documento.getTipo().name());
+        body.put("stato", documento.getStato() == null ? null : documento.getStato().name());
+        body.put("numeroDocumento", documento.getNumeroDocumento());
+        body.put("dataDocumento", documento.getDataDocumento());
+        body.put("dataScadenza", documento.getDataScadenza());
+        body.put("imponibile", documento.getImponibile());
+        body.put("imposta", documento.getImposta());
+        body.put("totale", documento.getTotale());
+        body.put("valuta", documento.getValuta());
+        body.put("descrizione", documento.getDescrizione());
+        return ResponseEntity.ok(body);
     }
 
     @PostMapping(value = "/importazioni/{id}/conferma-unificata", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -308,9 +321,9 @@ public class AmministrazioneController {
     }
 
     @PostMapping("/importazioni/{id}/ignora")
-    public ResponseEntity<Void> ignoraImportazionePersistente(@PathVariable Long id) {
+    public ResponseEntity<Map<String, Object>> ignoraImportazionePersistente(@PathVariable Long id) {
         codaImportazioni.ignora(id);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(Map.of("id", id, "stato", "IGNORATA"));
     }
 
     @PostMapping("/importazioni/{id}/conferma")
