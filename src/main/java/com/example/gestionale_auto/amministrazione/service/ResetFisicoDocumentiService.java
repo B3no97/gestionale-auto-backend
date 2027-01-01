@@ -765,7 +765,8 @@ public class ResetFisicoDocumentiService {
                 Object expectedValue = row.containsKey("sha256_prova") ? row.get("sha256_prova") : row.get("sha256");
                 String expected = expectedValue == null ? "" : expectedValue.toString().trim();
                 boolean reliable = expected.matches("(?i)[0-9a-f]{64}");
-                boolean equivalentHash = reliable && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
+                boolean equivalentHash = reliable && !"IGNORATA".equalsIgnoreCase(state)
+                    && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
                 if (path == null) {
                     Map<String,Object> item = new LinkedHashMap<>();
                     item.put("table", table); item.put("tipo", table); item.put("id", id);
