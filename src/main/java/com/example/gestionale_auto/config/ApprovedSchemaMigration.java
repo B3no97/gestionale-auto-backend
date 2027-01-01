@@ -71,7 +71,7 @@ public class ApprovedSchemaMigration implements InitializingBean {
                 }
                 String trimmed = line.trim();
                 if (trimmed.isEmpty() || trimmed.startsWith("--")) continue;
-                sql.append(line).append('\\n');
+                sql.append(line).append('\n');
                 if (trimmed.endsWith(";")) {
                     String statement = sql.toString().trim();
                     statement = statement.substring(0, statement.length() - 1).trim();
