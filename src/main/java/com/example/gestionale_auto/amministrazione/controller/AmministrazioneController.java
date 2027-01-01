@@ -239,7 +239,6 @@ public class AmministrazioneController {
         body.put("totale", documento.getTotale());
         body.put("valuta", documento.getValuta());
         body.put("descrizione", documento.getDescrizione());
-        body.put("anagraficaId", documento.getAnagrafica() == null ? null : documento.getAnagrafica().getId());
         return ResponseEntity.ok(body);
     }
 
