@@ -288,6 +288,8 @@ public class ResetFisicoDocumentiService {
                     }
                 }
                 manifest.put("integritaTabelle", integritaTabelle);
+                manifest.put("hashOriginali", hashOriginaliManifest(fileManifest));
+                manifest.put("hashSnapshot", hashSnapshotManifest(fileManifest));
                 manifest.put("allegati", fileManifest.stream().limit(500).toList());
                 manifest.put("allegatiDettagliOmissi", Math.max(0, fileManifest.size() - 500));
                 boolean fileCompleti = fileManifest.stream().allMatch(x ->
@@ -317,6 +319,8 @@ public class ResetFisicoDocumentiService {
                 sums.put("fileBloccanti", fileManifest.stream().filter(x -> !Set.of("INCLUSO","ECCEZIONE_HASH_CON_DB_VERIFICATO",
                     "ECCEZIONE_DB_VERIFICATO","ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO").contains(x.get("stato"))).count());
                 sums.put("diagnosticaFile", diagnostic);
+                sums.put("hashOriginali", hashOriginaliManifest(fileManifest));
+                sums.put("hashSnapshot", hashSnapshotManifest(fileManifest));
                 zip.putNextEntry(new ZipEntry("manifest.json"));
                 mapper.writerWithDefaultPrettyPrinter().writeValue(new NonClosingOutputStream(zip), sums);
                 zip.closeEntry();
@@ -879,6 +883,39 @@ public class ResetFisicoDocumentiService {
             for (JsonNode child : node) if (contieneBinarioNonArchiviato(child)) return true;
         }
         return false;
+    }
+
+    private List<Map<String,Object>> hashOriginaliManifest(List<Map<String,Object>> files) {
+        return files.stream().filter(x -> x.get("sha256") != null && x.get("bytes") != null)
+            .map(x -> {
+                Map<String,Object> item = new LinkedHashMap<>();
+                item.put("tabella", Objects.toString(x.get("table"), Objects.toString(x.get("tipo"), "SCONOSCIUTO")));
+                item.put("sha256", x.get("sha256"));
+                item.put("bytes", x.get("bytes"));
+                item.put("stato", x.get("stato"));
+                if (x.get("sha256Equivalente") != null) item.put("sha256Equivalente", x.get("sha256Equivalente"));
+                return item;
+            }).toList();
+    }
+
+    private List<Map<String,Object>> hashSnapshotManifest(List<Map<String,Object>> files) {
+        Map<String,List<Map<String,Object>>> grouped = new TreeMap<>();
+        for (Map<String,Object> item : files) {
+            Object snapshotHash = item.get("snapshotSha256");
+            if (snapshotHash == null || snapshotHash.toString().isBlank()) continue;
+            String key = Objects.toString(item.get("table"), "") + "|" + snapshotHash + "|"
+                + Objects.toString(item.get("statoDocumentoCoda"), "");
+            grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(item);
+        }
+        List<Map<String,Object>> result = new ArrayList<>();
+        for (List<Map<String,Object>> group : grouped.values()) {
+            Map<String,Object> first = group.get(0);
+            result.add(Map.of("tabella", Objects.toString(first.get("table"), ""),
+                "statoDocumentoCoda", Objects.toString(first.get("statoDocumentoCoda"), ""),
+                "snapshotSha256", Objects.toString(first.get("snapshotSha256"), ""),
+                "conteggio", group.size()));
+        }
+        return result;
     }
 
     private List<Map<String,Object>> raggruppaPerCategoriaStatoTabella(List<Map<String,Object>> files, boolean soloEccezioni) {
