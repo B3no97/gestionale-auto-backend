@@ -700,47 +700,55 @@ public class ResetFisicoDocumentiService {
                 String state = Objects.toString(row.get("stato"), "NON_APPLICABILE");
                 boolean equivalent = contenutoDbEquivalente(table, row, rows);
                 if (path == null) {
-                    items.add(Map.of("table", table, "tipo", table, "id", id, "statoDocumentoCoda", state,
-                        "stato", equivalent ? "ECCEZIONE_DB_VERIFICATO" : "PERCORSO_ASSENTE_BLOCCANTE",
-                        "categoria", equivalent ? "ASSENTE_STORICO_CON_EQUIVALENTE_DB" : "ASSENTE_UNICO_NON_RECUPERABILE",
-                        "motivazione", equivalent ? "XML strutturato completo presente nello snapshot DB."
-                            : "Percorso storage assente senza equivalente DB verificato."));
+                    Map<String,Object> item = new LinkedHashMap<>();
+                    item.put("table", table); item.put("tipo", table); item.put("id", id);
+                    item.put("statoDocumentoCoda", state);
+                    item.put("stato", equivalent ? "ECCEZIONE_DB_VERIFICATO" : "PERCORSO_ASSENTE_BLOCCANTE");
+                    item.put("categoria", equivalent ? "ASSENTE_STORICO_CON_EQUIVALENTE_DB" : "ASSENTE_UNICO_NON_RECUPERABILE");
+                    item.put("motivazione", equivalent ? "Snapshot XML completo incluso e fingerprintato nel backup."
+                        : "Percorso storage assente senza equivalente verificato.");
+                    if (equivalent) item.put("snapshotSha256", fingerprintSnapshotDb(row, rows));
+                    items.add(item);
                     continue;
                 }
                 Map<String,Object> item = new LinkedHashMap<>();
                 item.put("table", table); item.put("tipo", table); item.put("id", id);
                 item.put("statoDocumentoCoda", state); item.put("pathSha256", sha256(path));
-                try {
-                    byte[] data = storage.leggi(path);
-                    String actual = sha256Bytes(data);
+                try (InputStream input = storage.apriStream(path)) {
+                    StreamCopy copied = copiaEHash(input, OutputStream.nullOutputStream());
                     Object expectedValue = row.containsKey("sha256_prova") ? row.get("sha256_prova") : row.get("sha256");
                     String expected = expectedValue == null ? "" : expectedValue.toString().trim();
-                    boolean valid = expected.matches("(?i)[0-9a-f]{64}") && expected.equalsIgnoreCase(actual);
-                    if (valid) {
-                        item.put("stato", "INCLUSO");
-                        item.put("categoria", "PRESENTE_VERIFICATO");
+                    boolean reliable = expected.matches("(?i)[0-9a-f]{64}");
+                    boolean matches = reliable && expected.equalsIgnoreCase(copied.sha256());
+                    if (matches) {
+                        item.put("stato", "INCLUSO"); item.put("categoria", "PRESENTE_VERIFICATO");
                     } else if (equivalent) {
                         item.put("stato", "ECCEZIONE_HASH_CON_DB_VERIFICATO");
-                        item.put("categoria", expected.matches("(?i)[0-9a-f]{64}")
-                            ? "HASH_DISCORDANTE_RECUPERABILE_DA_DB" : "HASH_ATTESO_NON_AFFIDABILE_RECUPERABILE_DA_DB");
+                        item.put("categoria", "HASH_DISCORDANTE_RECUPERABILE_DA_DB");
+                        item.put("snapshotSha256", fingerprintSnapshotDb(row, rows));
                     } else {
-                        item.put("stato", expected.matches("(?i)[0-9a-f]{64}")
-                            ? "HASH_DISCORDANTE_BLOCCANTE" : "HASH_ATTESO_NON_AFFIDABILE_BLOCCANTE");
-                        item.put("categoria", expected.matches("(?i)[0-9a-f]{64}")
-                            ? "HASH_DISCORDANTE_UNICO" : "HASH_ATTESO_NON_AFFIDABILE");
+                        item.put("stato", reliable ? "HASH_DISCORDANTE_BLOCCANTE" : "HASH_ATTESO_NON_AFFIDABILE_BLOCCANTE");
+                        item.put("categoria", reliable ? "HASH_DISCORDANTE_UNICO" : "HASH_ATTESO_NON_AFFIDABILE");
                     }
                     item.put("sha256Atteso", expected.isBlank() ? "ASSENTE" : expected);
-                    item.put("sha256Letto", actual);
-                    item.put("bytes", data.length);
-                    item.put("motivazione", valid ? "Storage leggibile e hash SHA-256 coincidente."
-                        : equivalent ? (expected.matches("(?i)[0-9a-f]{64}")
-                            ? "SHA-256 atteso valido ma discordante; snapshot XML equivalente verificato."
-                            : "SHA-256 atteso assente/non valido; snapshot XML equivalente verificato, distinto da corruzione.")
-                        : "Hash non verificabile e nessun contenuto equivalente DB completo.");
+                    item.put("sha256Letto", copied.sha256());
+                    item.put("bytes", copied.bytes());
+                    item.put("motivazione", matches ? "Originale leggibile e SHA-256 coincidente."
+                        : equivalent ? "Record coda con snapshot XML completo incluso e fingerprintato."
+                        : "Originale letto ma hash non verificabile e nessun equivalente DB completo.");
                 } catch (Exception ex) {
-                    item.put("stato", "NON_LEGGIBILE_BLOCCANTE");
-                    item.put("categoria", "NON_LEGGIBILE_STORAGE");
-                    item.put("motivazione", "Lettura storage fallita: " + dettaglioErroreStorage(ex));
+                    if (equivalent && "IGNORATA".equalsIgnoreCase(state)) {
+                        item.put("stato", "ECCEZIONE_DB_VERIFICATO");
+                        item.put("categoria", "IGNORATA_NON_LEGGIBILE_CON_SNAPSHOT_XML");
+                        item.put("snapshotSha256", fingerprintSnapshotDb(row, rows));
+                        item.put("motivazione", "Record ignorato non leggibile; snapshot XML completo incluso e fingerprintato.");
+                    } else {
+                        item.put("stato", "NON_LEGGIBILE_BLOCCANTE");
+                        item.put("categoria", "NON_LEGGIBILE_STORAGE");
+                        item.put("fase", "LETTURA_ORIGINALE");
+                        item.put("codice", dettaglioErroreStorage(ex));
+                        item.put("motivazione", "Originale non leggibile dallo storage.");
+                    }
                 }
                 items.add(item);
             }
@@ -758,15 +766,16 @@ public class ResetFisicoDocumentiService {
 
     private boolean contenutoDbEquivalente(String table, Map<String,Object> row,
             Map<String,List<Map<String,Object>>> righeTabelle) {
-        if (!"importazioni_documentali".equals(table) && !"admin_documenti_allegati".equals(table)) return false;
-        Object documentoId = row.get("documento_id");
-        if (documentoId == null) return false;
-        // Lo snapshot XML può sostituire solo un originale XML; non è equivalente
-        // a PDF, P7M o altri allegati binari associati allo stesso documento.
+        // Solo la coda XML può essere ricostruita dallo snapshot; allegati definitivi e prove
+        // pagamento sono originali binari e non vengono mai sostituiti da dati_estratti.
+        if (!"importazioni_documentali".equals(table)) return false;
         String nomeOriginale = Objects.toString(row.get("nome_originale"), "").toLowerCase(Locale.ROOT);
         if (!nomeOriginale.endsWith(".xml")) return false;
-        if ("importazioni_documentali".equals(table)
-                && !"REGISTRATA".equals(Objects.toString(row.get("stato"), ""))) return false;
+        String state = Objects.toString(row.get("stato"), "").trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("ERRORE", "ARCHIVIATA", "REGISTRATA", "DA_REVISIONARE", "IN_REVISIONE", "REVIEW", "IGNORATA").contains(state))
+            return false;
+        Object documentoId = row.get("documento_id");
+        if (documentoId == null) return false;
         for (Map<String,Object> documento : righeTabelle.getOrDefault("admin_documenti", List.of())) {
             if (!Objects.equals(Objects.toString(documento.get("id"), null), Objects.toString(documentoId, null))) continue;
             Object dati = documento.get("dati_estratti");
@@ -774,9 +783,24 @@ public class ResetFisicoDocumentiService {
             try {
                 JsonNode root = mapper.readTree(dati.toString());
                 JsonNode xml = root.path("xmlCompleto");
-                if (!xml.isObject() || xml.size() == 0 || contieneBinarioNonArchiviato(xml) || strutturaTroncata(xml, 0)) return false;
+                if (!xml.isObject() || xml.size() == 0 || contieneBinarioNonArchiviato(xml)
+                        || strutturaTroncata(root, 0) || snapshotSegnatoTroncato(root)) return false;
                 return true;
             } catch (Exception ignored) { return false; }
+        }
+        return false;
+    }
+
+    private boolean snapshotSegnatoTroncato(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) return false;
+        if (node.isObject()) {
+            if (node.path("_truncated").asBoolean(false) || node.path("truncated").asBoolean(false)
+                    || node.path("troncato").asBoolean(false) || node.path("completo").isBoolean() && !node.path("completo").asBoolean()
+                    || node.path("complete").isBoolean() && !node.path("complete").asBoolean()) return true;
+            var fields = node.fields();
+            while (fields.hasNext()) if (snapshotSegnatoTroncato(fields.next().getValue())) return true;
+        } else if (node.isArray()) {
+            for (JsonNode child : node) if (snapshotSegnatoTroncato(child)) return true;
         }
         return false;
     }
