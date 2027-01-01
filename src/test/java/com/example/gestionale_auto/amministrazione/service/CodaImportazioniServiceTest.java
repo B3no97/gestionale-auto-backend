@@ -219,6 +219,7 @@ class CodaImportazioniServiceTest {
     void confermaUnificataUsaAcquisizioneNellaTransazioneChiamanteSenzaAutomazioneSeparata() throws Exception {
         ImportazioneDocumentoService parser = mock(ImportazioneDocumentoService.class);
         ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
+        DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
         StorageDocumentiService storage = mock(StorageDocumentiService.class);
         ImportazioneAutomaticaService automazione = mock(ImportazioneAutomaticaService.class);
         ImportazioneDocumentale elemento = new ImportazioneDocumentale();
