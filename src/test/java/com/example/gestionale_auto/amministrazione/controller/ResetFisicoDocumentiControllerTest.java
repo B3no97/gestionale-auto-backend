@@ -34,6 +34,7 @@ class ResetFisicoDocumentiControllerTest {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         response.getBody().writeTo(output);
         assertArrayEquals(new byte[] { 0x50, 0x4b, 0x03, 0x04 }, output.toByteArray());
+        verify(reset).validaTokenPreview("preview-token");
         verify(reset).backupTo(eq("preview-token"), any(OutputStream.class));
     }
 }
