@@ -274,7 +274,7 @@ class CodaImportazioniServiceTest {
         DocumentoAmministrativo esistente = mock(DocumentoAmministrativo.class);
         when(esistente.getId()).thenReturn(41L);
         when(repository.findByIdForUpdate(7L)).thenReturn(Optional.of(elemento));
-        when(documenti.findFirstByDatiEstrattiContaining("\\"importazioneCodaId\\":7,")).thenReturn(Optional.of(esistente));
+        when(documenti.findFirstByDatiEstrattiContaining("\"importazioneCodaId\":7,")).thenReturn(Optional.of(esistente));
         when(repository.save(any(ImportazioneDocumentale.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         CodaImportazioniService service = new CodaImportazioniService(
