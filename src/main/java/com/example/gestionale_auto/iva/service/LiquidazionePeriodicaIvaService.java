@@ -122,7 +122,7 @@ public class LiquidazionePeriodicaIvaService {
         if (motivo == null || motivo.isBlank() || motivo.trim().length() > 1000)
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Il motivo della rettifica è obbligatorio (massimo 1000 caratteri).");
-        LiquidazionePeriodicaIva iniziale = liquidazioni.findById(id)
+        LiquidazionePeriodicaIva iniziale = liquidazioni.findByIdForUpdate(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Liquidazione IVA non trovata."));
         if (iniziale.getStato() != StatoLiquidazionePeriodicaIva.CONFERMATA)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "È rettificabile solo una liquidazione confermata.");
@@ -148,7 +148,11 @@ public class LiquidazionePeriodicaIvaService {
         }
         LocalDate finePrecedente = null;
         List<com.example.gestionale_auto.iva.dto.LiquidazioneRettificaIvaResponse> result = new java.util.ArrayList<>();
-        for (LiquidazionePeriodicaIva periodo : periodi) {
+        for (LiquidazionePeriodicaIva candidato : periodi) {
+            LiquidazionePeriodicaIva periodo = liquidazioni.findByIdForUpdate(candidato.getId())
+                .filter(p -> p.getStato() == StatoLiquidazionePeriodicaIva.CONFERMATA)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Liquidazione modificata durante la rettifica: ripetere la verifica."));
             if (finePrecedente != null && !finePrecedente.plusDays(1).equals(periodo.getDal()))
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Rettifica a cascata bloccata: esiste un salto nella sequenza dei periodi confermati.");
