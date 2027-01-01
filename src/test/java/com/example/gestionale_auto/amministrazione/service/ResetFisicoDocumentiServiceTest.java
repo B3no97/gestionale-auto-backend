@@ -139,6 +139,8 @@ class ResetFisicoDocumentiServiceTest {
         assertTrue(zipContents.contains("iva_registrazioni"));
         assertTrue(zipContents.contains("file-fixture"));
         assertTrue(zipContents.contains("backupJsonSha256"));
+        assertTrue(zipContents.contains("integritaTabelle"));
+        assertTrue(zipContents.contains("iva_regimi_veicoli"));
         String backupSha = service.hashBackup(backup);
 
         Map<String, Object> result = service.esegui("RESET FISICO DOCUMENTI", token, backupSha);
@@ -209,6 +211,20 @@ class ResetFisicoDocumentiServiceTest {
             service.esegui("RESET FISICO DOCUMENTI", (String) preview.get("token"), service.hashBackup(backup)));
         assertThrows(ResponseStatusException.class, () ->
             service.esegui("RESET FISICO DOCUMENTI", (String) preview.get("token"), null));
+    }
+
+    @Test
+    void unrelatedPrimaNotaRowsArePreservedAndDoNotBlockReset() {
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,'{}')");
+        jdbc.update("INSERT INTO gestionale_auto.prima_nota VALUES (1,NULL)");
+        Map<String, Object> preview = service.anteprima();
+        assertEquals(true, preview.get("resetConsentito"));
+        byte[] backup = service.backup((String) preview.get("token"));
+        Map<String, Object> result = service.esegui("RESET FISICO DOCUMENTI",
+            (String) preview.get("token"), service.hashBackup(backup));
+        assertEquals("COMPLETATO", result.get("esito"));
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.admin_documenti", Long.class));
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.prima_nota", Long.class));
     }
 
     @Test
