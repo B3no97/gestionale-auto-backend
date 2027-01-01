@@ -93,7 +93,11 @@ public class ResetFisicoDocumentiService {
                 manifest.put("tabelle", new LinkedHashMap<>());
                 Map<String, Object> integritaTabelle = new LinkedHashMap<>();
                 for (String table : BACKUP_TABLES) {
-                    if (!tabellaEsiste(table)) continue;
+                    if (!tabellaEsiste(table)) {
+                        ((Map<String, Object>) manifest.get("tabelle")).put(table, List.of());
+                        integritaTabelle.put(table, Map.of("stato", "TABELLA_ASSENTE_NEL_CATALOGO", "righe", 0, "sha256", sha256Bytes("[]".getBytes(StandardCharsets.UTF_8))));
+                        continue;
+                    }
                     List<Map<String, Object>> rows = jdbc.queryForList("SELECT * FROM " + q(table));
                     byte[] tableJson = mapper.writeValueAsBytes(rows);
                     ((Map<String, Object>) manifest.get("tabelle")).put(table, rows);
@@ -203,6 +207,15 @@ public class ResetFisicoDocumentiService {
                 attore(), UUID.randomUUID(), paths.size(), sha256(paths.stream().sorted().toList().toString()), recoveryToken);
             for (String table : RESET_TABLES) {
                 if (tabellaEsiste(table)) jdbc.update("DELETE FROM " + q(table));
+            }
+            Map<String, Long> after = conteggi();
+            for (String table : RESET_TABLES) {
+                if (after.getOrDefault(table, 0L) != 0L)
+                    throw new IllegalStateException("Reset incompleto: " + table + "=" + after.get(table));
+            }
+            for (String preserved : List.of("admin_anagrafiche", "auto", "users", "iva_configurazioni", "iva_regole_classificazione")) {
+                if (!Objects.equals(counts.getOrDefault(preserved, 0L), after.getOrDefault(preserved, 0L)))
+                    throw new IllegalStateException("Il reset ha modificato una tabella preservata: " + preserved);
             }
             return paths;
         });
@@ -366,7 +379,7 @@ public class ResetFisicoDocumentiService {
                 result.add("FK_NON_GESTITA:" + dipendenza);
             }
         }
-        // Le regole di classificazione sono conservate: il modello le collega a veicoli, non ai documenti.
+        // Configurazioni, regole, veicoli, utenti e anagrafiche restano fuori ambito.
         return result.stream().distinct().toList();
     }
 
