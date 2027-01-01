@@ -20,6 +20,11 @@ public class FiscaleAvanzatoIvaController {
     private final GestioneF24AnnualeService gestione;
     private final MovimentoF24Service movimenti;
     private final IdempotenzaOperazioneIvaService idempotenza;
+    private final com.example.gestionale_auto.iva.repository.LiquidazioneRettificaIvaRepository rettifiche;
+    private final com.example.gestionale_auto.iva.repository.IvaDifferimentoTrimestraleRepository differimenti;
+    private final com.example.gestionale_auto.iva.repository.PropostaF24IvaRepository proposteTrimestrali;
+    private final com.example.gestionale_auto.iva.repository.PropostaF24AnnualeIvaRepository proposteAnnuali;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     @PostMapping("/liquidazioni-periodiche/{id}/rettifiche")
     @PreAuthorize("hasRole('USER')")
@@ -77,6 +82,49 @@ public class FiscaleAvanzatoIvaController {
         String scope="IVA_F24_PROPOSTA:"+id; Map<String,Object> payload=Map.of("liquidazioneId",id);
         return idempotenza.esegui(scope,keyOrDerive(key,scope,payload),payload,
             PropostaF24IvaResponse.class,()->movimenti.generaPropostaDaLiquidazione(id));
+    }
+
+    @GetMapping("/liquidazioni-periodiche/{id}/rettifiche")
+    @PreAuthorize("hasRole('USER')")
+    public List<LiquidazioneRettificaIvaResponse> elencoRettifiche(@PathVariable Long id) {
+        return rettifiche.findAllByLiquidazioneIdOrderByVersioneAsc(id).stream().map(r ->
+            new LiquidazioneRettificaIvaResponse(r.getId(),r.getLiquidazione().getId(),r.getVersione(),
+                r.getPeriodoDal(),r.getPeriodoAl(),r.getCreditoPrecedente(),r.getSaldo(),r.getImportoDaVersare(),
+                r.getCreditoDaRiportare(),r.getHashSnapshot(),r.getMotivo(),r.getCreataDa(),r.getCreataIl(),r.getDatiSnapshot())).toList();
+    }
+
+    @GetMapping("/differimenti")
+    @PreAuthorize("hasRole('USER')")
+    public List<DifferimentoIvaResponse> elencoDifferimenti() {
+        return differimenti.findAllByOrderByAnnoDescTrimestreDesc().stream().map(d -> {
+            List<Long> origins;
+            try { origins=objectMapper.readValue(d.getLiquidazioniOrigineJson(),
+                objectMapper.getTypeFactory().constructCollectionType(List.class,Long.class)); }
+            catch(Exception e) { origins=List.of(); }
+            return new DifferimentoIvaResponse(d.getId(),d.getLiquidazione().getId(),
+                d.getLiquidazioneRiscossione()==null?null:d.getLiquidazioneRiscossione().getId(),
+                d.getAnno(),d.getTrimestre(),d.getImportoPeriodo(),d.getImportoRiportato(),d.getImportoAggregato(),
+                d.getImportoDaVersare(),d.getStato(),d.getCodiceTributo(),d.getScadenza(),origins,d.getHashSnapshot(),d.getCreatoIl());
+        }).toList();
+    }
+
+    @GetMapping("/liquidazioni-periodiche/{id}/f24-proposte")
+    @PreAuthorize("hasRole('USER')")
+    public List<PropostaF24IvaResponse> elencoProposteTrimestrali(@PathVariable Long id) {
+        return proposteTrimestrali.findAllByLiquidazioneIdOrderByCreataIlDesc(id).stream().map(p ->
+            new PropostaF24IvaResponse(p.getId(),p.getLiquidazione().getId(),p.getCodiceTributo(),p.getAnnoRiferimento(),
+                p.getImpostaBase(),p.getInteressi(),p.getImportoTotale(),p.getHashLiquidazione(),p.getCreataIl(),
+                p.getScadenza(),p.getAcconto6035Applicato())).toList();
+    }
+
+    @GetMapping("/riconciliazioni-annuali/{anno}/f24-proposte")
+    @PreAuthorize("hasRole('USER')")
+    public List<PropostaF24AnnualeIvaResponse> elencoProposteAnnuali(@PathVariable Integer anno) {
+        return proposteAnnuali.findAllByAnnoRiferimentoOrderByCreataIlDesc(anno).stream().map(p ->
+            new PropostaF24AnnualeIvaResponse(p.getId(),p.getAnnoRiferimento(),p.getAnnoBaseCalcolo(),
+                p.getCodiceTributo(),p.getMetodoCalcolo(),p.getBaseCalcolo(),p.getPercentualeCalcolo(),
+                p.getImportoProposto(),p.getImportoGiaVersato(),p.getRiferimentoProva(),p.getHashProva(),
+                p.getScadenza(),p.getCreataIl())).toList();
     }
 
     private String keyOrDerive(String supplied,String scope,Object payload) {
