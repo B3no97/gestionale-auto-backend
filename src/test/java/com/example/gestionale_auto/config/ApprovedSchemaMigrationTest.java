@@ -37,6 +37,11 @@ class ApprovedSchemaMigrationTest {
             assertEquals(1, count(c, "SELECT COUNT(*) FROM `iva_registrazioni` WHERE id=7 AND data_registrazione=DATE '2026-12-01'"));
             assertTrue(columnExists(c, "iva_registrazioni", "data_ricezione"));
             assertTrue(columnExists(c, "iva_registrazioni", "data_competenza_detrazione"));
+            assertTrue(columnExists(c, "iva_regimi_veicoli", "identita_veicolo_verificata"));
+            assertTrue(columnExists(c, "iva_regimi_veicoli", "provenienza_verificata"));
+            assertTrue(columnExists(c, "iva_regimi_veicoli", "mancata_detraibilita_documentata"));
+            assertTrue(columnExists(c, "iva_regimi_veicoli", "tipologia_cedente"));
+            assertTrue(columnExists(c, "iva_regimi_veicoli", "riferimento_prova"));
             assertTrue(columnExists(c, "iva_regimi_veicoli", "attestazione"));
             assertTrue(tableExists(c, "iva_operazioni_idempotenti"));
             assertTrue(tableExists(c, "iva_prove_pagamento_documento"));
@@ -99,6 +104,7 @@ class ApprovedSchemaMigrationTest {
             String catalog = c.getCatalog();
             assertNotNull(catalog);
             assertFalse(catalog.isBlank());
+            assertTrue(catalog.contains("-"), "Il catalogo H2 di test deve contenere trattini: " + catalog);
             migration.apply(c, "db/migration/h2/V20270101_01__approved_schema_tranche_a.sql", catalog);
             assertTrue(columnExists(c, "iva_registrazioni", "data_ricezione"));
         }
