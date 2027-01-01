@@ -510,6 +510,8 @@ class ResetFisicoDocumentiServiceTest {
         assertTrue(contents.contains("\"backupCompleto\""), contents);
         assertTrue(contents.contains("IGNORATA_NON_LEGGIBILE_CON_SNAPSHOT_XML"), contents);
         assertTrue(contents.contains("ASSENTE_STORICO_CON_EQUIVALENTE_DB"), contents);
+        assertTrue(contents.contains("hashOriginali"), contents);
+        assertTrue(contents.contains("hashSnapshot"), contents);
     }
 
     @Test
