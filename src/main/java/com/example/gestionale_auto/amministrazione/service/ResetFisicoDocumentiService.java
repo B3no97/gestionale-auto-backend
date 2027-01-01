@@ -191,11 +191,14 @@ public class ResetFisicoDocumentiService {
                             Map<String,Object> item = new LinkedHashMap<>();
                             item.put("table", table); item.put("id", id); item.put("tipo", table);
                             item.put("statoDocumentoCoda", statoRiga); item.put("stato", stato);
-                            item.put("categoria", equivalenteDb ? "ASSENTE_STORICO_CON_EQUIVALENTE_DB" : "ASSENTE_UNICO_NON_RECUPERABILE");
+                            item.put("categoria", equivalenteDb ? "ASSENTE_STORICO_CON_EQUIVALENTE_DB"
+                                : equivalenteHash ? "ASSENTE_CON_EQUIVALENTE_HASH_VERIFICATO" : "ASSENTE_UNICO_NON_RECUPERABILE");
                             item.put("motivazione", equivalenteDb
                                 ? "Snapshot XML completo incluso e fingerprintato nel backup."
+                                : equivalenteHash ? "Hash atteso corrispondente a un originale già incluso e verificato nel backup."
                                 : "Riferimento storage assente senza equivalente verificato.");
                             if (equivalenteDb) item.put("snapshotSha256", fingerprintSnapshotDb(row, righeTabelle));
+                            if (equivalenteHash) item.put("sha256Equivalente", expected.toLowerCase(Locale.ROOT));
                             fileManifest.add(item);
                             continue;
                         }
