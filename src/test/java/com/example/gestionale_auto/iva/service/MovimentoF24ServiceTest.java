@@ -130,7 +130,7 @@ class MovimentoF24ServiceTest {
             .digest("{\"saldo\":150}".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         String key = "IVA-LIQ-7-" + hash;
         when(proposte.findByChiaveIdempotenza(key)).thenReturn(Optional.empty(), Optional.of(proposta(7L, liquidazione, key)));
-        when(proposte.save(any(PropostaF24Iva.class))).thenAnswer(invocation -> {
+        when(proposte.saveAndFlush(any(PropostaF24Iva.class))).thenAnswer(invocation -> {
             PropostaF24Iva saved = invocation.getArgument(0);
             saved.setId(77L);
             return saved;
@@ -164,7 +164,7 @@ class MovimentoF24ServiceTest {
             LocalDate.of(2026, 3, 31), new BigDecimal("150.00"));
         when(liquidazioni.findById(11L)).thenReturn(Optional.of(q1));
         when(proposte.findByChiaveIdempotenza(anyString())).thenReturn(Optional.empty());
-        when(proposte.save(any(PropostaF24Iva.class))).thenAnswer(invocation -> {
+        when(proposte.saveAndFlush(any(PropostaF24Iva.class))).thenAnswer(invocation -> {
             PropostaF24Iva value = invocation.getArgument(0);
             value.setId(88L);
             return value;
@@ -219,7 +219,7 @@ class MovimentoF24ServiceTest {
             LocalDate.of(2026, 12, 31), new BigDecimal("200.00"));
         when(liquidazioni.findById(12L)).thenReturn(Optional.of(q4));
         when(proposte.findByChiaveIdempotenza(anyString())).thenReturn(Optional.empty());
-        when(proposte.save(any(PropostaF24Iva.class))).thenAnswer(invocation -> {
+        when(proposte.saveAndFlush(any(PropostaF24Iva.class))).thenAnswer(invocation -> {
             PropostaF24Iva value = invocation.getArgument(0);
             value.setId(99L);
             return value;
@@ -252,7 +252,7 @@ class MovimentoF24ServiceTest {
         when(gestione.verificaAcconto6035Completo(2026)).thenReturn(new BigDecimal("100.00"));
         ReflectionTestUtils.setField(service, "gestioneF24AnnualeService", gestione);
         when(proposte.findByChiaveIdempotenza(anyString())).thenReturn(Optional.empty());
-        when(proposte.save(any(PropostaF24Iva.class))).thenAnswer(invocation -> {
+        when(proposte.saveAndFlush(any(PropostaF24Iva.class))).thenAnswer(invocation -> {
             PropostaF24Iva value = invocation.getArgument(0);
             value.setId(101L);
             return value;
