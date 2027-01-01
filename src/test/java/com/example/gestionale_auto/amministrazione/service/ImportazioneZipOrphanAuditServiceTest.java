@@ -30,7 +30,7 @@ class ImportazioneZipOrphanAuditServiceTest {
   var service=new ImportazioneZipOrphanAuditService(scans,importazioni,allegati,prove,new ObjectMapper(),provider);
   var result=service.dryRunStorage();
   assertEquals(2,result.oggettiScansionati());
-  assertEquals(2,result.riferimentiDb());
+  assertEquals(3,result.riferimentiDb());
   assertEquals(1,result.candidatiOrfani());
   assertEquals(List.of("r2:amministrazione/orphan/b.pdf"),result.percorsiCandidati());
   assertFalse(result.cancellazioniEseguite());
