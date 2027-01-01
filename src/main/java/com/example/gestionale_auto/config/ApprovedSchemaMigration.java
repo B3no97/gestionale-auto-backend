@@ -80,18 +80,25 @@ public class ApprovedSchemaMigration implements InitializingBean {
 
     private boolean exists(Connection connection, String catalog, String kind, String table, String object)
             throws SQLException {
-        DatabaseMetaData metadata = connection.getMetaData();
+        boolean h2 = connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("h2");
+        String sql;
         if ("column".equals(kind)) {
-            try (ResultSet rs = metadata.getColumns(catalog, null, table, object)) {
-                return rs.next();
+            sql = h2
+                    ? "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_CATALOG = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?"
+                    : "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?";
+        } else {
+            sql = h2
+                    ? "SELECT COUNT(*) FROM INFORMATION_SCHEMA.INDEXES WHERE TABLE_CATALOG = ? AND TABLE_NAME = ? AND INDEX_NAME = ?"
+                    : "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME = ?";
+        }
+        try (java.sql.PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, catalog);
+            statement.setString(2, table);
+            statement.setString(3, object);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next() && rs.getInt(1) > 0;
             }
         }
-        try (ResultSet rs = metadata.getIndexInfo(catalog, null, table, false, false)) {
-            while (rs.next()) {
-                if (object.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
-            }
-        }
-        return false;
     }
 
     private void execute(Connection connection, String sql) throws SQLException {
