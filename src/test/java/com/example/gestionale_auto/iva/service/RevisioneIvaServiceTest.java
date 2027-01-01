@@ -1834,7 +1834,7 @@ class RevisioneIvaServiceTest {
         assertEquals(4, refreshed.path("campiDocumento").path("versioneParserIva").asInt());
         assertEquals(4, refreshed.path("rianalisiSnapshotVersione").asInt());
         assertTrue(refreshed.path("campiDocumento").path("hashRiepiloghiIva").asText().matches("[0-9a-f]{64}"));
-        assertEquals(1, refreshed.path("auditRevisioneIva").path("eventiRiconciliazione").size());
+        assertEquals(1, refreshed.path("auditRiconciliazioneLegacy").path("eventi").size());
 
         method.invoke(service, d);
         JsonNode repeated = new ObjectMapper().readTree(d.getDatiEstratti());
