@@ -19,7 +19,7 @@ class ImportazioneZipBatchServiceTest {
   var batches=mock(ImportazioneZipBatchRepository.class);var entries=mock(ImportazioneZipBatchVoceRepository.class);
   var zip=mock(ImportazioneZipService.class);var coda=mock(CodaImportazioniService.class);
   var txManager=mock(PlatformTransactionManager.class);
-  when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+  when(txManager.getTransaction(any())).thenAnswer(i->new SimpleTransactionStatus());
   var batch=new ImportazioneZipBatch();batch.setId(9L);batch.setHashArchivio("a".repeat(64));batch.setNomeOriginale("resume.zip");
   batch.setDimensioneBytes(4);batch.setPercorsoArchivio("reupload-required:"+"a".repeat(64));batch.setStato("INTERROTTO");
   batch.setCreatoDa("test");batch.setLeaseToken("expired-token");batch.setLeaseScadeIl(Instant.now().minusSeconds(30));
