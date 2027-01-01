@@ -60,6 +60,10 @@ class ResetFisicoDocumentiServiceTest {
             st.execute("CREATE TABLE gestionale_auto.auto (id BIGINT PRIMARY KEY)");
             st.execute("CREATE TABLE gestionale_auto.utenti (id BIGINT PRIMARY KEY)");
             st.execute("CREATE TABLE gestionale_auto.configurazioni (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.users (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.iva_configurazioni (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.conti_contabili (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.causali_contabili (id BIGINT PRIMARY KEY)");
             st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD documento_id BIGINT");
             st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD auto_id BIGINT");
             st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD CONSTRAINT fk_reset_margine_doc FOREIGN KEY (documento_id) REFERENCES gestionale_auto.admin_documenti(id)");
@@ -127,6 +131,13 @@ class ResetFisicoDocumentiServiceTest {
         jdbc.update("INSERT INTO gestionale_auto.iva_esempi_apprendimento VALUES (94,10)");
         jdbc.update("INSERT INTO gestionale_auto.utenti VALUES (1)");
         jdbc.update("INSERT INTO gestionale_auto.configurazioni VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.users VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_configurazioni VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.conti_contabili VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.causali_contabili VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.iva_regole_classificazione VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.prima_nota VALUES (1,NULL)");
+        jdbc.update("INSERT INTO gestionale_auto.prima_nota_righe VALUES (1,1)");
         when(storage.leggi(anyString())).thenReturn("file-fixture".getBytes(StandardCharsets.UTF_8));
         doNothing().when(storage).eliminaStrict(anyString());
 
@@ -160,6 +171,10 @@ class ResetFisicoDocumentiServiceTest {
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.auto", Long.class));
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.utenti", Long.class));
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.configurazioni", Long.class));
+        for (String table : java.util.List.of("users", "iva_configurazioni", "conti_contabili", "causali_contabili",
+                "iva_regole_classificazione", "prima_nota", "prima_nota_righe")) {
+            assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto." + table, Long.class), table);
+        }
         for (String table : java.util.List.of("iva_regimi_veicoli", "iva_operazioni_margine", "iva_operazioni_margine_eventi",
                 "iva_liquidazioni_periodiche", "iva_liquidazioni_margine_globale", "iva_movimenti_f24",
                 "iva_liquidazioni_rettifiche", "iva_differimenti_trimestrali", "iva_proposte_f24",
