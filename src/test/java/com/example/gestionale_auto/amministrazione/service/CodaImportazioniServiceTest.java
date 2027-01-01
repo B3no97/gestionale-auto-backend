@@ -173,6 +173,7 @@ class CodaImportazioniServiceTest {
     @Test
     void confermaRipristinaXmlCompletoDallaCodaEConservaIFlagClient() throws Exception {
         ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
+        DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
         StorageDocumentiService storage = mock(StorageDocumentiService.class);
         ImportazioneAutomaticaService automazione = mock(ImportazioneAutomaticaService.class);
         ImportazioneDocumentale elemento = new ImportazioneDocumentale();
@@ -235,14 +236,14 @@ class CodaImportazioniServiceTest {
         DocumentoAmministrativo documento = mock(DocumentoAmministrativo.class);
         when(documento.getId()).thenReturn(41L);
         when(repository.findByIdForUpdate(7L)).thenReturn(Optional.of(elemento));
-        when(repository.findFirstByDatiEstrattiContaining(anyString())).thenReturn(Optional.empty());
+        when(documenti.findFirstByDatiEstrattiContaining(anyString())).thenReturn(Optional.empty());
         when(repository.save(any(ImportazioneDocumentale.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(storage.leggi("r2:fattura.xml")).thenReturn("<FatturaElettronica/>".getBytes(StandardCharsets.UTF_8));
         when(parser.conferma(any(MultipartFile.class), any(ImportazioneConfermaRequest.class))).thenReturn(documento);
 
         CodaImportazioniService service = new CodaImportazioniService(
             parser, mock(ImportazioneZipService.class), automazione, repository,
-            mock(DocumentoAmministrativoRepository.class), storage, new ObjectMapper());
+            documenti, storage, new ObjectMapper());
 
         DocumentoAmministrativo result = service.confermaBozzaFatturaUnificata(7L, 3L);
 
