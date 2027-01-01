@@ -36,13 +36,17 @@ public class RiconciliazioneAccontiIvaService {
   var replay=riconciliazioni.findByHashOperazione(hash); if(replay.isPresent()) return response(replay.get(),acconto.getId(),finale.getId());
   if(riconciliazioni.existsByRigaAccontoIdAndRigaFinaleId(source.getId(),target.getId())) throw conflict("Questa riga acconto è già allocata alla riga finale.");
   BigDecimal usedBase=zero(riconciliazioni.sommaImponibileAcconto(source.getId())), usedTax=zero(riconciliazioni.sommaImpostaAcconto(source.getId()));
-  if(usedBase.add(imponibile).compareTo(zero(source.getImponibile()))>0 || usedTax.add(imposta).compareTo(zero(source.getImposta()))>0) throw conflict("Sovra-allocazione: l'importo supera la capienza residua della riga acconto.");
+  verificaCapienza(zero(source.getImponibile()),zero(source.getImposta()),usedBase,usedTax,imponibile,imposta);
   verificaStornoXml(acconto,finale,source,r.imponibile(),r.imposta());
   var entity=new RiconciliazioneAccontoIva(); entity.setRigaAccontoId(source.getId()); entity.setRigaFinaleId(target.getId()); entity.setVeicoloId(r.veicoloId()); entity.setImponibileAllocato(imponibile); entity.setImpostaAllocata(imposta); entity.setHashOperazione(hash);
   String user=SecurityContextHolder.getContext().getAuthentication()==null?"utente-non-identificato":SecurityContextHolder.getContext().getAuthentication().getName();
   entity.setCreataDa(user.substring(0,Math.min(150,user.length())));
   try { return response(riconciliazioni.saveAndFlush(entity),acconto.getId(),finale.getId()); }
   catch(DataIntegrityViolationException duplicate){throw conflict("Allocazione concorrente già registrata: riga acconto non duplicabile.");}
+ }
+ static void verificaCapienza(BigDecimal capBase,BigDecimal capTax,BigDecimal usedBase,BigDecimal usedTax,BigDecimal requestedBase,BigDecimal requestedTax) {
+  if(usedBase.add(requestedBase).compareTo(capBase)>0 || usedTax.add(requestedTax).compareTo(capTax)>0)
+   throw new ResponseStatusException(HttpStatus.CONFLICT,"Sovra-allocazione: l'importo supera la capienza residua della riga acconto.");
  }
  private void verificaVeicolo(RegistrazioneIva registration,RigaRegistrazioneIva row,Long vehicleId) {
   try {
