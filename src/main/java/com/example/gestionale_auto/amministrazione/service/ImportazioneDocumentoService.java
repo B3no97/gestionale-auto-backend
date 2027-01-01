@@ -406,7 +406,13 @@ public class ImportazioneDocumentoService {
         NodeList nodes = root.getElementsByTagName("*");
         for (int i = 0; i < nodes.getLength(); i++) {
             Element element = (Element) nodes.item(i);
-            if (!"Signature".equals(local(element)) && !namespace.equals(element.getNamespaceURI())) return false;
+            // FatturaPA viene spesso serializzata con il solo root prefissato (p:FatturaElettronica)
+            // e i discendenti non prefissati. In XML questi ultimi hanno namespace null:
+            // il loro nome locale resta valido nel contratto FatturaPA adottato da VECTO.
+            // Rifiutiamo invece namespace esplicitamente diversi da quello del root.
+            if (!"Signature".equals(local(element))
+                    && element.getNamespaceURI() != null
+                    && !namespace.equals(element.getNamespaceURI())) return false;
         }
         return true;
     }
