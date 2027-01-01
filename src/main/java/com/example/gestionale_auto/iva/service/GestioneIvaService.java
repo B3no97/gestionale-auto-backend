@@ -139,7 +139,7 @@ public class GestioneIvaService {
             entity.setDocumentoAcquisto(documento);
         }
 
-        if (request.trattamento() == TrattamentoIva.REGIME_MARGINE && !entity.proveMargineComplete()) {
+        if (request.trattamento() == TrattamentoIva.REGIME_MARGINE && !entity.proveMargineCoerenti()) {
             entity.setStatoVerifica(StatoVerificaIva.DA_VERIFICARE);
         }
         entity.setValidatoIl(entity.getStatoVerifica() == StatoVerificaIva.VALIDATO
