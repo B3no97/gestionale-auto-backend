@@ -51,7 +51,6 @@ class ResetFisicoDocumentiControllerSecurityTest {
         mvc = MockMvcBuilders.standaloneSetup(controller)
             .setControllerAdvice(new SecurityExceptionAdvice()).build();
         SecurityContextHolder.clearContext();
-        when(reset.preparaBackupProof(any())).thenReturn("signed-proof");
         when(reset.anteprima()).thenReturn(Map.of("resetConsentito", true));
         when(reset.esegui(any(), any(), any())).thenReturn(Map.of("esito", "COMPLETATO"));
         when(reset.retryStorage(any(), any())).thenReturn(Map.of("storageOrfani", List.of()));
@@ -99,8 +98,7 @@ class ResetFisicoDocumentiControllerSecurityTest {
             .andExpect(status().isOk());
         mvc.perform(post("/api/amministrazione/reset-fisico-documenti/retry-storage").contentType("application/json").content("{}"))
             .andExpect(status().isOk());
-        verify(reset).preparaBackupProof(null);
-        verify(reset).backupTo(eq(null), eq("signed-proof"), any());
+        verify(reset).backupTo(eq(null), any());
         verify(reset).anteprima();
         verify(reset).esegui(null, null, null);
         verify(reset).retryStorage(null, null);
