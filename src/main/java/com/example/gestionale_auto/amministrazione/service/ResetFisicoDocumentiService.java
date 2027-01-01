@@ -405,12 +405,10 @@ public class ResetFisicoDocumentiService {
         try (Connection c = dataSource.getConnection()) {
             DatabaseMetaData md = c.getMetaData();
             String upper = parent.toUpperCase(Locale.ROOT);
-            String[] catalogs = isMySqlCompatible(md)
-                ? new String[]{catalogoCorrente(c)}
-                : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT), null};
+            String[] catalogs = new String[]{c.getCatalog()};
             String[] schemas = isMySqlCompatible(md)
                 ? new String[]{null}
-                : new String[]{null, SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)};
+                : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)};
             for (String catalog : catalogs) {
                 for (String schema : schemas) {
                     for (String parentName : new String[]{parent, upper}) {
@@ -457,12 +455,10 @@ public class ResetFisicoDocumentiService {
         try (Connection c = dataSource.getConnection()) {
             DatabaseMetaData md = c.getMetaData();
             Set<String> tabelle = new LinkedHashSet<>();
-            String[] catalogs = isMySqlCompatible(md)
-                ? new String[]{catalogoCorrente(c)}
-                : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT), null};
+            String[] catalogs = new String[]{c.getCatalog()};
             String[] schemas = isMySqlCompatible(md)
                 ? new String[]{null}
-                : new String[]{null, SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)};
+                : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)};
             for (String catalog : catalogs) {
                 for (String schema : schemas) {
                     try (ResultSet rs = md.getTables(catalog, schema, "%", new String[]{"TABLE"})) {
@@ -541,12 +537,10 @@ public class ResetFisicoDocumentiService {
         try (Connection c = dataSource.getConnection()) {
             DatabaseMetaData md = c.getMetaData();
             String upper = table.toUpperCase(Locale.ROOT);
-            String[] catalogs = isMySqlCompatible(md)
-                ? new String[]{catalogoCorrente(c)}
-                : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT), null};
+            String[] catalogs = new String[]{c.getCatalog()};
             String[] schemas = isMySqlCompatible(md)
                 ? new String[]{null}
-                : new String[]{null, SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)};
+                : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)};
             for (String catalog : catalogs) {
                 for (String schema : schemas) {
                     for (String name : new String[]{table, upper}) {
@@ -567,7 +561,7 @@ public class ResetFisicoDocumentiService {
             throw new IllegalArgumentException("Identificatore SQL non valido");
         try (Connection c = dataSource.getConnection()) {
             DatabaseMetaData md = c.getMetaData();
-            String catalog = isMySqlCompatible(md) ? catalogoCorrente(c) : null;
+            String catalog = c.getCatalog();
             String schema = isMySqlCompatible(md) ? null : SCHEMA;
             try (ResultSet rs = md.getColumns(catalog, schema, table, column)) {
                 if (rs.next()) return true;
