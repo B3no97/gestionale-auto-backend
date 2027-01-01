@@ -24,6 +24,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.List;
@@ -49,9 +51,6 @@ class ResetFisicoDocumentiControllerSecurityTest {
         mvc = MockMvcBuilders.standaloneSetup(controller)
             .setControllerAdvice(new SecurityExceptionAdvice()).build();
         SecurityContextHolder.clearContext();
-        when(reset.backup(any())).thenReturn(new byte[]{1, 2, 3});
-        when(reset.hashBackup(any())).thenReturn("sha-test");
-        when(reset.backupCompleto(any())).thenReturn(true);
         when(reset.anteprima()).thenReturn(Map.of("resetConsentito", true));
         when(reset.esegui(any(), any(), any())).thenReturn(Map.of("esito", "COMPLETATO"));
         when(reset.retryStorage(any(), any())).thenReturn(Map.of("storageOrfani", List.of()));
@@ -91,13 +90,16 @@ class ResetFisicoDocumentiControllerSecurityTest {
     void configuredActiveAdminCanUseAllSensitiveEndpoints() throws Exception {
         when(users.findByUsername("vecto-admin")).thenReturn(Optional.of(user("vecto-admin", true)));
         authenticate("vecto-admin", "ROLE_USER");
-        mvc.perform(get("/api/amministrazione/reset-fisico-documenti/backup")).andExpect(status().isOk());
+        MvcResult backup = mvc.perform(get("/api/amministrazione/reset-fisico-documenti/backup").param("previewToken", "test-preview"))
+            .andExpect(request().asyncStarted()).andReturn();
+        mvc.perform(asyncDispatch(backup)).andExpect(status().isOk());
         mvc.perform(get("/api/amministrazione/reset-fisico-documenti/anteprima")).andExpect(status().isOk());
         mvc.perform(post("/api/amministrazione/reset-fisico-documenti/esegui").contentType("application/json").content("{}"))
             .andExpect(status().isOk());
         mvc.perform(post("/api/amministrazione/reset-fisico-documenti/retry-storage").contentType("application/json").content("{}"))
             .andExpect(status().isOk());
-        verify(reset).backup(null);
+        verify(reset).validaTokenPreview("test-preview");
+        verify(reset).backupTo(eq("test-preview"), any());
         verify(reset).anteprima();
         verify(reset).esegui(null, null, null);
         verify(reset).retryStorage(null, null);

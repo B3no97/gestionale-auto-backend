@@ -1,6 +1,8 @@
 package com.example.gestionale_auto.amministrazione.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonGenerator;
+import org.springframework.jdbc.core.ColumnMapRowMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +18,12 @@ import org.springframework.http.HttpStatus;
 import javax.sql.DataSource;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.InputStream;
+import java.io.FilterOutputStream;
+import java.security.MessageDigest;
+import java.util.zip.CRC32;
+import java.security.DigestOutputStream;
 import java.sql.*;
 import java.time.Instant;
 import java.util.*;
@@ -36,6 +44,7 @@ public class ResetFisicoDocumentiService {
     private static final String SCHEMA = "gestionale_auto"; // Fallback H2 legacy; MySQL/TiDB usa Connection.getCatalog().
     private static final long TOKEN_TTL_SECONDS = 300;
     private static final long BACKUP_PROOF_TTL_SECONDS = 1800;
+    private static final int MAX_BACKUP_PROOFS_IN_PROCESS = 100;
     private static final String CONFERMA = "RESET FISICO DOCUMENTI";
     // Ordine FK: figli prima dei parent. Regimi veicolo eliminati, veicoli preservati.
     private static final List<String> RESET_TABLES = List.of(
@@ -55,7 +64,12 @@ public class ResetFisicoDocumentiService {
         "admin_anagrafiche", "conti_contabili", "causali_contabili", "prima_nota", "prima_nota_righe"
     );
     private static final List<String> BACKUP_TABLES = new ArrayList<>() {{
-        addAll(RESET_TABLES);
+        add("admin_documenti_allegati");
+        add("importazioni_documentali");
+        add("iva_prove_pagamento_documento");
+        for (String table : RESET_TABLES) {
+            if (!Set.of("admin_documenti_allegati", "importazioni_documentali", "iva_prove_pagamento_documento").contains(table)) add(table);
+        }
         add("admin_anagrafiche");
     }};
 
@@ -84,157 +98,332 @@ public class ResetFisicoDocumentiService {
         return response;
     }
 
-    public byte[] backup(String previewToken) {
+    /** Adapter byte[] package-private usato solo dai test; l'endpoint non passa da questo metodo. */
+    byte[] backup(String previewToken) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        BackupGeneration generated = generaBackup(previewToken, bytes, false);
+        byte[] result = bytes.toByteArray();
+        if (generated.completo()) {
+            registraBackupProof(chiaveBackup(sha256Bytes(result)), generated.fingerprint());
+        }
+        return result;
+    }
+
+    /** Streaming HTTP: la prova HMAC viene generata e scritta nel marker solo dopo la verifica di completezza. */
+    public void backupTo(String previewToken, OutputStream output) {
+        BackupGeneration generated = generaBackup(previewToken, output, true);
+        if (!generated.completo() || generated.proofToken() == null) {
+            log.warn("VECTO_BACKUP_INCOMPLETE actor={} fileStates={} missingTables={}",
+                attore(), generated.diagnostica(),
+                RESET_TABLES.stream().filter(t -> !tabellaEsiste(t)).toList());
+        } else {
+            registraBackupProof(chiaveBackup(generated.proofToken()), generated.fingerprint());
+        }
+    }
+
+    private void registraBackupProof(String key, String fingerprint) {
+        long now = Instant.now().getEpochSecond();
+        backupProofs.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= now);
+        if (backupProofs.size() >= MAX_BACKUP_PROOFS_IN_PROCESS) {
+            String oldest = backupProofs.entrySet().stream()
+                .min(Comparator.comparingLong(entry -> entry.getValue().expiresAt()))
+                .map(Map.Entry::getKey).orElse(null);
+            if (oldest != null) backupProofs.remove(oldest);
+        }
+        backupProofs.put(key, new BackupProof(attore(), fingerprint, now + BACKUP_PROOF_TTL_SECONDS));
+    }
+
+    private record BackupGeneration(boolean completo, String fingerprint, Map<String,Object> diagnostica, String proofToken) {}
+    private record StreamCopy(String sha256, long bytes) {}
+
+    private String creaBackupProofToken(String fingerprint) {
+        long expires = Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond();
+        String payload = "v2|" + expires + "|" + attore() + "|" + fingerprint + "|" + UUID.randomUUID();
+        String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes(StandardCharsets.UTF_8));
+        return encoded + "." + firma(payload);
+    }
+
+    private BackupGeneration generaBackup(String previewToken, OutputStream output, boolean proofStream) {
         Map<String, Long> counts = conteggi();
-        if (previewToken != null && !previewToken.isBlank()) verificaToken(previewToken, counts);
         String fingerprintPrima = sha256(counts.toString() + "|" + hashDati());
+        if (proofStream || (previewToken != null && !previewToken.isBlank()))
+            verificaToken(previewToken, counts, fingerprintPrima);
+        List<Map<String, Object>> fileManifest = new ArrayList<>();
+        Set<String> verifiedStorageHashes = new HashSet<>();
+        boolean backupCompletoCalcolato = false;
+        String finalProofToken = null;
+        Map<String, List<Map<String, Object>>> righeTabelle = new LinkedHashMap<>();
+        if (tabellaEsiste("admin_documenti"))
+            righeTabelle.put("admin_documenti", jdbc.queryForList("SELECT * FROM " + q("admin_documenti")));
         try {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            List<Map<String, Object>> fileManifest = new ArrayList<>();
-            boolean backupCompletoCalcolato = false;
-            Map<String, List<Map<String, Object>>> righeTabelle = new LinkedHashMap<>();
-            // Le tabelle documenti sono iterate dopo allegati/coda nell'ordine FK: precarica
-            // lo snapshot padre per poter validare le eccezioni DB già durante l'analisi dei figli.
-            if (tabellaEsiste("admin_documenti"))
-                righeTabelle.put("admin_documenti", jdbc.queryForList("SELECT * FROM " + q("admin_documenti")));
-            try (ZipOutputStream zip = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
+            try (ZipOutputStream zip = new ZipOutputStream(output, StandardCharsets.UTF_8)) {
                 Map<String, Object> manifest = new LinkedHashMap<>();
+                manifest.put("versioneFormato", 2);
                 manifest.put("creatoIl", Instant.now().toString());
                 manifest.put("catalogoDatabase", catalogoManifest());
+                manifest.put("fingerprintDati", fingerprintPrima);
+                manifest.put("conteggi", counts);
                 manifest.put("tabelle", new LinkedHashMap<>());
                 Map<String, Object> integritaTabelle = new LinkedHashMap<>();
                 for (String table : BACKUP_TABLES) {
                     if (!tabellaEsiste(table)) {
-                        ((Map<String, Object>) manifest.get("tabelle")).put(table, List.of());
-                        integritaTabelle.put(table, Map.of("stato", "TABELLA_ASSENTE_NEL_CATALOGO", "righe", 0, "sha256", sha256Bytes("[]".getBytes(StandardCharsets.UTF_8))));
+                        ((Map<String, Object>) manifest.get("tabelle")).put(table, Map.of("file", "", "righe", 0));
+                        integritaTabelle.put(table, Map.of("stato", "TABELLA_ASSENTE_NEL_CATALOGO", "righe", 0, "sha256", sha256("[]")));
                         continue;
                     }
-                    List<Map<String, Object>> rows = jdbc.queryForList("SELECT * FROM " + q(table));
-                    righeTabelle.put(table, rows);
-                    byte[] tableJson = mapper.writeValueAsBytes(rows);
-                    ((Map<String, Object>) manifest.get("tabelle")).put(table, rows);
-                    integritaTabelle.put(table, Map.of("stato", "INCLUSO", "righe", rows.size(), "sha256", sha256Bytes(tableJson)));
+                    boolean fileTable = Set.of("importazioni_documentali", "admin_documenti_allegati",
+                        "iva_prove_pagamento_documento").contains(table);
+                    List<Map<String, Object>> rows = fileTable ? jdbc.queryForList("SELECT * FROM " + q(table))
+                        : "admin_documenti".equals(table) ? righeTabelle.getOrDefault(table, List.of()) : null;
+                    MessageDigest tableDigest = MessageDigest.getInstance("SHA-256");
+                    String tableFile = "tables/" + table + ".json";
+                    zip.putNextEntry(new ZipEntry(tableFile));
+                    DigestOutputStream tableOut = new DigestOutputStream(new NonClosingOutputStream(zip), tableDigest);
+                    long rowCount;
+                    if (rows != null) {
+                        mapper.writeValue(tableOut, rows);
+                        rowCount = rows.size();
+                    } else {
+                        JsonGenerator tableGenerator = mapper.getFactory().createGenerator(tableOut);
+                        tableGenerator.setCodec(mapper);
+                        tableGenerator.writeStartArray();
+                        java.util.concurrent.atomic.AtomicLong streamedRows = new java.util.concurrent.atomic.AtomicLong();
+                        try (java.util.stream.Stream<Map<String,Object>> rowStream =
+                                jdbc.queryForStream("SELECT * FROM " + q(table), new ColumnMapRowMapper())) {
+                            rowStream.forEach(row -> {
+                                try {
+                                    long count = streamedRows.incrementAndGet();
+                                    tableGenerator.writeObject(row);
+                                    if (count % 500 == 0) tableGenerator.flush();
+                                } catch (IOException ex) { throw new java.io.UncheckedIOException(ex); }
+                            });
+                        }
+                        tableGenerator.writeEndArray();
+                        tableGenerator.flush();
+                        rowCount = streamedRows.get();
+                    }
+                    tableOut.flush();
+                    zip.closeEntry();
+                    zip.flush();
+                    String tableHash = HexFormat.of().formatHex(tableDigest.digest());
+                    ((Map<String, Object>) manifest.get("tabelle")).put(table,
+                        Map.of("file", tableFile, "righe", rowCount, "sha256", tableHash));
+                    integritaTabelle.put(table, Map.of("stato", "INCLUSO", "righe", rowCount, "sha256", tableHash));
+                    if (!fileTable) continue;
                     for (Map<String, Object> row : rows) {
-                        if (!Set.of("importazioni_documentali", "admin_documenti_allegati",
-                                "iva_prove_pagamento_documento").contains(table)) continue;
                         String path = valorePath(row);
                         String id = Objects.toString(row.get("id"), "sconosciuto");
                         String statoRiga = Objects.toString(row.get("stato"), "NON_APPLICABILE");
                         boolean equivalenteDb = contenutoDbEquivalente(table, row, righeTabelle);
+                        Object expectedValue = row.containsKey("sha256_prova") ? row.get("sha256_prova") : row.get("sha256");
+                        String expected = expectedValue == null ? "" : expectedValue.toString().trim();
+                        boolean hashValido = expected.matches("(?i)[0-9a-f]{64}");
+                        boolean equivalenteHash = hashValido && !"IGNORATA".equalsIgnoreCase(statoRiga)
+                            && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
                         if (path == null) {
-                            String stato = equivalenteDb ? "ECCEZIONE_DB_VERIFICATO" : "PERCORSO_ASSENTE_BLOCCANTE";
-                            fileManifest.add(Map.of("table", table, "id", id, "tipo", table,
-                                "statoDocumentoCoda", statoRiga, "stato", stato,
-                                "categoria", equivalenteDb ? "ASSENTE_STORICO_CON_EQUIVALENTE_DB" : "ASSENTE_UNICO_NON_RECUPERABILE",
-                                "motivazione", equivalenteDb
-                                    ? "File temporaneo assente dopo conferma; contenuto XML strutturato presente nello snapshot DB incluso e verificato."
-                                    : "Riferimento storage assente senza contenuto equivalente verificabile nello snapshot DB."));
+                            String stato = equivalenteDb ? "ECCEZIONE_DB_VERIFICATO" : equivalenteHash ? "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO" : "PERCORSO_ASSENTE_BLOCCANTE";
+                            Map<String,Object> item = new LinkedHashMap<>();
+                            item.put("table", table); item.put("id", id); item.put("tipo", table);
+                            item.put("statoDocumentoCoda", statoRiga); item.put("stato", stato);
+                            item.put("categoria", equivalenteDb ? "ASSENTE_STORICO_CON_EQUIVALENTE_DB"
+                                : equivalenteHash ? "ASSENTE_CON_EQUIVALENTE_HASH_VERIFICATO" : "ASSENTE_UNICO_NON_RECUPERABILE");
+                            item.put("motivazione", equivalenteDb
+                                ? "Snapshot XML completo incluso e fingerprintato nel backup."
+                                : equivalenteHash ? "Hash atteso corrispondente a un originale già incluso e verificato nel backup."
+                                : "Riferimento storage assente senza equivalente verificato.");
+                            if (equivalenteDb) item.put("snapshotSha256", fingerprintSnapshotDb(row, righeTabelle));
+                            if (equivalenteHash) item.put("sha256Equivalente", expected.toLowerCase(Locale.ROOT));
+                            fileManifest.add(item);
                             continue;
                         }
                         String pathHash = sha256(path);
-                        String name = table + "/" + id;
-                        try {
-                            byte[] data = storage.leggi(path);
-                            String actualHash = sha256Bytes(data);
-                            Object expectedHash = row.containsKey("sha256_prova")
-                                ? row.get("sha256_prova") : row.get("sha256");
-                            String expected = expectedHash == null ? "" : expectedHash.toString().trim();
-                            boolean hashAffidabile = expected.matches("(?i)[0-9a-f]{64}");
-                            boolean hashCoincidente = hashAffidabile && expected.equalsIgnoreCase(actualHash);
-                            if (!hashCoincidente && !equivalenteDb) {
+                        String fileEntry = "files/" + table + "/" + id;
+                        boolean zipEntryOpen = false;
+                        try (InputStream input = storage.apriStream(path)) {
+                            zip.putNextEntry(new ZipEntry(fileEntry));
+                            zipEntryOpen = true;
+                            StreamCopy copied = copiaEHash(input, zip);
+                            zip.closeEntry();
+                            zipEntryOpen = false;
+                            zip.flush();
+                            boolean reliable = expected.matches("(?i)[0-9a-f]{64}");
+                            boolean matches = reliable && expected.equalsIgnoreCase(copied.sha256());
+                            if (matches && !"iva_prove_pagamento_documento".equals(table))
+                                verifiedStorageHashes.add(copied.sha256().toLowerCase(Locale.ROOT));
+                            boolean equivalentHash = reliable && !"IGNORATA".equalsIgnoreCase(statoRiga)
+                    && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
+                            if (!matches && !equivalentHash) {
                                 fileManifest.add(Map.of("table", table, "id", id, "tipo", table,
                                     "statoDocumentoCoda", statoRiga, "pathSha256", pathHash,
                                     "sha256Atteso", expected.isBlank() ? "ASSENTE" : expected,
-                                    "sha256Letto", actualHash, "stato", hashAffidabile ? "HASH_DISCORDANTE_BLOCCANTE" : "HASH_ATTESO_NON_AFFIDABILE_BLOCCANTE",
-                                    "categoria", hashAffidabile ? "HASH_DISCORDANTE_UNICO" : "HASH_ATTESO_NON_AFFIDABILE",
-                                    "motivazione", "Hash del contenuto storage non verificabile e nessun contenuto equivalente DB completo verificato."));
+                                    "sha256Letto", copied.sha256(),
+                                    "stato", reliable ? "HASH_DISCORDANTE_BLOCCANTE" : "HASH_ATTESO_NON_AFFIDABILE_BLOCCANTE",
+                                    "categoria", reliable ? "HASH_DISCORDANTE_UNICO" : "HASH_ATTESO_NON_AFFIDABILE",
+                                    "motivazione", "Originale letto ma hash non verificato e nessun equivalente verificato."));
                                 continue;
                             }
-                            put(zip, "files/" + name, data);
-                            String stato = hashCoincidente ? "INCLUSO" : "ECCEZIONE_HASH_CON_DB_VERIFICATO";
+                            String state = matches ? "INCLUSO" : "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO";
                             Map<String,Object> item = new LinkedHashMap<>();
                             item.put("table", table); item.put("id", id); item.put("tipo", table);
                             item.put("statoDocumentoCoda", statoRiga); item.put("pathSha256", pathHash);
-                            item.put("file", "files/" + name); item.put("sha256", actualHash);
-                            item.put("bytes", data.length); item.put("stato", stato);
-                            item.put("categoria", hashCoincidente ? "PRESENTE_VERIFICATO"
-                                : hashAffidabile ? "HASH_DISCORDANTE_RECUPERABILE_DA_DB"
-                                : "HASH_ATTESO_NON_AFFIDABILE_RECUPERABILE_DA_DB");
-                            item.put("motivazione", hashCoincidente ? "Contenuto letto e SHA-256 coincidente."
-                                : hashAffidabile ? "SHA-256 atteso valido ma discordante; contenuto equivalente DB completo incluso e hash tabella verificato."
-                                : "SHA-256 atteso assente/non valido; non trattato come corruzione, ammesso solo per equivalente DB completo incluso e hash tabella verificato.");
-                            if (!hashCoincidente) item.put("sha256Atteso", expected.isBlank() ? "ASSENTE" : expected);
+                            item.put("file", fileEntry); item.put("sha256", copied.sha256());
+                            item.put("bytes", copied.bytes()); item.put("stato", state);
+                            item.put("categoria", matches ? "PRESENTE_VERIFICATO" : "HASH_EQUIVALENTE_VERIFICATO");
+                            item.put("motivazione", matches ? "Originale letto a chunk e SHA-256 coincidente."
+                                : "Originale equivalente con SHA-256 già verificato e incluso nel backup.");
+                            if (!matches) {
+                                item.put("sha256Atteso", expected.isBlank() ? "ASSENTE" : expected);
+                                item.put("sha256Equivalente", expected.toLowerCase(Locale.ROOT));
+                            }
                             fileManifest.add(item);
                         } catch (Exception ex) {
-                            fileManifest.add(Map.of("table", table, "id", id, "tipo", table,
-                                "statoDocumentoCoda", statoRiga, "pathSha256", pathHash,
-                                "stato", "NON_LEGGIBILE_BLOCCANTE", "categoria", "NON_LEGGIBILE_STORAGE",
-                                "motivazione", "Storage non ha restituito un contenuto leggibile: " + dettaglioErroreStorage(ex)));
+                            if (zipEntryOpen) {
+                                zip.closeEntry();
+                                zip.flush();
+                            }
+                            if (equivalenteDb && "IGNORATA".equalsIgnoreCase(statoRiga)) {
+                                Map<String,Object> item = new LinkedHashMap<>();
+                                item.put("table", table); item.put("id", id); item.put("tipo", table);
+                                item.put("statoDocumentoCoda", statoRiga); item.put("pathSha256", pathHash);
+                                item.put("stato", "ECCEZIONE_DB_VERIFICATO");
+                                item.put("categoria", "IGNORATA_NON_LEGGIBILE_CON_SNAPSHOT_XML");
+                                item.put("motivazione", "Record ignorato: originale non leggibile, ma snapshot XML completo incluso e fingerprintato.");
+                                item.put("snapshotSha256", fingerprintSnapshotDb(row, righeTabelle));
+                                fileManifest.add(item);
+                            } else {
+                                fileManifest.add(Map.of("table", table, "id", id, "tipo", table,
+                                    "statoDocumentoCoda", statoRiga, "pathSha256", pathHash,
+                                    "stato", "NON_LEGGIBILE_BLOCCANTE", "categoria", "NON_LEGGIBILE_STORAGE",
+                                    "fase", "LETTURA_ORIGINALE", "codice", dettaglioErroreStorage(ex),
+                                    "motivazione", "Originale non leggibile dallo storage."));
+                            }
                         }
                     }
                 }
                 manifest.put("integritaTabelle", integritaTabelle);
+                manifest.put("hashOriginali", hashOriginaliManifest(fileManifest));
+                manifest.put("hashSnapshot", hashSnapshotManifest(fileManifest));
                 manifest.put("allegati", fileManifest.stream().limit(500).toList());
                 manifest.put("allegatiDettagliOmissi", Math.max(0, fileManifest.size() - 500));
                 boolean fileCompleti = fileManifest.stream().allMatch(x ->
-                    "INCLUSO".equals(x.get("stato")) || "ECCEZIONE_DB_VERIFICATO".equals(x.get("stato"))
-                        || "ECCEZIONE_HASH_CON_DB_VERIFICATO".equals(x.get("stato")));
-                manifest.put("diagnosticaFile", riepilogoDiagnostica(fileManifest));
+                    Set.of("INCLUSO", "ECCEZIONE_DB_VERIFICATO", "ECCEZIONE_HASH_CON_DB_VERIFICATO",
+                        "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO").contains(x.get("stato")));
+                Map<String,Object> diagnostic = riepilogoDiagnostica(fileManifest);
+                manifest.put("diagnosticaFile", diagnostic);
+                manifest.put("eccezioniPerCategoriaStatoTabella", diagnostic.get("eccezioniPerCategoriaStatoTabella"));
+                manifest.put("bloccantiPerCategoriaStatoTabella", diagnostic.get("bloccantiPerCategoriaStatoTabella"));
                 boolean tabelleComplete = RESET_TABLES.stream().allMatch(t ->
                     tabellaEsiste(t) && integritaTabelle.containsKey(t)
                         && "INCLUSO".equals(((Map<?, ?>) integritaTabelle.get(t)).get("stato")));
                 backupCompletoCalcolato = fileCompleti && tabelleComplete;
                 manifest.put("backupCompleto", backupCompletoCalcolato);
-                byte[] json = mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(manifest);
-                put(zip, "backup.json", json);
+                zip.putNextEntry(new ZipEntry("backup.json"));
+                mapper.writerWithDefaultPrettyPrinter().writeValue(new NonClosingOutputStream(zip), manifest);
+                zip.closeEntry();
+                zip.flush();
                 Map<String, Object> sums = new LinkedHashMap<>();
-                sums.put("backupJsonSha256", sha256Bytes(json));
-                sums.put("backupCompleto", fileCompleti && tabelleComplete);
-                sums.put("tabelleIncluse", integritaTabelle.size()); sums.put("tabelleAmbito", RESET_TABLES.size());
-                sums.put("fileInclusi", fileManifest.stream().filter(x -> "INCLUSO".equals(x.get("stato"))
-                    || "ECCEZIONE_HASH_CON_DB_VERIFICATO".equals(x.get("stato"))).count());
-                sums.put("fileNonInclusi", fileManifest.stream().filter(x -> !"INCLUSO".equals(x.get("stato"))
-                    && !"ECCEZIONE_HASH_CON_DB_VERIFICATO".equals(x.get("stato"))
-                    && !"ECCEZIONE_DB_VERIFICATO".equals(x.get("stato"))).count());
-                sums.put("diagnosticaFile", riepilogoDiagnostica(fileManifest));
-                put(zip, "manifest.json", mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(sums));
+                sums.put("versioneFormato", 2);
+                sums.put("fingerprintDati", fingerprintPrima);
+                sums.put("conteggi", counts);
+                sums.put("integritaTabelle", integritaTabelle);
+                sums.put("backupCompleto", backupCompletoCalcolato);
+                sums.put("tabelleIncluse", integritaTabelle.size());
+                sums.put("tabelleAmbito", RESET_TABLES.size());
+                sums.put("fileInclusi", fileManifest.stream().filter(x -> Set.of("INCLUSO","ECCEZIONE_HASH_CON_DB_VERIFICATO",
+                    "ECCEZIONE_DB_VERIFICATO","ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO").contains(x.get("stato"))).count());
+                sums.put("fileBloccanti", fileManifest.stream().filter(x -> !Set.of("INCLUSO","ECCEZIONE_HASH_CON_DB_VERIFICATO",
+                    "ECCEZIONE_DB_VERIFICATO","ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO").contains(x.get("stato"))).count());
+                sums.put("diagnosticaFile", diagnostic);
+                sums.put("hashOriginali", hashOriginaliManifest(fileManifest));
+                sums.put("hashSnapshot", hashSnapshotManifest(fileManifest));
+                zip.putNextEntry(new ZipEntry("manifest.json"));
+                mapper.writerWithDefaultPrettyPrinter().writeValue(new NonClosingOutputStream(zip), sums);
+                zip.closeEntry();
+                zip.flush();
+                String fingerprintDopo = sha256(conteggi().toString() + "|" + hashDati());
+                if (!fingerprintPrima.equals(fingerprintDopo))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "BACKUP_DATI_VARIATI: i dati sono cambiati durante la generazione; ripetere anteprima e download.");
+                if (backupCompletoCalcolato && proofStream) {
+                    finalProofToken = creaBackupProofToken(fingerprintPrima);
+                    byte[] marker = ("VECTO-BACKUP-COMPLETE|" + finalProofToken + "\n").getBytes(StandardCharsets.UTF_8);
+                    CRC32 crc = new CRC32(); crc.update(marker);
+                    ZipEntry complete = new ZipEntry("complete.marker");
+                    complete.setMethod(ZipEntry.STORED); complete.setSize(marker.length);
+                    complete.setCompressedSize(marker.length); complete.setCrc(crc.getValue());
+                    zip.putNextEntry(complete); zip.write(marker); zip.closeEntry();
+                }
+                zip.finish();
+                if (!backupCompletoCalcolato)
+                    log.warn("VECTO_BACKUP_INCOMPLETE actor={} diagnostica={}", attore(), diagnostic);
+                return new BackupGeneration(backupCompletoCalcolato, fingerprintPrima, diagnostic, finalProofToken);
             }
-            byte[] result = bytes.toByteArray();
-            String fingerprintDopo = sha256(conteggi().toString() + "|" + hashDati());
-            if (!fingerprintPrima.equals(fingerprintDopo))
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "I dati sono cambiati durante la generazione del backup: ripetere anteprima e download.");
-            boolean completo = backupCompletoCalcolato;
-            if (!completo) log.warn("VECTO_BACKUP_INCOMPLETE actor={} fileStates={} missingTables={}",
-                attore(), riepilogoDiagnostica(fileManifest),
-                RESET_TABLES.stream().filter(t -> !tabellaEsiste(t)).toList());
-            if (completo) {
-                backupProofs.put(chiaveBackup(sha256Bytes(result)),
-                    new BackupProof(attore(), fingerprintPrima, Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond()));
-            }
-            return result;
-        } catch (IOException e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Generazione backup non riuscita.", e);
+        } catch (ResponseStatusException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.warn("VECTO_BACKUP_STREAM_FAILED actor={} phase={} counts={} code={}",
+                attore(), "GENERAZIONE_ZIP", counts, ex.getClass().getSimpleName());
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                "BACKUP_STREAM_FAILED: fase=GENERAZIONE_ZIP; conteggi=" + counts
+                    + "; codice=" + ex.getClass().getSimpleName() + ".", ex);
         }
     }
 
-    public Map<String, Object> esegui(String conferma, String previewToken, String backupSha256) {
+    private StreamCopy copiaEHash(InputStream input, OutputStream output) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        byte[] buffer = new byte[8192];
+        long total = 0;
+        long pendingFlush = 0;
+        int read;
+        while ((read = input.read(buffer)) != -1) {
+            output.write(buffer, 0, read);
+            digest.update(buffer, 0, read);
+            total += read;
+            pendingFlush += read;
+            if (pendingFlush >= 256 * 1024) {
+                output.flush();
+                pendingFlush = 0;
+            }
+        }
+        return new StreamCopy(HexFormat.of().formatHex(digest.digest()), total);
+    }
+
+    private static final class NonClosingOutputStream extends FilterOutputStream {
+        NonClosingOutputStream(OutputStream output) { super(output); }
+        @Override public void close() throws IOException { flush(); }
+    }
+
+    private String fingerprintSnapshotDb(Map<String,Object> row, Map<String,List<Map<String,Object>>> rows) {
+        Object documentoId = row.get("documento_id");
+        if (documentoId == null) return "";
+        for (Map<String,Object> documento : rows.getOrDefault("admin_documenti", List.of())) {
+            if (!Objects.equals(Objects.toString(documento.get("id"), null), Objects.toString(documentoId, null))) continue;
+            try {
+                JsonNode root = mapper.readTree(Objects.toString(documento.get("dati_estratti"), ""));
+                JsonNode xml = root.path("xmlCompleto");
+                return xml.isObject() && xml.size() > 0 ? sha256(mapper.writeValueAsString(xml)) : "";
+            } catch (Exception ignored) { return ""; }
+        }
+        return "";
+    }
+
+    public Map<String, Object> esegui(String conferma, String previewToken, String backupProof) {
         if (!CONFERMA.equals(conferma))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Inserire esattamente: " + CONFERMA);
         Map<String, Long> counts = conteggi();
         verificaToken(previewToken, counts);
         String dataFingerprint = sha256(counts.toString() + "|" + hashDati());
-        BackupProof backupProof = backupSha256 == null ? null : backupProofs.get(chiaveBackup(backupSha256));
-        if (backupSha256 == null || backupSha256.isBlank() || backupProof == null
-                || backupProof.expiresAt() < Instant.now().getEpochSecond()
-                || !backupProof.fingerprint().equals(dataFingerprint) || !backupProof.username().equals(attore()))
+        BackupProof proofRecord = backupProof == null ? null : backupProofs.get(chiaveBackup(backupProof));
+        if (backupProof == null || backupProof.isBlank() || proofRecord == null
+                || proofRecord.expiresAt() < Instant.now().getEpochSecond()
+                || !proofRecord.fingerprint().equals(dataFingerprint) || !proofRecord.username().equals(attore()))
             throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
-                "Scaricare il backup con questa anteprima e inviare il relativo SHA-256 prima del reset.");
+                "Scaricare il backup con questa anteprima e inviare la prova firmata del backup prima del reset.");
         List<String> blockers = blocchiContabili();
         if (!blockers.isEmpty())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Reset bloccato da collegamenti contabili: " + blockers);
         boolean datiResetPresenti = RESET_TABLES.stream().anyMatch(table -> counts.getOrDefault(table, 0L) > 0);
         if (!datiResetPresenti) {
-            backupProofs.remove(chiaveBackup(backupSha256));
+            backupProofs.remove(chiaveBackup(backupProof));
             Map<String, Long> preservati = new LinkedHashMap<>();
             for (String table : PRESERVED_TABLES)
                 preservati.put(table, counts.getOrDefault(table, 0L));
@@ -281,7 +470,7 @@ public class ResetFisicoDocumentiService {
                 throw new IllegalStateException("Il reset ha modificato il contenuto di una tabella preservata.");
             return paths;
         });
-        backupProofs.remove(chiaveBackup(backupSha256));
+        backupProofs.remove(chiaveBackup(backupProof));
 
         List<String> orfani = new ArrayList<>();
         int eliminati = 0;
@@ -566,55 +755,73 @@ public class ResetFisicoDocumentiService {
             rows.put(table, tabellaEsiste(table) ? jdbc.queryForList("SELECT * FROM " + q(table)) : List.of());
         }
         List<Map<String,Object>> items = new ArrayList<>();
+        Set<String> verifiedStorageHashes = new HashSet<>();
         for (String table : List.of("admin_documenti_allegati", "importazioni_documentali",
                 "iva_prove_pagamento_documento")) {
             for (Map<String,Object> row : rows.getOrDefault(table, List.of())) {
                 String path = valorePath(row);
                 String id = Objects.toString(row.get("id"), "sconosciuto");
                 String state = Objects.toString(row.get("stato"), "NON_APPLICABILE");
-                boolean equivalent = contenutoDbEquivalente(table, row, rows);
+                boolean equivalentDb = contenutoDbEquivalente(table, row, rows);
+                Object expectedValue = row.containsKey("sha256_prova") ? row.get("sha256_prova") : row.get("sha256");
+                String expected = expectedValue == null ? "" : expectedValue.toString().trim();
+                boolean reliable = expected.matches("(?i)[0-9a-f]{64}");
+                boolean equivalentHash = reliable && !"IGNORATA".equalsIgnoreCase(state)
+                    && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
                 if (path == null) {
-                    items.add(Map.of("table", table, "tipo", table, "id", id, "statoDocumentoCoda", state,
-                        "stato", equivalent ? "ECCEZIONE_DB_VERIFICATO" : "PERCORSO_ASSENTE_BLOCCANTE",
-                        "categoria", equivalent ? "ASSENTE_STORICO_CON_EQUIVALENTE_DB" : "ASSENTE_UNICO_NON_RECUPERABILE",
-                        "motivazione", equivalent ? "XML strutturato completo presente nello snapshot DB."
-                            : "Percorso storage assente senza equivalente DB verificato."));
+                    Map<String,Object> item = new LinkedHashMap<>();
+                    item.put("table", table); item.put("tipo", table); item.put("id", id);
+                    item.put("statoDocumentoCoda", state);
+                    item.put("stato", equivalentDb ? "ECCEZIONE_DB_VERIFICATO"
+                        : equivalentHash ? "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO" : "PERCORSO_ASSENTE_BLOCCANTE");
+                    item.put("categoria", equivalentDb ? "ASSENTE_STORICO_CON_EQUIVALENTE_DB"
+                        : equivalentHash ? "ASSENTE_CON_EQUIVALENTE_HASH_VERIFICATO" : "ASSENTE_UNICO_NON_RECUPERABILE");
+                    item.put("motivazione", equivalentDb ? "Snapshot XML completo incluso e fingerprintato nel backup."
+                        : equivalentHash ? "Hash atteso corrispondente a un originale incluso e verificato."
+                        : "Percorso storage assente senza equivalente verificato.");
+                    if (equivalentDb) item.put("snapshotSha256", fingerprintSnapshotDb(row, rows));
+                    if (equivalentHash) item.put("sha256Equivalente", expected.toLowerCase(Locale.ROOT));
+                    items.add(item);
                     continue;
                 }
                 Map<String,Object> item = new LinkedHashMap<>();
                 item.put("table", table); item.put("tipo", table); item.put("id", id);
                 item.put("statoDocumentoCoda", state); item.put("pathSha256", sha256(path));
-                try {
-                    byte[] data = storage.leggi(path);
-                    String actual = sha256Bytes(data);
-                    Object expectedValue = row.containsKey("sha256_prova") ? row.get("sha256_prova") : row.get("sha256");
-                    String expected = expectedValue == null ? "" : expectedValue.toString().trim();
-                    boolean valid = expected.matches("(?i)[0-9a-f]{64}") && expected.equalsIgnoreCase(actual);
-                    if (valid) {
-                        item.put("stato", "INCLUSO");
-                        item.put("categoria", "PRESENTE_VERIFICATO");
-                    } else if (equivalent) {
-                        item.put("stato", "ECCEZIONE_HASH_CON_DB_VERIFICATO");
-                        item.put("categoria", expected.matches("(?i)[0-9a-f]{64}")
-                            ? "HASH_DISCORDANTE_RECUPERABILE_DA_DB" : "HASH_ATTESO_NON_AFFIDABILE_RECUPERABILE_DA_DB");
+                try (InputStream input = storage.apriStream(path)) {
+                    StreamCopy copied = copiaEHash(input, OutputStream.nullOutputStream());
+                    boolean matches = reliable && expected.equalsIgnoreCase(copied.sha256());
+                    if (matches && !"iva_prove_pagamento_documento".equals(table))
+                        verifiedStorageHashes.add(copied.sha256().toLowerCase(Locale.ROOT));
+                    equivalentHash = reliable && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
+                    if (matches) {
+                        item.put("stato", "INCLUSO"); item.put("categoria", "PRESENTE_VERIFICATO");
+                    } else if (equivalentHash) {
+                        item.put("stato", "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO");
+                        item.put("categoria", "HASH_EQUIVALENTE_VERIFICATO");
+                        item.put("sha256Equivalente", expected.toLowerCase(Locale.ROOT));
                     } else {
-                        item.put("stato", expected.matches("(?i)[0-9a-f]{64}")
-                            ? "HASH_DISCORDANTE_BLOCCANTE" : "HASH_ATTESO_NON_AFFIDABILE_BLOCCANTE");
-                        item.put("categoria", expected.matches("(?i)[0-9a-f]{64}")
-                            ? "HASH_DISCORDANTE_UNICO" : "HASH_ATTESO_NON_AFFIDABILE");
+                        item.put("stato", reliable ? "HASH_DISCORDANTE_BLOCCANTE" : "HASH_ATTESO_NON_AFFIDABILE_BLOCCANTE");
+                        item.put("categoria", reliable ? "HASH_DISCORDANTE_UNICO" : "HASH_ATTESO_NON_AFFIDABILE");
                     }
                     item.put("sha256Atteso", expected.isBlank() ? "ASSENTE" : expected);
-                    item.put("sha256Letto", actual);
-                    item.put("bytes", data.length);
-                    item.put("motivazione", valid ? "Storage leggibile e hash SHA-256 coincidente."
-                        : equivalent ? (expected.matches("(?i)[0-9a-f]{64}")
-                            ? "SHA-256 atteso valido ma discordante; snapshot XML equivalente verificato."
-                            : "SHA-256 atteso assente/non valido; snapshot XML equivalente verificato, distinto da corruzione.")
-                        : "Hash non verificabile e nessun contenuto equivalente DB completo.");
+                    item.put("sha256Letto", copied.sha256());
+                    item.put("bytes", copied.bytes());
+                    item.put("motivazione", matches ? "Originale leggibile e SHA-256 coincidente."
+                        : equivalentHash ? "Originale equivalente con SHA-256 già verificato e incluso."
+                        : "Originale letto ma hash non verificabile e nessun equivalente SHA-256 verificato.");
                 } catch (Exception ex) {
-                    item.put("stato", "NON_LEGGIBILE_BLOCCANTE");
-                    item.put("categoria", "NON_LEGGIBILE_STORAGE");
-                    item.put("motivazione", "Lettura storage fallita: " + dettaglioErroreStorage(ex));
+                    if (equivalentDb && "IGNORATA".equalsIgnoreCase(state)) {
+                        item.put("stato", "ECCEZIONE_DB_VERIFICATO");
+                        item.put("categoria", "IGNORATA_NON_LEGGIBILE_CON_SNAPSHOT_XML");
+                        item.put("snapshotSha256", fingerprintSnapshotDb(row, rows));
+                        item.put("motivazione", "Record ignorato non leggibile; snapshot XML completo incluso e fingerprintato.");
+                    } else {
+                        item.put("stato", "NON_LEGGIBILE_BLOCCANTE");
+                        item.put("categoria", "NON_LEGGIBILE_STORAGE");
+                        item.put("fase", "LETTURA_ORIGINALE");
+                        item.put("codice", dettaglioErroreStorage(ex));
+                        item.put("motivazione", "Originale non leggibile dallo storage.");
+                    }
                 }
                 items.add(item);
             }
@@ -632,15 +839,16 @@ public class ResetFisicoDocumentiService {
 
     private boolean contenutoDbEquivalente(String table, Map<String,Object> row,
             Map<String,List<Map<String,Object>>> righeTabelle) {
-        if (!"importazioni_documentali".equals(table) && !"admin_documenti_allegati".equals(table)) return false;
-        Object documentoId = row.get("documento_id");
-        if (documentoId == null) return false;
-        // Lo snapshot XML può sostituire solo un originale XML; non è equivalente
-        // a PDF, P7M o altri allegati binari associati allo stesso documento.
+        // Solo la coda XML può essere ricostruita dallo snapshot; allegati definitivi e prove
+        // pagamento sono originali binari e non vengono mai sostituiti da dati_estratti.
+        if (!"importazioni_documentali".equals(table)) return false;
         String nomeOriginale = Objects.toString(row.get("nome_originale"), "").toLowerCase(Locale.ROOT);
         if (!nomeOriginale.endsWith(".xml")) return false;
-        if ("importazioni_documentali".equals(table)
-                && !"REGISTRATA".equals(Objects.toString(row.get("stato"), ""))) return false;
+        String state = Objects.toString(row.get("stato"), "").trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("ERRORE", "ARCHIVIATA", "REGISTRATA", "DA_REVISIONARE", "IN_REVISIONE", "REVIEW", "IGNORATA").contains(state))
+            return false;
+        Object documentoId = row.get("documento_id");
+        if (documentoId == null) return false;
         for (Map<String,Object> documento : righeTabelle.getOrDefault("admin_documenti", List.of())) {
             if (!Objects.equals(Objects.toString(documento.get("id"), null), Objects.toString(documentoId, null))) continue;
             Object dati = documento.get("dati_estratti");
@@ -648,9 +856,24 @@ public class ResetFisicoDocumentiService {
             try {
                 JsonNode root = mapper.readTree(dati.toString());
                 JsonNode xml = root.path("xmlCompleto");
-                if (!xml.isObject() || xml.size() == 0 || contieneBinarioNonArchiviato(xml) || strutturaTroncata(xml, 0)) return false;
+                if (!xml.isObject() || xml.size() == 0 || contieneBinarioNonArchiviato(xml)
+                        || strutturaTroncata(root, 0) || snapshotSegnatoTroncato(root)) return false;
                 return true;
             } catch (Exception ignored) { return false; }
+        }
+        return false;
+    }
+
+    private boolean snapshotSegnatoTroncato(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) return false;
+        if (node.isObject()) {
+            if (node.path("_truncated").asBoolean(false) || node.path("truncated").asBoolean(false)
+                    || node.path("troncato").asBoolean(false) || node.path("completo").isBoolean() && !node.path("completo").asBoolean()
+                    || node.path("complete").isBoolean() && !node.path("complete").asBoolean()) return true;
+            var fields = node.fields();
+            while (fields.hasNext()) if (snapshotSegnatoTroncato(fields.next().getValue())) return true;
+        } else if (node.isArray()) {
+            for (JsonNode child : node) if (snapshotSegnatoTroncato(child)) return true;
         }
         return false;
     }
@@ -679,6 +902,70 @@ public class ResetFisicoDocumentiService {
         return false;
     }
 
+    private List<Map<String,Object>> hashOriginaliManifest(List<Map<String,Object>> files) {
+        return files.stream().filter(x -> x.get("sha256") != null && x.get("bytes") != null)
+            .map(x -> {
+                Map<String,Object> item = new LinkedHashMap<>();
+                item.put("tabella", Objects.toString(x.get("table"), Objects.toString(x.get("tipo"), "SCONOSCIUTO")));
+                item.put("sha256", x.get("sha256"));
+                item.put("bytes", x.get("bytes"));
+                item.put("stato", x.get("stato"));
+                if (x.get("sha256Equivalente") != null) item.put("sha256Equivalente", x.get("sha256Equivalente"));
+                return item;
+            }).toList();
+    }
+
+    private List<Map<String,Object>> hashSnapshotManifest(List<Map<String,Object>> files) {
+        Map<String,List<Map<String,Object>>> grouped = new TreeMap<>();
+        for (Map<String,Object> item : files) {
+            Object snapshotHash = item.get("snapshotSha256");
+            if (snapshotHash == null || snapshotHash.toString().isBlank()) continue;
+            String key = Objects.toString(item.get("table"), "") + "|" + snapshotHash + "|"
+                + Objects.toString(item.get("statoDocumentoCoda"), "");
+            grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(item);
+        }
+        List<Map<String,Object>> result = new ArrayList<>();
+        for (List<Map<String,Object>> group : grouped.values()) {
+            Map<String,Object> first = group.get(0);
+            result.add(Map.of("tabella", Objects.toString(first.get("table"), ""),
+                "statoDocumentoCoda", Objects.toString(first.get("statoDocumentoCoda"), ""),
+                "snapshotSha256", Objects.toString(first.get("snapshotSha256"), ""),
+                "conteggio", group.size()));
+        }
+        return result;
+    }
+
+    private List<Map<String,Object>> raggruppaPerCategoriaStatoTabella(List<Map<String,Object>> files, boolean soloEccezioni) {
+        Map<String,List<Map<String,Object>>> grouped = new TreeMap<>();
+        for (Map<String,Object> item : files) {
+            String state = Objects.toString(item.get("stato"), "SCONOSCIUTO");
+            boolean exception = state.startsWith("ECCEZIONE");
+            boolean blocking = !Set.of("INCLUSO", "ECCEZIONE_DB_VERIFICATO",
+                "ECCEZIONE_HASH_CON_DB_VERIFICATO", "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO").contains(state);
+            if (soloEccezioni ? !exception : !blocking) continue;
+            String table = Objects.toString(item.get("table"), Objects.toString(item.get("tipo"), "SCONOSCIUTO"));
+            String category = Objects.toString(item.get("categoria"), "SCONOSCIUTA");
+            String queueState = Objects.toString(item.get("statoDocumentoCoda"), "NON_APPLICABILE");
+            grouped.computeIfAbsent(table + "|" + category + "|" + queueState + "|" + state, k -> new ArrayList<>()).add(item);
+        }
+        List<Map<String,Object>> result = new ArrayList<>();
+        for (List<Map<String,Object>> group : grouped.values()) {
+            Map<String,Object> first = group.get(0);
+            Map<String,Object> entry = new LinkedHashMap<>();
+            entry.put("tabella", Objects.toString(first.get("table"), Objects.toString(first.get("tipo"), "SCONOSCIUTO")));
+            entry.put("categoria", Objects.toString(first.get("categoria"), "SCONOSCIUTA"));
+            entry.put("statoDocumentoCoda", Objects.toString(first.get("statoDocumentoCoda"), "NON_APPLICABILE"));
+            entry.put("statoFile", Objects.toString(first.get("stato"), "SCONOSCIUTO"));
+            entry.put("conteggio", group.size());
+            entry.put("idCampione", group.stream().map(x -> Objects.toString(x.get("id"), ""))
+                .filter(x -> !x.isBlank()).distinct().limit(20).toList());
+            entry.put("pathSha256Campione", group.stream().map(x -> Objects.toString(x.get("pathSha256"), ""))
+                .filter(x -> !x.isBlank()).distinct().limit(20).toList());
+            result.add(entry);
+        }
+        return result;
+    }
+
     private Map<String,Object> riepilogoDiagnostica(List<Map<String,Object>> files) {
         Map<String,Object> totale = new LinkedHashMap<>();
         Map<String,Map<String,Long>> perTipo = new TreeMap<>();
@@ -693,7 +980,8 @@ public class ResetFisicoDocumentiService {
         long attesi = files.size();
         long presenti = files.stream().filter(x -> "INCLUSO".equals(x.get("stato"))).count();
         long eccezioni = files.stream().filter(x -> "ECCEZIONE_DB_VERIFICATO".equals(x.get("stato"))
-            || "ECCEZIONE_HASH_CON_DB_VERIFICATO".equals(x.get("stato"))).count();
+            || "ECCEZIONE_HASH_CON_DB_VERIFICATO".equals(x.get("stato"))
+            || "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO".equals(x.get("stato"))).count();
         long mancanti = files.stream().filter(x -> "PERCORSO_ASSENTE_BLOCCANTE".equals(x.get("stato"))).count();
         long discordanti = files.stream().filter(x -> "HASH_DISCORDANTE_BLOCCANTE".equals(x.get("stato"))
             || "ECCEZIONE_HASH_CON_DB_VERIFICATO".equals(x.get("stato"))).count();
@@ -703,10 +991,12 @@ public class ResetFisicoDocumentiService {
         totale.put("hashDiscordanti", discordanti); totale.put("nonLeggibili", nonLeggibili);
         totale.put("perTipo", perTipo);
         totale.put("perStatoDocumentoCoda", perStatoDocumentoCoda);
+        totale.put("eccezioniPerCategoriaStatoTabella", raggruppaPerCategoriaStatoTabella(files, true));
+        totale.put("bloccantiPerCategoriaStatoTabella", raggruppaPerCategoriaStatoTabella(files, false));
         totale.put("eccezioni", files.stream().filter(x -> x.get("stato") != null
             && Objects.toString(x.get("stato")).startsWith("ECCEZIONE")).limit(100).toList());
         totale.put("bloccanti", files.stream().filter(x -> !Set.of("INCLUSO","ECCEZIONE_DB_VERIFICATO",
-            "ECCEZIONE_HASH_CON_DB_VERIFICATO").contains(x.get("stato"))).limit(100).toList());
+            "ECCEZIONE_HASH_CON_DB_VERIFICATO","ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO").contains(x.get("stato"))).limit(100).toList());
         return totale;
     }
 
@@ -815,32 +1105,63 @@ public class ResetFisicoDocumentiService {
     }
 
     private String hashDati() {
-        Map<String, Object> snapshot = new LinkedHashMap<>();
-        LinkedHashSet<String> tables = new LinkedHashSet<>(RESET_TABLES);
-        tables.addAll(BLOCKER_TABLES);
-        tables.addAll(PRESERVED_TABLES);
-        for (String table : tables) {
-            if (tabellaEsiste(table)) {
-                snapshot.put(table, jdbc.queryForList("SELECT * FROM " + q(table) + " ORDER BY id"));
-            }
-        }
         try {
-            return sha256(mapper.writeValueAsString(snapshot));
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (DigestOutputStream digestOut = new DigestOutputStream(OutputStream.nullOutputStream(), digest);
+                 JsonGenerator generator = mapper.getFactory().createGenerator(digestOut)) {
+                generator.setCodec(mapper);
+                generator.writeStartObject();
+                LinkedHashSet<String> tables = new LinkedHashSet<>(RESET_TABLES);
+                tables.addAll(BLOCKER_TABLES);
+                tables.addAll(PRESERVED_TABLES);
+                for (String table : tables) {
+                    if (!tabellaEsiste(table)) continue;
+                    generator.writeFieldName(table);
+                    generator.writeStartArray();
+                    try (java.util.stream.Stream<Map<String,Object>> rows =
+                            jdbc.queryForStream("SELECT * FROM " + q(table) + " ORDER BY id", new ColumnMapRowMapper())) {
+                        rows.forEach(row -> {
+                            try { generator.writeObject(row); }
+                            catch (IOException ex) { throw new java.io.UncheckedIOException(ex); }
+                        });
+                    }
+                    generator.writeEndArray();
+                }
+                generator.writeEndObject();
+                generator.flush();
+            }
+            return HexFormat.of().formatHex(digest.digest());
         } catch (Exception e) {
-            throw new IllegalStateException("Impossibile calcolare impronta dati reset", e);
+            throw new IllegalStateException("Impossibile calcolare impronta dati reset in streaming", e);
         }
     }
 
     private String hashPreservati() {
-        Map<String, Object> snapshot = new LinkedHashMap<>();
-        for (String table : PRESERVED_TABLES) {
-            if (tabellaEsiste(table))
-                snapshot.put(table, jdbc.queryForList("SELECT * FROM " + q(table) + " ORDER BY id"));
-        }
         try {
-            return sha256(mapper.writeValueAsString(snapshot));
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (DigestOutputStream digestOut = new DigestOutputStream(OutputStream.nullOutputStream(), digest);
+                 JsonGenerator generator = mapper.getFactory().createGenerator(digestOut)) {
+                generator.setCodec(mapper);
+                generator.writeStartObject();
+                for (String table : PRESERVED_TABLES) {
+                    if (!tabellaEsiste(table)) continue;
+                    generator.writeFieldName(table);
+                    generator.writeStartArray();
+                    try (java.util.stream.Stream<Map<String,Object>> rows =
+                            jdbc.queryForStream("SELECT * FROM " + q(table) + " ORDER BY id", new ColumnMapRowMapper())) {
+                        rows.forEach(row -> {
+                            try { generator.writeObject(row); }
+                            catch (IOException ex) { throw new java.io.UncheckedIOException(ex); }
+                        });
+                    }
+                    generator.writeEndArray();
+                }
+                generator.writeEndObject();
+                generator.flush();
+            }
+            return HexFormat.of().formatHex(digest.digest());
         } catch (Exception e) {
-            throw new IllegalStateException("Impossibile verificare le tabelle preservate", e);
+            throw new IllegalStateException("Impossibile verificare le tabelle preservate in streaming", e);
         }
     }
 
@@ -851,7 +1172,26 @@ public class ResetFisicoDocumentiService {
             + "." + firma(payload);
     }
 
+    public void validaTokenPreview(String token) {
+        if (token == null || token.isBlank() || jwtSecret == null || jwtSecret.length() < 32)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "BACKUP_PREVIEW_INVALID: token anteprima mancante o configurazione firma non valida.");
+        try {
+            String[] parts = token.split("\\.", 2);
+            String payload = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8);
+            String[] fields = payload.split("\\|", 3);
+            if (fields.length != 3 || Instant.now().getEpochSecond() > Long.parseLong(fields[0])
+                    || !MessageDigestSupport.equal(parts[1], firma(payload)) || !fields[1].equals(attore()))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "BACKUP_PREVIEW_INVALID: token scaduto o non appartenente all'admin corrente.");
+        } catch (ResponseStatusException ex) { throw ex; }
+        catch (Exception ex) { throw new ResponseStatusException(HttpStatus.FORBIDDEN, "BACKUP_PREVIEW_INVALID: token anteprima non valido."); }
+    }
+
     private void verificaToken(String token, Map<String, Long> counts) {
+        String fingerprint = sha256(counts.toString() + "|" + hashDati());
+        verificaToken(token, counts, fingerprint);
+    }
+
+    private void verificaToken(String token, Map<String, Long> counts, String fingerprint) {
         if (token == null || token.isBlank() || jwtSecret == null || jwtSecret.length() < 32)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Token preview non valido o JWT_SECRET non configurato in modo sicuro.");
         try {
@@ -862,7 +1202,7 @@ public class ResetFisicoDocumentiService {
             if (fields.length != 3 || Instant.now().getEpochSecond() > expiry
                     || !MessageDigestSupport.equal(parts[1], firma(payload))
                     || !fields[1].equals(attore())
-                    || !fields[2].equals(sha256(counts.toString() + "|" + hashDati())))
+                    || !fields[2].equals(fingerprint))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Token scaduto o conteggi modificati: generare una nuova anteprima.");
         } catch (ResponseStatusException e) { throw e; }
         catch (Exception e) { throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Token preview non valido."); }
@@ -876,11 +1216,11 @@ public class ResetFisicoDocumentiService {
         } catch (Exception e) { throw new IllegalStateException("Firma preview non disponibile", e); }
     }
 
-    public String hashBackup(byte[] value) {
+    String hashBackup(byte[] value) {
         return sha256Bytes(value);
     }
 
-    public boolean backupCompleto(byte[] value) {
+    boolean backupCompleto(byte[] value) {
         BackupProof proof = backupProofs.get(chiaveBackup(sha256Bytes(value)));
         return proof != null && proof.expiresAt() >= Instant.now().getEpochSecond();
     }

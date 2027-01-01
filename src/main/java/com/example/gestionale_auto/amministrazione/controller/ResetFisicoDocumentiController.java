@@ -2,11 +2,13 @@ package com.example.gestionale_auto.amministrazione.controller;
 
 import com.example.gestionale_auto.amministrazione.service.ResetFisicoDocumentiService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.io.ByteArrayResource;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import com.example.gestionale_auto.amministrazione.service.ResetAdminAuthorizationService;
@@ -39,25 +41,28 @@ public class ResetFisicoDocumentiController {
     }
 
     @GetMapping(value = "/backup", produces = "application/zip")
-    public ResponseEntity<ByteArrayResource> backup(@RequestParam(required = false) String previewToken) {
-        byte[] zip = reset.backup(previewToken);
+    public ResponseEntity<StreamingResponseBody> backup(@RequestParam(required = false) String previewToken) {
+        if (previewToken == null || previewToken.isBlank())
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
+                "BACKUP_PREVIEW_REQUIRED: eseguire una nuova anteprima amministrativa prima del download.");
+        reset.validaTokenPreview(previewToken);
+        StreamingResponseBody body = output -> reset.backupTo(previewToken, output);
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType("application/zip"))
-            .contentLength(zip.length)
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                 .filename("vecto-backup-documenti.zip", StandardCharsets.UTF_8).build().toString())
             .header(HttpHeaders.CACHE_CONTROL, "private, no-store, max-age=0")
-            .header("X-Vecto-Backup-SHA256", reset.hashBackup(zip))
-            .header("X-Vecto-Backup-Complete", Boolean.toString(reset.backupCompleto(zip)))
+            .header("X-Vecto-Backup-Complete", "streaming-manifest-v2")
+            .header("X-Vecto-Backup-Manifest", "manifest.json")
             .header("X-Content-Type-Options", "nosniff")
-            .body(new ByteArrayResource(zip));
+            .body(body);
     }
 
     @PostMapping("/esegui")
     public Map<String, Object> esegui(@RequestBody Map<String, String> request) {
         return reset.esegui(request == null ? null : request.get("conferma"),
             request == null ? null : request.get("previewToken"),
-            request == null ? null : request.get("backupSha256"));
+            request == null ? null : request.get("backupProof"));
     }
 
     @PostMapping("/retry-storage")

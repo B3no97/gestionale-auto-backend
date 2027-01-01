@@ -52,7 +52,7 @@ public class CorsConfig {
         // ✅ AGGIUNTO: Esponi gli header della risposta
         config.setExposedHeaders(Arrays.asList(
             "Content-Disposition", "Content-Length", "Content-Type",
-            "X-Vecto-Backup-SHA256", "X-Vecto-Backup-Complete"
+            "X-Vecto-Backup-Complete", "X-Vecto-Backup-Manifest"
         ));
         
         // ✅ AGGIUNTO: Cache della preflight request (1 ora)

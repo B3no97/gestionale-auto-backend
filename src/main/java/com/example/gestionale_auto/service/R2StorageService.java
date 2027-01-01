@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -78,6 +79,10 @@ public class R2StorageService {
         requirePrefix(key, PRIVATE_PREFIX);
         client.putObject(PutObjectRequest.builder().bucket(properties.getDocumentsBucket()).key(key)
             .contentType(contentType).build(), RequestBody.fromFile(file));
+    }
+    public ResponseInputStream<GetObjectResponse> openPrivateDocument(String key) {
+        requirePrefix(key, PRIVATE_PREFIX);
+        return client.getObject(GetObjectRequest.builder().bucket(properties.getDocumentsBucket()).key(key).build());
     }
     public byte[] readPrivateDocument(String key) {
         requirePrefix(key, PRIVATE_PREFIX);
