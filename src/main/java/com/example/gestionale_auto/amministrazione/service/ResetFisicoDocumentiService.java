@@ -621,8 +621,12 @@ public class ResetFisicoDocumentiService {
     private boolean contenutoDbEquivalente(String table, Map<String,Object> row,
             Map<String,List<Map<String,Object>>> righeTabelle) {
         if (!"importazioni_documentali".equals(table) && !"admin_documenti_allegati".equals(table)) return false;
-        Object documentoId = "importazioni_documentali".equals(table) ? row.get("documento_id") : row.get("documento_id");
+        Object documentoId = row.get("documento_id");
         if (documentoId == null) return false;
+        // Lo snapshot XML può sostituire solo un originale XML; non è equivalente
+        // a PDF, P7M o altri allegati binari associati allo stesso documento.
+        String nomeOriginale = Objects.toString(row.get("nome_originale"), "").toLowerCase(Locale.ROOT);
+        if (!nomeOriginale.endsWith(".xml")) return false;
         if ("importazioni_documentali".equals(table)
                 && !"REGISTRATA".equals(Objects.toString(row.get("stato"), ""))) return false;
         for (Map<String,Object> documento : righeTabelle.getOrDefault("admin_documenti", List.of())) {
