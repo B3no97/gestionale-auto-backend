@@ -86,6 +86,13 @@ public class CodaImportazioniService {
         return risultati;
     }
 
+    /** Persiste una singola entry ZIP: usato dal coordinatore riprendibile con checkpoint per percorso. */
+    public ImportazioneCodaView acquisisciZipEntry(ImportazioneZipService.VoceZip voce, String batchId) {
+        if (voce.preview() == null || voce.file() == null)
+            return salvaErrore(voce.nomeFile(), voce.errore(), batchId, voce.percorsoEntry());
+        return salva(voce.file(), voce.preview(), null, true, true, batchId, voce.percorsoEntry());
+    }
+
     @Transactional(readOnly = true)
     public ImportazioneZipAnteprimaResponse anteprimaZip(MultipartFile archivio) throws IOException {
         List<ImportazioneZipElemento> elementi = new java.util.ArrayList<>();
