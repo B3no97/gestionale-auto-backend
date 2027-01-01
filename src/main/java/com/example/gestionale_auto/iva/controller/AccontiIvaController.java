@@ -7,6 +7,8 @@ public class AccontiIvaController {
  public RiconciliazioneAccontoIvaResponse riconcilia(@Valid @RequestBody RiconciliazioneAccontoIvaRequest request,@RequestHeader("Idempotency-Key") String key){return riconciliazioni.crea(request,key);}
  @PostMapping(value="/documenti/{documentoId}/prove-pagamento",consumes=MediaType.MULTIPART_FORM_DATA_VALUE) @ResponseStatus(HttpStatus.CREATED)
  public ProvaPagamentoDocumentoResponse registraProva(@PathVariable Long documentoId,@RequestPart("dataPagamento") LocalDate dataPagamento,@RequestPart("riferimentoTransazione") String riferimento,@RequestPart("file") MultipartFile file,@RequestHeader("Idempotency-Key") String key)throws IOException{
+  if(file==null||file.isEmpty())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"File prova pagamento mancante.");
+  if(file.getSize()>15L*1024*1024)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.PAYLOAD_TOO_LARGE,"Prova pagamento oltre il limite di 15 MB.");
   String fileHash;
   try{fileHash=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(file.getBytes()));}
   catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
