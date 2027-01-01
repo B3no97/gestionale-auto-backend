@@ -4,6 +4,9 @@ import com.example.gestionale_auto.iva.dto.CreaMovimentoF24Request;
 import com.example.gestionale_auto.iva.model.*;
 import com.example.gestionale_auto.iva.repository.LiquidazionePeriodicaIvaRepository;
 import com.example.gestionale_auto.iva.repository.MovimentoF24Repository;
+import com.example.gestionale_auto.iva.repository.PropostaF24IvaRepository;
+import com.example.gestionale_auto.iva.repository.ConfigurazioneIvaRepository;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -92,4 +95,225 @@ class MovimentoF24ServiceTest {
         assertEquals(StatoMovimentoF24.VALIDATO, response.stato());
         assertNotNull(response.validatoIl());
     }
+    @Test
+    void bloccaPropostaSeConfigurazioneTrimestraleManca() {
+        PropostaF24IvaRepository proposte = mock(PropostaF24IvaRepository.class);
+        ReflectionTestUtils.setField(service, "proposte", proposte);
+        LiquidazionePeriodicaIva q1 = liquidazioneTrimestrale(10L, LocalDate.of(2026, 1, 1),
+            LocalDate.of(2026, 3, 31), new BigDecimal("150.00"));
+        when(liquidazioni.findById(10L)).thenReturn(Optional.of(q1));
+
+        assertThrows(ResponseStatusException.class, () -> service.generaPropostaDaLiquidazione(10L));
+        verify(proposte, never()).save(any());
+    }
+
+    @Test
+    void generaPropostaF24Q1ConCodice6031InteressiSeparatiEIdempotenza() throws Exception {
+        LiquidazionePeriodicaIva liquidazione = new LiquidazionePeriodicaIva();
+        liquidazione.setId(7L);
+        liquidazione.setDal(LocalDate.of(2026, 1, 1));
+        liquidazione.setAl(LocalDate.of(2026, 3, 31));
+        liquidazione.setPeriodicita(PeriodicitaIva.TRIMESTRALE);
+        liquidazione.setStato(StatoLiquidazionePeriodicaIva.CONFERMATA);
+        liquidazione.setImportoDaVersare(new BigDecimal("150.00"));
+        liquidazione.setDatiSnapshot("{\"saldo\":150}");
+        ConfigurazioneIvaRepository configurazioni = mock(ConfigurazioneIvaRepository.class);
+        ConfigurazioneIva config = new ConfigurazioneIva();
+        config.setStato(StatoConfigurazioneIva.CONFERMATA);
+        config.setPeriodicita(PeriodicitaIva.TRIMESTRALE);
+        config.setRegimeVersamentoTrimestrale(RegimeVersamentoTrimestrale.OPZIONE_ART7_DPR542);
+        when(configurazioni.findById(1L)).thenReturn(Optional.of(config));
+        ReflectionTestUtils.setField(service, "configurazioni", configurazioni);
+        when(liquidazioni.findById(7L)).thenReturn(Optional.of(liquidazione));
+        PropostaF24IvaRepository proposte = mock(PropostaF24IvaRepository.class);
+        String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+            .digest("{\"saldo\":150}".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        String key = "IVA-LIQ-7-" + hash;
+        when(proposte.findByChiaveIdempotenza(key)).thenReturn(Optional.empty(), Optional.of(proposta(7L, liquidazione, key)));
+        when(proposte.save(any(PropostaF24Iva.class))).thenAnswer(invocation -> {
+            PropostaF24Iva saved = invocation.getArgument(0);
+            saved.setId(77L);
+            return saved;
+        });
+        ReflectionTestUtils.setField(service, "proposte", proposte);
+
+        var first = service.generaPropostaDaLiquidazione(7L);
+        var retry = service.generaPropostaDaLiquidazione(7L);
+
+        assertEquals("6031", first.codiceTributo());
+        assertEquals(new BigDecimal("150.00"), first.impostaBase());
+        assertEquals(new BigDecimal("1.50"), first.interessi());
+        assertEquals(new BigDecimal("151.50"), first.importoTotale());
+        assertEquals(LocalDate.of(2026, 5, 18), first.scadenza());
+        assertEquals(first.id(), retry.id());
+        verify(proposte, times(1)).save(any(PropostaF24Iva.class));
+    }
+
+    @Test
+    void nonApplicaInteresseUnoPercentoAlRegimeSpecialeArt74() {
+        PropostaF24IvaRepository proposte = mock(PropostaF24IvaRepository.class);
+        ConfigurazioneIvaRepository configurazioni = mock(ConfigurazioneIvaRepository.class);
+        ReflectionTestUtils.setField(service, "proposte", proposte);
+        ReflectionTestUtils.setField(service, "configurazioni", configurazioni);
+        ConfigurazioneIva configurazione = new ConfigurazioneIva();
+        configurazione.setStato(StatoConfigurazioneIva.CONFERMATA);
+        configurazione.setPeriodicita(PeriodicitaIva.TRIMESTRALE);
+        configurazione.setRegimeVersamentoTrimestrale(RegimeVersamentoTrimestrale.SPECIALE_ART74_COMMA4);
+        when(configurazioni.findById(1L)).thenReturn(Optional.of(configurazione));
+        LiquidazionePeriodicaIva q1 = liquidazioneTrimestrale(11L, LocalDate.of(2026, 1, 1),
+            LocalDate.of(2026, 3, 31), new BigDecimal("150.00"));
+        when(liquidazioni.findById(11L)).thenReturn(Optional.of(q1));
+        when(proposte.findByChiaveIdempotenza(anyString())).thenReturn(Optional.empty());
+        when(proposte.save(any(PropostaF24Iva.class))).thenAnswer(invocation -> {
+            PropostaF24Iva value = invocation.getArgument(0);
+            value.setId(88L);
+            return value;
+        });
+
+        var result = service.generaPropostaDaLiquidazione(11L);
+
+        assertEquals(0, result.interessi().compareTo(BigDecimal.ZERO));
+        assertEquals(new BigDecimal("150.00"), result.importoTotale());
+        verify(proposte).save(any(PropostaF24Iva.class));
+    }
+
+    @Test
+    void bloccaQ4EImportiSottoSogliaPerNonInventareSaldoAnnualeODifferimento() {
+        PropostaF24IvaRepository proposte = mock(PropostaF24IvaRepository.class);
+        ReflectionTestUtils.setField(service, "proposte", proposte);
+        ConfigurazioneIvaRepository configurazioni = mock(ConfigurazioneIvaRepository.class);
+        ConfigurazioneIva config = new ConfigurazioneIva();
+        config.setStato(StatoConfigurazioneIva.CONFERMATA);
+        config.setPeriodicita(PeriodicitaIva.TRIMESTRALE);
+        config.setRegimeVersamentoTrimestrale(RegimeVersamentoTrimestrale.OPZIONE_ART7_DPR542);
+        when(configurazioni.findById(1L)).thenReturn(Optional.of(config));
+        ReflectionTestUtils.setField(service, "configurazioni", configurazioni);
+        GestioneF24AnnualeService gestione = mock(GestioneF24AnnualeService.class);
+        ReflectionTestUtils.setField(service, "gestioneF24AnnualeService", gestione);
+        LiquidazionePeriodicaIva q4 = liquidazioneTrimestrale(8L, LocalDate.of(2026, 10, 1),
+            LocalDate.of(2026, 12, 31), new BigDecimal("200.00"));
+        when(liquidazioni.findById(8L)).thenReturn(Optional.of(q4));
+        assertThrows(ResponseStatusException.class, () -> service.generaPropostaDaLiquidazione(8L));
+        LiquidazionePeriodicaIva q1 = liquidazioneTrimestrale(9L, LocalDate.of(2026, 1, 1),
+            LocalDate.of(2026, 3, 31), new BigDecimal("100.00"));
+        when(liquidazioni.findById(9L)).thenReturn(Optional.of(q1));
+        assertThrows(ResponseStatusException.class, () -> service.generaPropostaDaLiquidazione(9L));
+        verify(proposte, never()).save(any());
+    }
+
+    @Test
+    void generaQ4ConCodice6034SoloPerTrimestraleSpecialeArt74() {
+        PropostaF24IvaRepository proposte = mock(PropostaF24IvaRepository.class);
+        ConfigurazioneIvaRepository configurazioni = mock(ConfigurazioneIvaRepository.class);
+        ReflectionTestUtils.setField(service, "proposte", proposte);
+        ReflectionTestUtils.setField(service, "configurazioni", configurazioni);
+        ConfigurazioneIva configurazione = new ConfigurazioneIva();
+        configurazione.setStato(StatoConfigurazioneIva.CONFERMATA);
+        configurazione.setPeriodicita(PeriodicitaIva.TRIMESTRALE);
+        configurazione.setRegimeVersamentoTrimestrale(RegimeVersamentoTrimestrale.SPECIALE_ART74_COMMA4);
+        when(configurazioni.findById(1L)).thenReturn(Optional.of(configurazione));
+        GestioneF24AnnualeService gestione = mock(GestioneF24AnnualeService.class);
+        when(gestione.verificaAcconto6035Completo(2026)).thenReturn(BigDecimal.ZERO);
+        ReflectionTestUtils.setField(service, "gestioneF24AnnualeService", gestione);
+        LiquidazionePeriodicaIva q4 = liquidazioneTrimestrale(12L, LocalDate.of(2026, 10, 1),
+            LocalDate.of(2026, 12, 31), new BigDecimal("200.00"));
+        when(liquidazioni.findById(12L)).thenReturn(Optional.of(q4));
+        when(proposte.findByChiaveIdempotenza(anyString())).thenReturn(Optional.empty());
+        when(proposte.save(any(PropostaF24Iva.class))).thenAnswer(invocation -> {
+            PropostaF24Iva value = invocation.getArgument(0);
+            value.setId(99L);
+            return value;
+        });
+
+        var result = service.generaPropostaDaLiquidazione(12L);
+
+        assertEquals("6034", result.codiceTributo());
+        assertEquals(new BigDecimal("0.00"), result.interessi());
+        assertEquals(new BigDecimal("200.00"), result.importoTotale());
+        assertEquals(BigDecimal.ZERO.setScale(2), result.acconto6035Applicato());
+        assertEquals(LocalDate.of(2027, 2, 16), result.scadenza());
+    }
+
+    @Test
+    void sottraeSolo6035ValidatoDalQ4SpecialePrimaDiProporre6034() {
+        PropostaF24IvaRepository proposte = mock(PropostaF24IvaRepository.class);
+        ConfigurazioneIvaRepository configurazioni = mock(ConfigurazioneIvaRepository.class);
+        ReflectionTestUtils.setField(service, "proposte", proposte);
+        ReflectionTestUtils.setField(service, "configurazioni", configurazioni);
+        ConfigurazioneIva config = new ConfigurazioneIva();
+        config.setStato(StatoConfigurazioneIva.CONFERMATA);
+        config.setPeriodicita(PeriodicitaIva.TRIMESTRALE);
+        config.setRegimeVersamentoTrimestrale(RegimeVersamentoTrimestrale.SPECIALE_ART74_COMMA4);
+        when(configurazioni.findById(1L)).thenReturn(Optional.of(config));
+        LiquidazionePeriodicaIva q4 = liquidazioneTrimestrale(13L, LocalDate.of(2026, 10, 1),
+            LocalDate.of(2026, 12, 31), new BigDecimal("200.00"));
+        when(liquidazioni.findById(13L)).thenReturn(Optional.of(q4));
+        GestioneF24AnnualeService gestione = mock(GestioneF24AnnualeService.class);
+        when(gestione.verificaAcconto6035Completo(2026)).thenReturn(new BigDecimal("100.00"));
+        ReflectionTestUtils.setField(service, "gestioneF24AnnualeService", gestione);
+        when(proposte.findByChiaveIdempotenza(anyString())).thenReturn(Optional.empty());
+        when(proposte.save(any(PropostaF24Iva.class))).thenAnswer(invocation -> {
+            PropostaF24Iva value = invocation.getArgument(0);
+            value.setId(101L);
+            return value;
+        });
+
+        var result = service.generaPropostaDaLiquidazione(13L);
+
+        assertEquals("6034", result.codiceTributo());
+        assertEquals(new BigDecimal("100.00"), result.impostaBase());
+        assertEquals(new BigDecimal("100.00"), result.importoTotale());
+        assertEquals(new BigDecimal("0.00"), result.interessi());
+        assertEquals(new BigDecimal("100.00"), result.acconto6035Applicato());
+        verify(gestione).verificaAcconto6035Completo(2026);
+    }
+
+    @Test
+    void blocca6034SeAcconto6035SuperaIlDebitoQ4() {
+        PropostaF24IvaRepository proposte = mock(PropostaF24IvaRepository.class);
+        ConfigurazioneIvaRepository configurazioni = mock(ConfigurazioneIvaRepository.class);
+        ReflectionTestUtils.setField(service, "proposte", proposte);
+        ReflectionTestUtils.setField(service, "configurazioni", configurazioni);
+        ConfigurazioneIva config = new ConfigurazioneIva();
+        config.setStato(StatoConfigurazioneIva.CONFERMATA);
+        config.setPeriodicita(PeriodicitaIva.TRIMESTRALE);
+        config.setRegimeVersamentoTrimestrale(RegimeVersamentoTrimestrale.SPECIALE_ART74_COMMA4);
+        when(configurazioni.findById(1L)).thenReturn(Optional.of(config));
+        LiquidazionePeriodicaIva q4 = liquidazioneTrimestrale(14L, LocalDate.of(2026, 10, 1),
+            LocalDate.of(2026, 12, 31), new BigDecimal("200.00"));
+        when(liquidazioni.findById(14L)).thenReturn(Optional.of(q4));
+        GestioneF24AnnualeService gestione = mock(GestioneF24AnnualeService.class);
+        when(gestione.verificaAcconto6035Completo(2026)).thenReturn(new BigDecimal("250.00"));
+        ReflectionTestUtils.setField(service, "gestioneF24AnnualeService", gestione);
+
+        assertThrows(ResponseStatusException.class, () -> service.generaPropostaDaLiquidazione(14L));
+        verify(proposte, never()).save(any());
+    }
+
+    private LiquidazionePeriodicaIva liquidazioneTrimestrale(Long id, LocalDate dal, LocalDate al, BigDecimal amount) {
+        LiquidazionePeriodicaIva value = new LiquidazionePeriodicaIva();
+        value.setId(id);
+        value.setDal(dal);
+        value.setAl(al);
+        value.setPeriodicita(PeriodicitaIva.TRIMESTRALE);
+        value.setStato(StatoLiquidazionePeriodicaIva.CONFERMATA);
+        value.setImportoDaVersare(amount);
+        value.setDatiSnapshot("{}");
+        return value;
+    }
+
+    private PropostaF24Iva proposta(Long id, LiquidazionePeriodicaIva liquidazione, String key) {
+        PropostaF24Iva value = new PropostaF24Iva();
+        value.setId(77L);
+        value.setLiquidazione(liquidazione);
+        value.setChiaveIdempotenza(key);
+        value.setCodiceTributo("6031");
+        value.setAnnoRiferimento(2026);
+        value.setImpostaBase(new BigDecimal("150.00"));
+        value.setInteressi(new BigDecimal("1.50"));
+        value.setImportoTotale(new BigDecimal("151.50"));
+        value.setHashLiquidazione(key.substring(key.lastIndexOf('-') + 1));
+        return value;
+    }
+
 }
