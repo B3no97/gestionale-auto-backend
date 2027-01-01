@@ -578,6 +578,7 @@ class ImportazionePipelineH2IntegrationTest {
                 new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER"))));
         try {
             Long importazioneId = creaImportazioneHttp("http-classificazione-mancante.xml");
+            MockMvc http = mockMvcImportazioni();
             String payloadUi = """
                 {
                   "versioneAttesa": 1,
