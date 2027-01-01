@@ -629,6 +629,13 @@ class ResetFisicoDocumentiServiceTest {
         assertEquals(100, proofs.size());
     }
 
+    @Test
+    void preservedTablesFingerprintIsStableWithResultSetStreaming() throws Exception {
+        java.lang.reflect.Method fingerprint = ResetFisicoDocumentiService.class.getDeclaredMethod("hashPreservati");
+        fingerprint.setAccessible(true);
+        assertEquals(fingerprint.invoke(service), fingerprint.invoke(service));
+    }
+
     private String unzip(byte[] bytes) throws Exception {
         StringBuilder all = new StringBuilder();
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8)) {
