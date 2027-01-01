@@ -171,6 +171,7 @@ public class ResetFisicoDocumentiService {
                     mapper.writeValue(tableOut, rows);
                     tableOut.flush();
                     zip.closeEntry();
+                    zip.flush(); // Emissione progressiva: evita lunghi periodi senza byte sul socket Render.
                     String tableHash = HexFormat.of().formatHex(tableDigest.digest());
                     ((Map<String, Object>) manifest.get("tabelle")).put(table,
                         Map.of("file", tableFile, "righe", rows.size(), "sha256", tableHash));
@@ -208,6 +209,7 @@ public class ResetFisicoDocumentiService {
                             zip.putNextEntry(new ZipEntry(fileEntry));
                             StreamCopy copied = copiaEHash(input, zip);
                             zip.closeEntry();
+                            zip.flush();
                             boolean reliable = expected.matches("(?i)[0-9a-f]{64}");
                             boolean matches = reliable && expected.equalsIgnoreCase(copied.sha256());
                             if (matches) verifiedStorageHashes.add(copied.sha256().toLowerCase(Locale.ROOT));
@@ -275,6 +277,7 @@ public class ResetFisicoDocumentiService {
                 zip.putNextEntry(new ZipEntry("backup.json"));
                 mapper.writerWithDefaultPrettyPrinter().writeValue(new NonClosingOutputStream(zip), manifest);
                 zip.closeEntry();
+                zip.flush();
                 Map<String, Object> sums = new LinkedHashMap<>();
                 sums.put("versioneFormato", 2);
                 sums.put("fingerprintDati", fingerprintPrima);
@@ -289,6 +292,7 @@ public class ResetFisicoDocumentiService {
                 zip.putNextEntry(new ZipEntry("manifest.json"));
                 mapper.writerWithDefaultPrettyPrinter().writeValue(new NonClosingOutputStream(zip), sums);
                 zip.closeEntry();
+                zip.flush();
                 String fingerprintDopo = sha256(conteggi().toString() + "|" + hashDati());
                 if (!fingerprintPrima.equals(fingerprintDopo))
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "BACKUP_DATI_VARIATI: i dati sono cambiati durante la generazione; ripetere anteprima e download.");
