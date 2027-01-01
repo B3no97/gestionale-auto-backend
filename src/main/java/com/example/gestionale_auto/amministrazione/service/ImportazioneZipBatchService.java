@@ -3,7 +3,6 @@ package com.example.gestionale_auto.amministrazione.service;
 import com.example.gestionale_auto.amministrazione.model.*;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneCodaView;
 import com.example.gestionale_auto.amministrazione.repository.*;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -32,8 +31,10 @@ public class ImportazioneZipBatchService {
  public ImportazioneZipBatchService(ImportazioneZipBatchRepository batches,ImportazioneZipBatchVoceRepository voci,ImportazioneZipService zip,CodaImportazioniService coda,org.springframework.transaction.PlatformTransactionManager manager){this.batches=batches;this.voci=voci;this.zip=zip;this.coda=coda;this.tx=new TransactionTemplate(manager);}
 
  public Risultato processa(MultipartFile archivio) throws IOException {
-  if(archivio==null||archivio.isEmpty()||archivio.getSize()>20L*1024*1024)
-   throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Archivio ZIP assente o oltre 20 MB.");
+  if(archivio==null||archivio.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Archivio ZIP assente.");
+  if(archivio.getSize()>20L*1024*1024) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Archivio ZIP oltre 20 MB.");
+  String filename=archivio.getOriginalFilename()==null?"archivio.zip":archivio.getOriginalFilename();
+  if(!filename.toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Caricare un archivio ZIP.");
   String hash=sha256(archivio); String token=UUID.randomUUID().toString();
   ImportazioneZipBatch batch;
   try { batch=tx.execute(s->acquisisci(hash,archivio,token)); }
@@ -97,7 +98,7 @@ public class ImportazioneZipBatchService {
  }
  private ImportazioneZipBatch acquisisci(String hash,MultipartFile file,String token){
   ImportazioneZipBatch batch=batches.findByHashArchivio(hash).orElseGet(()->{
-   ImportazioneZipBatch b=new ImportazioneZipBatch();b.setHashArchivio(hash);b.setNomeOriginale(file.getOriginalFilename()==null?"archivio.zip":file.getOriginalFilename());
+   ImportazioneZipBatch b=new ImportazioneZipBatch();b.setHashArchivio(hash);String nome=file.getOriginalFilename()==null?"archivio.zip":file.getOriginalFilename();b.setNomeOriginale(nome.substring(0,Math.min(255,nome.length())));
    b.setDimensioneBytes(file.getSize());b.setPercorsoArchivio("reupload-required:"+hash);b.setStato("IN_ATTESA");
    b.setCreatoDa(utente());return batches.saveAndFlush(b);
   });
@@ -112,7 +113,7 @@ public class ImportazioneZipBatchService {
  }
  private String sha256(MultipartFile file) throws IOException {try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file.getBytes()));}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
  private String sha256Unchecked(MultipartFile file){try{return sha256(file);}catch(IOException e){throw new IllegalStateException("Impossibile calcolare hash entry ZIP",e);}}
- private String utente(){var a=org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();return a==null?"sistema":a.getName().substring(0,Math.min(150,a.getName().length()));}
+ private String utente(){var a=org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();String name=a==null?null:a.getName();return name==null||name.isBlank()?"sistema":name.substring(0,Math.min(150,name.length()));}
  public record Risultato(Long batchId,String hashArchivio,String stato,int vociTotali,int completate,int errori,boolean revisioneManualeRichiesta){}
  public record StatoBatch(Long batchId,String hashArchivio,String stato,int vociTotali,int completate,int errori,int ignorate,Instant leaseScadeIl,String ultimoErrore){}
 }
