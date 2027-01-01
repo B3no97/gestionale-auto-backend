@@ -91,6 +91,34 @@ class ConfermaIvaSingolaServiceTest {
     }
 
     @Test
+    void retryDiRegistrazioneAnnullataRestituisceConflittoSpecificoSenzaModifiche() {
+        DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
+        RegistrazioneIvaRepository repository = mock(RegistrazioneIvaRepository.class);
+        RevisioneIvaService revisione = mock(RevisioneIvaService.class);
+        RegistrazioneIvaService registrazioni = mock(RegistrazioneIvaService.class);
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(44L);
+        when(documenti.findByIdForUpdate(44L)).thenReturn(Optional.of(documento));
+        when(repository.findByDocumentoId(44L)).thenReturn(Optional.of(mock(RegistrazioneIva.class)));
+        RegistrazioneIvaResponse annullata = new RegistrazioneIvaResponse(
+            91L, 44L, "FT-4", LocalDate.of(2026, 12, 4), null, LocalDate.of(2026, 12, 4),
+            null, null, null, null, null, StatoRegistrazioneIva.ANNULLATA,
+            null, List.of(), null, null);
+        when(registrazioni.perDocumento(44L)).thenReturn(annullata);
+
+        ConfermaIvaSingolaService service = new ConfermaIvaSingolaService(
+            documenti, repository, revisione, registrazioni);
+        var error = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> service.conferma(44L, new RevisioneIvaDocumentoRequest("ACQUISTO", "retry", List.of())));
+
+        assertEquals(409, error.getStatusCode().value());
+        assertTrue(error.getReason().contains("non è riprendibile"));
+        verifyNoInteractions(revisione);
+        verify(registrazioni, never()).creaBozzaDaDocumento(anyLong());
+        verify(registrazioni, never()).validaDaConfermaSingola(anyLong(), anyString());
+    }
+
+    @Test
     void retryDiRegistrazioneValidataNonDuplicaLaRegistrazione() {
         DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
         RegistrazioneIvaRepository repository = mock(RegistrazioneIvaRepository.class);
