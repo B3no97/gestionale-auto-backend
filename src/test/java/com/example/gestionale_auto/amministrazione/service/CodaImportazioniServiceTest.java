@@ -249,7 +249,11 @@ class CodaImportazioniServiceTest {
         assertSame(documento, result);
         assertEquals(ImportazioneDocumentale.Stato.REGISTRATA, elemento.getStato());
         assertEquals(41L, elemento.getDocumentoId());
-        verify(parser).conferma(any(MultipartFile.class), any(ImportazioneConfermaRequest.class));
+        ArgumentCaptor<ImportazioneConfermaRequest> richiesta = ArgumentCaptor.forClass(ImportazioneConfermaRequest.class);
+        verify(parser).conferma(any(MultipartFile.class), richiesta.capture());
+        var snapshotConfermato = new ObjectMapper().readTree(richiesta.getValue().datiEstratti());
+        assertEquals(4, snapshotConfermato.path("rianalisiSnapshotVersione").asInt());
+        assertTrue(snapshotConfermato.path("rianalisiSnapshotIl").isTextual());
         verify(automazione, never()).conferma(any(MultipartFile.class), any(ImportazioneConfermaRequest.class));
         verify(storage, never()).elimina("r2:fattura.xml");
     }
