@@ -632,9 +632,21 @@ public class ResetFisicoDocumentiService {
             try {
                 JsonNode root = mapper.readTree(dati.toString());
                 JsonNode xml = root.path("xmlCompleto");
-                if (!xml.isObject() || xml.size() == 0 || contieneBinarioNonArchiviato(xml)) return false;
+                if (!xml.isObject() || xml.size() == 0 || contieneBinarioNonArchiviato(xml) || strutturaTroncata(xml, 0)) return false;
                 return true;
             } catch (Exception ignored) { return false; }
+        }
+        return false;
+    }
+
+    private boolean strutturaTroncata(JsonNode node, int profondita) {
+        if (node == null || node.isMissingNode() || node.isNull()) return false;
+        if (profondita > 12) return true;
+        if (node.isObject()) {
+            var fields = node.fields();
+            while (fields.hasNext()) if (strutturaTroncata(fields.next().getValue(), profondita + 1)) return true;
+        } else if (node.isArray()) {
+            for (JsonNode child : node) if (strutturaTroncata(child, profondita + 1)) return true;
         }
         return false;
     }
