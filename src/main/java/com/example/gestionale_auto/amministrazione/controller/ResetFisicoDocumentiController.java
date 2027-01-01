@@ -7,6 +7,8 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import com.example.gestionale_auto.amministrazione.service.ResetAdminAuthorizationService;
@@ -40,6 +42,9 @@ public class ResetFisicoDocumentiController {
 
     @GetMapping(value = "/backup", produces = "application/zip")
     public ResponseEntity<StreamingResponseBody> backup(@RequestParam(required = false) String previewToken) {
+        if (previewToken == null || previewToken.isBlank())
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
+                "BACKUP_PREVIEW_REQUIRED: eseguire una nuova anteprima amministrativa prima del download.");
         StreamingResponseBody body = output -> reset.backupTo(previewToken, output);
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType("application/zip"))
