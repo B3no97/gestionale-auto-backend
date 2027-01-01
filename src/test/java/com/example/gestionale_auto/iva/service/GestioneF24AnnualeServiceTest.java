@@ -42,9 +42,9 @@ class GestioneF24AnnualeServiceTest {
             any(), any(), eq(StatoMovimentoF24.VALIDATO))).thenReturn(List.of());
         when(differimenti.save(any(IvaDifferimentoTrimestrale.class)))
             .thenAnswer(invocation -> invocation.getArgument(0));
-        when(annuali.save(any(IvaRiconciliazioneAnnuale.class)))
+        when(annuali.saveAndFlush(any(IvaRiconciliazioneAnnuale.class)))
             .thenAnswer(invocation -> invocation.getArgument(0));
-        when(proposte.save(any(PropostaF24AnnualeIva.class)))
+        when(proposte.saveAndFlush(any(PropostaF24AnnualeIva.class)))
             .thenAnswer(invocation -> {
                 PropostaF24AnnualeIva value = invocation.getArgument(0);
                 value.setId(91L);
@@ -236,7 +236,7 @@ class GestioneF24AnnualeServiceTest {
         assertEquals("CONFERMATA", response.stato());
         assertEquals(2026, response.anno());
         assertEquals(BigDecimal.ZERO.setScale(2), response.accontoF24Riconciliato());
-        verify(annuali).save(any(IvaRiconciliazioneAnnuale.class));
+        verify(annuali).saveAndFlush(any(IvaRiconciliazioneAnnuale.class));
     }
 
     @Test
@@ -258,7 +258,7 @@ class GestioneF24AnnualeServiceTest {
         assertEquals("6099", result.codiceTributo());
         assertEquals(new BigDecimal("250.00"), result.importoProposto());
         assertEquals(LocalDate.of(2026, 3, 16), result.scadenza());
-        verify(proposte).save(any(PropostaF24AnnualeIva.class));
+        verify(proposte).saveAndFlush(any(PropostaF24AnnualeIva.class));
     }
 
     @Test
@@ -347,7 +347,7 @@ class GestioneF24AnnualeServiceTest {
         prior.setStato("CONFERMATA");
         when(annuali.findByAnno(2025)).thenReturn(Optional.of(prior));
         when(proposte.findByChiaveIdempotenza(any())).thenReturn(Optional.empty());
-        when(proposte.save(any(PropostaF24AnnualeIva.class))).thenAnswer(invocation -> {
+        when(proposte.saveAndFlush(any(PropostaF24AnnualeIva.class))).thenAnswer(invocation -> {
             PropostaF24AnnualeIva value = invocation.getArgument(0);
             value.setId(100L);
             return value;
