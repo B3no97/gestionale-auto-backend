@@ -105,13 +105,18 @@ public class ResetFisicoDocumentiService {
                                 fileManifest.add(Map.of("table", table, "id", String.valueOf(row.get("id")),
                                     "nomeOriginale", String.valueOf(row.get("nome_originale")),
                                     "stato", "NESSUN_FILE_STORAGE"));
+                            } else if ("admin_documenti_allegati".equals(table)
+                                    || "iva_prove_pagamento_documento".equals(table)) {
+                                fileManifest.add(Map.of("table", table, "id", String.valueOf(row.get("id")),
+                                    "stato", "PERCORSO_STORAGE_MANCANTE"));
                             }
                             continue;
                         }
                         String name = nomeFile(table, row);
                         try {
                             byte[] data = storage.leggi(path);
-                            Object expectedHash = row.get("sha256");
+                            Object expectedHash = row.containsKey("sha256_prova")
+                                ? row.get("sha256_prova") : row.get("sha256");
                             String actualHash = sha256Bytes(data);
                             if (expectedHash != null && !expectedHash.toString().isBlank()
                                     && !expectedHash.toString().equalsIgnoreCase(actualHash)) {
@@ -150,8 +155,7 @@ public class ResetFisicoDocumentiService {
             if (!fingerprintPrima.equals(fingerprintDopo))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "I dati sono cambiati durante la generazione del backup: ripetere anteprima e download.");
             boolean completo = fileManifest.stream().allMatch(x ->
-                "INCLUSO".equals(x.get("stato")) || "NESSUN_FILE_STORAGE".equals(x.get("stato")))
-                && RESET_TABLES.stream().allMatch(this::tabellaEsiste);
+                "INCLUSO".equals(x.get("stato")) || "NESSUN_FILE_STORAGE".equals(x.get("stato")));
             if (completo) {
                 backupProofs.put(chiaveBackup(sha256Bytes(result)),
                     new BackupProof(attore(), fingerprintPrima, Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond()));
@@ -350,10 +354,6 @@ public class ResetFisicoDocumentiService {
 
     private List<String> blocchiContabili() {
         List<String> result = new ArrayList<>();
-        for (String table : BLOCKER_TABLES) {
-            long count = tabellaEsiste(table) ? jdbc.queryForObject("SELECT COUNT(*) FROM " + q(table), Long.class) : 0L;
-            if (count > 0) result.add(table + "=" + count);
-        }
         // Scopre anche FK non previste dal modello applicativo: ogni dipendenza sconosciuta blocca,
         // invece di lasciare che una DELETE fallisca o cancelli dati estranei.
         Set<String> gestite = new HashSet<>(RESET_TABLES);
@@ -600,7 +600,7 @@ public class ResetFisicoDocumentiService {
         Map<String, Object> snapshot = new LinkedHashMap<>();
         LinkedHashSet<String> tables = new LinkedHashSet<>(RESET_TABLES);
         tables.addAll(BLOCKER_TABLES);
-        tables.addAll(List.of("admin_anagrafiche", "iva_regole_classificazione", "iva_configurazioni"));
+        tables.addAll(List.of("admin_anagrafiche", "iva_regole_classificazione", "iva_configurazioni", "auto", "users"));
         for (String table : tables) {
             if (tabellaEsiste(table)) {
                 snapshot.put(table, jdbc.queryForList("SELECT * FROM " + q(table) + " ORDER BY id"));
