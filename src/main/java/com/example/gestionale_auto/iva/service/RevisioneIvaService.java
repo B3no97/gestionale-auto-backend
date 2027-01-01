@@ -1997,8 +1997,8 @@ public class RevisioneIvaService {
         fields.put("versioneHashRiepiloghiIva", 1);
         root.put("rianalisiSnapshotVersione", 4);
         root.put("rianalisiSnapshotIl", Instant.now().toString());
-        ObjectNode audit = root.with("auditRevisioneIva");
-        ArrayNode events = audit.withArray("eventiRiconciliazione");
+        ObjectNode audit = root.with("auditRiconciliazioneLegacy");
+        ArrayNode events = audit.withArray("eventi");
         ObjectNode event = mapper.createObjectNode();
         event.put("tipo", "RICONCILIAZIONE_LEGACY_IDEMPOTENTE");
         event.put("versioneParser", 4);
