@@ -21,4 +21,10 @@ class RegimeIvaVeicoloEvidenceTest {
   e.setTipologiaCedente("FRANCHIGIA UE");e.setRiferimentoProva("ATTO-UE");e.setAttestazione("Attestazione acquisto da privato");
   assertFalse(e.proveMargineCoerenti());
  }
+ @Test void accettaAttestazioneItalianaCoerenteConProvenienzaRegimeMargine(){
+  var e=new RegimeIvaVeicolo();e.setTrattamento(TrattamentoIva.REGIME_MARGINE);e.setProvenienzaAcquisto(ProvenienzaAcquisto.REGIME_MARGINE);
+  e.setIdentitaVeicoloVerificata(true);e.setProvenienzaVerificata(true);e.setMancataDetraibilitaDocumentata(true);
+  e.setTipologiaCedente("RIVENDITORE REGIME MARGINE");e.setRiferimentoProva("ATTO-2");e.setAttestazione("Attestazione acquisto in regime del margine");
+  assertTrue(e.proveMargineCoerenti());
+ }
 }
