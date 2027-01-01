@@ -80,6 +80,11 @@ public class ImportazioneZipBatchService {
   }
  }
 
+ public java.util.List<com.example.gestionale_auto.amministrazione.dto.ImportazioneZipBatchVoceResponse> voci(Long id){
+  if(!batches.existsById(id))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch ZIP non trovato.");
+  return voci.findAllByBatchIdOrderByIdAsc(id).stream().map(v->
+   new com.example.gestionale_auto.amministrazione.dto.ImportazioneZipBatchVoceResponse(v.getId(),v.getPercorsoEntry(),v.getNomeOriginale(),v.getSha256Entry(),v.getStato(),v.getImportazioneId(),v.getErrore(),v.getTentativi(),v.getModificataIl())).toList();
+ }
  public StatoBatch stato(Long id){
   ImportazioneZipBatch b=batches.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch ZIP non trovato."));
   return new StatoBatch(b.getId(),b.getHashArchivio(),b.getStato(),b.getTotaleVoci(),b.getVociCompletate(),b.getVociErrore(),b.getVociIgnorate(),b.getLeaseScadeIl(),b.getUltimoErrore());
