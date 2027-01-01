@@ -116,11 +116,10 @@ public class ApprovedSchemaMigration implements InitializingBean {
     }
 
     private boolean tableExists(Connection connection, String catalog, String table) throws SQLException {
-        DatabaseMetaData metadata = connection.getMetaData();
         if (isH2(connection)) {
-            try (ResultSet rs = metadata.getTables(catalog, connection.getSchema(),
-                    table.toUpperCase(Locale.ROOT), new String[]{"TABLE"})) {
-                return rs.next();
+            try (ResultSet rs = connection.getMetaData().getTables(catalog, connection.getSchema(), null, new String[]{"TABLE"})) {
+                while (rs.next()) if (table.equalsIgnoreCase(rs.getString("TABLE_NAME"))) return true;
+                return false;
             }
         }
         String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?";
@@ -135,20 +134,24 @@ public class ApprovedSchemaMigration implements InitializingBean {
 
     private boolean objectExists(Connection connection, String catalog, String kind, String table, String object)
             throws SQLException {
-        DatabaseMetaData metadata = connection.getMetaData();
         if (isH2(connection)) {
+            DatabaseMetaData metadata = connection.getMetaData();
             String schema = connection.getSchema();
             if ("column".equals(kind)) {
-                try (ResultSet rs = metadata.getColumns(catalog, schema,
-                        table.toUpperCase(Locale.ROOT), object.toUpperCase(Locale.ROOT))) {
-                    return rs.next();
+                try (ResultSet rs = metadata.getColumns(catalog, schema, null, null)) {
+                    while (rs.next()) {
+                        if (table.equalsIgnoreCase(rs.getString("TABLE_NAME"))
+                                && object.equalsIgnoreCase(rs.getString("COLUMN_NAME"))) return true;
+                    }
+                    return false;
                 }
             }
-            try (ResultSet rs = metadata.getIndexInfo(catalog, schema,
-                    table.toUpperCase(Locale.ROOT), false, false)) {
-                while (rs.next()) if (object.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
-                return false;
+            for (String candidate : new String[]{table, table.toUpperCase(Locale.ROOT), table.toLowerCase(Locale.ROOT)}) {
+                try (ResultSet rs = metadata.getIndexInfo(catalog, schema, candidate, false, false)) {
+                    while (rs.next()) if (object.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
+                }
             }
+            return false;
         }
         String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA."
                 + ("column".equals(kind) ? "COLUMNS" : "STATISTICS")
