@@ -69,7 +69,7 @@ class ApprovedSchemaMigrationTest {
             migration.apply(c, "db/migration/h2/V20270101_01__approved_schema_tranche_a.sql", c.getCatalog());
             migration.apply(c, "db/migration/h2/V20270101_01__approved_schema_tranche_a.sql", c.getCatalog());
             assertEquals(1, count(c, "SELECT COUNT(*) FROM `iva_registrazioni`"));
-            assertEquals(11, count(c, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME IN ('IVA_OPERAZIONI_IDEMPOTENTI','IVA_PROVE_PAGAMENTO_DOCUMENTO','IMPORTAZIONI_ZIP_ORPHAN_SCAN','IVA_RICONCILIAZIONI_ACCONTI','IVA_LIQUIDAZIONI_RETTIFICHE','IVA_DIFFERIMENTI_TRIMESTRALI','IVA_RICONCILIAZIONI_ANNUALI','IVA_PROPOSTE_F24','IVA_PROPOSTE_F24_ANNUALI','IMPORTAZIONI_ZIP_BATCH','IMPORTAZIONI_ZIP_BATCH_VOCI')"));
+            assertEquals(11, count(c, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE LOWER(TABLE_NAME) IN ('iva_operazioni_idempotenti','iva_prove_pagamento_documento','importazioni_zip_orphan_scan','iva_riconciliazioni_acconti','iva_liquidazioni_rettifiche','iva_differimenti_trimestrali','iva_riconciliazioni_annuali','iva_proposte_f24','iva_proposte_f24_annuali','importazioni_zip_batch','importazioni_zip_batch_voci')"));
         }
     }
 
@@ -85,7 +85,7 @@ class ApprovedSchemaMigrationTest {
     }
 
     private boolean columnExists(Connection c, String table, String column) throws Exception {
-        try (ResultSet rs = c.getMetaData().getColumns(c.getCatalog(), c.getSchema(), null, null)) {
+        try (ResultSet rs = c.getMetaData().getColumns(null, c.getSchema(), null, null)) {
             while (rs.next()) {
                 if (table.equalsIgnoreCase(rs.getString("TABLE_NAME"))
                         && column.equalsIgnoreCase(rs.getString("COLUMN_NAME"))) return true;
@@ -94,14 +94,14 @@ class ApprovedSchemaMigrationTest {
         }
     }
     private boolean tableExists(Connection c, String table) throws Exception {
-        try (ResultSet rs = c.getMetaData().getTables(c.getCatalog(), c.getSchema(), null, new String[]{"TABLE"})) {
+        try (ResultSet rs = c.getMetaData().getTables(null, c.getSchema(), null, new String[]{"TABLE"})) {
             while (rs.next()) if (table.equalsIgnoreCase(rs.getString("TABLE_NAME"))) return true;
             return false;
         }
     }
     private boolean indexExists(Connection c, String table, String index) throws Exception {
         for (String candidate : new String[]{table, table.toUpperCase(java.util.Locale.ROOT), table.toLowerCase(java.util.Locale.ROOT)}) {
-            try (ResultSet rs = c.getMetaData().getIndexInfo(c.getCatalog(), c.getSchema(), candidate, false, false)) {
+            try (ResultSet rs = c.getMetaData().getIndexInfo(null, c.getSchema(), candidate, false, false)) {
                 while (rs.next()) if (index.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
             }
         }
