@@ -89,6 +89,6 @@ Nessun DDL, nessuna variabile ambiente, nessuna modifica H2/seed/guard/workflow 
 
 - CI #2641 sul commit iniziale `0c48cc16a42c066bd32517f0fd8f91d2242a780d`: success, 468 test.
 - I primi tentativi del porting hanno evidenziato e corretto un errore di escaping nella dichiarazione del repository; un tentativo intermedio di portare il controllo cronologico protocollo ha evidenziato un conflitto con il collaudo E2E e tale controllo è stato rimosso.
-- La suite completa sul nuovo HEAD deve terminare verde prima di considerare conclusa la fase.
+- Sul commit documentale `244b08a391de7caf675a00e2cbfa8bb45315b162`, CI push #2655 e CI pull_request #2656 sono entrambe `success`: 472 test, 0 failure, 0 error, build/package `BUILD SUCCESS`.
 - La propagazione classificazione → registrazione e tutte le funzioni elencate sopra restano dietro schema gate.
 
