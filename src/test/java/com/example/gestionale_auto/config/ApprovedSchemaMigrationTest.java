@@ -17,7 +17,7 @@ class ApprovedSchemaMigrationTest {
     @BeforeEach
     void setUp() throws Exception {
         dataSource = new JdbcDataSource();
-        dataSource.setURL("jdbc:h2:mem:vecto-approved;MODE=MySQL;DB_CLOSE_DELAY=-1");
+        dataSource.setURL("jdbc:h2:mem:vecto-approved-" + java.util.UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
         dataSource.setUser("sa");
         migration = new ApprovedSchemaMigration(dataSource);
         try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
