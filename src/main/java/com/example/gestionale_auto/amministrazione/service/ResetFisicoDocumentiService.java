@@ -157,9 +157,12 @@ public class ResetFisicoDocumentiService {
                             item.put("statoDocumentoCoda", statoRiga); item.put("pathSha256", pathHash);
                             item.put("file", "files/" + name); item.put("sha256", actualHash);
                             item.put("bytes", data.length); item.put("stato", stato);
-                            item.put("categoria", hashCoincidente ? "PRESENTE_VERIFICATO" : "HASH_DISCORDANTE_RECUPERABILE_DA_DB");
+                            item.put("categoria", hashCoincidente ? "PRESENTE_VERIFICATO"
+                                : hashAffidabile ? "HASH_DISCORDANTE_RECUPERABILE_DA_DB"
+                                : "HASH_ATTESO_NON_AFFIDABILE_RECUPERABILE_DA_DB");
                             item.put("motivazione", hashCoincidente ? "Contenuto letto e SHA-256 coincidente."
-                                : "Hash atteso discordante/non affidabile; contenuto equivalente DB completo incluso e hash della tabella verificato.");
+                                : hashAffidabile ? "SHA-256 atteso valido ma discordante; contenuto equivalente DB completo incluso e hash tabella verificato."
+                                : "SHA-256 atteso assente/non valido; non trattato come corruzione, ammesso solo per equivalente DB completo incluso e hash tabella verificato.");
                             if (!hashCoincidente) item.put("sha256Atteso", expected.isBlank() ? "ASSENTE" : expected);
                             fileManifest.add(item);
                         } catch (Exception ex) {
@@ -592,7 +595,8 @@ public class ResetFisicoDocumentiService {
                         item.put("categoria", "PRESENTE_VERIFICATO");
                     } else if (equivalent) {
                         item.put("stato", "ECCEZIONE_HASH_CON_DB_VERIFICATO");
-                        item.put("categoria", "HASH_DISCORDANTE_RECUPERABILE_DA_DB");
+                        item.put("categoria", expected.matches("(?i)[0-9a-f]{64}")
+                            ? "HASH_DISCORDANTE_RECUPERABILE_DA_DB" : "HASH_ATTESO_NON_AFFIDABILE_RECUPERABILE_DA_DB");
                     } else {
                         item.put("stato", expected.matches("(?i)[0-9a-f]{64}")
                             ? "HASH_DISCORDANTE_BLOCCANTE" : "HASH_ATTESO_NON_AFFIDABILE_BLOCCANTE");
@@ -603,7 +607,9 @@ public class ResetFisicoDocumentiService {
                     item.put("sha256Letto", actual);
                     item.put("bytes", data.length);
                     item.put("motivazione", valid ? "Storage leggibile e hash SHA-256 coincidente."
-                        : equivalent ? "Hash non coincidente/non affidabile; snapshot XML equivalente verificato."
+                        : equivalent ? (expected.matches("(?i)[0-9a-f]{64}")
+                            ? "SHA-256 atteso valido ma discordante; snapshot XML equivalente verificato."
+                            : "SHA-256 atteso assente/non valido; snapshot XML equivalente verificato, distinto da corruzione.")
                         : "Hash non verificabile e nessun contenuto equivalente DB completo.");
                 } catch (Exception ex) {
                     item.put("stato", "NON_LEGGIBILE_BLOCCANTE");
