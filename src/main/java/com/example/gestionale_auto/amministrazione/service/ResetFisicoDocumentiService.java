@@ -98,7 +98,7 @@ public class ResetFisicoDocumentiService {
     }
 
     /** Compatibilità per i test e per i vecchi client interni; l'endpoint HTTP usa backupTo. */
-    public byte[] backup(String previewToken) {
+    byte[] backup(String previewToken) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         BackupGeneration generated = generaBackup(previewToken, null, bytes);
         byte[] result = bytes.toByteArray();
@@ -1164,11 +1164,11 @@ public class ResetFisicoDocumentiService {
         } catch (Exception e) { throw new IllegalStateException("Firma preview non disponibile", e); }
     }
 
-    public String hashBackup(byte[] value) {
+    String hashBackup(byte[] value) {
         return sha256Bytes(value);
     }
 
-    public boolean backupCompleto(byte[] value) {
+    boolean backupCompleto(byte[] value) {
         BackupProof proof = backupProofs.get(chiaveBackup(sha256Bytes(value)));
         return proof != null && proof.expiresAt() >= Instant.now().getEpochSecond();
     }
