@@ -110,8 +110,8 @@ public class ResetFisicoDocumentiService {
     /** Token firmato, legato a admin, fingerprint e scadenza; la prova diventa valida solo a stream ZIP concluso. */
     public String preparaBackupProof(String previewToken) {
         Map<String, Long> counts = conteggi();
-        verificaToken(previewToken, counts);
         String fingerprint = sha256(counts.toString() + "|" + hashDati());
+        verificaToken(previewToken, counts, fingerprint);
         long expires = Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond();
         String payload = "v2|" + expires + "|" + attore() + "|" + fingerprint + "|" + UUID.randomUUID();
         String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes(StandardCharsets.UTF_8));
@@ -137,8 +137,8 @@ public class ResetFisicoDocumentiService {
 
     private BackupGeneration generaBackup(String previewToken, String proofToken, OutputStream output) {
         Map<String, Long> counts = conteggi();
-        if (previewToken != null && !previewToken.isBlank()) verificaToken(previewToken, counts);
         String fingerprintPrima = sha256(counts.toString() + "|" + hashDati());
+        if (previewToken != null && !previewToken.isBlank()) verificaToken(previewToken, counts, fingerprintPrima);
         if (proofToken != null) verificaBackupProofToken(proofToken, fingerprintPrima);
         List<Map<String, Object>> fileManifest = new ArrayList<>();
         Set<String> verifiedStorageHashes = new HashSet<>();
@@ -1042,6 +1042,11 @@ public class ResetFisicoDocumentiService {
     }
 
     private void verificaToken(String token, Map<String, Long> counts) {
+        String fingerprint = sha256(counts.toString() + "|" + hashDati());
+        verificaToken(token, counts, fingerprint);
+    }
+
+    private void verificaToken(String token, Map<String, Long> counts, String fingerprint) {
         if (token == null || token.isBlank() || jwtSecret == null || jwtSecret.length() < 32)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Token preview non valido o JWT_SECRET non configurato in modo sicuro.");
         try {
@@ -1052,7 +1057,7 @@ public class ResetFisicoDocumentiService {
             if (fields.length != 3 || Instant.now().getEpochSecond() > expiry
                     || !MessageDigestSupport.equal(parts[1], firma(payload))
                     || !fields[1].equals(attore())
-                    || !fields[2].equals(sha256(counts.toString() + "|" + hashDati())))
+                    || !fields[2].equals(fingerprint))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Token scaduto o conteggi modificati: generare una nuova anteprima.");
         } catch (ResponseStatusException e) { throw e; }
         catch (Exception e) { throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Token preview non valido."); }
