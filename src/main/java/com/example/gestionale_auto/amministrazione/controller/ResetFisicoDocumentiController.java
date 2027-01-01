@@ -45,6 +45,7 @@ public class ResetFisicoDocumentiController {
         if (previewToken == null || previewToken.isBlank())
             throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
                 "BACKUP_PREVIEW_REQUIRED: eseguire una nuova anteprima amministrativa prima del download.");
+        reset.validaTokenPreview(previewToken);
         StreamingResponseBody body = output -> reset.backupTo(previewToken, output);
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType("application/zip"))
