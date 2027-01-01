@@ -77,6 +77,13 @@ public class RegimeIvaVeicolo {
     @Column(name = "modificato_il", nullable = false)
     private Instant modificatoIl;
 
+    public boolean proveMargineComplete() {
+        return identitaVeicoloVerificata && provenienzaVerificata && mancataDetraibilitaDocumentata
+            && tipologiaCedente != null && !tipologiaCedente.isBlank()
+            && riferimentoProva != null && !riferimentoProva.isBlank()
+            && attestazione != null && !attestazione.isBlank();
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();

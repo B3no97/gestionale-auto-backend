@@ -139,13 +139,7 @@ public class GestioneIvaService {
             entity.setDocumentoAcquisto(documento);
         }
 
-        boolean proveMargineComplete = entity.isIdentitaVeicoloVerificata()
-            && entity.isProvenienzaVerificata()
-            && entity.isMancataDetraibilitaDocumentata()
-            && entity.getTipologiaCedente() != null && !entity.getTipologiaCedente().isBlank()
-            && entity.getRiferimentoProva() != null && !entity.getRiferimentoProva().isBlank()
-            && entity.getAttestazione() != null && !entity.getAttestazione().isBlank();
-        if (request.trattamento() == TrattamentoIva.REGIME_MARGINE && !proveMargineComplete) {
+        if (request.trattamento() == TrattamentoIva.REGIME_MARGINE && !entity.proveMargineComplete()) {
             entity.setStatoVerifica(StatoVerificaIva.DA_VERIFICARE);
         }
         entity.setValidatoIl(entity.getStatoVerifica() == StatoVerificaIva.VALIDATO

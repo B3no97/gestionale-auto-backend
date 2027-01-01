@@ -4,6 +4,7 @@ import com.example.gestionale_auto.iva.repository.OperazioneIdempotenteIvaReposi
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.dao.DataIntegrityViolationException;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -31,6 +32,13 @@ class IdempotenzaOperazioneIvaServiceTest {
   when(repository.findByAmbitoAndChiave("F24","key-1")).thenReturn(Optional.of(record));
   var error=assertThrows(ResponseStatusException.class,()->service.esegui("F24","key-1",Map.of("importo",11),Map.class,()->Map.of()));
   assertEquals(409,error.getStatusCode().value()); verify(repository,never()).saveAndFlush(any());
+ }
+ @Test void collisioneConcorrenzialeSullaChiaveRestituisceConflittoControllato() {
+  var repository=mock(OperazioneIdempotenteIvaRepository.class); var service=new IdempotenzaOperazioneIvaService(repository,new ObjectMapper());
+  when(repository.findByAmbitoAndChiave("ACCONTO","same-key")).thenReturn(Optional.empty());
+  when(repository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("duplicate key"));
+  var error=assertThrows(ResponseStatusException.class,()->service.esegui("ACCONTO","same-key",Map.of("riga",1),Map.class,Map::of));
+  assertEquals(409,error.getStatusCode().value());
  }
  private static String sha(ObjectMapper mapper,Object value) {
   try { return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(value))); }
