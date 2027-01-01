@@ -99,7 +99,7 @@ public class RegimeIvaVeicolo {
         };
         boolean attestazioneCoerente = switch (provenienzaAcquisto) {
             case PRIVATO -> prova.contains("PRIVAT");
-            case REGIME_MARGINE -> prova.contains("MARGIN");
+            case REGIME_MARGINE -> prova.contains("MARGIN") || prova.contains("MARGINE");
             case FRANCHIGIA_UE -> prova.contains("FRANCHIG");
             case IVA_NON_DETRATTA -> prova.contains("NON DETRA") || prova.contains("INDETRA");
             case ESENTE_ART_10_27_QUINQUIES -> prova.contains("ESENT") || prova.contains("27 QUINQUIES");
