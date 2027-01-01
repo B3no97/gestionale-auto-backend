@@ -399,7 +399,7 @@ public class ArchiviazioneDocumentiService {
         if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) blocchi.add("Documento già archiviato.");
         if (isTest(documento)) blocchi.add("Documento TEST escluso dalla rimozione batch.");
         if (queue.isEmpty() && files.isEmpty()) {
-            blocchi.add("Origine e allegato non verificabili: per archiviare è necessario conservare almeno un allegato documentale o un collegamento di coda.");
+            blocchi.add("Origine importazione non verificabile: per archiviare è necessario conservare almeno un allegato documentale o un collegamento di coda.");
         } else if (queue.isEmpty()) {
             avvisi.add("Documento senza elemento di coda: archiviazione consentita perché l'allegato originale è conservato; provenienza non verificabile automaticamente.");
         }

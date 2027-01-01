@@ -196,7 +196,7 @@ public class ImportazioneDocumentoService {
             if ("ANOMALIA".equals(direzione)) avvisi.add("Anomalia: la P.IVA/CF di M&C Auto compare sia nel cedente sia nel cessionario. Verificare il documento.");
             if (!namespaceCoerente(root)) {
                 if (root.getNamespaceURI() == null || root.getNamespaceURI().isBlank()) {
-                    avvisi.add("Namespace FatturaPA assente: XML accettato per compatibilità con il tracciato legacy, ma la conformità namespace non è verificabile.");
+                    avvisi.add("namespace FatturaPA assente: XML accettato per compatibilità con il tracciato legacy, ma la conformità namespace non è verificabile.");
                 } else {
                     avvisi.add("Namespace XML misto o non FatturaPA: verificare gli elementi con namespace esterno al tracciato.");
                 }

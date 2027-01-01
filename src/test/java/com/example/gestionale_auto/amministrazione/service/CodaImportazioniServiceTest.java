@@ -244,7 +244,7 @@ class CodaImportazioniServiceTest {
 
         CodaImportazioniService service = new CodaImportazioniService(
             parser, mock(ImportazioneZipService.class), automazione, repository,
-            documenti, storage, new ObjectMapper());
+            documenti, storage, new ObjectMapper().findAndRegisterModules());
 
         DocumentoAmministrativo result = service.confermaBozzaFatturaUnificata(7L, 3L);
 
