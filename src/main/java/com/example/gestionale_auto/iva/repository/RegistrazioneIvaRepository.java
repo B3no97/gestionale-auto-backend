@@ -21,7 +21,7 @@ public interface RegistrazioneIvaRepository extends JpaRepository<RegistrazioneI
     @EntityGraph(attributePaths = {"documento", "righe"})
     Optional<RegistrazioneIva> findByDocumentoId(Long documentoId);
 
-    Optional<RegistrazioneIva> findTopByRegistroProtocolloAndAnnoProtocolloOrderByNumeroProtocolloDesc(
+    Optional<RegistrazioneIva> findTopByRegistroProtocolloAndAnnoProtocolloOrderByDataRegistrazioneDescNumeroProtocolloDesc(\n        String registroProtocollo, Integer annoProtocollo);\n\n    Optional<RegistrazioneIva> findTopByRegistroProtocolloAndAnnoProtocolloOrderByNumeroProtocolloDesc(
         String registroProtocollo, Integer annoProtocollo);
 
     boolean existsByDocumentoIdAndStatoNot(Long documentoId, StatoRegistrazioneIva stato);

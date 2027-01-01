@@ -371,7 +371,23 @@ public class RegistrazioneIvaService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "La registrazione richiede direzione, data e almeno una riga IVA.");
         }
+        boolean notaCredito = isNotaCredito(registrazione.getDocumento(), registrazione.getTipoDocumentoXml());
+        boolean notaDebito = isNotaDebito(registrazione.getDocumento(), registrazione.getTipoDocumentoXml());
+        if (notaCredito && notaDebito) throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Tipologia fiscale ambigua: registrazione non validabile.");
         for (RigaRegistrazioneIva r : registrazione.getRighe()) {
+            if (notaCredito && (r.getImponibile() == null || r.getImposta() == null
+                    || r.getImponibile().signum() > 0 || r.getImposta().signum() > 0))
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Nota credito: imponibile e imposta devono essere negativi in ogni riga.");
+            if (notaDebito && (r.getImponibile() == null || r.getImposta() == null
+                    || r.getImponibile().signum() < 0 || r.getImposta().signum() < 0))
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Nota debito: imponibile e imposta devono essere positivi in ogni riga.");
+            if (!notaCredito && !notaDebito && r.getImponibile() != null && r.getImposta() != null
+                    && (r.getImponibile().signum() < 0 || r.getImposta().signum() < 0))
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Documento ordinario: importi negativi ammessi solo tramite nota credito collegata.");
             if (r.getImponibile() == null || r.getImposta() == null
                     || (r.getAliquotaIva() == null && (r.getNatura() == null || r.getNatura().isBlank()))) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -639,6 +655,10 @@ public class RegistrazioneIvaService {
             snapshot.path("direzioneConfermata").asText(null),
             campiDocumento.path("direzioneSuggerita").asText(null)));
         registrazione.setTipoDocumentoXml(campiDocumento.path("tipoDocumento").asText(null));
+        boolean notaCredito = isNotaCredito(documento, registrazione.getTipoDocumentoXml());
+        boolean notaDebito = isNotaDebito(documento, registrazione.getTipoDocumentoXml());
+        if (notaCredito && notaDebito) throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Tipologia fiscale ambigua: il documento non può essere contemporaneamente nota credito e nota debito.");
         List<String> avvisi = new ArrayList<>();
         if (registrazione.getDirezione() == RegistrazioneIva.Direzione.DA_VERIFICARE) {
             avvisi.add("Direzione contabile non determinata: verificare se acquisto o vendita.");
@@ -655,6 +675,8 @@ public class RegistrazioneIvaService {
             riga.setNatura(text(riepilogo.path("natura")));
             riga.setImponibile(decimal(riepilogo.path("imponibile")));
             riga.setImposta(decimal(riepilogo.path("imposta")));
+            riga.setImponibile(normalizzaSegnoFiscale(riga.getImponibile(), notaCredito, notaDebito));
+            riga.setImposta(normalizzaSegnoFiscale(riga.getImposta(), notaCredito, notaDebito));
             riga.setEsigibilitaIva(text(riepilogo.path("esigibilitaIva")));
             riga.setRiferimentoNormativo(text(riepilogo.path("riferimentoNormativo")));
             riga.setTrattamento(TrattamentoRigaIva.DA_VERIFICARE);
@@ -703,6 +725,23 @@ public class RegistrazioneIvaService {
     private String text(JsonNode value) {
         return value == null || value.isMissingNode() || value.isNull() || value.asText().isBlank()
             ? null : value.asText().trim();
+    }
+
+    private boolean isNotaCredito(DocumentoAmministrativo documento, String tipoXml) {
+        return documento != null && documento.getTipo() == DocumentoAmministrativo.Tipo.NOTA_CREDITO
+            || tipoXml != null && Set.of("TD04", "TD08").contains(tipoXml.trim().toUpperCase(java.util.Locale.ROOT));
+    }
+
+    private boolean isNotaDebito(DocumentoAmministrativo documento, String tipoXml) {
+        return documento != null && documento.getTipo() == DocumentoAmministrativo.Tipo.NOTA_DEBITO
+            || tipoXml != null && Set.of("TD05", "TD09").contains(tipoXml.trim().toUpperCase(java.util.Locale.ROOT));
+    }
+
+    private BigDecimal normalizzaSegnoFiscale(BigDecimal value, boolean notaCredito, boolean notaDebito) {
+        if (value == null) return null;
+        if (notaCredito) return value.abs().negate();
+        if (notaDebito) return value.abs();
+        return value;
     }
 
     private RegistrazioneIvaResponse risposta(RegistrazioneIva e) {
