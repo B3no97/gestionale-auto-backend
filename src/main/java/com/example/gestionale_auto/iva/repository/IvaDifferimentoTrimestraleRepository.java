@@ -10,4 +10,5 @@ public interface IvaDifferimentoTrimestraleRepository extends JpaRepository<IvaD
     Optional<IvaDifferimentoTrimestrale> findTopByAnnoAndTrimestreLessThanAndStatoOrderByTrimestreDesc(
         Integer anno, Integer trimestre, String stato);
     List<IvaDifferimentoTrimestrale> findAllByLiquidazioneRiscossioneIdOrderByTrimestreAscIdAsc(Long liquidazioneId);
+    List<IvaDifferimentoTrimestrale> findAllByOrderByAnnoDescTrimestreDesc();
 }
