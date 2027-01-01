@@ -355,8 +355,13 @@ public class CodaImportazioniService {
     public void ignora(Long id) {
         ImportazioneDocumentale elemento = repository.findByIdForUpdate(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Importazione non trovata"));
+        if (elemento.getStato() == ImportazioneDocumentale.Stato.IGNORATA) {
+            return;
+        }
         if (elemento.getStato() != ImportazioneDocumentale.Stato.DA_REVISIONARE) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "L'importazione non è più in revisione");
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Ignora non applicabile: stato corrente " + elemento.getStato()
+                    + ". Sono ignorabili soltanto le importazioni DA_REVISIONARE.");
         }
         elemento.setStato(ImportazioneDocumentale.Stato.IGNORATA);
         repository.save(elemento);
