@@ -169,7 +169,7 @@ public class ResetFisicoDocumentiService {
                             fileManifest.add(Map.of("table", table, "id", id, "tipo", table,
                                 "statoDocumentoCoda", statoRiga, "pathSha256", pathHash,
                                 "stato", "NON_LEGGIBILE_BLOCCANTE", "categoria", "NON_LEGGIBILE_STORAGE",
-                                "motivazione", "Storage non ha restituito un contenuto leggibile: " + ex.getClass().getSimpleName()));
+                                "motivazione", "Storage non ha restituito un contenuto leggibile: " + dettaglioErroreStorage(ex)));
                         }
                     }
                 }
@@ -614,7 +614,7 @@ public class ResetFisicoDocumentiService {
                 } catch (Exception ex) {
                     item.put("stato", "NON_LEGGIBILE_BLOCCANTE");
                     item.put("categoria", "NON_LEGGIBILE_STORAGE");
-                    item.put("motivazione", "Lettura storage fallita: " + ex.getClass().getSimpleName());
+                    item.put("motivazione", "Lettura storage fallita: " + dettaglioErroreStorage(ex));
                 }
                 items.add(item);
             }
@@ -622,6 +622,12 @@ public class ResetFisicoDocumentiService {
         Map<String,Object> summary = riepilogoDiagnostica(items);
         summary.put("riferimentiAnalizzati", items.size());
         return summary;
+    }
+
+    private String dettaglioErroreStorage(Exception ex) {
+        String message = Objects.toString(ex.getMessage(), "");
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("(?i)HTTP\\s*(\\d{3})").matcher(message);
+        return matcher.find() ? "HTTP_" + matcher.group(1) : ex.getClass().getSimpleName();
     }
 
     private boolean contenutoDbEquivalente(String table, Map<String,Object> row,
