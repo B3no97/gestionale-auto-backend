@@ -50,7 +50,6 @@ public class ResetFisicoDocumentiController {
             .header("X-Vecto-Backup-Proof", proof)
             .header("X-Vecto-Backup-Complete", "streaming-manifest-v2")
             .header("X-Vecto-Backup-Manifest", "manifest.json")
-            .header("X-Vecto-Backup-SHA256", "INTERNAL_FILE_HASHES")
             .header("X-Content-Type-Options", "nosniff")
             .body(body);
     }
