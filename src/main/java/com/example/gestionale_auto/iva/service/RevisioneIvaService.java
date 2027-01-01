@@ -1944,19 +1944,21 @@ public class RevisioneIvaService {
         JsonNode fieldsNode = root.path("campiDocumento");
         if (!(fieldsNode instanceof ObjectNode fields)) return;
 
-        JsonNode beni = fields.path("datiBeniServiziCompleti");
-        JsonNode sourceSummaries = beni.path("DatiRiepilogo");
-        JsonNode sourceLines = beni.path("DettaglioLinee");
+        JsonNode beni = childByLocalName(fields.path("datiBeniServiziCompleti"), "DatiBeniServizi");
+        if (beni.isMissingNode()) beni = fields.path("datiBeniServiziCompleti");
+        JsonNode sourceSummaries = childByLocalName(beni, "DatiRiepilogo");
+        JsonNode sourceLines = childByLocalName(beni, "DettaglioLinee");
         if (sourceSummaries.isMissingNode() || sourceSummaries.isNull()
                 || sourceLines.isMissingNode() || sourceLines.isNull()) {
             JsonNode originalXml = fields.path("xmlCompleto");
-            JsonNode body = originalXml.path("FatturaElettronicaBody");
+            JsonNode body = childByLocalName(originalXml, "FatturaElettronicaBody");
+            if (body.isMissingNode()) body = originalXml;
             if (body.isArray() && body.size() == 1) body = body.get(0);
-            JsonNode services = body.path("DatiBeniServizi");
+            JsonNode services = childByLocalName(body, "DatiBeniServizi");
             if (sourceSummaries.isMissingNode() || sourceSummaries.isNull())
-                sourceSummaries = services.path("DatiRiepilogo");
+                sourceSummaries = childByLocalName(services, "DatiRiepilogo");
             if (sourceLines.isMissingNode() || sourceLines.isNull())
-                sourceLines = services.path("DettaglioLinee");
+                sourceLines = childByLocalName(services, "DettaglioLinee");
         }
         if (sourceSummaries.isMissingNode() || sourceSummaries.isNull()
                 || sourceLines.isMissingNode() || sourceLines.isNull()) return;
@@ -2016,6 +2018,21 @@ public class RevisioneIvaService {
             && fields.path("quadraturaIva").path("coerente").asBoolean(false);
     }
 
+    private JsonNode childByLocalName(JsonNode parent, String localName) {
+        if (parent == null || !parent.isObject()) return mapper.missingNode();
+        JsonNode exact = parent.get(localName);
+        if (exact != null) return exact;
+        Iterator<Map.Entry<String, JsonNode>> fields = parent.fields();
+        while (fields.hasNext()) {
+            Map.Entry<String, JsonNode> entry = fields.next();
+            String key = entry.getKey();
+            int colon = key.lastIndexOf(':');
+            String candidate = colon >= 0 ? key.substring(colon + 1) : key;
+            if (localName.equals(candidate)) return entry.getValue();
+        }
+        return mapper.missingNode();
+    }
+
     private ObjectNode normalizzaRiepilogo(JsonNode source) {
         ObjectNode row = mapper.createObjectNode();
         copiaTesto(source, row, "AliquotaIVA", "aliquotaIva");
@@ -2030,7 +2047,7 @@ public class RevisioneIvaService {
     }
 
     private void copiaTesto(JsonNode source, ObjectNode target, String from, String to) {
-        JsonNode value = source.path(from);
+        JsonNode value = childByLocalName(source, from);
         if (!value.isMissingNode() && !value.isNull()) target.set(to, value.deepCopy());
     }
 
