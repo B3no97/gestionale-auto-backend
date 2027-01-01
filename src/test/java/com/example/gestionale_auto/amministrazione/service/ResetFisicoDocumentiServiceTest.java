@@ -553,6 +553,10 @@ class ResetFisicoDocumentiServiceTest {
         jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (30,10,'IGNORATA','ignored.xml',NULL,?,'{}')", hash);
         when(storage.apriStream(anyString())).thenAnswer(inv -> new ByteArrayInputStream("file-fixture".getBytes(StandardCharsets.UTF_8)));
         Map<String,Object> preview = service.anteprima();
+        @SuppressWarnings("unchecked")
+        Map<String,Object> diagnostic = (Map<String,Object>) preview.get("diagnosticaStorage");
+        assertEquals(1L, diagnostic.get("mancanti"));
+        assertFalse(((java.util.List<?>) diagnostic.get("bloccanti")).isEmpty());
         byte[] backup = service.backup((String) preview.get("token"));
         assertFalse(service.backupCompleto(backup));
         assertTrue(unzip(backup).contains("PERCORSO_ASSENTE_BLOCCANTE"));
