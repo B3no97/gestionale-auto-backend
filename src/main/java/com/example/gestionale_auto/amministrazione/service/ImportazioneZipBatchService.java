@@ -80,6 +80,10 @@ public class ImportazioneZipBatchService {
   }
  }
 
+ public StatoBatch stato(Long id){
+  ImportazioneZipBatch b=batches.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch ZIP non trovato."));
+  return new StatoBatch(b.getId(),b.getHashArchivio(),b.getStato(),b.getTotaleVoci(),b.getVociCompletate(),b.getVociErrore(),b.getVociIgnorate(),b.getLeaseScadeIl(),b.getUltimoErrore());
+ }
  private ImportazioneZipBatch acquisisci(String hash,MultipartFile file,String token){
   ImportazioneZipBatch batch=batches.findByHashArchivio(hash).orElseGet(()->{
    ImportazioneZipBatch b=new ImportazioneZipBatch();b.setHashArchivio(hash);b.setNomeOriginale(file.getOriginalFilename()==null?"archivio.zip":file.getOriginalFilename());
@@ -99,4 +103,5 @@ public class ImportazioneZipBatchService {
  private String sha256Unchecked(MultipartFile file){try{return sha256(file);}catch(IOException e){throw new IllegalStateException("Impossibile calcolare hash entry ZIP",e);}}
  private String utente(){var a=org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();return a==null?"sistema":a.getName().substring(0,Math.min(150,a.getName().length()));}
  public record Risultato(Long batchId,String hashArchivio,String stato,int vociTotali,int completate,int errori,boolean revisioneManualeRichiesta){}
+ public record StatoBatch(Long batchId,String hashArchivio,String stato,int vociTotali,int completate,int errori,int ignorate,Instant leaseScadeIl,String ultimoErrore){}
 }
