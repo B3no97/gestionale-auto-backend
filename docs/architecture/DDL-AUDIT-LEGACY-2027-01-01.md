@@ -38,6 +38,14 @@ Le colonne seguenti sono i nomi fisici risultanti dalle annotazioni JPA e dalla 
 | `MovimentoF24` | `iva_movimenti_f24` | id, liquidazione_id, data_pagamento, protocollo, codice_tributo, anno_riferimento, importo_debito, importo_credito, stato, note, creato_da, validato_da, validato_il, annullato_da, annullato_il, motivo_annullamento, creato_il | liquidazione_id → iva_liquidazioni_periodiche.id |
 | `RegolaClassificazioneIva` | `iva_regole_classificazione` | id, codice_regola, versione, nome, stato, valida_dal, valida_al, piva_fornitore, direzione, tipo_documento, natura, aliquota, descrizione_contiene, veicolo_id, trattamento, classificazione, percentuale_detraibilita, priorita, approvata_da, approvata_il, creata_da, creata_il, modificata_il, audit_json | veicolo_id è scalare; nessuna FK JPA |
 
+## Evidenza di appartenenza al catalogo corrente
+
+- **21 delle 22 tabelle** della matrice risultano già nel perimetro dell'inventario storico del 26/12/2026, che documenta 28 tabelle base e una vista nel database `gestionale-auto-prod`. Le due entità storiche `RegimeIvaVeicolo` e `RegistrazioneIva` sono già prive di schema esplicito al HEAD di partenza; la tabella `iva_regole_classificazione` sostituisce una di quelle due nella matrice delle 22 annotazioni correnti.
+- **`iva_regole_classificazione`** è elencata come tabella preservata nel documento `docs/reset-fisico-documenti-2026-12-29.md`. Il servizio `ResetFisicoDocumentiService.conteggi()` la interroga tramite `tabellaEsiste()` e `q()`; per MySQL/TiDB queste funzioni usano `Connection.getCatalog()`, non il literal `gestionale_auto`. È quindi evidenza statica aggiuntiva che la tabella è trattata nel catalogo JDBC corrente.
+- Le query native di `TransazionePermutaRepository` operano senza qualificatore e il reset fisico enumera il catalogo corrente. Non sono state introdotte nuove query con database/schema hardcoded.
+
+Queste evidenze sono documentali e statiche. Non sono una nuova lettura live di TiDB: l'ultimo controllo read-only sul catalogo reale non è stato ripetuto in Fase C per rispettare il vincolo di non accesso.
+
 ## Risoluzione catalogo e configurazioni
 
 | Ambiente | Configurazione rilevata | Risoluzione |
