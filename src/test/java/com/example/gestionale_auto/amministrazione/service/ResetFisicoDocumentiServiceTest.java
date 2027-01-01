@@ -455,6 +455,62 @@ class ResetFisicoDocumentiServiceTest {
         assertFalse(diagnostic.toString().contains("amministrazione/"));
     }
 
+    @Test
+    void productionLike577QueueAnd102VerifiedAttachmentsAreCompleteWithExplicitExceptions() throws Exception {
+        String snapshot = "{\"xmlCompleto\":{\"FatturaElettronica\":{\"FatturaElettronicaBody\":{\"DatiGeneraliDocumento\":{\"Numero\":\"TEST-1\"}}}}}";
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (1,NULL,'REGISTRATO',NULL,?)", snapshot);
+
+        when(storage.apriStream(anyString())).thenAnswer(invocation -> {
+            String path = invocation.getArgument(0);
+            if (path.endsWith("ignored-unreadable.xml")) throw new java.io.IOException("HTTP 404");
+            return new ByteArrayInputStream(("synthetic-original:" + path).getBytes(StandardCharsets.UTF_8));
+        });
+
+        for (int id = 1; id <= 102; id++) {
+            String path = "r2:amministrazione/00000000-0000-0000-0000-000000000001/attachment-" + id + ".pdf";
+            String bytes = "synthetic-original:" + path;
+            jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (?,?,?,?,?)",
+                id, 1, "attachment-" + id + ".pdf", path, sha256(bytes));
+        }
+
+        long id = 1;
+        for (int n = 0; n < 101; n++, id++) {
+            jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (?,?,?,?,?,?,?)",
+                id, 1, "ARCHIVIATA", "archived-" + id + ".xml", null, null, "{}");
+        }
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (?,?,?,?,?,?,?)",
+            id++, 1, "DA_REVISIONARE", "review.xml", null, null, "{}");
+        for (int n = 0; n < 424; n++, id++) {
+            jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (?,?,?,?,?,?,?)",
+                id, 1, "ERRORE", "error-" + id + ".xml", null, null, "{}");
+        }
+        String ignoredPath = "r2:amministrazione/00000000-0000-0000-0000-000000000001/ignored-unreadable.xml";
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (?,?,?,?,?,?,?)",
+            id++, 1, "IGNORATA", "ignored.xml", ignoredPath, null, "{}");
+        for (int n = 0; n < 50; n++, id++) {
+            jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (?,?,?,?,?,?,?)",
+                id, 1, "REGISTRATA", "registered-" + id + ".xml", null, null, "{}");
+        }
+        assertEquals(577L, id - 1);
+
+        Map<String,Object> preview = service.anteprima();
+        @SuppressWarnings("unchecked")
+        Map<String,Object> diagnostic = (Map<String,Object>) preview.get("diagnosticaStorage");
+        assertEquals(679L, diagnostic.get("attesi"));
+        assertEquals(102L, diagnostic.get("presentiVerificati"));
+        assertEquals(577L, diagnostic.get("eccezioniEsplicite"));
+        assertEquals(0L, diagnostic.get("mancanti"));
+        assertEquals(0L, diagnostic.get("nonLeggibili"));
+        assertTrue(((java.util.List<?>) diagnostic.get("bloccanti")).isEmpty());
+
+        byte[] backup = service.backup((String) preview.get("token"));
+        assertTrue(service.backupCompleto(backup), unzip(backup));
+        String contents = unzip(backup);
+        assertTrue(contents.contains("\"backupCompleto\": true"), contents);
+        assertTrue(contents.contains("IGNORATA_NON_LEGGIBILE_CON_SNAPSHOT_XML"), contents);
+        assertTrue(contents.contains("ASSENTE_STORICO_CON_EQUIVALENTE_DB"), contents);
+    }
+
     private String unzip(byte[] bytes) throws Exception {
         StringBuilder all = new StringBuilder();
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8)) {
@@ -467,6 +523,11 @@ class ResetFisicoDocumentiServiceTest {
             }
         }
         return all.toString();
+    }
+
+    private String sha256(String value) throws Exception {
+        return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+            .digest(value.getBytes(StandardCharsets.UTF_8)));
     }
 
     private String shaCounts(Map<String, Long> counts) throws Exception {
