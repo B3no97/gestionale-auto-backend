@@ -1909,4 +1909,51 @@ class RevisioneIvaServiceTest {
         assertEquals(1, persisted.path("auditRiconciliazioneLegacy").path("eventi").size());
     }
 
+
+    private String snapshotLegacyUnaRigaOrdinaria() {
+        return """
+            {
+              "campiDocumento": {
+                "versioneParserIva": 2,
+                "importoTotaleDocumento": "122.00",
+                "datiGeneraliCompleti": {"DatiGeneraliDocumento": {}},
+                "datiBeniServiziCompleti": {
+                  "DatiRiepilogo": [
+                    {"AliquotaIVA":"22.00","ImponibileImporto":"100.00","Imposta":"22.00","EsigibilitaIVA":"I"}
+                  ],
+                  "DettaglioLinee": [
+                    {"NumeroLinea":"1","PrezzoTotale":"100.00","AliquotaIVA":"22.00"}
+                  ]
+                }
+              },
+              "riepiloghiIva": [
+                {"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}
+              ]
+            }
+            """;
+    }
+
+    @Test
+    void confermaRevisioneRiconciliaLegacyPrimaDiValidareERegistraUnaSolaRevisione() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotLegacyUnaRigaOrdinaria());
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        periodoAperto(vatPeriods, marginPeriods);
+
+        RevisioneIvaService service = service(documents, vatPeriods, marginPeriods);
+        service.conferma(41L, venditaOrdinaria());
+
+        JsonNode persisted = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals(4, persisted.path("campiDocumento").path("versioneParserIva").asInt());
+        assertEquals("CONFERMATA_STAGING", persisted.path("revisioneIva").path("stato").asText());
+        assertEquals(1, persisted.path("auditRiconciliazioneLegacy").path("eventi").size());
+        assertEquals(1, persisted.path("auditRevisioneIva").size());
+        verify(documents, times(2)).save(d);
+    }
+
+
 }
