@@ -70,6 +70,8 @@ public class AmministrazioneController {
     private final com.example.gestionale_auto.iva.service.RevisioneIvaService revisioneIva;
     private final com.example.gestionale_auto.amministrazione.service.ConfermaMassivaImportazioniService confermaMassiva;
     private final ArchiviazioneDocumentiService archiviazioneDocumenti;
+    private final com.example.gestionale_auto.amministrazione.service.ImportazioneZipBatchService zipBatch;
+    private final com.example.gestionale_auto.amministrazione.service.ImportazioneZipOrphanAuditService orphanAudit;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -248,6 +250,26 @@ public class AmministrazioneController {
     public ResponseEntity<ImportazioneCodaView> acquisisciImportazione(
             @RequestPart("file") MultipartFile file) throws IOException {
         return ResponseEntity.status(201).body(codaImportazioni.acquisisci(file));
+    }
+
+    @PostMapping(value = "/importazioni/zip-batch", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<com.example.gestionale_auto.amministrazione.service.ImportazioneZipBatchService.Risultato> acquisisciZipBatch(
+            @RequestPart("file") MultipartFile archivio) throws IOException {
+        return ResponseEntity.status(202).body(zipBatch.processa(archivio));
+    }
+
+    @PostMapping("/importazioni/zip-orphan-scan")
+    @PreAuthorize("hasRole('USER')")
+    public com.example.gestionale_auto.amministrazione.dto.OrphanScanResponse dryRunOrphanScan(
+            @Valid @RequestBody com.example.gestionale_auto.amministrazione.dto.OrphanScanRequest request) {
+        return orphanAudit.dryRun(request.oggettiStorage());
+    }
+
+    @GetMapping("/importazioni/zip-orphan-scan")
+    @PreAuthorize("hasRole('USER')")
+    public List<com.example.gestionale_auto.amministrazione.dto.OrphanScanResponse> elencoOrphanScan() {
+        return orphanAudit.elenco();
     }
 
     @PostMapping(value = "/importazioni/anteprima-zip-riepilogo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
