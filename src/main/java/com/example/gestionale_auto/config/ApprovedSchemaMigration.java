@@ -117,7 +117,7 @@ public class ApprovedSchemaMigration implements InitializingBean {
 
     private boolean tableExists(Connection connection, String catalog, String table) throws SQLException {
         if (isH2(connection)) {
-            try (ResultSet rs = connection.getMetaData().getTables(catalog, connection.getSchema(), null, new String[]{"TABLE"})) {
+            try (ResultSet rs = connection.getMetaData().getTables(null, connection.getSchema(), null, new String[]{"TABLE"})) {
                 while (rs.next()) if (table.equalsIgnoreCase(rs.getString("TABLE_NAME"))) return true;
                 return false;
             }
@@ -138,7 +138,7 @@ public class ApprovedSchemaMigration implements InitializingBean {
             DatabaseMetaData metadata = connection.getMetaData();
             String schema = connection.getSchema();
             if ("column".equals(kind)) {
-                try (ResultSet rs = metadata.getColumns(catalog, schema, null, null)) {
+                try (ResultSet rs = metadata.getColumns(null, schema, null, null)) {
                     while (rs.next()) {
                         if (table.equalsIgnoreCase(rs.getString("TABLE_NAME"))
                                 && object.equalsIgnoreCase(rs.getString("COLUMN_NAME"))) return true;
@@ -147,7 +147,7 @@ public class ApprovedSchemaMigration implements InitializingBean {
                 }
             }
             for (String candidate : new String[]{table, table.toUpperCase(Locale.ROOT), table.toLowerCase(Locale.ROOT)}) {
-                try (ResultSet rs = metadata.getIndexInfo(catalog, schema, candidate, false, false)) {
+                try (ResultSet rs = metadata.getIndexInfo(null, schema, candidate, false, false)) {
                     while (rs.next()) if (object.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
                 }
             }
