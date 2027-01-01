@@ -60,7 +60,6 @@ class ApprovedSchemaMigrationTest {
             assertTrue(indexExists(c, "iva_operazioni_idempotenti", "idx_iva_idempotenza_creata"));
             assertTrue(indexExists(c, "iva_prove_pagamento_documento", "idx_iva_prova_pagamento_doc"));
             assertFalse(tableExists(c, "gestionale_auto"));
-            assertFalse(tableExists(c, "gestionale_auto"));
         }
     }
 
@@ -81,20 +80,20 @@ class ApprovedSchemaMigrationTest {
             assertNotNull(catalog);
             assertFalse(catalog.isBlank());
             migration.apply(c, "db/migration/h2/V20270101_01__approved_schema_tranche_a.sql", catalog);
-            try (ResultSet rs = c.getMetaData().getColumns(catalog, null, "iva_registrazioni", "data_ricezione")) {
+            try (ResultSet rs = c.getMetaData().getColumns(catalog, c.getSchema(), "IVA_REGISTRAZIONI", "DATA_RICEZIONE")) {
                 assertTrue(rs.next());
             }
         }
     }
 
     private boolean columnExists(Connection c, String table, String column) throws Exception {
-        try (ResultSet rs = c.getMetaData().getColumns(c.getCatalog(), null, table, column)) { return rs.next(); }
+        try (ResultSet rs = c.getMetaData().getColumns(c.getCatalog(), c.getSchema(), table.toUpperCase(java.util.Locale.ROOT), column.toUpperCase(java.util.Locale.ROOT))) { return rs.next(); }
     }
     private boolean tableExists(Connection c, String table) throws Exception {
-        try (ResultSet rs = c.getMetaData().getTables(c.getCatalog(), null, table, new String[]{"TABLE"})) { return rs.next(); }
+        try (ResultSet rs = c.getMetaData().getTables(c.getCatalog(), c.getSchema(), table.toUpperCase(java.util.Locale.ROOT), new String[]{"TABLE"})) { return rs.next(); }
     }
     private boolean indexExists(Connection c, String table, String index) throws Exception {
-        try (ResultSet rs = c.getMetaData().getIndexInfo(c.getCatalog(), null, table, false, false)) {
+        try (ResultSet rs = c.getMetaData().getIndexInfo(c.getCatalog(), c.getSchema(), table.toUpperCase(java.util.Locale.ROOT), false, false)) {
             while (rs.next()) if (index.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
             return false;
         }
