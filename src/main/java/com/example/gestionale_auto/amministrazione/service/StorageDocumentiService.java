@@ -18,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.FilterInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -92,13 +93,14 @@ public class StorageDocumentiService {
         }
     }
 
-    public byte[] leggi(String path) throws IOException {
+    /** Apre lo stream dell'originale senza materializzare l'intero oggetto in heap. Il chiamante deve chiuderlo. */
+    public InputStream apriStream(String path) throws IOException {
         R2StorageService r2 = r2Storage.getIfAvailable();
         if (path != null && path.startsWith("r2:")) {
             if (r2 == null) throw new IOException("R2 non è abilitato per questo allegato");
             String key = r2.privateDocumentKey(path);
             if (key == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Percorso allegato R2 non valido");
-            return r2.readPrivateDocument(key);
+            return r2.openPrivateDocument(key);
         }
         if (path == null || !path.matches("amministrazione/[0-9a-fA-F-]{36}/[A-Za-z0-9._ -]{1,180}")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Percorso allegato non valido");
@@ -114,7 +116,19 @@ public class StorageDocumentiService {
             if (!response.isSuccessful() || response.body() == null) {
                 throw new IOException("Allegato non disponibile (HTTP " + response.code() + ")");
             }
-            return response.body().bytes();
+            InputStream body = response.body().byteStream();
+            return new FilterInputStream(body) {
+                @Override public void close() throws IOException {
+                    try { super.close(); } finally { response.close(); }
+                }
+            };
+        }
+    }
+
+    /** Compatibilità per i flussi applicativi che richiedono ancora byte[]; il backup usa apriStream. */
+    public byte[] leggi(String path) throws IOException {
+        try (InputStream input = apriStream(path)) {
+            return input.readAllBytes();
         }
     }
 
