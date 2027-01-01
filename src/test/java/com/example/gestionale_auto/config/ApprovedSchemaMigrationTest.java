@@ -105,27 +105,25 @@ class ApprovedSchemaMigrationTest {
     }
 
     private boolean columnExists(Connection c, String table, String column) throws Exception {
-        try (ResultSet rs = c.getMetaData().getColumns(null, c.getSchema(), null, null)) {
-            while (rs.next()) {
-                if (table.equalsIgnoreCase(rs.getString("TABLE_NAME"))
-                        && column.equalsIgnoreCase(rs.getString("COLUMN_NAME"))) return true;
-            }
-            return false;
+        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND LOWER(TABLE_NAME) = LOWER(?) AND LOWER(COLUMN_NAME) = LOWER(?)";
+        try (var s = c.prepareStatement(sql)) {
+            s.setString(1, c.getSchema()); s.setString(2, table); s.setString(3, column);
+            try (ResultSet rs = s.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
         }
     }
     private boolean tableExists(Connection c, String table) throws Exception {
-        try (ResultSet rs = c.getMetaData().getTables(null, c.getSchema(), null, new String[]{"TABLE"})) {
-            while (rs.next()) if (table.equalsIgnoreCase(rs.getString("TABLE_NAME"))) return true;
-            return false;
+        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? AND LOWER(TABLE_NAME) = LOWER(?)";
+        try (var s = c.prepareStatement(sql)) {
+            s.setString(1, c.getSchema()); s.setString(2, table);
+            try (ResultSet rs = s.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
         }
     }
     private boolean indexExists(Connection c, String table, String index) throws Exception {
-        for (String candidate : new String[]{table, table.toUpperCase(java.util.Locale.ROOT), table.toLowerCase(java.util.Locale.ROOT)}) {
-            try (ResultSet rs = c.getMetaData().getIndexInfo(null, c.getSchema(), candidate, false, false)) {
-                while (rs.next()) if (index.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
-            }
+        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.INDEXES WHERE TABLE_SCHEMA = ? AND LOWER(TABLE_NAME) = LOWER(?) AND LOWER(INDEX_NAME) = LOWER(?)";
+        try (var s = c.prepareStatement(sql)) {
+            s.setString(1, c.getSchema()); s.setString(2, table); s.setString(3, index);
+            try (ResultSet rs = s.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
         }
-        return false;
     }
     private int count(Connection c, String sql) throws Exception {
         try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery(sql)) { rs.next(); return rs.getInt(1); }
