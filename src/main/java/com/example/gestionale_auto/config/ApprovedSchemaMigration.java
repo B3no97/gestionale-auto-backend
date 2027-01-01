@@ -1,6 +1,7 @@
 package com.example.gestionale_auto.config;
 
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
@@ -21,7 +22,7 @@ import java.util.regex.Pattern;
 
 /** Applies reviewed additive DDL before Hibernate starts. No migration-history table is created. */
 @Component
-public class ApprovedSchemaMigration implements InitializingBean {
+public class ApprovedSchemaMigration implements InitializingBean, HibernatePropertiesCustomizer {
     private static final Pattern DIRECTIVE = Pattern.compile("-- @(column|index) ([a-zA-Z0-9_]+) ([a-zA-Z0-9_]+)");
     private static final Pattern CREATE_TABLE = Pattern.compile("(?is)^CREATE\\s+TABLE\\s+IF\\s+NOT\\s+EXISTS\\s+`?([a-zA-Z0-9_]+)`?.*");
     private static final Map<String, Set<String>> PREREQUISITES = Map.of(
@@ -53,6 +54,16 @@ public class ApprovedSchemaMigration implements InitializingBean {
                     : "db/migration/tidb/V20270101_01__approved_schema_tranche_a.sql";
             apply(connection, resource, catalog);
         }
+    }
+
+    /**
+     * Hibernate discovers this customizer while constructing entityManagerFactory. Because this
+     * bean also implements InitializingBean, the approved DDL is completed before Hibernate
+     * builds its metadata and opens the persistence unit.
+     */
+    @Override
+    public void customize(Map<String, Object> hibernateProperties) {
+        // Ordering hook only; migration settings are intentionally not mutable here.
     }
 
     void apply(Connection connection, String resource, String catalog) throws Exception {
@@ -113,13 +124,18 @@ public class ApprovedSchemaMigration implements InitializingBean {
                 }
             }
         }
+        throw new IllegalStateException(
+                "Schema H2 'gestionale_auto' assente: configurare lo schema di test prima del bootstrap.");
     }
 
     private boolean tableExists(Connection connection, String catalog, String table) throws SQLException {
         if (isH2(connection)) {
-            String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE LOWER(TABLE_NAME) = LOWER(?)";
+            String schema = connection.getSchema();
+            String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES "
+                    + "WHERE LOWER(TABLE_SCHEMA) = LOWER(?) AND LOWER(TABLE_NAME) = LOWER(?)";
             try (var statement = connection.prepareStatement(sql)) {
-                statement.setString(1, table);
+                statement.setString(1, schema);
+                statement.setString(2, table);
                 try (ResultSet rs = statement.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
             }
         }
@@ -137,11 +153,12 @@ public class ApprovedSchemaMigration implements InitializingBean {
         if (isH2(connection)) {
             sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA."
                     + ("column".equals(kind) ? "COLUMNS" : "INDEXES")
-                    + " WHERE LOWER(TABLE_NAME) = LOWER(?) AND LOWER("
+                    + " WHERE LOWER(TABLE_SCHEMA) = LOWER(?) AND LOWER(TABLE_NAME) = LOWER(?) AND LOWER("
                     + ("column".equals(kind) ? "COLUMN_NAME" : "INDEX_NAME") + ") = LOWER(?)";
             try (var statement = connection.prepareStatement(sql)) {
-                statement.setString(1, table);
-                statement.setString(2, object);
+                statement.setString(1, connection.getSchema());
+                statement.setString(2, table);
+                statement.setString(3, object);
                 try (ResultSet rs = statement.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
             }
         }
