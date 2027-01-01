@@ -209,7 +209,11 @@ public class GestioneF24AnnualeService {
         value.setConfermataDa(utenteCorrente());
         value.setConfermataIl(java.time.Instant.now());
         value.setCreataDa(utenteCorrente());
-        return rispostaAnnuale(riconciliazioni.save(value));
+        try {
+            return rispostaAnnuale(riconciliazioni.saveAndFlush(value));
+        } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
+            throw conflict("Concorrenza sulla riconciliazione annuale: esiste già una registrazione per l'anno.");
+        }
     }
 
     @Transactional
@@ -240,7 +244,11 @@ public class GestioneF24AnnualeService {
         value.setHashProva(annual.getHashDichiarazione());
         value.setChiaveIdempotenza(key);
         value.setScadenza(ScadenzeF24.prossimoGiornoLavorativo(LocalDate.of(anno + 1, 3, 16)));
-        return rispostaProposta(proposte.save(value));
+        try {
+            return rispostaProposta(proposte.saveAndFlush(value));
+        } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
+            throw conflict("Concorrenza sulla proposta F24 6099: esiste già una proposta idempotente.");
+        }
     }
 
     @Transactional
