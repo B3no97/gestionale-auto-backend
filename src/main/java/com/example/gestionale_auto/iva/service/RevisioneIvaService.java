@@ -1973,8 +1973,16 @@ public class RevisioneIvaService {
 
         JsonNode current = root.path("riepiloghiIva");
         if (!riepiloghiUguali(current, recovered)) {
+            String currentHash = hashRiepiloghiIva(current);
+            String canonicalHash = hashRiepiloghiIva(recovered);
+            int parserVersion = fields.path("versioneParserIva").asInt(0);
+            int snapshotVersion = root.path("rianalisiSnapshotVersione").asInt(0);
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "ANALISI_IVA_DATI_MODIFICATI: i riepiloghi canonici non corrispondono allo snapshot della revisione. Rianalizzare il documento prima di salvare o confermare.");
+                "ANALISI_IVA_DATI_MODIFICATI: i dati fiscali canonici sono cambiati dopo l'analisi. "
+                    + "riepiloghiIva=" + current.size() + ", riepiloghiCanonici=" + recovered.size()
+                    + ", hashSnapshot=" + currentHash + ", hashCanonico=" + canonicalHash
+                    + ", versioneParser=" + parserVersion + ", versioneSnapshot=" + snapshotVersion
+                    + ". Azione richiesta: rianalizzare il documento; nessun aggiornamento automatico è stato applicato.");
         }
 
         Map<String, Object> quadratura = quadraturaSnapshot(fields, recovered, lines);
