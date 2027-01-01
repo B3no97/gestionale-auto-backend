@@ -624,7 +624,7 @@ public class ResetFisicoDocumentiService {
             try {
                 JsonNode root = mapper.readTree(dati.toString());
                 JsonNode xml = root.path("xmlCompleto");
-                if (!xml.isObject() || xml.isEmpty() || contieneBinarioNonArchiviato(xml)) return false;
+                if (!xml.isObject() || xml.size() == 0 || contieneBinarioNonArchiviato(xml)) return false;
                 return true;
             } catch (Exception ignored) { return false; }
         }
