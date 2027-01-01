@@ -90,6 +90,10 @@ public class MovimentoF24Service {
             case 4 -> "6034";
             default -> throw new IllegalStateException("Codice tributo trimestrale non mappato.");
         };
+        if (!movimenti.findAllByCodiceTributoAndAnnoRiferimentoAndStato(
+                codice, liquidazione.getAl().getYear(), StatoMovimentoF24.DA_VERIFICARE).isEmpty())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Esistono movimenti F24 " + codice + " non validati: proposta bloccata fino alla riconciliazione.");
         if (rettifiche != null) {
             var latest = rettifiche.findTopByLiquidazioneIdOrderByVersioneDesc(liquidazioneId);
             if (latest.isPresent()) {
