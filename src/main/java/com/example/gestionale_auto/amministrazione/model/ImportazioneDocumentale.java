@@ -8,7 +8,7 @@ import lombok.Setter;
 import java.time.Instant;
 
 @Entity
-@Table(name = "importazioni_documentali", schema = "gestionale_auto",
+@Table(name = "importazioni_documentali",
        indexes = {
            @Index(name = "idx_importazione_stato_data", columnList = "stato, creato_il"),
            @Index(name = "idx_importazione_sha256", columnList = "sha256")

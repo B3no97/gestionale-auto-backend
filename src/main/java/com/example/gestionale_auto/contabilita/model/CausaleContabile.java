@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "causali_contabili", schema = "gestionale_auto",
+@Table(name = "causali_contabili",
        uniqueConstraints = @UniqueConstraint(name = "uk_causale_contabile_codice", columnNames = "codice"),
        indexes = @Index(name = "idx_causale_contabile_tipo_attiva", columnList = "tipo_documento, attiva"))
 @Getter

@@ -44,10 +44,11 @@ class ConfermaIvaSingolaServiceTest {
         ConfermaIvaSingolaService service = new ConfermaIvaSingolaService(
             documenti, repository, revisione, registrazioni);
         Map<String, Object> result = service.conferma(42L,
-            new RevisioneIvaDocumentoRequest("ACQUISTO", null, List.of()));
+            new RevisioneIvaDocumentoRequest("ACQUISTO", null, List.of(), LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 4)));
 
         assertSame(validated, result.get("registrazione"));
         assertEquals(false, result.get("idempotente"));
+        verify(registrazioni).applicaDateDaConfermaSingola(89L, LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 4));
         verify(registrazioni).validaDaConfermaSingola(89L, "Conferma IVA singola da revisione fattura");
         verify(registrazioni, never()).valida(anyLong(), anyString());
     }

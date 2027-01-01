@@ -1,0 +1,3 @@
+package com.example.gestionale_auto.iva.dto;
+import jakarta.validation.constraints.DecimalMin; import jakarta.validation.constraints.NotNull; import jakarta.validation.constraints.Positive; import java.math.BigDecimal;
+public record RiconciliazioneAccontoIvaRequest(@NotNull @Positive Long registrazioneAccontoId,@NotNull @Positive Long rigaAccontoId,@NotNull @Positive Long registrazioneFinaleId,@NotNull @Positive Long rigaFinaleId,@NotNull @Positive Long veicoloId,@NotNull @DecimalMin("0.01") BigDecimal imponibile,@NotNull @DecimalMin("0.00") BigDecimal imposta) {}

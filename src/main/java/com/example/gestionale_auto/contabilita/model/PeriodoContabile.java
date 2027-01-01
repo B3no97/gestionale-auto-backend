@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "periodi_contabili", schema = "gestionale_auto",
+@Table(name = "periodi_contabili",
        uniqueConstraints = @UniqueConstraint(name = "uk_periodo_anno", columnNames = "anno"),
        indexes = @Index(name = "idx_periodo_date_stato", columnList = "data_inizio, data_fine, stato"))
 @Getter

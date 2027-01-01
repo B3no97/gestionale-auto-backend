@@ -12,7 +12,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "iva_operazioni_margine", schema = "gestionale_auto",
+@Table(name = "iva_operazioni_margine",
        uniqueConstraints = {
            @UniqueConstraint(name = "uk_iva_margine_doc_auto_tipo",
                columnNames = {"documento_id", "auto_id", "tipo"}),

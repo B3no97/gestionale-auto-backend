@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "iva_liquidazioni_margine_globale", schema = "gestionale_auto",
+@Table(name = "iva_liquidazioni_margine_globale",
     uniqueConstraints = @UniqueConstraint(name = "uk_iva_margine_periodo", columnNames = {"dal", "al"}),
     indexes = @Index(name = "idx_iva_margine_liquidazione_stato", columnList = "stato, al"))
 @Getter

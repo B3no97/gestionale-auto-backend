@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "iva_configurazioni", schema = "gestionale_auto")
+@Table(name = "iva_configurazioni")
 @Getter
 @Setter
 @NoArgsConstructor

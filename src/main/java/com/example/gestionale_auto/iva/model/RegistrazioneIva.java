@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "iva_registrazioni", schema = "gestionale_auto",
+@Table(name = "iva_registrazioni", 
        uniqueConstraints = {
            @UniqueConstraint(name = "uk_iva_registrazione_documento", columnNames = "documento_id"),
            @UniqueConstraint(name = "uk_iva_reg_protocollo", columnNames = {"registro_protocollo", "anno_protocollo", "numero_protocollo"})
@@ -45,6 +45,12 @@ public class RegistrazioneIva {
 
     @Column(name = "data_registrazione", nullable = false)
     private LocalDate dataRegistrazione;
+
+    @Column(name = "data_ricezione")
+    private LocalDate dataRicezione;
+
+    @Column(name = "data_competenza_detrazione")
+    private LocalDate dataCompetenzaDetrazione;
 
     @Column(name = "registro_protocollo", length = 12)
     private String registroProtocollo;

@@ -150,7 +150,8 @@ class IvaCollaudoTestE2EIntegrationTest {
         RegimeIvaVeicoloResponse regime = gestioneIva.salvaRegimeVeicolo(auto.getId(),
             new RegimeIvaVeicoloRequest(ProvenienzaAcquisto.PRIVATO, TrattamentoIva.REGIME_MARGINE,
                 MetodoMargine.GLOBALE, StatoVerificaIva.VALIDATO, acquistoN5.getId(),
-                "TEST-N5-ACQUISTO-001", "Fixture sintetica H2; non è una decisione fiscale reale."));
+                "TEST-N5-ACQUISTO-001", "Fixture sintetica H2; non è una decisione fiscale reale.",
+                true, true, true, "PRIVATO", "TEST-N5-ACQUISTO-001", "Attestazione sintetica di acquisto da privato per test"));
         assertEquals(StatoVerificaIva.VALIDATO, regime.statoVerifica());
 
         CampioneT3Service campione = new CampioneT3Service(documenti, autoRepository,

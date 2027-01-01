@@ -10,7 +10,7 @@ import lombok.AllArgsConstructor;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "auto", schema = "gestionale_auto")
+@Table(name = "auto")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
