@@ -360,10 +360,11 @@ public class ResetFisicoDocumentiService {
         } catch (ResponseStatusException ex) {
             throw ex;
         } catch (Exception ex) {
-            log.warn("VECTO_BACKUP_STREAM_FAILED actor={} phase={} error={}",
-                attore(), "GENERAZIONE_ZIP", ex.getClass().getSimpleName());
+            log.warn("VECTO_BACKUP_STREAM_FAILED actor={} phase={} counts={} code={}",
+                attore(), "GENERAZIONE_ZIP", counts, ex.getClass().getSimpleName());
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
-                "BACKUP_STREAM_FAILED: generazione backup interrotta nella fase GENERAZIONE_ZIP.", ex);
+                "BACKUP_STREAM_FAILED: fase=GENERAZIONE_ZIP; conteggi=" + counts
+                    + "; codice=" + ex.getClass().getSimpleName() + ".", ex);
         }
     }
 
