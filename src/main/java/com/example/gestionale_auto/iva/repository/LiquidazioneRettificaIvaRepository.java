@@ -9,6 +9,7 @@ import java.util.Optional;
 public interface LiquidazioneRettificaIvaRepository extends JpaRepository<LiquidazioneRettificaIva, Long> {
     Optional<LiquidazioneRettificaIva> findTopByLiquidazioneIdOrderByVersioneDesc(Long liquidazioneId);
     long countByLiquidazioneId(Long liquidazioneId);
+    List<LiquidazioneRettificaIva> findAllByLiquidazioneIdOrderByVersioneAsc(Long liquidazioneId);
     Optional<LiquidazioneRettificaIva> findTopByPeriodoAlBeforeOrderByPeriodoAlDesc(LocalDate data);
     List<LiquidazioneRettificaIva> findAllByPeriodoDalGreaterThanEqualOrderByPeriodoDalAsc(LocalDate data);
 }
