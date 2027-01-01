@@ -50,6 +50,10 @@ public class ResetFisicoDocumentiService {
     );
     // Prima nota resta fuori ambito: i riferimenti effettivi ai documenti sono bloccanti.
     private static final List<String> BLOCKER_TABLES = List.of("prima_nota", "prima_nota_righe");
+    private static final List<String> PRESERVED_TABLES = List.of(
+        "auto", "users", "utenti", "configurazioni", "iva_configurazioni", "iva_regole_classificazione",
+        "admin_anagrafiche", "conti_contabili", "causali_contabili", "prima_nota", "prima_nota_righe"
+    );
     private static final List<String> BACKUP_TABLES = new ArrayList<>() {{
         addAll(RESET_TABLES);
         add("admin_anagrafiche");
@@ -201,6 +205,7 @@ public class ResetFisicoDocumentiService {
             List<String> lockedBlockers = blocchiContabili();
             if (!lockedBlockers.isEmpty())
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Reset bloccato da collegamenti contabili: " + lockedBlockers);
+            String preservedBefore = hashPreservati();
             List<String> paths = raccogliPercorsiStorage();
             String recoveryToken = tokenStorage(paths);
             log.info("VECTO_DOCUMENT_RESET_STORAGE_PENDING actor={} operationId={} objectCount={} pathsFingerprint={} retryToken={}",
@@ -213,10 +218,12 @@ public class ResetFisicoDocumentiService {
                 if (after.getOrDefault(table, 0L) != 0L)
                     throw new IllegalStateException("Reset incompleto: " + table + "=" + after.get(table));
             }
-            for (String preserved : List.of("admin_anagrafiche", "auto", "users", "utenti", "configurazioni", "iva_configurazioni", "iva_regole_classificazione", "conti_contabili", "causali_contabili", "prima_nota", "prima_nota_righe")) {
+            for (String preserved : PRESERVED_TABLES) {
                 if (!Objects.equals(counts.getOrDefault(preserved, 0L), after.getOrDefault(preserved, 0L)))
                     throw new IllegalStateException("Il reset ha modificato una tabella preservata: " + preserved);
             }
+            if (!preservedBefore.equals(hashPreservati()))
+                throw new IllegalStateException("Il reset ha modificato il contenuto di una tabella preservata.");
             return paths;
         });
         backupProofs.remove(chiaveBackup(backupSha256));
@@ -338,7 +345,7 @@ public class ResetFisicoDocumentiService {
         Map<String, Long> result = new LinkedHashMap<>();
         LinkedHashSet<String> tablesToCount = new LinkedHashSet<>(RESET_TABLES);
         tablesToCount.addAll(BLOCKER_TABLES);
-        tablesToCount.addAll(List.of("iva_regole_classificazione", "iva_configurazioni", "admin_anagrafiche", "auto", "users", "utenti", "configurazioni", "conti_contabili", "causali_contabili"));
+        tablesToCount.addAll(PRESERVED_TABLES);
         for (String table : tablesToCount) {
             result.put(table, tabellaEsiste(table) ? jdbc.queryForObject("SELECT COUNT(*) FROM " + q(table), Long.class) : 0L);
         }
@@ -613,7 +620,7 @@ public class ResetFisicoDocumentiService {
         Map<String, Object> snapshot = new LinkedHashMap<>();
         LinkedHashSet<String> tables = new LinkedHashSet<>(RESET_TABLES);
         tables.addAll(BLOCKER_TABLES);
-        tables.addAll(List.of("admin_anagrafiche", "iva_regole_classificazione", "iva_configurazioni", "auto", "users", "utenti", "configurazioni", "conti_contabili", "causali_contabili"));
+        tables.addAll(PRESERVED_TABLES);
         for (String table : tables) {
             if (tabellaEsiste(table)) {
                 snapshot.put(table, jdbc.queryForList("SELECT * FROM " + q(table) + " ORDER BY id"));
@@ -623,6 +630,19 @@ public class ResetFisicoDocumentiService {
             return sha256(mapper.writeValueAsString(snapshot));
         } catch (Exception e) {
             throw new IllegalStateException("Impossibile calcolare impronta dati reset", e);
+        }
+    }
+
+    private String hashPreservati() {
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        for (String table : PRESERVED_TABLES) {
+            if (tabellaEsiste(table))
+                snapshot.put(table, jdbc.queryForList("SELECT * FROM " + q(table) + " ORDER BY id"));
+        }
+        try {
+            return sha256(mapper.writeValueAsString(snapshot));
+        } catch (Exception e) {
+            throw new IllegalStateException("Impossibile verificare le tabelle preservate", e);
         }
     }
 
