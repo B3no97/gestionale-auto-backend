@@ -71,7 +71,7 @@ import static org.mockito.Mockito.*;
 @Import({ImportazioneDocumentoService.class, ImportazioneTransazioniService.class,
     ImportazioneAutomaticaService.class, PropostaContabileService.class,
     ContabilitaService.class, AmministrazioneService.class, RiconoscimentoAnagraficaService.class,
-    RevisioneIvaService.class, CodaImportazioniService.class, RegistrazioneIvaService.class, ConfermaIvaSingolaService.class, ImportazionePipelineH2IntegrationTest.Config.class})
+    RevisioneIvaService.class, CodaImportazioniService.class, RegistrazioneIvaService.class, ConfermaIvaSingolaService.class, ImportazionePipelineH2IntegrationTest.Config.class, AmministrazioneController.class})
 class ImportazionePipelineH2IntegrationTest {
     @Autowired private ImportazioneDocumentoService parser;
     @Autowired private ImportazioneAutomaticaService automazione;
@@ -87,10 +87,16 @@ class ImportazionePipelineH2IntegrationTest {
     @Autowired private CodaImportazioniService codaImportazioni;
     @Autowired private ImportazioneDocumentaleRepository importazioni;
     @Autowired private ConfermaIvaSingolaService confermaIvaSingola;
+    @Autowired private AmministrazioneController amministrazioneController;
     @Autowired private RegistrazioneIvaRepository registrazioniIva;
     @Autowired private EventoRegistrazioneIvaRepository eventiIva;
     @MockBean private ProtocolloIvaService protocolliIva;
     @MockBean private ApprovazioneAggregataIvaService approvazioneAggregataIva;
+    @MockBean private CompilazioneManualeAttiService compilazioneManualeAtti;
+    @MockBean private com.example.gestionale_auto.amministrazione.service.ConfermaMassivaImportazioniService confermaMassiva;
+    @MockBean private com.example.gestionale_auto.amministrazione.service.ArchiviazioneDocumentiService archiviazioneDocumenti;
+    @MockBean private ImportazioneZipBatchService importazioneZipBatch;
+    @MockBean private ImportazioneZipOrphanAuditService importazioneZipOrphanAudit;
     @MockBean private ImportazioneZipService zipImportazioni;
 
     @MockBean private StorageDocumentiService storage;
@@ -98,6 +104,9 @@ class ImportazionePipelineH2IntegrationTest {
 
     @BeforeEach
     void pulisceArchivioH2() {
+        eventiIva.deleteAll();
+        registrazioniIva.deleteAll();
+        importazioni.deleteAll();
         primeNote.deleteAll();
         causali.deleteAll();
         periodi.deleteAll();
@@ -496,9 +505,9 @@ class ImportazionePipelineH2IntegrationTest {
             String response = http.perform(post("/api/amministrazione/importazioni/{id}/conferma-unificata", importazioneId)
                     .contentType(MediaType.APPLICATION_JSON).content(payloadUi))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.iva.registrazione.stato").value("VALIDATA"))
+                .andExpect(jsonPath("$.riepilogoIva.stato").value("VALIDATA"))
                 .andReturn().getResponse().getContentAsString();
-            Long documentoId = mapper.readTree(response).path("documento").path("id").asLong();
+            Long documentoId = mapper.readTree(response).path("documentoId").asLong();
             assertTrue(documentoId > 0);
             assertEquals(1, documenti.count());
             assertEquals(1, registrazioniIva.count());
@@ -511,7 +520,7 @@ class ImportazionePipelineH2IntegrationTest {
             http.perform(post("/api/amministrazione/importazioni/{id}/conferma-unificata", importazioneId)
                     .contentType(MediaType.APPLICATION_JSON).content(payloadUi))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.iva.idempotente").value(true));
+                .andExpect(jsonPath("$.riepilogoIva.idempotente").value(true));
             assertEquals(1, documenti.count());
             assertEquals(1, registrazioniIva.count());
             assertEquals(eventiPrimaRetry, eventiIva.count());
@@ -595,10 +604,12 @@ class ImportazionePipelineH2IntegrationTest {
                   "prevalidazioneN5": null
                 }
                 """;
-            http.perform(post("/api/amministrazione/importazioni/{id}/conferma-unificata", importazioneId)
+            var failed = http.perform(post("/api/amministrazione/importazioni/{id}/conferma-unificata", importazioneId)
                     .contentType(MediaType.APPLICATION_JSON).content(payloadUi))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Classificazione IVA non completata alla riga 1")));
+                .andExpect(status().isUnprocessableEntity()).andReturn();
+            assertInstanceOf(ResponseStatusException.class, failed.getResolvedException());
+            assertTrue(((ResponseStatusException) failed.getResolvedException()).getReason()
+                .contains("Classificazione IVA non completata alla riga 1"));
             assertEquals(0, documenti.count());
             assertEquals(0, registrazioniIva.count());
             assertEquals(ImportazioneDocumentale.Stato.DA_REVISIONARE,
@@ -630,13 +641,7 @@ class ImportazionePipelineH2IntegrationTest {
     }
 
     private MockMvc mockMvcImportazioni() {
-        AmministrazioneController controller = new AmministrazioneController(
-            mock(AmministrazioneService.class), parser, automazione, zipImportazioni,
-            codaImportazioni, mock(CompilazioneManualeAttiService.class), confermaIvaSingola,
-            revisioneIva, mock(ConfermaMassivaImportazioniService.class),
-            mock(ArchiviazioneDocumentiService.class),
-            mock(ImportazioneZipBatchService.class), mock(ImportazioneZipOrphanAuditService.class));
-        return MockMvcBuilders.standaloneSetup(controller).build();
+        return MockMvcBuilders.standaloneSetup(amministrazioneController).build();
     }
 
     private void creaPeriodoAperto() {
