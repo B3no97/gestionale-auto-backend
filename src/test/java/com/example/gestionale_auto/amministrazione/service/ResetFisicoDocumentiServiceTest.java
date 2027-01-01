@@ -502,6 +502,16 @@ class ResetFisicoDocumentiServiceTest {
         Map<String,Object> preview = service.anteprima();
         @SuppressWarnings("unchecked")
         Map<String,Object> diagnostic = (Map<String,Object>) preview.get("diagnosticaStorage");
+        assertEquals(106L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.admin_documenti", Long.class));
+        assertEquals(102L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.admin_documenti_allegati", Long.class));
+        assertEquals(577L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.importazioni_documentali", Long.class));
+        @SuppressWarnings("unchecked")
+        Map<String,Map<String,Long>> byQueueState = (Map<String,Map<String,Long>>) diagnostic.get("perStatoDocumentoCoda");
+        assertEquals(101L, byQueueState.get("ARCHIVIATA").values().stream().mapToLong(Long::longValue).sum());
+        assertEquals(1L, byQueueState.get("DA_REVISIONARE").values().stream().mapToLong(Long::longValue).sum());
+        assertEquals(424L, byQueueState.get("ERRORE").values().stream().mapToLong(Long::longValue).sum());
+        assertEquals(1L, byQueueState.get("IGNORATA").values().stream().mapToLong(Long::longValue).sum());
+        assertEquals(50L, byQueueState.get("REGISTRATA").values().stream().mapToLong(Long::longValue).sum());
         assertEquals(679L, diagnostic.get("attesi"));
         assertEquals(102L, diagnostic.get("presentiVerificati"));
         assertEquals(577L, diagnostic.get("eccezioniEsplicite"));
