@@ -377,8 +377,6 @@ public class ResetFisicoDocumentiService {
         // Scopre anche FK non previste dal modello applicativo: ogni dipendenza sconosciuta blocca,
         // invece di lasciare che una DELETE fallisca o cancelli dati estranei.
         Set<String> gestite = new HashSet<>(RESET_TABLES);
-        gestite.addAll(BLOCKER_TABLES);
-        gestite.addAll(List.of("admin_anagrafiche", "auto", "users", "utenti", "configurazioni", "conti_contabili", "causali_contabili", "iva_regole_classificazione", "iva_configurazioni"));
         for (String parent : RESET_TABLES) {
             for (String dipendenza : dipendenzeEsterne(parent)) {
                 String tabellaFiglia = dipendenza.substring(0, dipendenza.indexOf('.'));
