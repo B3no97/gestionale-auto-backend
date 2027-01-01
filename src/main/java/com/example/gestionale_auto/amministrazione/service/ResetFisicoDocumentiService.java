@@ -92,6 +92,10 @@ public class ResetFisicoDocumentiService {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             List<Map<String, Object>> fileManifest = new ArrayList<>();
             Map<String, List<Map<String, Object>>> righeTabelle = new LinkedHashMap<>();
+            // Le tabelle documenti sono iterate dopo allegati/coda nell'ordine FK: precarica
+            // lo snapshot padre per poter validare le eccezioni DB già durante l'analisi dei figli.
+            if (tabellaEsiste("admin_documenti"))
+                righeTabelle.put("admin_documenti", jdbc.queryForList("SELECT * FROM " + q("admin_documenti")));
             try (ZipOutputStream zip = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
                 Map<String, Object> manifest = new LinkedHashMap<>();
                 manifest.put("creatoIl", Instant.now().toString());
