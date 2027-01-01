@@ -266,7 +266,7 @@ class ResetFisicoDocumentiServiceTest {
 
     @Test
     void queueMetadataWithoutStoredObjectIsExplicitlyListedInBackup() throws Exception {
-        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (1,NULL,'ERRORE','errore.xml',NULL)");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (1,NULL,'ERRORE','errore.xml',NULL,NULL,'{}')");
         Map<String, Object> preview = service.anteprima();
         byte[] backup = service.backup((String) preview.get("token"));
         String contents = unzip(backup);
@@ -278,7 +278,7 @@ class ResetFisicoDocumentiServiceTest {
     @Test
     void missingPrivateXmlIsListedInBackupAndPreventsReset() throws Exception {
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (1,NULL,'REGISTRATO',NULL,'{}')");
-        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (2,1,'DA_REVISIONARE','missing.xml','r2:amministrazione/00000000-0000-0000-0000-000000000001/missing.xml')");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (2,1,'DA_REVISIONARE','missing.xml','r2:amministrazione/00000000-0000-0000-0000-000000000001/missing.xml',NULL,'{}')");
         when(storage.leggi(anyString())).thenThrow(new java.io.IOException("not found"));
 
         Map<String, Object> preview = service.anteprima();
@@ -292,7 +292,7 @@ class ResetFisicoDocumentiServiceTest {
     @Test
     void storageRetryRefusesAnObjectStillReferencedByImportQueue() throws Exception {
         String path = "r2:amministrazione/00000000-0000-0000-0000-000000000002/still-referenced.xml";
-        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (2,NULL,'ERRORE','still-referenced.xml','" + path + "')");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (2,NULL,'ERRORE','still-referenced.xml','" + path + "',NULL,'{}')");
         java.lang.reflect.Method method = ResetFisicoDocumentiService.class.getDeclaredMethod("tokenStorage", java.util.List.class);
         method.setAccessible(true);
         String token = (String) method.invoke(service, java.util.List.of(path));
