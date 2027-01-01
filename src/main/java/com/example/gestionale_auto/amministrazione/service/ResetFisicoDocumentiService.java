@@ -1154,6 +1154,20 @@ public class ResetFisicoDocumentiService {
             + "." + firma(payload);
     }
 
+    public void validaTokenPreview(String token) {
+        if (token == null || token.isBlank() || jwtSecret == null || jwtSecret.length() < 32)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "BACKUP_PREVIEW_INVALID: token anteprima mancante o configurazione firma non valida.");
+        try {
+            String[] parts = token.split("\\.", 2);
+            String payload = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8);
+            String[] fields = payload.split("\\|", 3);
+            if (fields.length != 3 || Instant.now().getEpochSecond() > Long.parseLong(fields[0])
+                    || !MessageDigestSupport.equal(parts[1], firma(payload)) || !fields[1].equals(attore()))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "BACKUP_PREVIEW_INVALID: token scaduto o non appartenente all'admin corrente.");
+        } catch (ResponseStatusException ex) { throw ex; }
+        catch (Exception ex) { throw new ResponseStatusException(HttpStatus.FORBIDDEN, "BACKUP_PREVIEW_INVALID: token anteprima non valido."); }
+    }
+
     private void verificaToken(String token, Map<String, Long> counts) {
         String fingerprint = sha256(counts.toString() + "|" + hashDati());
         verificaToken(token, counts, fingerprint);
