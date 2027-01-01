@@ -15,6 +15,7 @@ class ImportazioneZipOrphanAuditServiceTest {
   var scans=mock(ImportazioneZipOrphanScanRepository.class);
   var importazioni=mock(ImportazioneDocumentaleRepository.class);
   var allegati=mock(AllegatoAmministrativoRepository.class);
+  var prove=mock(com.example.gestionale_auto.iva.repository.ProvaPagamentoDocumentoRepository.class);
   @SuppressWarnings("unchecked") var provider=(ObjectProvider<R2StorageService>)mock(ObjectProvider.class);
   var r2=mock(R2StorageService.class);
   when(provider.getIfAvailable()).thenReturn(r2);
@@ -23,8 +24,10 @@ class ImportazioneZipOrphanAuditServiceTest {
   when(importazioni.findAll()).thenReturn(List.of(imp));
   var attachment=new AllegatoAmministrativo();attachment.setPercorsoStorage("r2:amministrazione/keep/attachment.pdf");
   when(allegati.findAll()).thenReturn(List.of(attachment));
+  var proof=new com.example.gestionale_auto.iva.model.ProvaPagamentoDocumento();proof.setPercorsoProva("r2:amministrazione/keep/payment.pdf");
+  when(prove.findAll()).thenReturn(List.of(proof));
   when(scans.saveAndFlush(any())).thenAnswer(i->i.getArgument(0));
-  var service=new ImportazioneZipOrphanAuditService(scans,importazioni,allegati,new ObjectMapper(),provider);
+  var service=new ImportazioneZipOrphanAuditService(scans,importazioni,allegati,prove,new ObjectMapper(),provider);
   var result=service.dryRunStorage();
   assertEquals(2,result.oggettiScansionati());
   assertEquals(2,result.riferimentiDb());
