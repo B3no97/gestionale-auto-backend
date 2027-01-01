@@ -146,7 +146,7 @@ class MovimentoF24ServiceTest {
         assertEquals(new BigDecimal("151.50"), first.importoTotale());
         assertEquals(LocalDate.of(2026, 5, 18), first.scadenza());
         assertEquals(first.id(), retry.id());
-        verify(proposte, times(1)).save(any(PropostaF24Iva.class));
+        verify(proposte, times(1)).saveAndFlush(any(PropostaF24Iva.class));
     }
 
     @Test
@@ -174,7 +174,7 @@ class MovimentoF24ServiceTest {
 
         assertEquals(0, result.interessi().compareTo(BigDecimal.ZERO));
         assertEquals(new BigDecimal("150.00"), result.importoTotale());
-        verify(proposte).save(any(PropostaF24Iva.class));
+        verify(proposte).saveAndFlush(any(PropostaF24Iva.class));
     }
 
     @Test
@@ -330,6 +330,7 @@ class MovimentoF24ServiceTest {
             LocalDate.of(2026,3,31),new BigDecimal("150.00"));
         when(liquidazioni.findById(70L)).thenReturn(Optional.of(q1));
         MovimentoF24 pending = new MovimentoF24();
+        when(proposals.findByChiaveIdempotenza(anyString())).thenReturn(Optional.empty());
         when(movimenti.findAllByCodiceTributoAndAnnoRiferimentoAndStato("6031",2026,StatoMovimentoF24.DA_VERIFICARE))
             .thenReturn(java.util.List.of(pending));
         assertThrows(ResponseStatusException.class,()->service.generaPropostaDaLiquidazione(70L));
