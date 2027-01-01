@@ -463,12 +463,13 @@ class ResetFisicoDocumentiServiceTest {
         when(storage.apriStream(anyString())).thenAnswer(invocation -> {
             String path = invocation.getArgument(0);
             if (path.endsWith("ignored-unreadable.xml")) throw new java.io.IOException("HTTP 404");
-            return new ByteArrayInputStream(("synthetic-original:" + path).getBytes(StandardCharsets.UTF_8));
+            String payload = "synthetic-original:" + path + (path.endsWith("attachment-1.pdf") ? "x".repeat(24000) : "");
+            return new ByteArrayInputStream(payload.getBytes(StandardCharsets.UTF_8));
         });
 
         for (int id = 1; id <= 102; id++) {
             String path = "r2:amministrazione/00000000-0000-0000-0000-000000000001/attachment-" + id + ".pdf";
-            String bytes = "synthetic-original:" + path;
+            String bytes = "synthetic-original:" + path + (id == 1 ? "x".repeat(24000) : "");
             jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (?,?,?,?,?)",
                 id, 1, "attachment-" + id + ".pdf", path, sha256(bytes));
         }
