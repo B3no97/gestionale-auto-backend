@@ -395,6 +395,19 @@ class ResetFisicoDocumentiServiceTest {
         assertTrue(unzip(backup).contains("ECCEZIONE_HASH_CON_DB_VERIFICATO"));
     }
 
+
+    @Test
+    void xmlSnapshotCannotSubstituteForMissingOrMismatchedPdfAttachment() throws Exception {
+        String xmlSnapshot = "{\\\"xmlCompleto\\\":{\\\"FatturaElettronica\\\":{\\\"FatturaElettronicaBody\\\":{}}}}";
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,?)", xmlSnapshot);
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'invoice.pdf','r2:amministrazione/00000000-0000-0000-0000-000000000001/invoice.pdf','0000000000000000000000000000000000000000000000000000000000000000')");
+        when(storage.leggi(anyString())).thenReturn("file-fixture".getBytes(StandardCharsets.UTF_8));
+        Map<String,Object> preview = service.anteprima();
+        byte[] backup = service.backup((String) preview.get("token"));
+        assertFalse(service.backupCompleto(backup));
+        assertTrue(unzip(backup).contains("HASH_DISCORDANTE_BLOCCANTE"));
+    }
+
     @Test
     void mismatchedUniqueAttachmentHashRemainsBlocking() throws Exception {
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,'{}')");
