@@ -25,7 +25,7 @@ class AccontiIvaControllerIdempotencyTest {
   var expected=new ProvaPagamentoDocumentoResponse(5L,88L,LocalDate.of(2026,12,30),"TRX-1","a".repeat(64),"operatore",java.time.Instant.parse("2026-12-30T12:00:00Z"));
   when(proofService.registra(eq(88L),eq(LocalDate.of(2026,12,30)),eq("TRX-1"),any())).thenReturn(expected);
   var controller=new AccontiIvaController(mock(RiconciliazioneAccontiIvaService.class),proofService,
-      new IdempotenzaOperazioneIvaService(repo,new ObjectMapper()));
+      new IdempotenzaOperazioneIvaService(repo,new ObjectMapper().findAndRegisterModules()));
   var file=new MockMultipartFile("file","proof.pdf","application/pdf",new byte[]{1,2,3});
   var first=controller.registraProva(88L,LocalDate.of(2026,12,30),"TRX-1",file,"proof-key");
   var retry=controller.registraProva(88L,LocalDate.of(2026,12,30),"TRX-1",file,"proof-key");
