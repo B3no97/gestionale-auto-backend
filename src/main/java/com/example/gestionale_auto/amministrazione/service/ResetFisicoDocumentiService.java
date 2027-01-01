@@ -303,7 +303,7 @@ public class ResetFisicoDocumentiService {
                 new String[]{"importazioni_documentali", "percorso_storage"},
                 new String[]{"iva_prove_pagamento_documento", "percorso_prova"})) {
             String table = source[0], column = source[1];
-            if (tabellaEsiste(table) && colonnaEsiste(table, column)) {
+            if (tabellaEsiste(table)) {
                 Long count = jdbc.queryForObject("SELECT COUNT(*) FROM " + q(table) + " WHERE " + column + " = ?",
                     Long.class, path);
                 if (count != null && count > 0) return true;
@@ -507,7 +507,7 @@ public class ResetFisicoDocumentiService {
                 new String[]{"importazioni_documentali", "percorso_storage"},
                 new String[]{"iva_prove_pagamento_documento", "percorso_prova"})) {
             String table = source[0], column = source[1];
-            if (!tabellaEsiste(table) || !colonnaEsiste(table, column)) continue;
+            if (!tabellaEsiste(table)) continue;
             for (Map<String, Object> row : jdbc.queryForList("SELECT " + column + " FROM " + q(table) + " WHERE " + column + " IS NOT NULL")) {
                 Object value = row.get(column);
                 if (value != null && !value.toString().isBlank()) result.add(value.toString());
