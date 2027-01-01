@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -185,6 +186,69 @@ class ArchiviazioneDocumentiH2IntegrationTest {
   assertTrue(anagrafiche.existsById(anagrafica.getId()));
  }
 
+
+ @Test
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ void bloccaIvaValidataEConsenteSnapshotLegacyDopoStornoConRetryIdempotente() throws Exception {
+  DocumentoAmministrativo d = new DocumentoAmministrativo();
+  d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+  d.setStato(DocumentoAmministrativo.Stato.REGISTRATO);
+  d.setNumeroDocumento("LEGACY-STORNO-IVA");
+  d.setDataDocumento(LocalDate.of(2027, 1, 1));
+  d.setTotale(new BigDecimal("122.00"));
+  d.setValuta("EUR");
+  d.setDatiEstratti("""
+      {"revisioneIva":{"stato":"CONFERMATA_STAGING"},
+       "auditRevisioneIva":[{"azione":"CONFERMA","utente":"test"}]}
+      """);
+  d = documenti.saveAndFlush(d);
+  ImportazioneDocumentale q = new ImportazioneDocumentale();
+  q.setNomeOriginale("legacy-storno.xml"); q.setTipoContenuto("application/xml");
+  q.setDimensioneBytes(100); q.setSha256("b".repeat(64));
+  q.setStato(ImportazioneDocumentale.Stato.REGISTRATA); q.setDocumentoId(d.getId());
+  importazioni.saveAndFlush(q);
+
+  RegistrazioneIva iva = new RegistrazioneIva();
+  iva.setDocumento(d); iva.setDataRegistrazione(d.getDataDocumento());
+  iva.setDirezione(RegistrazioneIva.Direzione.ACQUISTO);
+  iva.setStato(StatoRegistrazioneIva.VALIDATA);
+  registrazioni.saveAndFlush(iva);
+
+  var bloccata = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(List.of(d.getId()), null));
+  assertEquals(0, bloccata.archiviabili());
+  assertTrue(bloccata.elementi().get(0).blocchi().stream()
+      .anyMatch(x -> x.contains("registrazione IVA non stornata")));
+  assertTrue(bloccata.elementi().get(0).collegamenti().stream()
+      .filter(x -> "SNAPSHOT_REVISIONE_IVA".equals(x.tipo()))
+      .anyMatch(x -> x.descrizione().contains("Snapshot storico conservato")));
+
+  // Simula lo stato reale storico del documento #90004: snapshot confermato legacy,
+  // registrazione persistente già stornata, senza migrazione o riscrittura manuale.
+  iva.setStato(StatoRegistrazioneIva.STORNATA);
+  registrazioni.saveAndFlush(iva);
+
+  var consentita = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(List.of(d.getId()), null));
+  assertEquals(1, consentita.archiviabili());
+  assertTrue(consentita.elementi().get(0).blocchi().isEmpty());
+  String operationId = UUID.randomUUID().toString();
+  var eseguita = service.esegui(new ArchiviazioneDocumentiExecuteRequest(List.of(d.getId()), null,
+      consentita.previewToken(), "Storno già completato; archiviazione documento legacy", operationId, null));
+  assertEquals(1, eseguita.archiviati());
+
+  var retryPreview = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(List.of(d.getId()), null));
+  var retry = service.esegui(new ArchiviazioneDocumentiExecuteRequest(List.of(d.getId()), null,
+      retryPreview.previewToken(), "Storno già completato; archiviazione documento legacy", operationId, null));
+  assertEquals(1, retry.giaArchiviati());
+  assertEquals(0, retry.errori());
+
+  DocumentoAmministrativo archiviato = documenti.findById(d.getId()).orElseThrow();
+  JsonNode snapshot = new ObjectMapper().readTree(archiviato.getDatiEstratti());
+  assertEquals("CONFERMATA_STAGING", snapshot.path("revisioneIva").path("stato").asText(),
+      "Lo snapshot legacy storico non viene cancellato o riscritto durante l'archiviazione.");
+  assertEquals(1, snapshot.path("auditRevisioneIva").size());
+  assertEquals(1, snapshot.path("auditArchiviazioneDocumenti").size());
+  assertEquals(StatoRegistrazioneIva.STORNATA, registrazioni.findByDocumentoId(d.getId()).orElseThrow().getStato());
+ }
 
  @Test
  @Transactional(propagation = Propagation.NOT_SUPPORTED)
