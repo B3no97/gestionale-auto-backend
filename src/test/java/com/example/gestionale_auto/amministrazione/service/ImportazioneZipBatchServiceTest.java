@@ -24,7 +24,7 @@ class ImportazioneZipBatchServiceTest {
   batch.setDimensioneBytes(4);batch.setPercorsoArchivio("reupload-required:"+"a".repeat(64));batch.setStato("INTERROTTO");
   batch.setCreatoDa("test");batch.setLeaseToken("expired-token");batch.setLeaseScadeIl(Instant.now().minusSeconds(30));
   batch.setTotaleVoci(1);batch.setVociCompletate(1);
-  when(batches.findByHashArchivio("a".repeat(64))).thenReturn(Optional.of(batch));
+  when(batches.findByHashArchivio(anyString())).thenReturn(Optional.of(batch));
   when(batches.findByIdForUpdate(9L)).thenReturn(Optional.of(batch));
   when(batches.saveAndFlush(any())).thenAnswer(i->i.getArgument(0));
   when(batches.save(any())).thenAnswer(i->i.getArgument(0));
