@@ -84,6 +84,36 @@ public class RegimeIvaVeicolo {
             && attestazione != null && !attestazione.isBlank();
     }
 
+    /** Semantic evidence check: ambiguous or contradictory provenance remains fail-closed. */
+    public boolean proveMargineCoerenti() {
+        if (!proveMargineComplete() || trattamento != TrattamentoIva.REGIME_MARGINE) return false;
+        String cedente = normalizza(tipologiaCedente);
+        String prova = normalizza(attestazione);
+        boolean tipoCoerente = switch (provenienzaAcquisto) {
+            case PRIVATO -> cedente.equals("PRIVATO") || cedente.equals("CONSUMATORE") || cedente.equals("PERSONA FISICA");
+            case REGIME_MARGINE -> cedente.equals("REGIME MARGINE") || cedente.equals("RIVENDITORE REGIME MARGINE") || cedente.equals("SOGGETTO REGIME MARGINE");
+            case FRANCHIGIA_UE -> cedente.equals("FRANCHIGIA UE") || cedente.equals("SOGGETTO FRANCHIGIA UE");
+            case IVA_NON_DETRATTA -> cedente.equals("IVA NON DETRATTA") || cedente.equals("SOGGETTO IVA NON DETRATTA");
+            case ESENTE_ART_10_27_QUINQUIES -> cedente.equals("ESENTE ART 10 27 QUINQUIES") || cedente.equals("SOGGETTO ESENTE");
+            default -> false;
+        };
+        boolean attestazioneCoerente = switch (provenienzaAcquisto) {
+            case PRIVATO -> prova.contains("PRIVAT");
+            case REGIME_MARGINE -> prova.contains("MARGIN");
+            case FRANCHIGIA_UE -> prova.contains("FRANCHIG");
+            case IVA_NON_DETRATTA -> prova.contains("NON DETRA") || prova.contains("INDETRA");
+            case ESENTE_ART_10_27_QUINQUIES -> prova.contains("ESENT") || prova.contains("27 QUINQUIES");
+            default -> false;
+        };
+        return tipoCoerente && attestazioneCoerente;
+    }
+
+    private String normalizza(String value) {
+        return value == null ? "" : java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+            .replaceAll("\\p{M}", "").trim().toUpperCase(java.util.Locale.ROOT)
+            .replaceAll("[^A-Z0-9 ]", " ").replaceAll("\\s+", " ");
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
