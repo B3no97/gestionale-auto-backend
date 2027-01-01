@@ -50,7 +50,10 @@ public class CorsConfig {
         ));
         
         // ✅ AGGIUNTO: Esponi gli header della risposta
-        config.setExposedHeaders(Arrays.asList("*"));
+        config.setExposedHeaders(Arrays.asList(
+            "Content-Disposition", "Content-Length", "Content-Type",
+            "X-Vecto-Backup-SHA256", "X-Vecto-Backup-Complete"
+        ));
         
         // ✅ AGGIUNTO: Cache della preflight request (1 ora)
         config.setMaxAge(3600L);
