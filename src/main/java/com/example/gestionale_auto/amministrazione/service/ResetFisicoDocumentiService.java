@@ -263,8 +263,8 @@ public class ResetFisicoDocumentiService {
                 manifest.put("allegati", fileManifest.stream().limit(500).toList());
                 manifest.put("allegatiDettagliOmissi", Math.max(0, fileManifest.size() - 500));
                 boolean fileCompleti = fileManifest.stream().allMatch(x ->
-                    "INCLUSO".equals(x.get("stato")) || "ECCEZIONE_DB_VERIFICATO".equals(x.get("stato"))
-                        || "ECCEZIONE_HASH_CON_DB_VERIFICATO".equals(x.get("stato")));
+                    Set.of("INCLUSO", "ECCEZIONE_DB_VERIFICATO", "ECCEZIONE_HASH_CON_DB_VERIFICATO",
+                        "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO").contains(x.get("stato")));
                 Map<String,Object> diagnostic = riepilogoDiagnostica(fileManifest);
                 manifest.put("diagnosticaFile", diagnostic);
                 boolean tabelleComplete = RESET_TABLES.stream().allMatch(t ->
@@ -281,8 +281,10 @@ public class ResetFisicoDocumentiService {
                 sums.put("backupCompleto", backupCompletoCalcolato);
                 sums.put("tabelleIncluse", integritaTabelle.size());
                 sums.put("tabelleAmbito", RESET_TABLES.size());
-                sums.put("fileInclusi", fileManifest.stream().filter(x -> Set.of("INCLUSO","ECCEZIONE_HASH_CON_DB_VERIFICATO","ECCEZIONE_DB_VERIFICATO").contains(x.get("stato"))).count());
-                sums.put("fileBloccanti", fileManifest.stream().filter(x -> !Set.of("INCLUSO","ECCEZIONE_HASH_CON_DB_VERIFICATO","ECCEZIONE_DB_VERIFICATO").contains(x.get("stato"))).count());
+                sums.put("fileInclusi", fileManifest.stream().filter(x -> Set.of("INCLUSO","ECCEZIONE_HASH_CON_DB_VERIFICATO",
+                    "ECCEZIONE_DB_VERIFICATO","ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO").contains(x.get("stato"))).count());
+                sums.put("fileBloccanti", fileManifest.stream().filter(x -> !Set.of("INCLUSO","ECCEZIONE_HASH_CON_DB_VERIFICATO",
+                    "ECCEZIONE_DB_VERIFICATO","ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO").contains(x.get("stato"))).count());
                 sums.put("diagnosticaFile", diagnostic);
                 zip.putNextEntry(new ZipEntry("manifest.json"));
                 mapper.writerWithDefaultPrettyPrinter().writeValue(new NonClosingOutputStream(zip), sums);
