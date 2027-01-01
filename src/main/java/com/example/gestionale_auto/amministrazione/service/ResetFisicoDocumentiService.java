@@ -61,7 +61,12 @@ public class ResetFisicoDocumentiService {
         "admin_anagrafiche", "conti_contabili", "causali_contabili", "prima_nota", "prima_nota_righe"
     );
     private static final List<String> BACKUP_TABLES = new ArrayList<>() {{
-        addAll(RESET_TABLES);
+        add("admin_documenti_allegati");
+        add("importazioni_documentali");
+        add("iva_prove_pagamento_documento");
+        for (String table : RESET_TABLES) {
+            if (!Set.of("admin_documenti_allegati", "importazioni_documentali", "iva_prove_pagamento_documento").contains(table)) add(table);
+        }
         add("admin_anagrafiche");
     }};
 
