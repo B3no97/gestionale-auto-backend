@@ -58,7 +58,7 @@ public class ResetFisicoDocumentiController {
     public Map<String, Object> esegui(@RequestBody Map<String, String> request) {
         return reset.esegui(request == null ? null : request.get("conferma"),
             request == null ? null : request.get("previewToken"),
-            request == null ? null : request.get("backupSha256"));
+            request == null ? null : request.get("backupProof"));
     }
 
     @PostMapping("/retry-storage")
