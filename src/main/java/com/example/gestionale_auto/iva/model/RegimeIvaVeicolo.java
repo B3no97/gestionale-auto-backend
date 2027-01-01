@@ -86,7 +86,7 @@ public class RegimeIvaVeicolo {
 
     /** Semantic evidence check: ambiguous or contradictory provenance remains fail-closed. */
     public boolean proveMargineCoerenti() {
-        if (!proveMargineComplete() || trattamento != TrattamentoIva.REGIME_MARGINE) return false;
+        if (!proveMargineComplete() || trattamento != TrattamentoIva.REGIME_MARGINE || provenienzaAcquisto == null) return false;
         String cedente = normalizza(tipologiaCedente);
         String prova = normalizza(attestazione);
         boolean tipoCoerente = switch (provenienzaAcquisto) {
