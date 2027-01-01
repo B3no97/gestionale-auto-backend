@@ -270,8 +270,8 @@ class ResetFisicoDocumentiServiceTest {
         Map<String, Object> preview = service.anteprima();
         byte[] backup = service.backup((String) preview.get("token"));
         String contents = unzip(backup);
-        assertTrue(contents.contains("NESSUN_FILE_STORAGE"));
-        assertTrue(service.backupCompleto(backup));
+        assertTrue(contents.contains("PERCORSO_ASSENTE_BLOCCANTE"));
+        assertFalse(service.backupCompleto(backup));
         verify(storage, never()).leggi(anyString());
     }
 
