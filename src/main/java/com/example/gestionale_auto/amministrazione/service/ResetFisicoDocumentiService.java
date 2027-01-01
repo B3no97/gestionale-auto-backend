@@ -76,6 +76,7 @@ public class ResetFisicoDocumentiService {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("conteggi", counts);
         response.put("bloccanti", blockers);
+        response.put("diagnosticaStorage", diagnosticaStorage());
         response.put("scadenzaToken", Instant.now().plusSeconds(TOKEN_TTL_SECONDS).toString());
         response.put("token", token(counts));
         response.put("resetConsentito", blockers.isEmpty());
@@ -163,7 +164,8 @@ public class ResetFisicoDocumentiService {
                     }
                 }
                 manifest.put("integritaTabelle", integritaTabelle);
-                manifest.put("allegati", fileManifest);
+                manifest.put("allegati", fileManifest.stream().limit(500).toList());
+                manifest.put("allegatiDettagliOmissi", Math.max(0, fileManifest.size() - 500));
                 boolean fileCompleti = fileManifest.stream().allMatch(x ->
                     "INCLUSO".equals(x.get("stato")) || "ECCEZIONE_DB_VERIFICATO".equals(x.get("stato"))
                         || "ECCEZIONE_HASH_CON_DB_VERIFICATO".equals(x.get("stato")));
@@ -544,6 +546,68 @@ public class ResetFisicoDocumentiService {
             }
         }
         return result.stream().distinct().toList();
+    }
+
+    public Map<String,Object> diagnosticaStorage() {
+        Map<String,List<Map<String,Object>>> rows = new LinkedHashMap<>();
+        for (String table : List.of("admin_documenti", "admin_documenti_allegati",
+                "importazioni_documentali", "iva_prove_pagamento_documento")) {
+            rows.put(table, tabellaEsiste(table) ? jdbc.queryForList("SELECT * FROM " + q(table)) : List.of());
+        }
+        List<Map<String,Object>> items = new ArrayList<>();
+        for (String table : List.of("admin_documenti_allegati", "importazioni_documentali",
+                "iva_prove_pagamento_documento")) {
+            for (Map<String,Object> row : rows.getOrDefault(table, List.of())) {
+                String path = valorePath(row);
+                String id = Objects.toString(row.get("id"), "sconosciuto");
+                String state = Objects.toString(row.get("stato"), "NON_APPLICABILE");
+                boolean equivalent = contenutoDbEquivalente(table, row, rows);
+                if (path == null) {
+                    items.add(Map.of("table", table, "tipo", table, "id", id, "statoDocumentoCoda", state,
+                        "stato", equivalent ? "ECCEZIONE_DB_VERIFICATO" : "PERCORSO_ASSENTE_BLOCCANTE",
+                        "categoria", equivalent ? "ASSENTE_STORICO_CON_EQUIVALENTE_DB" : "ASSENTE_UNICO_NON_RECUPERABILE",
+                        "motivazione", equivalent ? "XML strutturato completo presente nello snapshot DB."
+                            : "Percorso storage assente senza equivalente DB verificato."));
+                    continue;
+                }
+                Map<String,Object> item = new LinkedHashMap<>();
+                item.put("table", table); item.put("tipo", table); item.put("id", id);
+                item.put("statoDocumentoCoda", state); item.put("pathSha256", sha256(path));
+                try {
+                    byte[] data = storage.leggi(path);
+                    String actual = sha256Bytes(data);
+                    Object expectedValue = row.containsKey("sha256_prova") ? row.get("sha256_prova") : row.get("sha256");
+                    String expected = expectedValue == null ? "" : expectedValue.toString().trim();
+                    boolean valid = expected.matches("(?i)[0-9a-f]{64}") && expected.equalsIgnoreCase(actual);
+                    if (valid) {
+                        item.put("stato", "PRESENTE_VERIFICATO");
+                        item.put("categoria", "PRESENTE_VERIFICATO");
+                    } else if (equivalent) {
+                        item.put("stato", "ECCEZIONE_HASH_CON_DB_VERIFICATO");
+                        item.put("categoria", "HASH_DISCORDANTE_RECUPERABILE_DA_DB");
+                    } else {
+                        item.put("stato", expected.matches("(?i)[0-9a-f]{64}")
+                            ? "HASH_DISCORDANTE_BLOCCANTE" : "HASH_ATTESO_NON_AFFIDABILE_BLOCCANTE");
+                        item.put("categoria", expected.matches("(?i)[0-9a-f]{64}")
+                            ? "HASH_DISCORDANTE_UNICO" : "HASH_ATTESO_NON_AFFIDABILE");
+                    }
+                    item.put("sha256Atteso", expected.isBlank() ? "ASSENTE" : expected);
+                    item.put("sha256Letto", actual);
+                    item.put("bytes", data.length);
+                    item.put("motivazione", valid ? "Storage leggibile e hash SHA-256 coincidente."
+                        : equivalent ? "Hash non coincidente/non affidabile; snapshot XML equivalente verificato."
+                        : "Hash non verificabile e nessun contenuto equivalente DB completo.");
+                } catch (Exception ex) {
+                    item.put("stato", "NON_LEGGIBILE_BLOCCANTE");
+                    item.put("categoria", "NON_LEGGIBILE_STORAGE");
+                    item.put("motivazione", "Lettura storage fallita: " + ex.getClass().getSimpleName());
+                }
+                items.add(item);
+            }
+        }
+        Map<String,Object> summary = riepilogoDiagnostica(items);
+        summary.put("riferimentiAnalizzati", items.size());
+        return summary;
     }
 
     private boolean contenutoDbEquivalente(String table, Map<String,Object> row,
