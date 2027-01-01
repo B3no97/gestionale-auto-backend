@@ -50,7 +50,7 @@ class ResetFisicoDocumentiServiceTest {
             st.execute("CREATE TABLE gestionale_auto.iva_liquidazioni_periodiche (id BIGINT PRIMARY KEY)");
             st.execute("CREATE TABLE gestionale_auto.iva_liquidazioni_margine_globale (id BIGINT PRIMARY KEY)");
             st.execute("CREATE TABLE gestionale_auto.iva_movimenti_f24 (id BIGINT PRIMARY KEY)");
-            st.execute("CREATE TABLE gestionale_auto.prima_nota (id BIGINT PRIMARY KEY)");
+            st.execute("CREATE TABLE gestionale_auto.prima_nota (id BIGINT PRIMARY KEY, documento_id BIGINT, CONSTRAINT fk_reset_prima_nota_doc FOREIGN KEY (documento_id) REFERENCES gestionale_auto.admin_documenti(id))");
             st.execute("CREATE TABLE gestionale_auto.prima_nota_righe (id BIGINT PRIMARY KEY, prima_nota_id BIGINT)");
             st.execute("CREATE TABLE gestionale_auto.iva_operazioni_margine_eventi (id BIGINT PRIMARY KEY, operazione_id BIGINT)");
             st.execute("CREATE TABLE gestionale_auto.scadenze_generate (id BIGINT PRIMARY KEY, documento_id BIGINT, CONSTRAINT fk_reset_scadenza_doc FOREIGN KEY (documento_id) REFERENCES gestionale_auto.admin_documenti(id))");
@@ -60,6 +60,24 @@ class ResetFisicoDocumentiServiceTest {
             st.execute("CREATE TABLE gestionale_auto.auto (id BIGINT PRIMARY KEY)");
             st.execute("CREATE TABLE gestionale_auto.utenti (id BIGINT PRIMARY KEY)");
             st.execute("CREATE TABLE gestionale_auto.configurazioni (id BIGINT PRIMARY KEY)");
+            st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD documento_id BIGINT, ADD auto_id BIGINT");
+            st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD CONSTRAINT fk_reset_margine_doc FOREIGN KEY (documento_id) REFERENCES gestionale_auto.admin_documenti(id)");
+            st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD CONSTRAINT fk_reset_margine_auto FOREIGN KEY (auto_id) REFERENCES gestionale_auto.auto(id)");
+            st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine_eventi ADD CONSTRAINT fk_reset_margine_evento FOREIGN KEY (operazione_id) REFERENCES gestionale_auto.iva_operazioni_margine(id)");
+            st.execute("ALTER TABLE gestionale_auto.iva_movimenti_f24 ADD liquidazione_id BIGINT");
+            st.execute("ALTER TABLE gestionale_auto.iva_movimenti_f24 ADD CONSTRAINT fk_reset_f24_liquidazione FOREIGN KEY (liquidazione_id) REFERENCES gestionale_auto.iva_liquidazioni_periodiche(id)");
+            st.execute("CREATE TABLE gestionale_auto.iva_regimi_veicoli (id BIGINT PRIMARY KEY, auto_id BIGINT NOT NULL, documento_acquisto_id BIGINT, CONSTRAINT fk_reset_regime_auto FOREIGN KEY (auto_id) REFERENCES gestionale_auto.auto(id), CONSTRAINT fk_reset_regime_doc FOREIGN KEY (documento_acquisto_id) REFERENCES gestionale_auto.admin_documenti(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_riconciliazioni_acconti (id BIGINT PRIMARY KEY, riga_acconto_id BIGINT, riga_finale_id BIGINT, CONSTRAINT fk_reset_acconto_riga FOREIGN KEY (riga_acconto_id) REFERENCES gestionale_auto.iva_registrazioni_righe(id), CONSTRAINT fk_reset_finale_riga FOREIGN KEY (riga_finale_id) REFERENCES gestionale_auto.iva_registrazioni_righe(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_prove_pagamento_documento (id BIGINT PRIMARY KEY, documento_id BIGINT NOT NULL, percorso_prova VARCHAR(500) NOT NULL, sha256_prova VARCHAR(64) NOT NULL)");
+            st.execute("CREATE TABLE gestionale_auto.iva_operazioni_idempotenti (id BIGINT PRIMARY KEY, ambito VARCHAR(80), chiave VARCHAR(180))");
+            st.execute("CREATE TABLE gestionale_auto.iva_liquidazioni_rettifiche (id BIGINT PRIMARY KEY, liquidazione_id BIGINT, CONSTRAINT fk_reset_rettifica_liq FOREIGN KEY (liquidazione_id) REFERENCES gestionale_auto.iva_liquidazioni_periodiche(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_differimenti_trimestrali (id BIGINT PRIMARY KEY, liquidazione_id BIGINT, liquidazione_riscossione_id BIGINT, CONSTRAINT fk_reset_differimento_liq FOREIGN KEY (liquidazione_id) REFERENCES gestionale_auto.iva_liquidazioni_periodiche(id), CONSTRAINT fk_reset_differimento_rec FOREIGN KEY (liquidazione_riscossione_id) REFERENCES gestionale_auto.iva_liquidazioni_periodiche(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_riconciliazioni_annuali (id BIGINT PRIMARY KEY, anno INT)");
+            st.execute("CREATE TABLE gestionale_auto.iva_proposte_f24 (id BIGINT PRIMARY KEY, liquidazione_id BIGINT, CONSTRAINT fk_reset_proposta_liq FOREIGN KEY (liquidazione_id) REFERENCES gestionale_auto.iva_liquidazioni_periodiche(id))");
+            st.execute("CREATE TABLE gestionale_auto.iva_proposte_f24_annuali (id BIGINT PRIMARY KEY, riconciliazione_id BIGINT, CONSTRAINT fk_reset_proposta_annua FOREIGN KEY (riconciliazione_id) REFERENCES gestionale_auto.iva_riconciliazioni_annuali(id))");
+            st.execute("CREATE TABLE gestionale_auto.importazioni_zip_batch (id BIGINT PRIMARY KEY, hash_archivio VARCHAR(64))");
+            st.execute("CREATE TABLE gestionale_auto.importazioni_zip_batch_voci (id BIGINT PRIMARY KEY, batch_id BIGINT, importazione_id BIGINT, CONSTRAINT fk_reset_batch FOREIGN KEY (batch_id) REFERENCES gestionale_auto.importazioni_zip_batch(id), CONSTRAINT fk_reset_batch_import FOREIGN KEY (importazione_id) REFERENCES gestionale_auto.importazioni_documentali(id))");
+            st.execute("CREATE TABLE gestionale_auto.importazioni_zip_orphan_scan (id BIGINT PRIMARY KEY, operatore VARCHAR(150))");
         }
         service = new ResetFisicoDocumentiService(jdbc, dataSource, new ObjectMapper(), storage,
             new DataSourceTransactionManager(dataSource));
@@ -155,7 +173,8 @@ class ResetFisicoDocumentiServiceTest {
 
     @Test
     void accountingLinksBlockResetAndMissingBackupBlocksExecution() {
-        jdbc.update("INSERT INTO gestionale_auto.prima_nota VALUES (1)");
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,'{}')");
+        jdbc.update("INSERT INTO gestionale_auto.prima_nota VALUES (1,10)");
         Map<String, Object> preview = service.anteprima();
         assertEquals(false, preview.get("resetConsentito"));
         assertTrue(((java.util.List<?>) preview.get("bloccanti")).stream().anyMatch(x -> x.toString().contains("prima_nota")));
