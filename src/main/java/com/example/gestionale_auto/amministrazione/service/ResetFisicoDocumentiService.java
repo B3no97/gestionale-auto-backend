@@ -861,7 +861,8 @@ public class ResetFisicoDocumentiService {
         long attesi = files.size();
         long presenti = files.stream().filter(x -> "INCLUSO".equals(x.get("stato"))).count();
         long eccezioni = files.stream().filter(x -> "ECCEZIONE_DB_VERIFICATO".equals(x.get("stato"))
-            || "ECCEZIONE_HASH_CON_DB_VERIFICATO".equals(x.get("stato"))).count();
+            || "ECCEZIONE_HASH_CON_DB_VERIFICATO".equals(x.get("stato"))
+            || "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO".equals(x.get("stato"))).count();
         long mancanti = files.stream().filter(x -> "PERCORSO_ASSENTE_BLOCCANTE".equals(x.get("stato"))).count();
         long discordanti = files.stream().filter(x -> "HASH_DISCORDANTE_BLOCCANTE".equals(x.get("stato"))
             || "ECCEZIONE_HASH_CON_DB_VERIFICATO".equals(x.get("stato"))).count();
@@ -874,7 +875,7 @@ public class ResetFisicoDocumentiService {
         totale.put("eccezioni", files.stream().filter(x -> x.get("stato") != null
             && Objects.toString(x.get("stato")).startsWith("ECCEZIONE")).limit(100).toList());
         totale.put("bloccanti", files.stream().filter(x -> !Set.of("INCLUSO","ECCEZIONE_DB_VERIFICATO",
-            "ECCEZIONE_HASH_CON_DB_VERIFICATO").contains(x.get("stato"))).limit(100).toList());
+            "ECCEZIONE_HASH_CON_DB_VERIFICATO","ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO").contains(x.get("stato"))).limit(100).toList());
         return totale;
     }
 
