@@ -28,6 +28,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -64,6 +66,7 @@ class ImportazionePipelineH2IntegrationTest {
     @Autowired private PeriodoContabileRepository periodi;
     @Autowired private PrimaNotaRepository primeNote;
     @Autowired private RevisioneIvaService revisioneIva;
+    @Autowired private PlatformTransactionManager transactionManager;
 
     @MockBean private StorageDocumentiService storage;
     @MockBean private MargineGlobaleSimulator simulatoreMargine;
@@ -122,6 +125,26 @@ class ImportazionePipelineH2IntegrationTest {
         assertEquals(new BigDecimal("22.00"), anteprima.get("creditoDaRiportareProposto"));
         assertEquals(1, documenti.count());
         assertEquals(1, primeNote.count());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void erroreIvaDopoAcquisizioneAnnullaDocumentoEAnagraficaNellaStessaTransazione() throws Exception {
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        ImportazioneConfermaRequest request = richiesta(preview, null);
+        assertEquals(0, documenti.count());
+        assertEquals(0, anagrafiche.count());
+
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        assertThrows(ResponseStatusException.class, () -> transaction.execute(status -> {
+            parser.conferma(request);
+            // Simula un errore della fase IVA successiva alla creazione documento/anagrafica.
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
+                "IVA sintetica forzata non valida");
+        }));
+
+        assertEquals(0, documenti.count(), "Il documento deve essere rollbackato insieme alla conferma IVA.");
+        assertEquals(0, anagrafiche.count(), "L'anagrafica creata durante l'acquisizione deve essere rollbackata.");
     }
 
     @Test
