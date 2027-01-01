@@ -138,7 +138,7 @@ class ResetFisicoDocumentiServiceTest {
         jdbc.update("INSERT INTO gestionale_auto.iva_regole_classificazione VALUES (1)");
         jdbc.update("INSERT INTO gestionale_auto.prima_nota VALUES (1,NULL)");
         jdbc.update("INSERT INTO gestionale_auto.prima_nota_righe VALUES (1,1)");
-        when(storage.leggi(anyString())).thenReturn("file-fixture".getBytes(StandardCharsets.UTF_8));
+        when(storage.apriStream(anyString())).thenAnswer(inv -> new ByteArrayInputStream("file-fixture".getBytes(StandardCharsets.UTF_8)));
         doNothing().when(storage).eliminaStrict(anyString());
 
         Map<String, Object> preview = service.anteprima();
@@ -272,14 +272,14 @@ class ResetFisicoDocumentiServiceTest {
         String contents = unzip(backup);
         assertTrue(contents.contains("PERCORSO_ASSENTE_BLOCCANTE"));
         assertFalse(service.backupCompleto(backup));
-        verify(storage, never()).leggi(anyString());
+        verify(storage, never()).apriStream(anyString());
     }
 
     @Test
     void missingPrivateXmlIsListedInBackupAndPreventsReset() throws Exception {
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (1,NULL,'REGISTRATO',NULL,'{}')");
         jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (2,1,'DA_REVISIONARE','missing.xml','r2:amministrazione/00000000-0000-0000-0000-000000000001/missing.xml',NULL,'{}')");
-        when(storage.leggi(anyString())).thenThrow(new java.io.IOException("not found"));
+        when(storage.apriStream(anyString())).thenThrow(new java.io.IOException("not found"));
 
         Map<String, Object> preview = service.anteprima();
         byte[] backup = service.backup((String) preview.get("token"));
@@ -306,7 +306,7 @@ class ResetFisicoDocumentiServiceTest {
         String path = "r2:amministrazione/00000000-0000-0000-0000-000000000001/orphan.xml";
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (1,NULL,'BOZZA',NULL,'{}')");
         jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (2,1,'DA_REVISIONARE','orphan.xml','" + path + "','bf92a04e60b4b2362d45490e5142e47b687c2ebb5898da6bc71b697602016e6e','{}')");
-        when(storage.leggi(anyString())).thenReturn("xml".getBytes(StandardCharsets.UTF_8));
+        when(storage.apriStream(anyString())).thenAnswer(inv -> new ByteArrayInputStream("xml".getBytes(StandardCharsets.UTF_8)));
         org.mockito.Mockito.doThrow(new java.io.IOException("storage unavailable"))
             .doNothing().when(storage).eliminaStrict(path);
 
@@ -365,7 +365,7 @@ class ResetFisicoDocumentiServiceTest {
     void legacySupabaseAttachmentMissingWithoutEquivalentDbContentBlocksBackup() throws Exception {
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,'{}')");
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'legacy.pdf','amministrazione/00000000-0000-0000-0000-000000000001/legacy.pdf','790bde0887757b7ac9e967c7bc5279dd48376c6b9e687acd2e076f9c9cd14ffd')");
-        when(storage.leggi(anyString())).thenThrow(new java.io.IOException("HTTP 404"));
+        when(storage.apriStream(anyString())).thenThrow(new java.io.IOException("HTTP 404"));
         Map<String,Object> preview = service.anteprima();
         byte[] backup = service.backup((String) preview.get("token"));
         assertFalse(service.backupCompleto(backup));
