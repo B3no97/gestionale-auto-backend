@@ -78,7 +78,7 @@ class GestioneF24AnnualeServiceH2IntegrationTest {
         assertEquals("DA_VERSARE", persistedQ2.getStato());
         assertEquals(new BigDecimal("140.00"), persistedQ2.getImportoAggregato());
         assertEquals(new BigDecimal("140.00"), persistedQ2.getImportoDaVersare());
-        assertEquals("[1,2]", persistedQ2.getLiquidazioniOrigineJson());
+        assertEquals("[" + q1.getId() + "," + q2.getId() + "]", persistedQ2.getLiquidazioniOrigineJson());
         assertEquals(64, persistedQ2.getHashSnapshot().length());
     }
 
