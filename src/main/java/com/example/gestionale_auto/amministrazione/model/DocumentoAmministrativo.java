@@ -13,7 +13,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "admin_documenti", schema = "gestionale_auto",
+@Table(name = "admin_documenti",
        indexes = {
            @Index(name = "idx_admin_documento_data", columnList = "data_documento"),
            @Index(name = "idx_admin_documento_tipo", columnList = "tipo"),
