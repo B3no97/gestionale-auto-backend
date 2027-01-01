@@ -205,10 +205,13 @@ public class ResetFisicoDocumentiService {
                         }
                         String pathHash = sha256(path);
                         String fileEntry = "files/" + table + "/" + id;
+                        boolean zipEntryOpen = false;
                         try (InputStream input = storage.apriStream(path)) {
                             zip.putNextEntry(new ZipEntry(fileEntry));
+                            zipEntryOpen = true;
                             StreamCopy copied = copiaEHash(input, zip);
                             zip.closeEntry();
+                            zipEntryOpen = false;
                             zip.flush();
                             boolean reliable = expected.matches("(?i)[0-9a-f]{64}");
                             boolean matches = reliable && expected.equalsIgnoreCase(copied.sha256());
@@ -242,6 +245,10 @@ public class ResetFisicoDocumentiService {
                             }
                             fileManifest.add(item);
                         } catch (Exception ex) {
+                            if (zipEntryOpen) {
+                                zip.closeEntry();
+                                zip.flush();
+                            }
                             if (equivalenteDb && "IGNORATA".equalsIgnoreCase(statoRiga)) {
                                 Map<String,Object> item = new LinkedHashMap<>();
                                 item.put("table", table); item.put("id", id); item.put("tipo", table);
