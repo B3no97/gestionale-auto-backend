@@ -220,7 +220,7 @@ class ArchiviazioneDocumentiH2IntegrationTest {
       .anyMatch(x -> x.contains("registrazione IVA non stornata")));
   assertTrue(bloccata.elementi().get(0).collegamenti().stream()
       .filter(x -> "SNAPSHOT_REVISIONE_IVA".equals(x.tipo()))
-      .anyMatch(x -> x.descrizione().contains("Snapshot storico conservato")));
+      .anyMatch(x -> x.dettaglio().contains("Snapshot storico conservato")));
 
   // Simula lo stato reale storico del documento #90004: snapshot confermato legacy,
   // registrazione persistente già stornata, senza migrazione o riscrittura manuale.
