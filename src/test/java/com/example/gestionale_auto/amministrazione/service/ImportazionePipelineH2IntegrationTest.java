@@ -5,6 +5,9 @@ import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaReque
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale;
+import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
+import com.example.gestionale_auto.amministrazione.repository.AllegatoAmministrativoRepository;
 import com.example.gestionale_auto.amministrazione.repository.AnagraficaAmministrativaRepository;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.model.*;
@@ -16,6 +19,21 @@ import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
 import com.example.gestionale_auto.iva.service.RevisioneIvaService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.example.gestionale_auto.amministrazione.controller.AmministrazioneController;
+import com.example.gestionale_auto.iva.service.ConfermaIvaSingolaService;
+import com.example.gestionale_auto.iva.service.RegistrazioneIvaService;
+import com.example.gestionale_auto.iva.service.ProtocolloIvaService;
+import com.example.gestionale_auto.iva.service.ApprovazioneAggregataIvaService;
+import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
+import com.example.gestionale_auto.iva.repository.EventoRegistrazioneIvaRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +46,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -38,7 +58,7 @@ import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @DataJpaTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:importazione-pipeline-e2e;MODE=MySQL;DB_CLOSE_DELAY=-1;INIT=CREATE SCHEMA IF NOT EXISTS gestionale_auto",
@@ -52,7 +72,7 @@ import static org.mockito.Mockito.when;
 @Import({ImportazioneDocumentoService.class, ImportazioneTransazioniService.class,
     ImportazioneAutomaticaService.class, PropostaContabileService.class,
     ContabilitaService.class, AmministrazioneService.class, RiconoscimentoAnagraficaService.class,
-    RevisioneIvaService.class, ImportazionePipelineH2IntegrationTest.Config.class})
+    RevisioneIvaService.class, CodaImportazioniService.class, RegistrazioneIvaService.class, ConfermaIvaSingolaService.class, ImportazionePipelineH2IntegrationTest.Config.class, AmministrazioneController.class})
 class ImportazionePipelineH2IntegrationTest {
     @Autowired private ImportazioneDocumentoService parser;
     @Autowired private ImportazioneAutomaticaService automazione;
@@ -64,12 +84,32 @@ class ImportazionePipelineH2IntegrationTest {
     @Autowired private PeriodoContabileRepository periodi;
     @Autowired private PrimaNotaRepository primeNote;
     @Autowired private RevisioneIvaService revisioneIva;
+    @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired private CodaImportazioniService codaImportazioni;
+    @Autowired private ImportazioneDocumentaleRepository importazioni;
+    @Autowired private AllegatoAmministrativoRepository allegatiAmministrativi;
+    @Autowired private ConfermaIvaSingolaService confermaIvaSingola;
+    @Autowired private AmministrazioneController amministrazioneController;
+    @Autowired private RegistrazioneIvaRepository registrazioniIva;
+    @Autowired private EventoRegistrazioneIvaRepository eventiIva;
+    @MockBean private ProtocolloIvaService protocolliIva;
+    @MockBean private ApprovazioneAggregataIvaService approvazioneAggregataIva;
+    @MockBean private CompilazioneManualeAttiService compilazioneManualeAtti;
+    @MockBean private com.example.gestionale_auto.amministrazione.service.ConfermaMassivaImportazioniService confermaMassiva;
+    @MockBean private com.example.gestionale_auto.amministrazione.service.ArchiviazioneDocumentiService archiviazioneDocumenti;
+    @MockBean private ImportazioneZipBatchService importazioneZipBatch;
+    @MockBean private ImportazioneZipOrphanAuditService importazioneZipOrphanAudit;
+    @MockBean private ImportazioneZipService zipImportazioni;
 
     @MockBean private StorageDocumentiService storage;
     @MockBean private MargineGlobaleSimulator simulatoreMargine;
 
     @BeforeEach
     void pulisceArchivioH2() {
+        eventiIva.deleteAll();
+        registrazioniIva.deleteAll();
+        importazioni.deleteAll();
+        allegatiAmministrativi.deleteAll();
         primeNote.deleteAll();
         causali.deleteAll();
         periodi.deleteAll();
@@ -122,6 +162,86 @@ class ImportazionePipelineH2IntegrationTest {
         assertEquals(new BigDecimal("22.00"), anteprima.get("creditoDaRiportareProposto"));
         assertEquals(1, documenti.count());
         assertEquals(1, primeNote.count());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void erroreIvaDopoAcquisizioneAnnullaDocumentoEAnagraficaNellaStessaTransazione() throws Exception {
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        ImportazioneConfermaRequest request = richiesta(preview, null);
+        assertEquals(0, documenti.count());
+        assertEquals(0, anagrafiche.count());
+
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        assertThrows(ResponseStatusException.class, () -> transaction.execute(status -> {
+            parser.conferma(request);
+            // Simula un errore della fase IVA successiva alla creazione documento/anagrafica.
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
+                "IVA sintetica forzata non valida");
+        }));
+
+        assertEquals(0, documenti.count(), "Il documento deve essere rollbackato insieme alla conferma IVA.");
+        assertEquals(0, anagrafiche.count(), "L'anagrafica creata durante l'acquisizione deve essere rollbackata.");
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void erroreIvaUnificatoRollbackaDocumentoAnagraficaEStatoCodaConOriginaleConservato() throws Exception {
+        mapper.findAndRegisterModules();
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        ObjectNode root = mapper.valueToTree(preview);
+        ObjectNode draft = root.putObject("bozzaFattura");
+        draft.put("versione", 1);
+        draft.put("direzione", "ACQUISTO");
+        draft.set("documento", mapper.valueToTree(
+            documentoDaPreview(preview, DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO)));
+        ImportazioneDocumentale elemento = new ImportazioneDocumentale();
+        elemento.setNomeOriginale("fattura-sintetica.xml");
+        elemento.setTipoContenuto("application/xml");
+        elemento.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
+        elemento.setPercorsoStorage("r2:originale/fattura-sintetica.xml");
+        elemento.setSha256("abc123");
+        elemento.setAnteprimaJson(mapper.writeValueAsString(root));
+        elemento = importazioni.saveAndFlush(elemento);
+        Long importazioneId = elemento.getId();
+        when(storage.leggi("r2:originale/fattura-sintetica.xml")).thenReturn(xmlAcquisto().getBytes());
+        when(storage.salva(any())).thenReturn("r2:allegato/nuovo-documento.xml");
+
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        assertThrows(ResponseStatusException.class, () -> transaction.execute(status -> {
+            try {
+                codaImportazioni.confermaBozzaFatturaUnificata(importazioneId, 1L);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            // Simula il fallimento della validazione IVA dopo le scritture documentali.
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
+                "IVA sintetica forzata non valida");
+        }));
+
+        assertEquals(0, documenti.count());
+        assertEquals(0, anagrafiche.count());
+        ImportazioneDocumentale ripristinata = importazioni.findById(importazioneId).orElseThrow();
+        assertEquals(ImportazioneDocumentale.Stato.DA_REVISIONARE, ripristinata.getStato());
+        assertEquals("r2:originale/fattura-sintetica.xml", ripristinata.getPercorsoStorage());
+        verify(storage, never()).elimina("r2:originale/fattura-sintetica.xml");
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void refreshAnalisiAggiornaVersioneHashEStatoNonStale() throws Exception {
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        DocumentoAmministrativo documento = parser.conferma(richiesta(preview, null));
+
+        revisioneIva.aggiornaRiferimentoAnalisi(documento.getId());
+
+        DocumentoAmministrativo aggiornato = documenti.findById(documento.getId()).orElseThrow();
+        ObjectNode snapshot = (ObjectNode) mapper.readTree(aggiornato.getDatiEstratti());
+        assertEquals(4, snapshot.path("rianalisiSnapshotVersione").asInt());
+        assertEquals(4, snapshot.path("campiDocumento").path("versioneParserIva").asInt());
+        assertEquals(1, snapshot.path("campiDocumento").path("versioneHashRiepiloghiIva").asInt());
+        assertTrue(snapshot.path("campiDocumento").path("hashRiepiloghiIva").asText().matches("[0-9a-f]{64}"));
+        assertEquals(Boolean.FALSE, revisioneIva.dettaglio(documento.getId()).get("snapshotStale"));
     }
 
     @Test
@@ -347,6 +467,187 @@ class ImportazionePipelineH2IntegrationTest {
     }
 
 
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void httpPayloadUiCompletoConfermaUnificataEIlRetryNonDuplicaDocumentoIva() throws Exception {
+        configuraContabilita(false);
+        creaPeriodoAperto();
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken("utente-test", "n/a", List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER"))));
+        try {
+            Long importazioneId = creaImportazioneHttp("http-unificata.xml");
+            String payloadUi = """
+                {
+                  "versioneAttesa": 1,
+                  "decisioneIva": {
+                    "direzione": "ACQUISTO",
+                    "motivo": "Scelta esplicita UI: spesa detraibile",
+                    "righe": [{
+                      "numeroRiga": 1,
+                      "trattamento": "ORDINARIO",
+                      "imponibileConfermato": 100.00,
+                      "impostaConfermata": 22.00,
+                      "percentualeDetraibilita": 100.00,
+                      "aliquotaConfermata": 22.00,
+                      "classificazione": "SPESA_DETRAIBILE",
+                      "ammessaAlMargine": false,
+                      "tipoSpesa": "ACCESSORIA_ACQUISTO",
+                      "veicoloId": null,
+                      "aliquotaMargine": 22.00,
+                      "documentoOrigineId": null
+                    }],
+                    "dataRicezione": "2026-12-21",
+                    "dataCompetenzaDetrazione": "2026-12-21"
+                  },
+                  "prevalidazioneN5": null
+                }
+                """;
+            MockMvc http = mockMvcImportazioni();
+            String response = http.perform(post("/api/amministrazione/importazioni/{id}/conferma-unificata", importazioneId)
+                    .contentType(MediaType.APPLICATION_JSON).content(payloadUi))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.riepilogoIva.stato").value("VALIDATA"))
+                .andReturn().getResponse().getContentAsString();
+            Long documentoId = mapper.readTree(response).path("documentoId").asLong();
+            assertTrue(documentoId > 0);
+            assertEquals(1, documenti.count());
+            assertEquals(1, registrazioniIva.count());
+            var registrazione = registrazioniIva.findByDocumentoId(documentoId).orElseThrow();
+            assertEquals(com.example.gestionale_auto.iva.model.StatoRegistrazioneIva.VALIDATA, registrazione.getStato());
+            assertEquals(com.example.gestionale_auto.iva.model.TrattamentoRigaIva.ORDINARIO,
+                registrazione.getRighe().get(0).getTrattamento());
+            assertEquals(new BigDecimal("100.00"), registrazione.getRighe().get(0).getPercentualeDetraibilita());
+            long eventiPrimaRetry = eventiIva.count();
+            http.perform(post("/api/amministrazione/importazioni/{id}/conferma-unificata", importazioneId)
+                    .contentType(MediaType.APPLICATION_JSON).content(payloadUi))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.riepilogoIva.idempotente").value(true));
+            assertEquals(1, documenti.count());
+            assertEquals(1, registrazioniIva.count());
+            assertEquals(eventiPrimaRetry, eventiIva.count());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void httpSoloDocumentoERetryNonCreanoRegistrazioneIva() throws Exception {
+        configuraContabilita(false);
+        Long importazioneId = creaImportazioneHttp("http-solo-documento.xml");
+        String payload = "{\"versioneAttesa\":1}";
+        MockMvc http = mockMvcImportazioni();
+        String response = http.perform(post("/api/amministrazione/importazioni/{id}/conferma-fattura", importazioneId)
+                .contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(mapper.readTree(response).path("id").asLong() > 0);
+        assertEquals(1, documenti.count());
+        assertEquals(0, registrazioniIva.count());
+        http.perform(post("/api/amministrazione/importazioni/{id}/conferma-fattura", importazioneId)
+                .contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isOk());
+        assertEquals(1, documenti.count());
+        assertEquals(0, registrazioniIva.count());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void httpIgnoraEIdempotenteAlRetry() throws Exception {
+        Long importazioneId = creaImportazioneHttp("http-ignora.xml");
+        MockMvc http = mockMvcImportazioni();
+        http.perform(post("/api/amministrazione/importazioni/{id}/ignora", importazioneId)
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.stato").value("IGNORATA"));
+        http.perform(post("/api/amministrazione/importazioni/{id}/ignora", importazioneId)
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.stato").value("IGNORATA"));
+        assertEquals(ImportazioneDocumentale.Stato.IGNORATA,
+            importazioni.findById(importazioneId).orElseThrow().getStato());
+        assertEquals(0, documenti.count());
+        assertEquals(0, registrazioniIva.count());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void httpClassificazioneMancanteRestituisceErroreSpecificoSenzaEffetti() throws Exception {
+        configuraContabilita(false);
+        creaPeriodoAperto();
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken("utente-test", "n/a", List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER"))));
+        try {
+            Long importazioneId = creaImportazioneHttp("http-classificazione-mancante.xml");
+            MockMvc http = mockMvcImportazioni();
+            String payloadUi = """
+                {
+                  "versioneAttesa": 1,
+                  "decisioneIva": {
+                    "direzione": "ACQUISTO",
+                    "motivo": "Scelta non completata",
+                    "righe": [{
+                      "numeroRiga": 1,
+                      "trattamento": "DA_VERIFICARE",
+                      "imponibileConfermato": 100.00,
+                      "impostaConfermata": 22.00,
+                      "percentualeDetraibilita": null,
+                      "aliquotaConfermata": 22.00,
+                      "classificazione": "DA_VERIFICARE",
+                      "ammessaAlMargine": false,
+                      "tipoSpesa": "ACCESSORIA_ACQUISTO",
+                      "veicoloId": null,
+                      "aliquotaMargine": 22.00,
+                      "documentoOrigineId": null
+                    }],
+                    "dataRicezione": "2026-12-21",
+                    "dataCompetenzaDetrazione": "2026-12-21"
+                  },
+                  "prevalidazioneN5": null
+                }
+                """;
+            var failed = http.perform(post("/api/amministrazione/importazioni/{id}/conferma-unificata", importazioneId)
+                    .contentType(MediaType.APPLICATION_JSON).content(payloadUi))
+                .andExpect(status().isUnprocessableEntity()).andReturn();
+            assertInstanceOf(ResponseStatusException.class, failed.getResolvedException());
+            assertTrue(((ResponseStatusException) failed.getResolvedException()).getReason()
+                .contains("Classificazione IVA non completata alla riga 1"));
+            assertEquals(0, documenti.count());
+            assertEquals(0, registrazioniIva.count());
+            assertEquals(ImportazioneDocumentale.Stato.DA_REVISIONARE,
+                importazioni.findById(importazioneId).orElseThrow().getStato());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private Long creaImportazioneHttp(String nome) throws Exception {
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        ObjectNode root = mapper.valueToTree(preview);
+        ObjectNode draft = root.putObject("bozzaFattura");
+        draft.put("versione", 1);
+        draft.put("direzione", "ACQUISTO");
+        draft.set("documento", mapper.valueToTree(documentoDaPreview(preview,
+            DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO)));
+        ImportazioneDocumentale elemento = new ImportazioneDocumentale();
+        elemento.setNomeOriginale(nome);
+        elemento.setTipoContenuto("application/xml");
+        elemento.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
+        elemento.setPercorsoStorage("r2:test/" + nome);
+        elemento.setSha256("synthetic-" + nome);
+        elemento.setAnteprimaJson(mapper.writeValueAsString(root));
+        Long id = importazioni.saveAndFlush(elemento).getId();
+        when(storage.leggi("r2:test/" + nome)).thenReturn(xmlAcquisto().getBytes());
+        when(storage.salva(any())).thenReturn("r2:test/allegato-" + nome);
+        return id;
+    }
+
+    private MockMvc mockMvcImportazioni() {
+        return MockMvcBuilders.standaloneSetup(amministrazioneController).build();
+    }
+
     private void creaPeriodoAperto() {
         PeriodoContabile periodo = new PeriodoContabile();
         periodo.setAnno(2026);
@@ -477,6 +778,6 @@ class ImportazionePipelineH2IntegrationTest {
 
     @TestConfiguration
     static class Config {
-        @Bean ObjectMapper objectMapper() { return new ObjectMapper(); }
+        @Bean ObjectMapper objectMapper() { return new ObjectMapper().findAndRegisterModules(); }
     }
 }

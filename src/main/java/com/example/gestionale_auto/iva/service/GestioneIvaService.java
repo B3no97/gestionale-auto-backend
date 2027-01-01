@@ -115,6 +115,12 @@ public class GestioneIvaService {
         entity.setStatoVerifica(request.statoVerifica());
         entity.setRiferimentoDocumentale(request.riferimentoDocumentale());
         entity.setNoteVerifica(request.noteVerifica());
+        entity.setIdentitaVeicoloVerificata(Boolean.TRUE.equals(request.identitaVeicoloVerificata()));
+        entity.setProvenienzaVerificata(Boolean.TRUE.equals(request.provenienzaVerificata()));
+        entity.setMancataDetraibilitaDocumentata(Boolean.TRUE.equals(request.mancataDetraibilitaDocumentata()));
+        entity.setTipologiaCedente(request.tipologiaCedente());
+        entity.setRiferimentoProva(request.riferimentoProva());
+        entity.setAttestazione(request.attestazione());
 
         if (request.documentoAcquistoId() == null) {
             entity.setDocumentoAcquisto(null);
@@ -133,7 +139,10 @@ public class GestioneIvaService {
             entity.setDocumentoAcquisto(documento);
         }
 
-        entity.setValidatoIl(request.statoVerifica() == StatoVerificaIva.VALIDATO
+        if (request.trattamento() == TrattamentoIva.REGIME_MARGINE && !entity.proveMargineCoerenti()) {
+            entity.setStatoVerifica(StatoVerificaIva.DA_VERIFICARE);
+        }
+        entity.setValidatoIl(entity.getStatoVerifica() == StatoVerificaIva.VALIDATO
             ? java.time.Instant.now() : null);
         return risposta(regimiVeicoli.save(entity));
     }
@@ -198,6 +207,8 @@ public class GestioneIvaService {
         return new RegimeIvaVeicoloResponse(e.getId(), auto.getId(), auto.getTarga(), auto.getMarca(),
             auto.getModello(), e.getDocumentoAcquisto() == null ? null : e.getDocumentoAcquisto().getId(),
             e.getProvenienzaAcquisto(), e.getTrattamento(), e.getMetodoMargine(), e.getStatoVerifica(),
-            e.getRiferimentoDocumentale(), e.getNoteVerifica(), e.getValidatoIl(), e.getModificatoIl());
+            e.getRiferimentoDocumentale(), e.getNoteVerifica(), e.isIdentitaVeicoloVerificata(), e.isProvenienzaVerificata(),
+            e.isMancataDetraibilitaDocumentata(), e.getTipologiaCedente(), e.getRiferimentoProva(), e.getAttestazione(),
+            e.getValidatoIl(), e.getModificatoIl());
     }
 }

@@ -1,0 +1,646 @@
+package com.example.gestionale_auto.amministrazione.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+
+import javax.sql.DataSource;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.sql.*;
+import java.time.Instant;
+import java.util.*;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import java.util.concurrent.ConcurrentHashMap;
+import java.nio.charset.StandardCharsets;
+import javax.crypto.Mac;
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import java.security.SecureRandom;
+import javax.crypto.spec.SecretKeySpec;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class ResetFisicoDocumentiService {
+    private static final String SCHEMA = "gestionale_auto";
+    private static final long TOKEN_TTL_SECONDS = 300;
+    private static final long BACKUP_PROOF_TTL_SECONDS = 1800;
+    private static final String CONFERMA = "RESET FISICO DOCUMENTI";
+    private static final List<String> RESET_TABLES = List.of(
+        "iva_registrazioni_eventi", "iva_registrazioni_righe", "iva_registrazioni",
+        "admin_documenti_allegati", "importazioni_documentali", "admin_documenti"
+    );
+    private static final List<String> BLOCKER_TABLES = List.of(
+        "iva_operazioni_margine", "iva_liquidazioni_periodiche", "iva_liquidazioni_margine_globale",
+        "iva_movimenti_f24", "prima_nota", "prima_nota_righe", "iva_operazioni_margine_eventi", "iva_esempi_apprendimento"
+    );
+    private static final List<String> BACKUP_TABLES = List.of(
+        "admin_documenti", "admin_documenti_allegati", "importazioni_documentali",
+        "iva_registrazioni", "iva_registrazioni_righe", "iva_registrazioni_eventi",
+        "admin_anagrafiche"
+    );
+
+    private final JdbcTemplate jdbc;
+    private final DataSource dataSource;
+    private final ObjectMapper mapper;
+    private final StorageDocumentiService storage;
+    private final PlatformTransactionManager transactionManager;
+
+    @Value("${jwt.secret:}")
+    private String jwtSecret;
+    private record BackupProof(String username, String fingerprint, long expiresAt) {}
+    private final Map<String, BackupProof> backupProofs = new ConcurrentHashMap<>();
+
+    public Map<String, Object> anteprima() {
+        Map<String, Long> counts = conteggi();
+        List<String> blockers = blocchiContabili();
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("conteggi", counts);
+        response.put("bloccanti", blockers);
+        response.put("scadenzaToken", Instant.now().plusSeconds(TOKEN_TTL_SECONDS).toString());
+        response.put("token", token(counts));
+        response.put("resetConsentito", blockers.isEmpty());
+        response.put("preservati", List.of("veicoli", "utenti", "configurazioni", "anagrafiche"));
+        return response;
+    }
+
+    public byte[] backup(String previewToken) {
+        Map<String, Long> counts = conteggi();
+        if (previewToken != null && !previewToken.isBlank()) verificaToken(previewToken, counts);
+        String fingerprintPrima = sha256(counts.toString() + "|" + hashDati());
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            List<Map<String, Object>> fileManifest = new ArrayList<>();
+            try (ZipOutputStream zip = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
+                Map<String, Object> manifest = new LinkedHashMap<>();
+                manifest.put("creatoIl", Instant.now().toString());
+                manifest.put("catalogoDatabase", catalogoManifest());
+                manifest.put("tabelle", new LinkedHashMap<>());
+                for (String table : BACKUP_TABLES) {
+                    if (!tabellaEsiste(table)) continue;
+                    List<Map<String, Object>> rows = jdbc.queryForList("SELECT * FROM " + q(table));
+                    ((Map<String, Object>) manifest.get("tabelle")).put(table, rows);
+                    for (Map<String, Object> row : rows) {
+                        String path = valorePath(row);
+                        if (path == null) {
+                            if ("importazioni_documentali".equals(table)) {
+                                fileManifest.add(Map.of("table", table, "id", String.valueOf(row.get("id")),
+                                    "nomeOriginale", String.valueOf(row.get("nome_originale")),
+                                    "stato", "NESSUN_FILE_STORAGE"));
+                            }
+                            continue;
+                        }
+                        String name = nomeFile(table, row);
+                        try {
+                            byte[] data = storage.leggi(path);
+                            Object expectedHash = row.get("sha256");
+                            String actualHash = sha256Bytes(data);
+                            if (expectedHash != null && !expectedHash.toString().isBlank()
+                                    && !expectedHash.toString().equalsIgnoreCase(actualHash)) {
+                                fileManifest.add(Map.of("table", table, "path", path,
+                                    "sha256Atteso", expectedHash.toString(), "sha256Letto", actualHash,
+                                    "stato", "HASH_NON_COINCIDENTE"));
+                                continue;
+                            }
+                            put(zip, "files/" + name, data);
+                            fileManifest.add(Map.of("table", table, "path", path, "file", "files/" + name,
+                                "sha256", actualHash, "bytes", data.length, "stato", "INCLUSO"));
+                        } catch (Exception ex) {
+                            fileManifest.add(Map.of("table", table, "path", path,
+                                "stato", "MANCANTE_O_NON_LEGGIBILE", "errore", ex.getClass().getSimpleName()));
+                        }
+                    }
+                }
+                manifest.put("allegati", fileManifest);
+                byte[] json = mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(manifest);
+                put(zip, "backup.json", json);
+                Map<String, Object> sums = Map.of("backupJsonSha256", sha256(json),
+                    "fileInclusi", fileManifest.stream().filter(x -> "INCLUSO".equals(x.get("stato"))).count(),
+                    "fileNonInclusi", fileManifest.stream().filter(x -> !"INCLUSO".equals(x.get("stato"))).count());
+                put(zip, "manifest.json", mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(sums));
+            }
+            byte[] result = bytes.toByteArray();
+            String fingerprintDopo = sha256(conteggi().toString() + "|" + hashDati());
+            if (!fingerprintPrima.equals(fingerprintDopo))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "I dati sono cambiati durante la generazione del backup: ripetere anteprima e download.");
+            boolean completo = fileManifest.stream().allMatch(x ->
+                "INCLUSO".equals(x.get("stato")) || "NESSUN_FILE_STORAGE".equals(x.get("stato")));
+            if (completo) {
+                backupProofs.put(chiaveBackup(sha256Bytes(result)),
+                    new BackupProof(attore(), fingerprintPrima, Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond()));
+            }
+            return result;
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Generazione backup non riuscita.", e);
+        }
+    }
+
+    public Map<String, Object> esegui(String conferma, String previewToken, String backupSha256) {
+        if (!CONFERMA.equals(conferma))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Inserire esattamente: " + CONFERMA);
+        Map<String, Long> counts = conteggi();
+        verificaToken(previewToken, counts);
+        String dataFingerprint = sha256(counts.toString() + "|" + hashDati());
+        BackupProof backupProof = backupSha256 == null ? null : backupProofs.get(chiaveBackup(backupSha256));
+        if (backupSha256 == null || backupSha256.isBlank() || backupProof == null
+                || backupProof.expiresAt() < Instant.now().getEpochSecond()
+                || !backupProof.fingerprint().equals(dataFingerprint) || !backupProof.username().equals(attore()))
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
+                "Scaricare il backup con questa anteprima e inviare il relativo SHA-256 prima del reset.");
+        List<String> blockers = blocchiContabili();
+        if (!blockers.isEmpty())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Reset bloccato da collegamenti contabili: " + blockers);
+        boolean datiResetPresenti = RESET_TABLES.stream().anyMatch(table -> counts.getOrDefault(table, 0L) > 0);
+        if (!datiResetPresenti) {
+            backupProofs.remove(chiaveBackup(backupSha256));
+            log.info("VECTO_DOCUMENT_RESET_NOOP actor={} counts=0", attore());
+            return Map.of("esito", "NO_OP", "conteggi", counts, "storageEliminati", 0, "storageOrfani", List.of());
+        }
+
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        List<String> storagePaths = tx.execute(status -> {
+            Map<String, Long> lockedCounts = conteggi();
+            if (!counts.equals(lockedCounts) || !dataFingerprint.equals(sha256(lockedCounts.toString() + "|" + hashDati())))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Dati o conteggi sono cambiati durante la conferma: eseguire una nuova anteprima e backup.");
+            List<String> lockedBlockers = blocchiContabili();
+            if (!lockedBlockers.isEmpty())
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Reset bloccato da collegamenti contabili: " + lockedBlockers);
+            List<String> paths = raccogliPercorsiStorage();
+            String recoveryToken = tokenStorage(paths);
+            log.info("VECTO_DOCUMENT_RESET_STORAGE_PENDING actor={} operationId={} objectCount={} pathsFingerprint={} retryToken={}",
+                attore(), UUID.randomUUID(), paths.size(), sha256(paths.stream().sorted().toList().toString()), recoveryToken);
+            for (String table : RESET_TABLES) {
+                if (tabellaEsiste(table)) jdbc.update("DELETE FROM " + q(table));
+            }
+            return paths;
+        });
+        backupProofs.remove(chiaveBackup(backupSha256));
+
+        List<String> orfani = new ArrayList<>();
+        int eliminati = 0;
+        for (String path : storagePaths) {
+            try {
+                storage.eliminaStrict(path);
+                eliminati++;
+            } catch (Exception ex) {
+                orfani.add(path);
+            }
+        }
+        log.info("VECTO_DOCUMENT_RESET_COMPLETED actor={} counts={} storageDeleted={} storageOrphans={}",
+            attore(), counts, eliminati, orfani.size());
+        Map<String, Long> conteggiEliminati = new LinkedHashMap<>();
+        for (String table : RESET_TABLES) conteggiEliminati.put(table, counts.getOrDefault(table, 0L));
+        counts.forEach((key, value) -> {
+            if (key.startsWith("admin_documenti_") || key.startsWith("importazioni_documentali_stato_"))
+                conteggiEliminati.put(key, value);
+        });
+        Map<String, Object> esito = new LinkedHashMap<>();
+        esito.put("esito", orfani.isEmpty() ? "COMPLETATO" : "COMPLETATO_CON_ORFANI");
+        esito.put("conteggiPrima", counts);
+        esito.put("conteggiEliminati", conteggiEliminati);
+        esito.put("storageEliminati", eliminati);
+        esito.put("storageOrfani", orfani);
+        esito.put("retryStorageToken", orfani.isEmpty() ? "" : tokenStorage(orfani));
+        esito.put("audit", "VECTO_DOCUMENT_RESET_COMPLETED");
+        return esito;
+    }
+
+    public Map<String, Object> retryStorage(List<String> paths, String retryToken) {
+        if (retryToken == null || retryToken.isBlank())
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Token di retry obbligatorio.");
+        List<String> percorsiFirmati = decodificaTokenStorage(retryToken);
+        List<String> richiesti = paths == null ? List.of() : paths.stream().distinct().sorted().toList();
+        if (!richiesti.isEmpty() && !richiesti.equals(percorsiFirmati))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "I percorsi non corrispondono al token di retry.");
+        if (percorsiFirmati.isEmpty() || percorsiFirmati.size() > 500)
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Il token non contiene percorsi da riprovare.");
+        for (String path : percorsiFirmati) {
+            boolean validoLegacy = path != null && path.matches("amministrazione/[0-9a-fA-F-]{36}/[A-Za-z0-9._ -]{1,180}");
+            boolean validoR2 = path != null && path.matches("r2:amministrazione/[0-9a-fA-F-]{36}/[A-Za-z0-9._ -]{1,180}");
+            if (!validoLegacy && !validoR2)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Percorso storage fuori dall'area documentale.");
+            if (percorsoAncoraReferenziato(path))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Retry bloccato: l'oggetto storage risulta ancora referenziato da una riga documentale/importazione.");
+        }
+        List<String> eliminati = new ArrayList<>();
+        List<String> orfani = new ArrayList<>();
+        for (String path : percorsiFirmati) {
+            try { storage.eliminaStrict(path); eliminati.add(path); }
+            catch (Exception e) { orfani.add(path); }
+        }
+        return Map.of("storageEliminati", eliminati, "storageOrfani", orfani,
+            "retryStorageToken", orfani.isEmpty() ? "" : tokenStorage(orfani));
+    }
+
+    private boolean percorsoAncoraReferenziato(String path) {
+        for (String table : List.of("admin_documenti_allegati", "importazioni_documentali")) {
+            if (tabellaEsiste(table)) {
+                Long count = jdbc.queryForObject("SELECT COUNT(*) FROM " + q(table) + " WHERE percorso_storage = ?",
+                    Long.class, path);
+                if (count != null && count > 0) return true;
+            }
+        }
+        return false;
+    }
+
+    private String tokenStorage(List<String> paths) {
+        try {
+            Map<String, Object> payload = Map.of(
+                "expiresAt", Instant.now().plusSeconds(86400).getEpochSecond(),
+                "paths", paths.stream().distinct().sorted().toList());
+            byte[] iv = new byte[12];
+            new SecureRandom().nextBytes(iv);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(chiaveStorage(), "AES"), new GCMParameterSpec(128, iv));
+            byte[] encrypted = cipher.doFinal(mapper.writeValueAsBytes(payload));
+            byte[] token = new byte[iv.length + encrypted.length];
+            System.arraycopy(iv, 0, token, 0, iv.length);
+            System.arraycopy(encrypted, 0, token, iv.length, encrypted.length);
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(token);
+        } catch (Exception e) {
+            throw new IllegalStateException("Impossibile generare il token cifrato di retry storage", e);
+        }
+    }
+
+    private List<String> decodificaTokenStorage(String token) {
+        try {
+            byte[] raw = Base64.getUrlDecoder().decode(token);
+            if (raw.length < 29) throw new IllegalArgumentException("Token troppo corto");
+            byte[] iv = Arrays.copyOfRange(raw, 0, 12);
+            byte[] encrypted = Arrays.copyOfRange(raw, 12, raw.length);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(chiaveStorage(), "AES"), new GCMParameterSpec(128, iv));
+            JsonNode payload = mapper.readTree(cipher.doFinal(encrypted));
+            if (Instant.now().getEpochSecond() > payload.path("expiresAt").asLong(0))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Token retry scaduto.");
+            List<String> paths = mapper.convertValue(payload.path("paths"),
+                new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {});
+            return paths == null ? List.of() : paths;
+        } catch (ResponseStatusException e) { throw e; }
+        catch (Exception e) { throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Token cifrato di retry non valido."); }
+    }
+
+    private byte[] chiaveStorage() throws Exception {
+        return java.security.MessageDigest.getInstance("SHA-256").digest(jwtSecret.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private Map<String, Long> conteggi() {
+        Map<String, Long> result = new LinkedHashMap<>();
+        for (String table : List.of("admin_documenti", "admin_documenti_allegati", "importazioni_documentali",
+                "iva_registrazioni", "iva_registrazioni_righe", "iva_registrazioni_eventi",
+                "iva_operazioni_margine", "iva_liquidazioni_periodiche", "iva_liquidazioni_margine_globale",
+                "iva_movimenti_f24", "prima_nota", "prima_nota_righe", "iva_operazioni_margine_eventi", "iva_esempi_apprendimento",
+                "iva_regole_classificazione", "admin_anagrafiche")) {
+            result.put(table, tabellaEsiste(table) ? jdbc.queryForObject("SELECT COUNT(*) FROM " + q(table), Long.class) : 0L);
+        }
+        for (String stato : List.of("BOZZA", "REGISTRATO", "ARCHIVIATO")) {
+            result.put("admin_documenti_stato_" + stato,
+                tabellaEsiste("admin_documenti") ? contaStato("admin_documenti", "stato", stato) : 0L);
+        }
+        for (String stato : List.of("DA_REVISIONARE", "REGISTRATA", "IGNORATA", "ERRORE", "ARCHIVIATA")) {
+            result.put("importazioni_documentali_stato_" + stato,
+                tabellaEsiste("importazioni_documentali") ? contaStato("importazioni_documentali", "stato", stato) : 0L);
+        }
+        if (tabellaEsiste("admin_documenti")) {
+            result.put("admin_documenti_con_data_scadenza",
+                jdbc.queryForObject("SELECT COUNT(*) FROM " + q("admin_documenti") + " WHERE data_scadenza IS NOT NULL", Long.class));
+        }
+        result.put("admin_documenti_attivi", result.getOrDefault("admin_documenti_stato_BOZZA", 0L)
+            + result.getOrDefault("admin_documenti_stato_REGISTRATO", 0L));
+        result.put("admin_documenti_archiviati", result.getOrDefault("admin_documenti_stato_ARCHIVIATO", 0L));
+        return result;
+    }
+
+    private long contaStato(String table, String column, String stato) {
+        if (!table.matches("[a-z0-9_]+") || !column.matches("[a-z_]+")) throw new IllegalArgumentException("Identificatore non valido");
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + q(table) + " WHERE " + column + " = ?", Long.class, stato);
+    }
+
+    private List<String> blocchiContabili() {
+        List<String> result = new ArrayList<>();
+        for (String table : BLOCKER_TABLES) {
+            long count = tabellaEsiste(table) ? jdbc.queryForObject("SELECT COUNT(*) FROM " + q(table), Long.class) : 0L;
+            if (count > 0) result.add(table + "=" + count);
+        }
+        // Scopre anche FK non previste dal modello applicativo: ogni dipendenza sconosciuta blocca,
+        // invece di lasciare che una DELETE fallisca o cancelli dati estranei.
+        Set<String> gestite = new HashSet<>(RESET_TABLES);
+        gestite.addAll(BLOCKER_TABLES);
+        gestite.add("admin_anagrafiche");
+        for (String parent : RESET_TABLES) {
+            for (String dipendenza : dipendenzeEsterne(parent)) {
+                String tabellaFiglia = dipendenza.substring(0, dipendenza.indexOf('.'));
+                if (gestite.contains(tabellaFiglia)) continue;
+                result.add("FK_NON_GESTITA:" + dipendenza);
+            }
+        }
+        // Le regole di classificazione sono conservate: il modello le collega a veicoli, non ai documenti.
+        return result.stream().distinct().toList();
+    }
+
+    private List<String> dipendenzeEsterne(String parent) {
+        List<String> result = new ArrayList<>();
+        try (Connection c = dataSource.getConnection()) {
+            DatabaseMetaData md = c.getMetaData();
+            String upper = parent.toUpperCase(Locale.ROOT);
+            String[] catalogs = isMySqlCompatible(md)
+                ? new String[]{catalogoCorrente(c)}
+                : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT), null};
+            String[] schemas = isMySqlCompatible(md)
+                ? new String[]{null}
+                : new String[]{null, SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)};
+            for (String catalog : catalogs) {
+                for (String schema : schemas) {
+                    for (String parentName : new String[]{parent, upper}) {
+                        try (ResultSet rs = md.getExportedKeys(catalog, schema, parentName)) {
+                            while (rs.next()) {
+                                String child = rs.getString("FKTABLE_NAME");
+                                String fkColumn = rs.getString("FKCOLUMN_NAME");
+                                String pkColumn = rs.getString("PKCOLUMN_NAME");
+                                if (child != null) child = child.toLowerCase(Locale.ROOT);
+                                if (fkColumn != null) fkColumn = fkColumn.toLowerCase(Locale.ROOT);
+                                if (pkColumn != null) pkColumn = pkColumn.toLowerCase(Locale.ROOT);
+                                if (child == null || fkColumn == null || pkColumn == null
+                                        || !child.matches("[a-z0-9_]+") || !fkColumn.matches("[a-z0-9_]+")
+                                        || !pkColumn.matches("[a-z0-9_]+")) continue;
+                                String relation = child + "." + fkColumn;
+                                if (result.contains(relation)) continue;
+                                long count = jdbc.queryForObject("SELECT COUNT(*) FROM " + q(child)
+                                    + " c JOIN " + q(parent) + " p ON c." + fkColumn + "=p." + pkColumn, Long.class);
+                                if (count > 0) result.add(relation + "=" + count);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Impossibile inventariare le FK verso " + parent, e);
+        }
+        result.addAll(dipendenzePerColonna(parent, result));
+        return result;
+    }
+
+    /**
+     * Fallback prudenziale per relazioni applicative modellate come Long anziché
+     * @ManyToOne/FK fisica (es. importazioni_documentali.documento_id e scadenze generate).
+     */
+    private List<String> dipendenzePerColonna(String parent, List<String> giaTrovate) {
+        List<String> result = new ArrayList<>();
+        Set<String> colonneRiferimento = switch (parent) {
+            case "admin_documenti" -> Set.of("documento_id", "document_id", "id_documento");
+            case "iva_registrazioni" -> Set.of("registrazione_id", "iva_registrazione_id");
+            default -> Set.of();
+        };
+        if (colonneRiferimento.isEmpty()) return result;
+        try (Connection c = dataSource.getConnection()) {
+            DatabaseMetaData md = c.getMetaData();
+            Set<String> tabelle = new LinkedHashSet<>();
+            String[] catalogs = isMySqlCompatible(md)
+                ? new String[]{catalogoCorrente(c)}
+                : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT), null};
+            String[] schemas = isMySqlCompatible(md)
+                ? new String[]{null}
+                : new String[]{null, SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)};
+            for (String catalog : catalogs) {
+                for (String schema : schemas) {
+                    try (ResultSet rs = md.getTables(catalog, schema, "%", new String[]{"TABLE"})) {
+                        while (rs.next()) {
+                            String tableSchema = rs.getString("TABLE_SCHEM");
+                            String tableCatalog = rs.getString("TABLE_CAT");
+                            boolean inDatabase = isMySqlCompatible(md)
+                                ? catalog.equalsIgnoreCase(String.valueOf(tableCatalog))
+                                : SCHEMA.equalsIgnoreCase(String.valueOf(tableSchema))
+                                    || SCHEMA.equalsIgnoreCase(String.valueOf(tableCatalog));
+                            if (!inDatabase) continue;
+                            String table = rs.getString("TABLE_NAME");
+                            if (table != null) tabelle.add(table.toLowerCase(Locale.ROOT));
+                        }
+                    }
+                }
+            }
+            for (String child : tabelle) {
+                if (child.equals(parent) || !child.matches("[a-z0-9_]+")) continue;
+                try (Statement statement = c.createStatement();
+                     ResultSet columns = statement.executeQuery("SELECT * FROM " + q(child) + " WHERE 1=0")) {
+                    ResultSetMetaData metadata = columns.getMetaData();
+                    for (int i = 1; i <= metadata.getColumnCount(); i++) {
+                        String column = metadata.getColumnName(i).toLowerCase(Locale.ROOT);
+                        if (!colonneRiferimento.contains(column)) continue;
+                        String relation = child + "." + column;
+                        if (giaTrovate.stream().anyMatch(x -> x.startsWith(relation + "="))) continue;
+                        long count = jdbc.queryForObject("SELECT COUNT(*) FROM " + q(child)
+                            + " c JOIN " + q(parent) + " p ON c." + column + "=p.id", Long.class);
+                        if (count > 0) result.add(relation + "=" + count);
+                    }
+                } catch (SQLException | org.springframework.dao.DataAccessException ignored) {
+                    // Tabelle non interrogabili non sono inferite: le FK fisiche restano coperte dal metadata.
+                }
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Impossibile enumerare le tabelle per " + parent, e);
+        }
+        return result;
+    }
+
+    private List<String> raccogliPercorsiStorage() {
+        List<String> result = new ArrayList<>();
+        for (String table : List.of("admin_documenti_allegati", "importazioni_documentali")) {
+            if (!tabellaEsiste(table)) continue;
+            for (Map<String, Object> row : jdbc.queryForList("SELECT percorso_storage FROM " + q(table) + " WHERE percorso_storage IS NOT NULL")) {
+                Object value = row.get("percorso_storage");
+                if (value != null && !value.toString().isBlank()) result.add(value.toString());
+            }
+        }
+        return result.stream().distinct().toList();
+    }
+
+    private String valorePath(Map<String, Object> row) {
+        for (String key : List.of("percorso_storage", "percorsoStorage")) {
+            Object value = row.get(key);
+            if (value != null && !value.toString().isBlank()) return value.toString();
+        }
+        return null;
+    }
+
+    private String nomeFile(String table, Map<String, Object> row) {
+        Object id = row.get("id");
+        Object nome = row.get("nome_originale");
+        String safe = nome == null ? table + "-" + id : nome.toString().replaceAll("[^A-Za-z0-9._-]", "_");
+        return table + "/" + id + "-" + safe;
+    }
+
+    private boolean tabellaEsiste(String table) {
+        if (table == null || !table.matches("[a-z0-9_]+"))
+            throw new IllegalArgumentException("Identificatore SQL non valido");
+        try (Connection c = dataSource.getConnection()) {
+            DatabaseMetaData md = c.getMetaData();
+            String upper = table.toUpperCase(Locale.ROOT);
+            String[] catalogs = isMySqlCompatible(md)
+                ? new String[]{catalogoCorrente(c)}
+                : new String[]{SCHEMA, SCHEMA.toUpperCase(Locale.ROOT), null};
+            String[] schemas = isMySqlCompatible(md)
+                ? new String[]{null}
+                : new String[]{null, SCHEMA, SCHEMA.toUpperCase(Locale.ROOT)};
+            for (String catalog : catalogs) {
+                for (String schema : schemas) {
+                    for (String name : new String[]{table, upper}) {
+                        try (ResultSet rs = md.getTables(catalog, schema, name, new String[]{"TABLE"})) {
+                            if (rs.next()) return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Impossibile verificare tabella " + table, e);
+        }
+    }
+
+    private String q(String table) {
+        if (table == null || !table.matches("[a-z0-9_]+"))
+            throw new IllegalArgumentException("Identificatore SQL non valido");
+        try (Connection c = dataSource.getConnection()) {
+            DatabaseMetaData md = c.getMetaData();
+            String catalog = isMySqlCompatible(md) ? catalogoCorrente(c) : null;
+            return qualificaTabellaPerDatabase(md.getDatabaseProductName(), catalog, table);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Impossibile determinare il catalogo JDBC corrente", e);
+        }
+    }
+
+    private boolean isMySqlCompatible(DatabaseMetaData metadata) throws SQLException {
+        String product = metadata.getDatabaseProductName();
+        return product != null && (product.toLowerCase(Locale.ROOT).contains("mysql")
+            || product.toLowerCase(Locale.ROOT).contains("tidb"));
+    }
+
+    private String catalogoCorrente(Connection connection) throws SQLException {
+        String catalog = connection.getCatalog();
+        if (catalog == null || catalog.isBlank())
+            throw new IllegalStateException("Il catalogo JDBC corrente non è configurato");
+        return catalog;
+    }
+
+    private String catalogoManifest() {
+        try (Connection c = dataSource.getConnection()) {
+            DatabaseMetaData md = c.getMetaData();
+            return isMySqlCompatible(md) ? catalogoCorrente(c) : SCHEMA;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Impossibile determinare il catalogo del backup", e);
+        }
+    }
+
+    static String qualificaTabellaPerDatabase(String productName, String catalog, String table) {
+        if (table == null || !table.matches("[a-z0-9_]+"))
+            throw new IllegalArgumentException("Identificatore SQL non valido");
+        String product = productName == null ? "" : productName.toLowerCase(Locale.ROOT);
+        if (product.contains("mysql") || product.contains("tidb")) {
+            if (catalog == null || catalog.isBlank())
+                throw new IllegalArgumentException("Catalogo MySQL/TiDB obbligatorio");
+            return "`" + catalog.replace("`", "``") + "`.`" + table + "`";
+        }
+        return SCHEMA + "." + table;
+    }
+
+    private String hashDati() {
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        LinkedHashSet<String> tables = new LinkedHashSet<>(RESET_TABLES);
+        tables.addAll(BLOCKER_TABLES);
+        tables.add("admin_anagrafiche");
+        tables.add("iva_regole_classificazione");
+        for (String table : tables) {
+            if (tabellaEsiste(table)) {
+                snapshot.put(table, jdbc.queryForList("SELECT * FROM " + q(table) + " ORDER BY id"));
+            }
+        }
+        try {
+            return sha256(mapper.writeValueAsString(snapshot));
+        } catch (Exception e) {
+            throw new IllegalStateException("Impossibile calcolare impronta dati reset", e);
+        }
+    }
+
+    private String token(Map<String, Long> counts) {
+        long expires = Instant.now().plusSeconds(TOKEN_TTL_SECONDS).getEpochSecond();
+        String payload = expires + "|" + attore() + "|" + sha256(counts.toString() + "|" + hashDati());
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes(StandardCharsets.UTF_8))
+            + "." + firma(payload);
+    }
+
+    private void verificaToken(String token, Map<String, Long> counts) {
+        if (token == null || token.isBlank() || jwtSecret == null || jwtSecret.length() < 32)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Token preview non valido o JWT_SECRET non configurato in modo sicuro.");
+        try {
+            String[] parts = token.split("\\.", 2);
+            String payload = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8);
+            String[] fields = payload.split("\\|", 3);
+            long expiry = Long.parseLong(fields[0]);
+            if (fields.length != 3 || Instant.now().getEpochSecond() > expiry
+                    || !MessageDigestSupport.equal(parts[1], firma(payload))
+                    || !fields[1].equals(attore())
+                    || !fields[2].equals(sha256(counts.toString() + "|" + hashDati())))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Token scaduto o conteggi modificati: generare una nuova anteprima.");
+        } catch (ResponseStatusException e) { throw e; }
+        catch (Exception e) { throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Token preview non valido."); }
+    }
+
+    private String firma(String payload) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(jwtSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) { throw new IllegalStateException("Firma preview non disponibile", e); }
+    }
+
+    public String hashBackup(byte[] value) {
+        return sha256Bytes(value);
+    }
+
+    public boolean backupCompleto(byte[] value) {
+        BackupProof proof = backupProofs.get(chiaveBackup(sha256Bytes(value)));
+        return proof != null && proof.expiresAt() >= Instant.now().getEpochSecond();
+    }
+
+    private String chiaveBackup(String hash) {
+        return hash + ":" + attore();
+    }
+
+    private String sha256Bytes(byte[] value) {
+        try {
+            return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(value));
+        } catch (Exception e) { throw new IllegalStateException(e); }
+    }
+
+    private String sha256(Object value) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(String.valueOf(value).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (Exception e) { throw new IllegalStateException(e); }
+    }
+    private void put(ZipOutputStream zip, String name, byte[] data) throws IOException {
+        zip.putNextEntry(new ZipEntry(name)); zip.write(data); zip.closeEntry();
+    }
+    private String attore() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth == null ? "unknown" : auth.getName();
+    }
+    private static final class MessageDigestSupport {
+        static boolean equal(String a, String b) {
+            return java.security.MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+}

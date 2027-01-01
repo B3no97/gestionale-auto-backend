@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "iva_movimenti_f24", schema = "gestionale_auto", indexes = {
+@Table(name = "iva_movimenti_f24", indexes = {
     @Index(name = "idx_iva_f24_data", columnList = "data_pagamento"),
     @Index(name = "idx_iva_f24_codice_anno", columnList = "codice_tributo, anno_riferimento"),
     @Index(name = "idx_iva_f24_liquidazione", columnList = "liquidazione_id, stato")

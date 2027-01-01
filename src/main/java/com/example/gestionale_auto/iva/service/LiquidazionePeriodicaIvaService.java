@@ -42,6 +42,9 @@ public class LiquidazionePeriodicaIvaService {
     private final RegistroIvaService registroIvaService;
     private final ObjectMapper objectMapper;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LiquidazioneRettificaIvaRepository rettifiche;
+
     @Transactional(readOnly = true)
     public List<LiquidazionePeriodicaIvaSalvataResponse> elenco() {
         return liquidazioni.findAllByOrderByDalDesc().stream().map(this::risposta).toList();
@@ -110,6 +113,102 @@ public class LiquidazionePeriodicaIvaService {
         entity.setAnnullataIl(Instant.now());
         entity.setMotivoAnnullamento(motivo.length() > 1000 ? motivo.substring(0, 1000) : motivo);
         return risposta(liquidazioni.save(entity));
+    }
+
+    @Transactional
+    public List<com.example.gestionale_auto.iva.dto.LiquidazioneRettificaIvaResponse> rettifica(Long id, String motivo) {
+        if (rettifiche == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+            "Registro versioni rettifiche non disponibile.");
+        if (motivo == null || motivo.isBlank() || motivo.trim().length() > 1000)
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Il motivo della rettifica è obbligatorio (massimo 1000 caratteri).");
+        LiquidazionePeriodicaIva iniziale = liquidazioni.findByIdForUpdate(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Liquidazione IVA non trovata."));
+        if (iniziale.getStato() != StatoLiquidazionePeriodicaIva.CONFERMATA)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "È rettificabile solo una liquidazione confermata.");
+
+        List<LiquidazionePeriodicaIva> periodi = liquidazioni
+            .findAllByDalGreaterThanEqualOrderByDalAsc(iniziale.getDal()).stream()
+            .filter(x -> x.getStato() == StatoLiquidazionePeriodicaIva.CONFERMATA)
+            .toList();
+        if (periodi.isEmpty() || !periodi.get(0).getId().equals(id))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sequenza delle liquidazioni confermate non coerente.");
+
+        BigDecimal credito = iniziale.getCreditoPrecedente();
+        var liquidazionePrecedente = liquidazioni.findTopByStatoNotAndAlBeforeOrderByAlDesc(
+            StatoLiquidazionePeriodicaIva.ANNULLATA, iniziale.getDal());
+        if (liquidazionePrecedente.isPresent()) {
+            LiquidazionePeriodicaIva precedente = liquidazionePrecedente.get();
+            if (precedente.getStato() != StatoLiquidazionePeriodicaIva.CONFERMATA
+                    || !precedente.getAl().plusDays(1).equals(iniziale.getDal())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Rettifica bloccata: la liquidazione precedente non è confermata o la sequenza dei periodi non è continua.");
+            }
+            credito = creditoEffettivo(precedente);
+        }
+        LocalDate finePrecedente = null;
+        List<com.example.gestionale_auto.iva.dto.LiquidazioneRettificaIvaResponse> result = new java.util.ArrayList<>();
+        for (LiquidazionePeriodicaIva candidato : periodi) {
+            LiquidazionePeriodicaIva periodo = liquidazioni.findByIdForUpdate(candidato.getId())
+                .filter(p -> p.getStato() == StatoLiquidazionePeriodicaIva.CONFERMATA)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Liquidazione modificata durante la rettifica: ripetere la verifica."));
+            if (finePrecedente != null && !finePrecedente.plusDays(1).equals(periodo.getDal()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Rettifica a cascata bloccata: esiste un salto nella sequenza dei periodi confermati.");
+            verificaConfigurazione(periodo.getDal(), periodo.getAl());
+            verificaAnteprimaAggregataApprovata(periodo.getDal(), periodo.getAl());
+            verificaRegistrazioniIncomplete(periodo.getDal(), periodo.getAl());
+            LiquidazionePeriodicaIvaProspettoResponse prospetto =
+                calcolaPeriodo(periodo.getDal(), periodo.getAl(), credito);
+            String snapshot;
+            try {
+                objectMapper.findAndRegisterModules();
+                snapshot = objectMapper.writeValueAsString(prospetto);
+            } catch (Exception e) {
+                throw new IllegalStateException("Impossibile creare lo snapshot immutabile della rettifica.", e);
+            }
+            LiquidazioneRettificaIva versione = new LiquidazioneRettificaIva();
+            versione.setLiquidazione(periodo);
+            versione.setVersione((int) rettifiche.countByLiquidazioneId(periodo.getId()) + 1);
+            versione.setPeriodoDal(periodo.getDal());
+            versione.setPeriodoAl(periodo.getAl());
+            versione.setCreditoPrecedente(credito);
+            versione.setSaldo(prospetto.saldo());
+            versione.setImportoDaVersare(prospetto.importoDaVersare());
+            versione.setCreditoDaRiportare(prospetto.creditoDaRiportare());
+            versione.setDatiSnapshot(snapshot);
+            versione.setHashSnapshot(sha256(snapshot));
+            versione.setMotivo(periodo.getId().equals(id) ? motivo.trim()
+                : "Ricalcolo a cascata dalla rettifica della liquidazione " + id + ": " + motivo.trim());
+            versione.setCreataDa(utenteCorrente());
+            versione = rettifiche.save(versione);
+            result.add(new com.example.gestionale_auto.iva.dto.LiquidazioneRettificaIvaResponse(
+                versione.getId(), periodo.getId(), versione.getVersione(), periodo.getDal(), periodo.getAl(),
+                versione.getCreditoPrecedente(), versione.getSaldo(), versione.getImportoDaVersare(),
+                versione.getCreditoDaRiportare(), versione.getHashSnapshot(), versione.getMotivo(),
+                versione.getCreataDa(), versione.getCreataIl(), versione.getDatiSnapshot()));
+            credito = prospetto.creditoDaRiportare();
+            finePrecedente = periodo.getAl();
+        }
+        return result;
+    }
+
+    private String sha256(String value) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 non disponibile.", e);
+        }
+    }
+
+    private BigDecimal creditoEffettivo(LiquidazionePeriodicaIva periodo) {
+        if (rettifiche == null) return periodo.getCreditoDaRiportare();
+        return rettifiche.findTopByLiquidazioneIdOrderByVersioneDesc(periodo.getId())
+            .map(LiquidazioneRettificaIva::getCreditoDaRiportare)
+            .orElse(periodo.getCreditoDaRiportare());
     }
 
     private void verificaAnteprimaAggregataApprovata(LocalDate dal, LocalDate al) {

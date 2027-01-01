@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "prima_nota", schema = "gestionale_auto",
+@Table(name = "prima_nota",
        indexes = {
            @Index(name = "idx_prima_nota_data_stato", columnList = "data_registrazione, stato"),
            @Index(name = "idx_prima_nota_documento", columnList = "documento_id")

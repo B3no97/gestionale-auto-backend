@@ -173,6 +173,7 @@ class CodaImportazioniServiceTest {
     @Test
     void confermaRipristinaXmlCompletoDallaCodaEConservaIFlagClient() throws Exception {
         ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
+        DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
         StorageDocumentiService storage = mock(StorageDocumentiService.class);
         ImportazioneAutomaticaService automazione = mock(ImportazioneAutomaticaService.class);
         ImportazioneDocumentale elemento = new ImportazioneDocumentale();
@@ -215,6 +216,80 @@ class CodaImportazioniServiceTest {
     }
 
     @Test
+    void confermaUnificataUsaAcquisizioneNellaTransazioneChiamanteSenzaAutomazioneSeparata() throws Exception {
+        ImportazioneDocumentoService parser = mock(ImportazioneDocumentoService.class);
+        ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
+        DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
+        StorageDocumentiService storage = mock(StorageDocumentiService.class);
+        ImportazioneAutomaticaService automazione = mock(ImportazioneAutomaticaService.class);
+        ImportazioneDocumentale elemento = new ImportazioneDocumentale();
+        elemento.setId(7L);
+        elemento.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
+        elemento.setNomeOriginale("fattura.xml");
+        elemento.setTipoContenuto("application/xml");
+        elemento.setPercorsoStorage("r2:fattura.xml");
+        elemento.setSha256("abc123");
+        elemento.setAnteprimaJson("""
+            {"bozzaFattura":{"versione":3,"direzione":"ACQUISTO","documento":{
+              "tipo":"FATTURA_ACQUISTO","numeroDocumento":"PROVA-1","dataDocumento":"2027-01-01",
+              "imponibile":100.00,"imposta":22.00,"totale":122.00,"valuta":"EUR"}}}
+            """);
+        DocumentoAmministrativo documento = mock(DocumentoAmministrativo.class);
+        when(documento.getId()).thenReturn(41L);
+        when(repository.findByIdForUpdate(7L)).thenReturn(Optional.of(elemento));
+        when(documenti.findFirstByDatiEstrattiContaining(anyString())).thenReturn(Optional.empty());
+        when(repository.save(any(ImportazioneDocumentale.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(storage.leggi("r2:fattura.xml")).thenReturn("<FatturaElettronica/>".getBytes(StandardCharsets.UTF_8));
+        when(parser.conferma(any(MultipartFile.class), any(ImportazioneConfermaRequest.class))).thenReturn(documento);
+
+        CodaImportazioniService service = new CodaImportazioniService(
+            parser, mock(ImportazioneZipService.class), automazione, repository,
+            documenti, storage, new ObjectMapper().findAndRegisterModules());
+
+        DocumentoAmministrativo result = service.confermaBozzaFatturaUnificata(7L, 3L);
+
+        assertSame(documento, result);
+        assertEquals(ImportazioneDocumentale.Stato.REGISTRATA, elemento.getStato());
+        assertEquals(41L, elemento.getDocumentoId());
+        ArgumentCaptor<ImportazioneConfermaRequest> richiesta = ArgumentCaptor.forClass(ImportazioneConfermaRequest.class);
+        verify(parser).conferma(any(MultipartFile.class), richiesta.capture());
+        var snapshotConfermato = new ObjectMapper().readTree(richiesta.getValue().datiEstratti());
+        assertEquals(4, snapshotConfermato.path("rianalisiSnapshotVersione").asInt());
+        assertTrue(snapshotConfermato.path("rianalisiSnapshotIl").isTextual());
+        verify(automazione, never()).conferma(any(MultipartFile.class), any(ImportazioneConfermaRequest.class));
+        verify(storage, never()).elimina("r2:fattura.xml");
+    }
+
+    @Test
+    void confermaUnificataRiprendeDocumentoPreesistenteSenzaRicrearlo() throws Exception {
+        ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
+        DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
+        StorageDocumentiService storage = mock(StorageDocumentiService.class);
+        ImportazioneDocumentoService parser = mock(ImportazioneDocumentoService.class);
+        ImportazioneAutomaticaService automazione = mock(ImportazioneAutomaticaService.class);
+        ImportazioneDocumentale elemento = new ImportazioneDocumentale();
+        elemento.setId(7L);
+        elemento.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
+        elemento.setPercorsoStorage("r2:fattura.xml");
+        DocumentoAmministrativo esistente = mock(DocumentoAmministrativo.class);
+        when(esistente.getId()).thenReturn(41L);
+        when(repository.findByIdForUpdate(7L)).thenReturn(Optional.of(elemento));
+        when(documenti.findFirstByDatiEstrattiContaining("\"importazioneCodaId\":7,")).thenReturn(Optional.of(esistente));
+        when(repository.save(any(ImportazioneDocumentale.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CodaImportazioniService service = new CodaImportazioniService(
+            parser, mock(ImportazioneZipService.class), automazione, repository, documenti, storage, new ObjectMapper());
+
+        DocumentoAmministrativo result = service.confermaBozzaFatturaUnificata(7L, 3L);
+
+        assertSame(esistente, result);
+        assertEquals(41L, elemento.getDocumentoId());
+        assertEquals(ImportazioneDocumentale.Stato.REGISTRATA, elemento.getStato());
+        verify(parser, never()).conferma(any(MultipartFile.class), any(ImportazioneConfermaRequest.class));
+        verify(storage, never()).leggi(anyString());
+    }
+
+    @Test
     void ignoraSoloImportazioniAncoraInRevisione() {
         ImportazioneDocumentoService parser = mock(ImportazioneDocumentoService.class);
         ImportazioneZipService zip = mock(ImportazioneZipService.class);
@@ -233,6 +308,26 @@ class CodaImportazioniServiceTest {
 
         assertEquals(ImportazioneDocumentale.Stato.IGNORATA, elemento.getStato());
         verify(repository).save(elemento);
+    }
+
+    @Test
+    void ignoraImportazioneGiaIgnorataInModoIdempotente() {
+        ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
+        ImportazioneDocumentale elemento = new ImportazioneDocumentale();
+        elemento.setStato(ImportazioneDocumentale.Stato.IGNORATA);
+        when(repository.findByIdForUpdate(12L)).thenReturn(Optional.of(elemento));
+        CodaImportazioniService service = new CodaImportazioniService(
+            mock(ImportazioneDocumentoService.class),
+            mock(ImportazioneZipService.class),
+            mock(ImportazioneAutomaticaService.class),
+            repository,
+            mock(DocumentoAmministrativoRepository.class),
+            mock(StorageDocumentiService.class),
+            new ObjectMapper()
+        );
+
+        assertDoesNotThrow(() -> service.ignora(12L));
+        verify(repository, never()).save(any());
     }
 
     @Test

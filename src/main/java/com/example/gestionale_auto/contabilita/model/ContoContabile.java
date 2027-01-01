@@ -8,7 +8,7 @@ import lombok.Setter;
 import java.time.Instant;
 
 @Entity
-@Table(name = "conti_contabili", schema = "gestionale_auto",
+@Table(name = "conti_contabili",
        uniqueConstraints = @UniqueConstraint(name = "uk_conto_codice", columnNames = "codice"),
        indexes = @Index(name = "idx_conto_classe_attivo", columnList = "classe, attivo"))
 @Getter

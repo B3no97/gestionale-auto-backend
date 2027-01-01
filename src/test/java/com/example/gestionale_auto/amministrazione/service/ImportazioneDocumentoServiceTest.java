@@ -62,15 +62,68 @@ class ImportazioneDocumentoServiceTest {
         assertEquals("15/2026", preview.campiDocumento().get("numero"));
         assertEquals("2026-12-24", preview.campiDocumento().get("data"));
         assertEquals("Fornitore Test", preview.cedentePrestatore().get("denominazione"));
+        assertEquals("01234567890", preview.cedentePrestatore().get("partitaIva"));
+        assertEquals("100.00", preview.campiDocumento().get("imponibile"));
+        assertEquals("22.00", preview.campiDocumento().get("imposta"));
+        assertEquals("122.00", preview.campiDocumento().get("totale"));
         assertEquals(1, preview.righe().size());
         assertEquals("Ricambio auto", preview.righe().get(0).get("descrizione"));
         assertEquals("100.00", preview.riepiloghiIva().get(0).get("imponibile"));
         assertEquals("122.00", preview.pagamenti().get(0).get("importo"));
         assertEquals("DA_VERIFICARE", preview.campiDocumento().get("direzioneSuggerita"));
         assertTrue(preview.campiDocumento().containsKey("xmlCompleto"));
-        assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("namespace FatturaPA")));
+        assertFalse(preview.avvisi().stream().anyMatch(a -> a.contains("namespace FatturaPA")));
     }
 
+
+    @Test
+    void leggeFatturaPaConNamespaceDefaultSenzaWarning() throws Exception {
+        String xml = """
+            <FatturaElettronica xmlns="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2">
+              <FatturaElettronicaHeader>
+                <CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>Prova Default</Denominazione></Anagrafica></DatiAnagrafici></CedentePrestatore>
+                <CessionarioCommittente><DatiAnagrafici><Anagrafica><Denominazione>Cliente</Denominazione></Anagrafica></DatiAnagrafici></CessionarioCommittente>
+              </FatturaElettronicaHeader>
+              <FatturaElettronicaBody>
+                <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2027-01-01</Data><Numero>PROVA-DEFAULT</Numero><ImportoTotaleDocumento>122.00</ImportoTotaleDocumento></DatiGeneraliDocumento></DatiGenerali>
+                <DatiBeniServizi><DettaglioLinee><NumeroLinea>1</NumeroLinea><PrezzoTotale>100.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
+                  <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta></DatiRiepilogo>
+                </DatiBeniServizi>
+              </FatturaElettronicaBody>
+            </FatturaElettronica>
+            """;
+        ImportazionePreview preview = service.analizza(new MockMultipartFile("file", "default.xml", "application/xml",
+            xml.getBytes(StandardCharsets.UTF_8)));
+        assertEquals("PROVA-DEFAULT", preview.campiDocumento().get("numero"));
+        assertEquals("Prova Default", preview.cedentePrestatore().get("denominazione"));
+        assertEquals("01234567890", preview.cedentePrestatore().get("partitaIva"));
+        assertEquals("100.00", preview.campiDocumento().get("imponibile"));
+        assertEquals("22.00", preview.campiDocumento().get("imposta"));
+        assertEquals("122.00", preview.campiDocumento().get("totale"));
+        assertFalse(preview.avvisi().stream().anyMatch(a -> a.contains("namespace FatturaPA")));
+    }
+
+    @Test
+    void namespaceAssenteRestaEsplicitamenteSegnalatoMaIValoriSonoEstratti() throws Exception {
+        String xml = """
+            <FatturaElettronica><FatturaElettronicaHeader>
+              <CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdFiscaleIVA><Anagrafica><Denominazione>Prova Senza Namespace</Denominazione></Anagrafica></DatiAnagrafici></CedentePrestatore>
+            </FatturaElettronicaHeader><FatturaElettronicaBody>
+              <DatiGenerali><DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Data>2027-01-01</Data><Numero>PROVA-NO-NS</Numero><ImportoTotaleDocumento>122.00</ImportoTotaleDocumento></DatiGeneraliDocumento></DatiGenerali>
+              <DatiBeniServizi><DettaglioLinee><NumeroLinea>1</NumeroLinea><PrezzoTotale>100.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>
+                <DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA><ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta></DatiRiepilogo>
+              </DatiBeniServizi></FatturaElettronicaBody></FatturaElettronica>
+            """;
+        ImportazionePreview preview = service.analizza(new MockMultipartFile("file", "no-namespace.xml", "application/xml",
+            xml.getBytes(StandardCharsets.UTF_8)));
+        assertEquals("PROVA-NO-NS", preview.campiDocumento().get("numero"));
+        assertEquals("Prova Senza Namespace", preview.cedentePrestatore().get("denominazione"));
+        assertEquals("01234567890", preview.cedentePrestatore().get("partitaIva"));
+        assertEquals("100.00", preview.campiDocumento().get("imponibile"));
+        assertEquals("22.00", preview.campiDocumento().get("imposta"));
+        assertEquals("122.00", preview.campiDocumento().get("totale"));
+        assertTrue(preview.avvisi().stream().anyMatch(a -> a.contains("namespace FatturaPA")));
+    }
 
     @Test
     void riconosceLaDirezioneConLaPartitaIvaDiMcAuto() throws Exception {

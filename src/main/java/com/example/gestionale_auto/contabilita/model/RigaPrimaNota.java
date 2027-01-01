@@ -9,7 +9,7 @@ import lombok.Setter;
 import java.math.BigDecimal;
 
 @Entity
-@Table(name = "prima_nota_righe", schema = "gestionale_auto",
+@Table(name = "prima_nota_righe",
        indexes = {
            @Index(name = "idx_prima_nota_riga_testata", columnList = "prima_nota_id"),
            @Index(name = "idx_prima_nota_riga_anagrafica", columnList = "anagrafica_id")

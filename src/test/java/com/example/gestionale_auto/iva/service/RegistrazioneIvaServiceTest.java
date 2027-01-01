@@ -16,6 +16,7 @@ import com.example.gestionale_auto.iva.repository.MovimentoF24Repository;
 import com.example.gestionale_auto.iva.repository.LiquidazioneMargineGlobaleRepository;
 import com.example.gestionale_auto.contabilita.repository.PrimaNotaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -55,9 +56,10 @@ class RegistrazioneIvaServiceTest {
     }
 
     @Test
-    void annullaRegistrazioneDaVerificareConservandoAuditEStatoLogico() {
+    void annullaRegistrazioneDaVerificareConservandoAuditEStatoLogico() throws Exception {
         DocumentoAmministrativo documento = new DocumentoAmministrativo();
         documento.setId(501L);
+        documento.setDatiEstratti("{\"revisioneIva\":{\"stato\":\"CONFERMATA_STAGING\"},\"auditRevisioneIva\":[{\"azione\":\"CONFERMA\"}]}");
         RegistrazioneIva registrazione = new RegistrazioneIva();
         registrazione.setId(50L);
         registrazione.setDocumento(documento);
@@ -77,7 +79,43 @@ class RegistrazioneIvaServiceTest {
             assertEquals("operatore-test", captor.getValue().getUtente());
             assertTrue(captor.getValue().getDatiPrecedenti().contains("DA_VERIFICARE"));
             assertTrue(captor.getValue().getDatiSuccessivi().contains("ANNULLATA"));
+            JsonNode snapshot = new ObjectMapper().readTree(documento.getDatiEstratti());
+            assertEquals("ANNULLATA_STAGING", snapshot.path("revisioneIva").path("stato").asText());
+            assertEquals(1, snapshot.path("auditRevisioneIva").size());
+            assertEquals("ANNULLAMENTO", snapshot.path("auditRegistrazioneIva").get(0).path("azione").asText());
+            verify(documenti).save(documento);
         } finally { SecurityContextHolder.clearContext(); }
+    }
+
+    @Test
+    void stornoAggiornaSnapshotSenzaCancellareAuditDiConferma() throws Exception {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(503L);
+        documento.setDatiEstratti("{\"revisioneIva\":{\"stato\":\"CONFERMATA_STAGING\"},\"auditRevisioneIva\":[{\"azione\":\"CONFERMA\"}]}");
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setId(53L);
+        registrazione.setDocumento(documento);
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 11, 12));
+        registrazione.setStato(StatoRegistrazioneIva.VALIDATA);
+        when(registrazioni.findByIdForUpdate(53L)).thenReturn(Optional.of(registrazione));
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken("operatore-test", "n/a", java.util.List.of()));
+        try {
+            var response = service.storna(53L, "Storno protocollo errato");
+            assertEquals(StatoRegistrazioneIva.STORNATA, response.stato());
+            JsonNode snapshot = new ObjectMapper().readTree(documento.getDatiEstratti());
+            assertEquals("STORNATA_STAGING", snapshot.path("revisioneIva").path("stato").asText());
+            assertEquals(1, snapshot.path("auditRevisioneIva").size());
+            JsonNode audit = snapshot.path("auditRegistrazioneIva").get(0);
+            assertEquals(53L, audit.path("registrazioneIvaId").asLong());
+            assertEquals("STORNO", audit.path("azione").asText());
+            assertEquals("Storno protocollo errato", audit.path("motivo").asText());
+            verify(documenti).save(documento);
+            verify(eventi).save(any());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
@@ -150,6 +188,109 @@ class RegistrazioneIvaServiceTest {
         assertEquals("N5", response.righe().get(1).natura());
         assertNotNull(response.righe().get(1).datiOriginali());
         verify(registrazioni).save(any(RegistrazioneIva.class));
+    }
+
+    @Test
+    void creaBozzaPropagaClassificazioneEsplicitaDallaRevisionePerOgniRiepilogo() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(42L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {
+              "campiDocumento":{"tipoDocumento":"TD01"},
+              "direzioneConfermata":"ACQUISTO",
+              "riepiloghiIva":[
+                {"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00"},
+                {"aliquotaIva":"10.00","imponibile":"50.00","imposta":"5.00"}
+              ],
+              "revisioneIva":{
+                "stato":"CONFERMATA_STAGING",
+                "direzione":"ACQUISTO",
+                "righe":[
+                  {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"SPESA_DETRAIBILE","percentualeDetraibilita":100},
+                  {"numeroRiga":2,"trattamento":"ORDINARIO","classificazione":"SPESA_INDETRAIBILE","percentualeDetraibilita":0}
+                ]
+              }
+            }
+            """);
+        when(documenti.findById(42L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(42L)).thenReturn(Optional.empty());
+        when(registrazioni.save(any(RegistrazioneIva.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.creaBozzaDaDocumento(42L);
+
+        assertEquals(2, response.righe().size());
+        assertEquals(com.example.gestionale_auto.iva.model.TrattamentoRigaIva.ORDINARIO,
+            response.righe().get(0).trattamento());
+        assertEquals(new java.math.BigDecimal("100"), response.righe().get(0).percentualeDetraibilita());
+        assertEquals(com.example.gestionale_auto.iva.model.TrattamentoRigaIva.ORDINARIO,
+            response.righe().get(1).trattamento());
+        assertEquals(new java.math.BigDecimal("0"), response.righe().get(1).percentualeDetraibilita());
+    }
+
+    @Test
+    void confermaEsplicitaSingolaValidaXmlConRiepiloghiSenzaAbilitareGateAggregato() throws Exception {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(71L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setNumeroDocumento("FT-XML-71");
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {
+              "campiDocumento":{"tipoDocumento":"TD01"},
+              "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00"}],
+              "revisioneIva":{"stato":"CONFERMATA_STAGING","direzione":"ACQUISTO"}
+            }
+            """);
+
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setId(71L);
+        registrazione.setDocumento(documento);
+        registrazione.setTipoDocumentoXml("TD01");
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 12, 10));
+        registrazione.setDirezione(RegistrazioneIva.Direzione.ACQUISTO);
+        registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
+        RigaRegistrazioneIva riga = new RigaRegistrazioneIva();
+        riga.setId(711L);
+        riga.setNumeroRiga(1);
+        riga.setAliquotaIva(new java.math.BigDecimal("22.00"));
+        riga.setTrattamento(com.example.gestionale_auto.iva.model.TrattamentoRigaIva.ORDINARIO);
+        riga.setPercentualeDetraibilita(new java.math.BigDecimal("100.00"));
+        riga.setImponibile(new java.math.BigDecimal("100.00"));
+        riga.setImposta(new java.math.BigDecimal("22.00"));
+        registrazione.aggiungiRiga(riga);
+
+        when(registrazioni.findById(71L)).thenReturn(Optional.of(registrazione));
+        when(documenti.findByIdForUpdate(71L)).thenReturn(Optional.of(documento));
+        ApprovazioneAggregataIvaService approvazioneAggregata = mock(ApprovazioneAggregataIvaService.class);
+        when(approvazioneAggregata.documentoApprovato(documento)).thenReturn(false);
+        var aggregateField = RegistrazioneIvaService.class.getDeclaredField("approvazioneAggregataIvaService");
+        aggregateField.setAccessible(true);
+        aggregateField.set(service, approvazioneAggregata);
+        when(documenti.save(any(DocumentoAmministrativo.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken("revisore-fiscale", "n/a", java.util.List.of()));
+        try {
+            // Il percorso generico resta protetto quando il gate aggregato non è approvato.
+            assertThrows(ResponseStatusException.class, () -> service.valida(71L, "validazione generica"));
+            verify(registrazioni, never()).save(any(RegistrazioneIva.class));
+
+            var response = service.validaDaConfermaSingola(71L, "Conferma esplicita fattura FT-XML-71");
+
+            assertEquals(StatoRegistrazioneIva.VALIDATA, response.stato());
+            JsonNode saved = new ObjectMapper().readTree(documento.getDatiEstratti());
+            JsonNode audit = saved.path("auditConfermeIvaSingole").get(0);
+            assertEquals("revisore-fiscale", audit.path("utente").asText());
+            assertEquals("APPROVAZIONE_FISCALE_SINGOLA", audit.path("decisione").asText());
+            assertEquals(64, audit.path("snapshotHash").asText().length());
+            assertFalse(audit.path("istante").asText().isBlank());
+            verify(eventi).save(any());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
@@ -289,4 +430,90 @@ class RegistrazioneIvaServiceTest {
         assertEquals(9L, response.id());
         verify(registrazioni, never()).save(any());
     }
+
+    @Test
+    void notaCreditoTd04ImportataNormalizzaSegnoSenzaAlterareRiepilogoXmlOriginale() throws Exception {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(9404L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {"campiDocumento":{"tipoDocumento":"TD04"},"direzioneConfermata":"ACQUISTO",
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}]}
+            """);
+        when(documenti.findById(9404L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(9404L)).thenReturn(Optional.empty());
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.creaBozzaDaDocumento(9404L);
+
+        assertEquals(new java.math.BigDecimal("-100.00"), response.righe().get(0).imponibile());
+        assertEquals(new java.math.BigDecimal("-22.00"), response.righe().get(0).imposta());
+        var original = new ObjectMapper().readTree(response.righe().get(0).datiOriginali());
+        assertEquals("100.00", original.path("imponibile").asText());
+        assertEquals("22.00", original.path("imposta").asText());
+        assertEquals("TD04", response.tipoDocumentoXml());
+    }
+
+    @Test
+    void notaCreditoTd08ImportataNormalizzaSegno() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(9408L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {"campiDocumento":{"tipoDocumento":"TD08"},"direzioneConfermata":"ACQUISTO",
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"-100.00","imposta":"-22.00","esigibilitaIva":"I"}]}
+            """);
+        when(documenti.findById(9408L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(9408L)).thenReturn(Optional.empty());
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.creaBozzaDaDocumento(9408L);
+
+        assertEquals(new java.math.BigDecimal("-100.00"), response.righe().get(0).imponibile());
+        assertEquals(new java.math.BigDecimal("-22.00"), response.righe().get(0).imposta());
+    }
+
+    @Test
+    void notaDebitoTd05ImportataNormalizzaSegnoPositivo() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(9405L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {"campiDocumento":{"tipoDocumento":"TD05"},"direzioneConfermata":"ACQUISTO",
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"-100.00","imposta":"-22.00","esigibilitaIva":"I"}]}
+            """);
+        when(documenti.findById(9405L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(9405L)).thenReturn(Optional.empty());
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.creaBozzaDaDocumento(9405L);
+
+        assertEquals(new java.math.BigDecimal("100.00"), response.righe().get(0).imponibile());
+        assertEquals(new java.math.BigDecimal("22.00"), response.righe().get(0).imposta());
+        assertEquals("TD05", response.tipoDocumentoXml());
+    }
+
+    @Test
+    void notaDebitoTd09ImportataNormalizzaSegnoPositivo() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(9409L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {"campiDocumento":{"tipoDocumento":"TD09"},"direzioneConfermata":"ACQUISTO",
+             "riepiloghiIva":[{"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}]}
+            """);
+        when(documenti.findById(9409L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(9409L)).thenReturn(Optional.empty());
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.creaBozzaDaDocumento(9409L);
+
+        assertEquals(new java.math.BigDecimal("100.00"), response.righe().get(0).imponibile());
+        assertEquals(new java.math.BigDecimal("22.00"), response.righe().get(0).imposta());
+    }
+
 }

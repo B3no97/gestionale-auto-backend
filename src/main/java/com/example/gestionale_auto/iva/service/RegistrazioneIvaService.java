@@ -30,6 +30,7 @@ import com.example.gestionale_auto.iva.model.StatoMovimentoF24;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -38,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
@@ -277,6 +279,81 @@ public class RegistrazioneIvaService {
 
     @Transactional
     public RegistrazioneIvaResponse valida(Long id, String motivo) {
+        return validaInterna(id, motivo, false, null, null);
+    }
+
+    /**
+     * Percorso riservato alla conferma esplicita della singola fattura.
+     * L'approvazione è legata allo snapshot corrente e viene registrata nello
+     * stesso LONGTEXT amministrativo, senza abilitare l'approvazione aggregata.
+     */
+    @Transactional
+    public void applicaDateDaConfermaSingola(Long id, java.time.LocalDate dataRicezione,
+            java.time.LocalDate dataCompetenzaDetrazione) {
+        RegistrazioneIva registrazione = registrazioni.findByIdForUpdate(id)
+            .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
+        if (dataRicezione != null && dataRicezione.isBefore(registrazione.getDocumento().getDataDocumento())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "La data di ricezione non può precedere la data del documento.");
+        }
+        if (dataCompetenzaDetrazione != null && dataRicezione != null
+                && dataCompetenzaDetrazione.isBefore(dataRicezione)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "La data di competenza della detrazione non può precedere la ricezione.");
+        }
+        registrazione.setDataRicezione(dataRicezione);
+        registrazione.setDataCompetenzaDetrazione(dataCompetenzaDetrazione);
+        registrazioni.save(registrazione);
+    }
+
+    @Transactional
+    RegistrazioneIvaResponse validaDaConfermaSingola(Long id, String motivo) {
+        RegistrazioneIva registrazione = registrazioni.findById(id)
+            .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
+        if (registrazione.getDocumento() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "La conferma fiscale singola richiede il documento amministrativo collegato.");
+        }
+        DocumentoAmministrativo documento = documenti.findByIdForUpdate(registrazione.getDocumento().getId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                "Documento collegato non più disponibile."));
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication.getName() == null || "anonymousUser".equals(authentication.getName())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                "Utente autenticato obbligatorio per la conferma fiscale singola.");
+        }
+        try {
+            JsonNode parsed = objectMapper.readTree(documento.getDatiEstratti());
+            if (!(parsed instanceof com.fasterxml.jackson.databind.node.ObjectNode snapshot)
+                    || !snapshot.path("revisioneIva").isObject()
+                    || !"CONFERMATA_STAGING".equals(snapshot.path("revisioneIva").path("stato").asText())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "La revisione della fattura deve essere confermata prima dell'approvazione fiscale singola.");
+            }
+            String hash = hashSnapshotConfermaSingola(snapshot);
+            String utente = authentication.getName();
+            String utenteAudit = utente.length() > 150 ? utente.substring(0, 150) : utente;
+            String istante = java.time.Instant.now().toString();
+            var audit = snapshot.withArray("auditConfermeIvaSingole");
+            var decisione = objectMapper.createObjectNode();
+            decisione.put("utente", utenteAudit);
+            decisione.put("istante", istante);
+            decisione.put("snapshotHash", hash);
+            decisione.put("decisione", "APPROVAZIONE_FISCALE_SINGOLA");
+            decisione.put("motivo", motivo == null ? "" : motivo.trim());
+            audit.add(decisione);
+            documento.setDatiEstratti(objectMapper.writeValueAsString(snapshot));
+            documenti.save(documento);
+            return validaInterna(id, motivo, true, hash, utenteAudit);
+        } catch (JsonProcessingException e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Snapshot della fattura non leggibile: conferma IVA bloccata.", e);
+        }
+    }
+
+    private RegistrazioneIvaResponse validaInterna(Long id, String motivo,
+            boolean confermaSingola, String hashConferma, String utenteConferma) {
         RegistrazioneIva registrazione = registrazioni.findById(id)
             .orElseThrow(() -> new NotFoundException("Registrazione IVA non trovata: " + id));
         if (registrazione.getStato() != StatoRegistrazioneIva.DA_VERIFICARE) {
@@ -284,7 +361,6 @@ public class RegistrazioneIvaService {
         }
         verificaPeriodoNonChiuso(registrazione.getDataRegistrazione());
         if (registrazione.getDocumento() != null) {
-            // Lock documento: evita che il contenuto cambi tra verifica hash e validazione.
             documenti.findByIdForUpdate(registrazione.getDocumento().getId()).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.CONFLICT, "Documento collegato non più disponibile."));
         }
@@ -295,9 +371,11 @@ public class RegistrazioneIvaService {
                     || documentSnapshot.path("riepiloghiIvaManuali").isArray();
                 boolean aggregateApproved = hasVatRows && approvazioneAggregataIvaService != null
                     && approvazioneAggregataIvaService.documentoApprovato(registrazione.getDocumento());
-                if (hasVatRows && !aggregateApproved) {
+                boolean singleApproved = confermaSingola && hashConferma != null && utenteConferma != null
+                    && confermaSingolaValida(documentSnapshot, hashConferma, utenteConferma);
+                if (hasVatRows && !aggregateApproved && !singleApproved) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Registrazione non validabile: prima serve l'approvazione esplicita dell'anteprima IVA trimestrale aggregata. Nessun dato viene alimentato alla liquidazione.");
+                        "Registrazione non validabile: serve l'approvazione esplicita della singola fattura oppure, nel flusso separato, l'approvazione aggregata.");
                 }
             } catch (JsonProcessingException e) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -314,7 +392,23 @@ public class RegistrazioneIvaService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "La registrazione richiede direzione, data e almeno una riga IVA.");
         }
+        boolean notaCredito = isNotaCredito(registrazione.getDocumento(), registrazione.getTipoDocumentoXml());
+        boolean notaDebito = isNotaDebito(registrazione.getDocumento(), registrazione.getTipoDocumentoXml());
+        if (notaCredito && notaDebito) throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Tipologia fiscale ambigua: registrazione non validabile.");
         for (RigaRegistrazioneIva r : registrazione.getRighe()) {
+            if (notaCredito && (r.getImponibile() == null || r.getImposta() == null
+                    || r.getImponibile().signum() > 0 || r.getImposta().signum() > 0))
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Nota credito: imponibile e imposta devono essere negativi in ogni riga.");
+            if (notaDebito && (r.getImponibile() == null || r.getImposta() == null
+                    || r.getImponibile().signum() < 0 || r.getImposta().signum() < 0))
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Nota debito: imponibile e imposta devono essere positivi in ogni riga.");
+            if (!notaCredito && !notaDebito && r.getImponibile() != null && r.getImposta() != null
+                    && (r.getImponibile().signum() < 0 || r.getImposta().signum() < 0))
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Documento ordinario: importi negativi ammessi solo tramite nota credito collegata.");
             if (r.getImponibile() == null || r.getImposta() == null
                     || (r.getAliquotaIva() == null && (r.getNatura() == null || r.getNatura().isBlank()))) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -354,6 +448,30 @@ public class RegistrazioneIvaService {
         RegistrazioneIva salvata = registrazioni.save(registrazione);
         registraEvento(salvata, EventoRegistrazioneIva.Tipo.VALIDAZIONE, motivo, prima, serializza(salvata));
         return risposta(salvata);
+    }
+
+    private boolean confermaSingolaValida(JsonNode snapshot, String hashAtteso, String utente) {
+        JsonNode audit = snapshot.path("auditConfermeIvaSingole");
+        if (!audit.isArray() || audit.isEmpty()) return false;
+        JsonNode ultimo = audit.get(audit.size() - 1);
+        return "APPROVAZIONE_FISCALE_SINGOLA".equals(ultimo.path("decisione").asText())
+            && utente.equals(ultimo.path("utente").asText())
+            && hashAtteso.equals(ultimo.path("snapshotHash").asText())
+            && hashAtteso.equals(hashSnapshotConfermaSingola(snapshot));
+    }
+
+    private String hashSnapshotConfermaSingola(JsonNode snapshot) {
+        try {
+            JsonNode copia = snapshot.deepCopy();
+            if (copia instanceof com.fasterxml.jackson.databind.node.ObjectNode objectNode) {
+                objectNode.remove("auditConfermeIvaSingole");
+            }
+            byte[] contenuto = objectMapper.writeValueAsBytes(copia);
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(contenuto);
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (Exception e) {
+            throw new IllegalStateException("Impossibile calcolare hash dello snapshot di conferma IVA singola.", e);
+        }
     }
 
     @Transactional
@@ -398,6 +516,7 @@ public class RegistrazioneIvaService {
         registrazione.setStato(StatoRegistrazioneIva.ANNULLATA);
         RegistrazioneIva salvata = registrazioni.save(registrazione);
         registraEvento(salvata, EventoRegistrazioneIva.Tipo.ANNULLAMENTO, motivo.trim(), prima, serializza(salvata));
+        aggiornaSnapshotStatoTerminale(salvata, "ANNULLATA_STAGING", "ANNULLAMENTO", motivo.trim());
         return risposta(salvata);
     }
 
@@ -428,7 +547,58 @@ public class RegistrazioneIvaService {
         registrazione.setStato(StatoRegistrazioneIva.STORNATA);
         RegistrazioneIva salvata = registrazioni.save(registrazione);
         registraEvento(salvata, EventoRegistrazioneIva.Tipo.STORNO, motivo.trim(), prima, serializza(salvata));
+        aggiornaSnapshotStatoTerminale(salvata, "STORNATA_STAGING", "STORNO", motivo.trim());
         return risposta(salvata);
+    }
+
+    /**
+     * Allinea lo stato di revisione nello snapshot documentale quando la registrazione
+     * IVA viene annullata/stornata. Lo snapshot e il relativo audit di conferma non
+     * vengono rimossi: viene aggiunto un evento append-only dedicato.
+     */
+    private void aggiornaSnapshotStatoTerminale(RegistrazioneIva registrazione,
+            String statoSnapshot, String azione, String motivo) {
+        DocumentoAmministrativo documento = registrazione.getDocumento();
+        if (documento == null || documento.getDatiEstratti() == null || documento.getDatiEstratti().isBlank()) return;
+        try {
+            JsonNode parsed = objectMapper.readTree(documento.getDatiEstratti());
+            if (!(parsed instanceof ObjectNode root)) return;
+            JsonNode revisione = root.path("revisioneIva");
+            if (revisione instanceof ObjectNode revisioneObject
+                    && revisioneObject.path("stato").asText("").startsWith("CONFERMATA")) {
+                revisioneObject.put("stato", statoSnapshot);
+                revisioneObject.put("registrazioneIvaId", registrazione.getId());
+            }
+            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+            String utente = authentication == null || authentication.getName() == null
+                ? "utente-non-identificato" : authentication.getName();
+            var audit = root.withArray("auditRegistrazioneIva");
+            boolean giaPresente = false;
+            for (JsonNode evento : audit) {
+                JsonNode eventoId = evento.path("registrazioneIvaId");
+                if (eventoId.isNumber() && registrazione.getId().equals(eventoId.longValue())
+                        && azione.equals(evento.path("azione").asText())
+                        && motivo.equals(evento.path("motivo").asText())) {
+                    giaPresente = true;
+                    break;
+                }
+            }
+            if (!giaPresente) {
+                ObjectNode evento = objectMapper.createObjectNode();
+                evento.put("registrazioneIvaId", registrazione.getId());
+                evento.put("azione", azione);
+                evento.put("statoRegistrazione", registrazione.getStato().name());
+                evento.put("utente", utente.length() > 150 ? utente.substring(0, 150) : utente);
+                evento.put("data", Instant.now().toString());
+                evento.put("motivo", motivo);
+                audit.add(evento);
+            }
+            documento.setDatiEstratti(objectMapper.writeValueAsString(root));
+            documenti.save(documento);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Impossibile aggiornare lo snapshot e l'audit IVA del documento.", e);
+        }
     }
 
     private void validaMotivoAzione(String motivo) {
@@ -558,6 +728,10 @@ public class RegistrazioneIvaService {
             snapshot.path("direzioneConfermata").asText(null),
             campiDocumento.path("direzioneSuggerita").asText(null)));
         registrazione.setTipoDocumentoXml(campiDocumento.path("tipoDocumento").asText(null));
+        boolean notaCredito = isNotaCredito(documento, registrazione.getTipoDocumentoXml());
+        boolean notaDebito = isNotaDebito(documento, registrazione.getTipoDocumentoXml());
+        if (notaCredito && notaDebito) throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Tipologia fiscale ambigua: il documento non può essere contemporaneamente nota credito e nota debito.");
         List<String> avvisi = new ArrayList<>();
         if (registrazione.getDirezione() == RegistrazioneIva.Direzione.DA_VERIFICARE) {
             avvisi.add("Direzione contabile non determinata: verificare se acquisto o vendita.");
@@ -565,18 +739,42 @@ public class RegistrazioneIvaService {
         if (registrazione.getTipoDocumentoXml() == null) {
             avvisi.add("Tipo documento FatturaPA non disponibile nello snapshot.");
         }
+        JsonNode revisioneConfermata = snapshot.path("revisioneIva");
+        JsonNode righeRevisione = revisioneConfermata.path("righe");
+        boolean revisioneDisponibile = "CONFERMATA_STAGING".equals(revisioneConfermata.path("stato").asText())
+            && righeRevisione.isArray() && righeRevisione.size() == riepiloghi.size();
         int numeroRiga = 0;
         for (JsonNode riepilogo : riepiloghi) {
             numeroRiga++;
+            JsonNode decisioneRiga = revisioneDisponibile ? righeRevisione.get(numeroRiga - 1) : com.fasterxml.jackson.databind.node.MissingNode.getInstance();
+            if (revisioneDisponibile && decisioneRiga.path("numeroRiga").asInt(-1) != numeroRiga) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Revisione IVA non allineata: numero riga atteso " + numeroRiga + ". Riaprire e salvare la classificazione.");
+            }
             RigaRegistrazioneIva riga = new RigaRegistrazioneIva();
             riga.setNumeroRiga(numeroRiga);
             riga.setAliquotaIva(decimal(riepilogo.path("aliquotaIva")));
             riga.setNatura(text(riepilogo.path("natura")));
             riga.setImponibile(decimal(riepilogo.path("imponibile")));
             riga.setImposta(decimal(riepilogo.path("imposta")));
+            riga.setImponibile(normalizzaSegnoFiscale(riga.getImponibile(), notaCredito, notaDebito));
+            riga.setImposta(normalizzaSegnoFiscale(riga.getImposta(), notaCredito, notaDebito));
             riga.setEsigibilitaIva(text(riepilogo.path("esigibilitaIva")));
             riga.setRiferimentoNormativo(text(riepilogo.path("riferimentoNormativo")));
-            riga.setTrattamento(TrattamentoRigaIva.DA_VERIFICARE);
+            String trattamentoConfermato = decisioneRiga.path("trattamento").asText("");
+            if (revisioneDisponibile && !trattamentoConfermato.isBlank()) {
+                try {
+                    riga.setTrattamento(TrattamentoRigaIva.valueOf(trattamentoConfermato));
+                    if (decisioneRiga.hasNonNull("percentualeDetraibilita")) {
+                        riga.setPercentualeDetraibilita(decimal(decisioneRiga.path("percentualeDetraibilita")));
+                    }
+                } catch (IllegalArgumentException ex) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Trattamento IVA non riconosciuto alla riga " + numeroRiga + ": " + trattamentoConfermato + ".");
+                }
+            } else {
+                riga.setTrattamento(TrattamentoRigaIva.DA_VERIFICARE);
+            }
             try {
                 riga.setDatiOriginali(objectMapper.writeValueAsString(riepilogo));
             } catch (JsonProcessingException e) {
@@ -624,6 +822,23 @@ public class RegistrazioneIvaService {
             ? null : value.asText().trim();
     }
 
+    private boolean isNotaCredito(DocumentoAmministrativo documento, String tipoXml) {
+        return documento != null && documento.getTipo() == DocumentoAmministrativo.Tipo.NOTA_CREDITO
+            || tipoXml != null && Set.of("TD04", "TD08").contains(tipoXml.trim().toUpperCase(java.util.Locale.ROOT));
+    }
+
+    private boolean isNotaDebito(DocumentoAmministrativo documento, String tipoXml) {
+        return documento != null && documento.getTipo() == DocumentoAmministrativo.Tipo.NOTA_DEBITO
+            || tipoXml != null && Set.of("TD05", "TD09").contains(tipoXml.trim().toUpperCase(java.util.Locale.ROOT));
+    }
+
+    private BigDecimal normalizzaSegnoFiscale(BigDecimal value, boolean notaCredito, boolean notaDebito) {
+        if (value == null) return null;
+        if (notaCredito) return value.abs().negate();
+        if (notaDebito) return value.abs();
+        return value;
+    }
+
     private RegistrazioneIvaResponse risposta(RegistrazioneIva e) {
         DocumentoAmministrativo d = e.getDocumento();
         List<RigaRegistrazioneIvaResponse> righe = e.getRighe().stream()
@@ -633,7 +848,7 @@ public class RegistrazioneIvaService {
                 r.getTrattamento(), r.getPercentualeDetraibilita()))
             .toList();
         return new RegistrazioneIvaResponse(e.getId(), d.getId(), d.getNumeroDocumento(),
-            d.getDataDocumento(), e.getDirezione(), e.getDataRegistrazione(), e.getRegistroProtocollo(),
+            d.getDataDocumento(), e.getDirezione(), e.getDataRegistrazione(), e.getDataRicezione(), e.getDataCompetenzaDetrazione(), e.getRegistroProtocollo(),
             e.getAnnoProtocollo(), e.getNumeroProtocollo(), e.getTipoDocumentoXml(),
             e.getValuta(), e.getStato(), e.getAvvisi(), righe, e.getCreatoIl(), e.getModificatoIl());
     }

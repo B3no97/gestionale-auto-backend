@@ -4,6 +4,16 @@ import com.example.gestionale_auto.amministrazione.dto.AnagraficaRequest;
 import com.example.gestionale_auto.amministrazione.dto.AutomazioneContabileView;
 import com.example.gestionale_auto.amministrazione.dto.DocumentoRequest;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneBozzaFatturaRequest;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneBozzaFatturaResponse;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaBozzaRequest;
+import com.example.gestionale_auto.amministrazione.dto.CompilazioneManualeBozzaRequest;
+import com.example.gestionale_auto.amministrazione.dto.CompilazioneManualeConfermaRequest;
+import com.example.gestionale_auto.amministrazione.dto.CompilazioneManualeResponse;
+import com.example.gestionale_auto.amministrazione.dto.ConfermaFatturaUnificataRequest;
+import com.example.gestionale_auto.amministrazione.dto.ConfermaFatturaUnificataResponse;
+import com.example.gestionale_auto.amministrazione.service.CompilazioneManualeAttiService;
+import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaMassivaRequest;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaMassivaEsito;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneMassivaRiepilogo;
@@ -55,8 +65,13 @@ public class AmministrazioneController {
     private final ImportazioneAutomaticaService importazioneAutomatica;
     private final ImportazioneZipService importazioneZip;
     private final CodaImportazioniService codaImportazioni;
+    private final CompilazioneManualeAttiService compilazioneManuale;
+    private final com.example.gestionale_auto.iva.service.ConfermaIvaSingolaService confermaIvaSingola;
+    private final com.example.gestionale_auto.iva.service.RevisioneIvaService revisioneIva;
     private final com.example.gestionale_auto.amministrazione.service.ConfermaMassivaImportazioniService confermaMassiva;
     private final ArchiviazioneDocumentiService archiviazioneDocumenti;
+    private final com.example.gestionale_auto.amministrazione.service.ImportazioneZipBatchService zipBatch;
+    private final com.example.gestionale_auto.amministrazione.service.ImportazioneZipOrphanAuditService orphanAudit;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -136,10 +151,162 @@ public class AmministrazioneController {
         return ResponseEntity.ok(confermaMassiva.conferma(request));
     }
 
+
+    @PostMapping(value = "/importazioni/acquisisci-manuale", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<CompilazioneManualeResponse> acquisisciAttoManuale(
+            @RequestPart("file") MultipartFile file) throws IOException {
+        CompilazioneManualeResponse result = compilazioneManuale.acquisisci(file);
+        return ResponseEntity.status(result.duplicato() ? HttpStatus.OK : HttpStatus.CREATED).body(result);
+    }
+
+    @PostMapping(value = "/importazioni/atti-manuali", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<CompilazioneManualeResponse> creaAttoManualeSenzaFile() {
+        return ResponseEntity.status(HttpStatus.CREATED).body(compilazioneManuale.creaBozzaSenzaPdf());
+    }
+
+    @PostMapping(value = "/importazioni/{id}/allegato-manuale", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<CompilazioneManualeResponse> allegaPdfAdAttoManuale(
+            @PathVariable Long id, @RequestPart("file") MultipartFile file) throws IOException {
+        return ResponseEntity.ok(compilazioneManuale.allegaPdf(id, file));
+    }
+
+    @GetMapping("/importazioni/{id}/bozza-manuale")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<CompilazioneManualeResponse> leggiBozzaAttoManuale(@PathVariable Long id) {
+        return ResponseEntity.ok(compilazioneManuale.leggiBozza(id));
+    }
+
+    @PatchMapping(value = "/importazioni/{id}/bozza-manuale", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<CompilazioneManualeResponse> salvaBozzaAttoManuale(
+            @PathVariable Long id, @RequestBody CompilazioneManualeBozzaRequest request) {
+        return ResponseEntity.ok(compilazioneManuale.salvaBozza(id, request));
+    }
+
+    @PostMapping(value = "/importazioni/{id}/conferma-manuale", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<CompilazioneManualeResponse> confermaAttoManuale(
+            @PathVariable Long id, @Valid @RequestBody CompilazioneManualeConfermaRequest request) {
+        return ResponseEntity.ok(compilazioneManuale.conferma(id, request));
+    }
+
+    @GetMapping("/importazioni/{id}/originale")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<ByteArrayResource> originaleAttoManuale(@PathVariable Long id) throws IOException {
+        CompilazioneManualeAttiService.OriginalePdf originale = compilazioneManuale.originale(id);
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(originale.tipoContenuto()))
+            .contentLength(originale.contenuto().length)
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
+                .filename(originale.nomeOriginale(), StandardCharsets.UTF_8).build().toString())
+            .header(HttpHeaders.CACHE_CONTROL, "private, no-store, max-age=0")
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Content-Security-Policy", "sandbox")
+            .body(new ByteArrayResource(originale.contenuto()));
+    }
+
+    @GetMapping("/importazioni/{id}/bozza-fattura")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<ImportazioneBozzaFatturaResponse> leggiBozzaFattura(@PathVariable Long id) {
+        return ResponseEntity.ok(codaImportazioni.leggiBozzaFattura(id));
+    }
+
+    @PatchMapping(value = "/importazioni/{id}/bozza-fattura", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<ImportazioneBozzaFatturaResponse> salvaBozzaFattura(@PathVariable Long id,
+            @Valid @RequestBody ImportazioneBozzaFatturaRequest request) {
+        return ResponseEntity.ok(codaImportazioni.salvaBozzaFattura(id, request));
+    }
+
+
+    @PostMapping(value = "/importazioni/{id}/conferma-fattura", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<Map<String, Object>> confermaBozzaFattura(@PathVariable Long id,
+            @Valid @RequestBody ImportazioneConfermaBozzaRequest request) throws IOException {
+        DocumentoAmministrativo documento = codaImportazioni.confermaBozzaFattura(id, request.versioneAttesa());
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("id", documento.getId());
+        body.put("tipo", documento.getTipo() == null ? null : documento.getTipo().name());
+        body.put("stato", documento.getStato() == null ? null : documento.getStato().name());
+        body.put("numeroDocumento", documento.getNumeroDocumento());
+        body.put("dataDocumento", documento.getDataDocumento());
+        body.put("dataScadenza", documento.getDataScadenza());
+        body.put("imponibile", documento.getImponibile());
+        body.put("imposta", documento.getImposta());
+        body.put("totale", documento.getTotale());
+        body.put("valuta", documento.getValuta());
+        body.put("descrizione", documento.getDescrizione());
+        return ResponseEntity.ok(body);
+    }
+
+    @PostMapping(value = "/importazioni/{id}/conferma-unificata", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('USER')")
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<ConfermaFatturaUnificataResponse> confermaFatturaUnificata(@PathVariable Long id,
+            @Valid @RequestBody ConfermaFatturaUnificataRequest request) throws IOException {
+        if (request.decisioneIva() == null) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "La decisione IVA è obbligatoria per la conferma della fattura.");
+        }
+        DocumentoAmministrativo documento = codaImportazioni.confermaBozzaFatturaUnificata(id, request.versioneAttesa());
+        // Il marker e l'hash vengono calcolati sui riepiloghi effettivi della bozza
+        // appena acquisita, non su uno snapshot precedente rimasto in memoria UI.
+        revisioneIva.aggiornaRiferimentoAnalisi(documento.getId());
+        try {
+            if (request.prevalidazioneN5() != null) {
+                revisioneIva.prevalidaN5(documento.getId(), request.prevalidazioneN5());
+            }
+            Map<String, Object> iva = confermaIvaSingola.conferma(documento.getId(), request.decisioneIva());
+            return ResponseEntity.ok(ConfermaFatturaUnificataResponse.da(documento, iva));
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            throw new org.springframework.web.server.ResponseStatusException(e.getStatusCode(),
+                "Conferma unificata non completata nella fase IVA: " + e.getReason()
+                    + " Le modifiche documentali della richiesta sono state annullate; ripetere la conferma dopo la correzione.");
+        } catch (RuntimeException e) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Conferma unificata non completata nella fase IVA per un errore di validazione o registrazione. "
+                    + "Le modifiche documentali della richiesta sono state annullate; verificare la revisione e riprovare.");
+        }
+    }
+
     @PostMapping(value = "/importazioni/acquisisci", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ImportazioneCodaView> acquisisciImportazione(
             @RequestPart("file") MultipartFile file) throws IOException {
         return ResponseEntity.status(201).body(codaImportazioni.acquisisci(file));
+    }
+
+    @PostMapping(value = "/importazioni/zip-batch", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<com.example.gestionale_auto.amministrazione.service.ImportazioneZipBatchService.Risultato> acquisisciZipBatch(
+            @RequestPart("file") MultipartFile archivio) throws IOException {
+        return ResponseEntity.status(202).body(zipBatch.processa(archivio));
+    }
+
+    @GetMapping("/importazioni/zip-batch/{id}")
+    @PreAuthorize("hasRole('USER')")
+    public com.example.gestionale_auto.amministrazione.service.ImportazioneZipBatchService.StatoBatch statoZipBatch(@PathVariable Long id) {
+        return zipBatch.stato(id);
+    }
+
+    @GetMapping("/importazioni/zip-batch/{id}/voci")
+    @PreAuthorize("hasRole('USER')")
+    public List<com.example.gestionale_auto.amministrazione.dto.ImportazioneZipBatchVoceResponse> vociZipBatch(@PathVariable Long id) {
+        return zipBatch.voci(id);
+    }
+
+    @PostMapping("/importazioni/zip-orphan-scan")
+    @PreAuthorize("hasRole('USER')")
+    public com.example.gestionale_auto.amministrazione.dto.OrphanScanResponse dryRunOrphanScan() {
+        return orphanAudit.dryRunStorage();
+    }
+
+    @GetMapping("/importazioni/zip-orphan-scan")
+    @PreAuthorize("hasRole('USER')")
+    public List<com.example.gestionale_auto.amministrazione.dto.OrphanScanResponse> elencoOrphanScan() {
+        return orphanAudit.elenco();
     }
 
     @PostMapping(value = "/importazioni/anteprima-zip-riepilogo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -154,9 +321,9 @@ public class AmministrazioneController {
     }
 
     @PostMapping("/importazioni/{id}/ignora")
-    public ResponseEntity<Void> ignoraImportazionePersistente(@PathVariable Long id) {
+    public ResponseEntity<Map<String, Object>> ignoraImportazionePersistente(@PathVariable Long id) {
         codaImportazioni.ignora(id);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(Map.of("id", id, "stato", "IGNORATA"));
     }
 
     @PostMapping("/importazioni/{id}/conferma")

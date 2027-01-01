@@ -312,9 +312,10 @@ public class RevisioneIvaService {
         }
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Map<String, Object> dettaglio(Long documentoId) {
-        DocumentoAmministrativo documento = carica(documentoId);
+        DocumentoAmministrativo documento = documenti.findByIdForUpdate(documentoId).orElseGet(() -> carica(documentoId));
+        riconciliaSnapshotLegacy(documento);
         List<com.example.gestionale_auto.model.Auto> autos = autoRepository.findAll();
         Set<Long> autoIds = autos.stream().map(com.example.gestionale_auto.model.Auto::getId)
             .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
@@ -340,9 +341,10 @@ public class RevisioneIvaService {
                 "Vendita senza controparte cliente valida: collegare un'anagrafica con ruolo CLIENTE o ENTRAMBI prima della revisione IVA.");
         }
         verificaPeriodoAperto(documento.getDataDocumento());
+        riconciliaSnapshotLegacy(documento);
         ObjectNode root = snapshot(documento.getDatiEstratti());
         if (!quadraturaSnapshotOk(root)) throw new ResponseStatusException(HttpStatus.CONFLICT,
-            "Quadratura XML non validata/versione parser obsoleta. Eseguire prima la rianalisi dello snapshot e verificare DettaglioLinee, DatiRiepilogo e ImportoTotaleDocumento.");
+            "ANALISI_IVA_NON_VALIDA: la quadratura canonica XML non è coerente. Rianalizzare il documento e verificare DettaglioLinee, DatiRiepilogo e ImportoTotaleDocumento.");
         String tipoDocumentoXml = root.path("campiDocumento").path("tipoDocumento").asText(
             root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText(""))).toUpperCase();
         JsonNode riepiloghi = righeIvaDocumento(root);
@@ -1932,10 +1934,111 @@ public class RevisioneIvaService {
             && current.path("coerenteTotaleDocumento").asBoolean(false) == Boolean.TRUE.equals(expected.get("coerenteTotaleDocumento"));
     }
 
+    /**
+     * Riconcilia in modo lazy gli snapshot IVA legacy usando i dati XML canonici
+     * già persistiti. Un aggiornamento tecnico è ammesso solo se i riepiloghi
+     * correnti e quelli ricostruiti sono fiscalmente equivalenti.
+     */
+    private void riconciliaSnapshotLegacy(DocumentoAmministrativo documento) {
+        ObjectNode root = snapshot(documento.getDatiEstratti());
+        JsonNode fieldsNode = root.path("campiDocumento");
+        if (!(fieldsNode instanceof ObjectNode fields)) return;
+
+        JsonNode beni = childByLocalName(fields.path("datiBeniServiziCompleti"), "DatiBeniServizi");
+        if (beni.isMissingNode()) beni = fields.path("datiBeniServiziCompleti");
+        JsonNode sourceSummaries = childByLocalName(beni, "DatiRiepilogo");
+        JsonNode sourceLines = childByLocalName(beni, "DettaglioLinee");
+        if (sourceSummaries.isMissingNode() || sourceSummaries.isNull()
+                || sourceLines.isMissingNode() || sourceLines.isNull()) {
+            JsonNode originalXml = fields.path("xmlCompleto");
+            JsonNode body = childByLocalName(originalXml, "FatturaElettronicaBody");
+            if (body.isMissingNode()) body = originalXml;
+            if (body.isArray() && body.size() == 1) body = body.get(0);
+            JsonNode services = childByLocalName(body, "DatiBeniServizi");
+            if (sourceSummaries.isMissingNode() || sourceSummaries.isNull())
+                sourceSummaries = childByLocalName(services, "DatiRiepilogo");
+            if (sourceLines.isMissingNode() || sourceLines.isNull())
+                sourceLines = childByLocalName(services, "DettaglioLinee");
+        }
+        if (sourceSummaries.isMissingNode() || sourceSummaries.isNull()
+                || sourceLines.isMissingNode() || sourceLines.isNull()) return;
+
+        ArrayNode recovered = mapper.createArrayNode();
+        if (sourceSummaries.isArray()) sourceSummaries.forEach(n -> recovered.add(normalizzaRiepilogo(n)));
+        else if (sourceSummaries.isObject()) recovered.add(normalizzaRiepilogo(sourceSummaries));
+        ArrayNode lines = mapper.createArrayNode();
+        if (sourceLines.isArray()) sourceLines.forEach(n -> lines.add(normalizzaDettaglioLinea(n)));
+        else if (sourceLines.isObject()) lines.add(normalizzaDettaglioLinea(sourceLines));
+        if (recovered.isEmpty() || lines.isEmpty()) return;
+
+        JsonNode current = root.path("riepiloghiIva");
+        if (!riepiloghiUguali(current, recovered)) {
+            String currentHash = hashRiepiloghiIva(current);
+            String canonicalHash = hashRiepiloghiIva(recovered);
+            int parserVersion = fields.path("versioneParserIva").asInt(0);
+            int snapshotVersion = root.path("rianalisiSnapshotVersione").asInt(0);
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "ANALISI_IVA_DATI_MODIFICATI: i dati fiscali canonici sono cambiati dopo l'analisi. "
+                    + "riepiloghiIva=" + current.size() + ", riepiloghiCanonici=" + recovered.size()
+                    + ", hashSnapshot=" + currentHash + ", hashCanonico=" + canonicalHash
+                    + ", versioneParser=" + parserVersion + ", versioneSnapshot=" + snapshotVersion
+                    + ". Azione richiesta: rianalizzare il documento; nessun aggiornamento automatico è stato applicato.");
+        }
+
+        Map<String, Object> quadratura = quadraturaSnapshot(fields, recovered, lines);
+        if (!Boolean.TRUE.equals(quadratura.get("coerente"))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "ANALISI_IVA_NON_VALIDA: la ricostruzione dai dati XML canonici non supera la quadratura. Rianalizzare e verificare i dati fiscali originali.");
+        }
+        String hash = hashRiepiloghiIva(recovered);
+        boolean stale = fields.path("versioneParserIva").asInt(0) < 4
+            || root.path("rianalisiSnapshotVersione").asInt(0) < 4
+            || fields.path("versioneHashRiepiloghiIva").asInt(0) < 1
+            || !hash.equals(fields.path("hashRiepiloghiIva").asText(""))
+            || !quadraturaSnapshotUguale(fields.path("quadraturaIva"), quadratura);
+        if (!stale) return;
+
+        root.set("riepiloghiIva", recovered);
+        fields.put("versioneParserIva", 4);
+        fields.put("conteggioRiepiloghiIva", recovered.size());
+        fields.put("conteggioRigheDettaglio", lines.size());
+        fields.set("quadraturaIva", mapper.valueToTree(quadratura));
+        fields.put("hashRiepiloghiIva", hash);
+        fields.put("versioneHashRiepiloghiIva", 1);
+        root.put("rianalisiSnapshotVersione", 4);
+        root.put("rianalisiSnapshotIl", Instant.now().toString());
+        ObjectNode audit = root.with("auditRiconciliazioneLegacy");
+        ArrayNode events = audit.withArray("eventi");
+        ObjectNode event = mapper.createObjectNode();
+        event.put("tipo", "RICONCILIAZIONE_LEGACY_IDEMPOTENTE");
+        event.put("versioneParser", 4);
+        event.put("hashRiepiloghi", hash);
+        event.put("esito", "COERENTE");
+        event.put("eseguitaIl", Instant.now().toString());
+        events.add(event);
+        documento.setDatiEstratti(serializza(root));
+        documenti.save(documento);
+    }
+
     private boolean quadraturaSnapshotOk(JsonNode root) {
         JsonNode fields = root.path("campiDocumento");
         return fields.path("versioneParserIva").asInt(0) >= 4
             && fields.path("quadraturaIva").path("coerente").asBoolean(false);
+    }
+
+    private JsonNode childByLocalName(JsonNode parent, String localName) {
+        if (parent == null || !parent.isObject()) return com.fasterxml.jackson.databind.node.MissingNode.getInstance();
+        JsonNode exact = parent.get(localName);
+        if (exact != null) return exact;
+        Iterator<Map.Entry<String, JsonNode>> fields = parent.fields();
+        while (fields.hasNext()) {
+            Map.Entry<String, JsonNode> entry = fields.next();
+            String key = entry.getKey();
+            int colon = key.lastIndexOf(':');
+            String candidate = colon >= 0 ? key.substring(colon + 1) : key;
+            if (localName.equals(candidate)) return entry.getValue();
+        }
+        return mapper.missingNode();
     }
 
     private ObjectNode normalizzaRiepilogo(JsonNode source) {
@@ -1952,7 +2055,7 @@ public class RevisioneIvaService {
     }
 
     private void copiaTesto(JsonNode source, ObjectNode target, String from, String to) {
-        JsonNode value = source.path(from);
+        JsonNode value = childByLocalName(source, from);
         if (!value.isMissingNode() && !value.isNull()) target.set(to, value.deepCopy());
     }
 
@@ -2007,6 +2110,38 @@ public class RevisioneIvaService {
             new MargineGlobaleSimulator.Conto("STG-ALTRI", true, true, no));
         int quarter = (dal.getMonthValue() - 1) / 3 + 1;
         return new MargineGlobaleSimulator.Richiesta(dal.getYear(), quarter, dal, al, carry, true, p, movimenti);
+    }
+
+    /**
+     * Riallinea il riferimento tecnico della revisione al documento definitivo
+     * appena costruito dalla bozza corrente. Non conferma né registra IVA.
+     */
+    @Transactional
+    public void aggiornaRiferimentoAnalisi(Long documentoId) {
+        DocumentoAmministrativo documento = documenti.findByIdForUpdate(documentoId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
+        ObjectNode root = snapshot(documento.getDatiEstratti());
+        JsonNode riepiloghi = righeIvaDocumento(root);
+        if (!riepiloghi.isArray() || riepiloghi.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "ANALISI_IVA_ASSENTE: il documento non contiene riepiloghi IVA analizzabili; verificare l'XML prima della conferma.");
+        }
+        JsonNode campiNode = root.path("campiDocumento");
+        if (!(campiNode instanceof ObjectNode campi)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "ANALISI_IVA_NON_VALIDA: i campi XML non sono disponibili per aggiornare il riferimento di analisi.");
+        }
+        campi.put("versioneParserIva", 4);
+        campi.put("hashRiepiloghiIva", hashRiepiloghiIva(riepiloghi));
+        campi.put("versioneHashRiepiloghiIva", 1);
+        root.put("rianalisiSnapshotVersione", 4);
+        root.put("rianalisiSnapshotIl", Instant.now().toString());
+        try {
+            documento.setDatiEstratti(mapper.writeValueAsString(root));
+        } catch (Exception e) {
+            throw new IllegalStateException("Impossibile aggiornare il riferimento dell'analisi IVA.", e);
+        }
+        documenti.save(documento);
     }
 
     private JsonNode righeIvaDocumento(JsonNode root) {

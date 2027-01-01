@@ -5,6 +5,7 @@ import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo
 import com.example.gestionale_auto.amministrazione.dto.*;
 import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
+import com.example.gestionale_auto.iva.repository.RegistrazioneIvaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.bouncycastle.cms.CMSProcessableByteArray;
 import org.bouncycastle.cms.CMSSignedData;
@@ -57,6 +58,7 @@ class ImportazioneH2IntegrationTest {
     @Autowired private ConfermaMassivaImportazioniService massiva;
     @Autowired private ImportazioneDocumentaleRepository repository;
     @Autowired private DocumentoAmministrativoRepository documenti;
+    @Autowired private RegistrazioneIvaRepository registrazioniIva;
 
     @MockBean private StorageDocumentiService storage;
     @MockBean private ImportazioneAutomaticaService automazione;
@@ -299,6 +301,51 @@ class ImportazioneH2IntegrationTest {
             .filter(x -> x.getStato() == ImportazioneDocumentale.Stato.REGISTRATA).count());
         verify(automazione, times(50)).conferma(any(org.springframework.web.multipart.MultipartFile.class), any(ImportazioneConfermaRequest.class));
         verify(storage, times(50)).leggi(anyString());
+    }
+
+    @Test
+    void treZipT1T2T3Producono155ElementiUniciSoloInCodaSenzaDocumentiNeIva() throws Exception {
+        Map<String, byte[]> t1 = new LinkedHashMap<>();
+        Map<String, byte[]> t2 = new LinkedHashMap<>();
+        Map<String, byte[]> t3 = new LinkedHashMap<>();
+        Map<String, byte[]> originali = new LinkedHashMap<>();
+
+        for (int i = 1; i <= 52; i++) {
+            String xmlTesto = fattura("FORNITORE DEMO SRL", "11111111115", "AZIENDA DEMO SRL",
+                "22222222220", "T1-" + i);
+            if (i <= 2) xmlTesto = xmlTesto.replace("<Data>2026-12-20</Data>", "<Data>2026-04-01</Data>");
+            byte[] xml = xmlTesto.getBytes(StandardCharsets.UTF_8);
+            originali.put("T1-" + i, xml);
+            t1.put("T1/fattura-" + i + ".xml", xml);
+        }
+        for (int i = 1; i <= 51; i++) {
+            byte[] xml = fattura("FORNITORE DEMO SRL", "11111111115", "AZIENDA DEMO SRL",
+                "22222222220", "T2-" + i).getBytes(StandardCharsets.UTF_8);
+            t2.put("T2/fattura-" + i + ".xml", xml);
+        }
+        t2.put("T2/duplicato-1-aprile.xml", originali.get("T1-1"));
+        for (int i = 1; i <= 52; i++) {
+            byte[] xml = fattura("FORNITORE DEMO SRL", "11111111115", "AZIENDA DEMO SRL",
+                "22222222220", "T3-" + i).getBytes(StandardCharsets.UTF_8);
+            t3.put("T3/fattura-" + i + ".xml", xml);
+        }
+        t3.put("T3/duplicato-2-aprile.xml", originali.get("T1-2"));
+
+        var esitiT1 = coda.acquisisciZip(zipBytes(t1));
+        var esitiT2 = coda.acquisisciZip(zipBytes(t2));
+        var esitiT3 = coda.acquisisciZip(zipBytes(t3));
+
+        assertEquals(52, esitiT1.size());
+        assertEquals(52, esitiT2.size());
+        assertEquals(53, esitiT3.size());
+        assertEquals(155, repository.count(), "Due duplicati SHA-256 tra gli archivi devono riusare la coda esistente");
+        assertEquals(155, repository.countByStato(ImportazioneDocumentale.Stato.DA_REVISIONARE));
+        assertEquals(0, documenti.count(), "L'acquisizione ZIP non deve creare documenti amministrativi");
+        assertEquals(0, registrazioniIva.count(), "L'acquisizione ZIP non deve creare registrazioni IVA");
+        assertTrue(java.util.stream.Stream.of(esitiT1, esitiT2, esitiT3).flatMap(List::stream)
+            .allMatch(x -> "DA_REVISIONARE".equals(x.stato()) && x.preview() != null && x.sha256() != null));
+        verify(storage, times(155)).salva(any());
+        verifyNoInteractions(automazione);
     }
 
     @Test

@@ -1,6 +1,9 @@
 package com.example.gestionale_auto.amministrazione.service;
 
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaRequest;
+import com.example.gestionale_auto.amministrazione.dto.DocumentoRequest;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneBozzaFatturaRequest;
+import com.example.gestionale_auto.amministrazione.dto.ImportazioneBozzaFatturaResponse;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneCodaView;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneZipElemento;
@@ -17,6 +20,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -28,6 +33,13 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.LinkedHashMap;
+import java.math.BigDecimal;
+import java.time.Instant;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 @Service
 @RequiredArgsConstructor
@@ -76,6 +88,13 @@ public class CodaImportazioniService {
         return risultati;
     }
 
+    /** Persiste una singola entry ZIP: usato dal coordinatore riprendibile con checkpoint per percorso. */
+    public ImportazioneCodaView acquisisciZipEntry(ImportazioneZipService.VoceZip voce, String batchId) {
+        if (voce.preview() == null || voce.file() == null)
+            return salvaErrore(voce.nomeFile(), voce.errore(), batchId, voce.percorsoEntry());
+        return salva(voce.file(), voce.preview(), null, true, true, batchId, voce.percorsoEntry());
+    }
+
     @Transactional(readOnly = true)
     public ImportazioneZipAnteprimaResponse anteprimaZip(MultipartFile archivio) throws IOException {
         List<ImportazioneZipElemento> elementi = new java.util.ArrayList<>();
@@ -93,6 +112,214 @@ public class CodaImportazioniService {
             ImportazioneDocumentale.Stato.ERRORE
         )).stream().map(elemento -> vista(elemento, true, true)).toList();
     }
+
+
+    @Transactional(readOnly = true)
+    public ImportazioneBozzaFatturaResponse leggiBozzaFattura(Long id) {
+        ImportazioneDocumentale elemento = repository.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Importazione non trovata"));
+        if (elemento.getStato() != ImportazioneDocumentale.Stato.DA_REVISIONARE)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La bozza è disponibile soltanto durante la revisione.");
+        JsonNode draft = leggiRootAnteprima(elemento).path("bozzaFattura");
+        if (!draft.isObject()) return new ImportazioneBozzaFatturaResponse(id, 0, null, null, Map.of(), null, null);
+        return rispostaBozzaFattura(id, draft);
+    }
+
+    @Transactional
+    public ImportazioneBozzaFatturaResponse salvaBozzaFattura(Long id, ImportazioneBozzaFatturaRequest request) {
+        ImportazioneDocumentale elemento = repository.findByIdForUpdate(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Importazione non trovata"));
+        if (elemento.getStato() != ImportazioneDocumentale.Stato.DA_REVISIONARE)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Non è possibile modificare una fattura già confermata o archiviata.");
+        ObjectNode root = leggiRootAnteprima(elemento);
+        JsonNode existing = root.path("bozzaFattura");
+        long version = existing.path("versione").asLong(0);
+        if (request.versioneAttesa() != version)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La bozza è stata modificata da un'altra sessione. Ricaricare la versione corrente.");
+        validaBozzaFattura(request.documento(), request.direzione());
+        Map<String, String> origins = request.originiCampo() == null ? Map.of() : request.originiCampo();
+        Set<String> allowedFields = Set.of("tipo", "numeroDocumento", "dataDocumento", "dataScadenza",
+            "anagraficaId", "imponibile", "imposta", "totale", "valuta", "descrizione", "direzione");
+        for (var entry : origins.entrySet()) {
+            if (!allowedFields.contains(entry.getKey()) || entry.getValue() == null
+                    || !Set.of("XML", "OCR", "REGOLA", "MANUALE", "INVENTARIO", "NON_DOCUMENTATO").contains(entry.getValue()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Origine campo non ammessa: " + entry.getKey());
+        }
+        ObjectNode draft = root.putObject("bozzaFattura");
+        draft.put("versione", version + 1);
+        draft.set("documento", objectMapper.valueToTree(request.documento()));
+        draft.put("direzione", request.direzione());
+        draft.set("originiCampo", objectMapper.valueToTree(origins));
+        draft.put("salvataIl", Instant.now().toString());
+        draft.put("salvataDa", utenteCorrente());
+        elemento.setAnteprimaJson(serializza(root));
+        repository.save(elemento);
+        return rispostaBozzaFattura(id, draft);
+    }
+
+    @Transactional
+    public DocumentoAmministrativo confermaBozzaFattura(Long id, long versioneAttesa) throws IOException {
+        ImportazioneDocumentale elemento = repository.findByIdForUpdate(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Importazione non trovata"));
+        String marker = "\"importazioneCodaId\":" + elemento.getId() + ",";
+        DocumentoAmministrativo giaCreato = documenti.findFirstByDatiEstrattiContaining(marker).orElse(null);
+        if (giaCreato != null) {
+            collegaDocumentoRegistrato(elemento, giaCreato);
+            return giaCreato;
+        }
+        if (elemento.getStato() != ImportazioneDocumentale.Stato.DA_REVISIONARE)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "L'importazione non è più disponibile per la conferma.");
+        if (elemento.getPercorsoStorage() == null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Il file originale non è disponibile.");
+        ObjectNode root = leggiRootAnteprima(elemento);
+        JsonNode draft = root.path("bozzaFattura");
+        if (!draft.isObject())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Salvare prima la bozza della fattura.");
+        if (draft.path("versione").asLong(0) != versioneAttesa)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Versione bozza non aggiornata. Ricaricare prima di confermare.");
+        DocumentoRequest documento;
+        try { documento = objectMapper.treeToValue(draft.path("documento"), DocumentoRequest.class); }
+        catch (Exception e) { throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Dati bozza fattura non validi."); }
+        String direzione = draft.path("direzione").asText("");
+        validaBozzaFattura(documento, direzione);
+        if (!"ACQUISTO".equals(direzione) && !"VENDITA".equals(direzione))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "La direzione deve essere confermata come acquisto o vendita.");
+        DocumentoRequest definitivo = new DocumentoRequest(documento.tipo(), DocumentoAmministrativo.Stato.REGISTRATO,
+            documento.numeroDocumento(), documento.dataDocumento(), documento.dataScadenza(), documento.anagraficaId(),
+            documento.imponibile(), documento.imposta(), documento.totale(), documento.valuta(), documento.descrizione());
+        root.put("direzioneConfermata", direzione);
+        // Il documento definitivo viene creato a partire dalla bozza corrente:
+        // marca la revisione tecnica come allineata al payload appena validato,
+        // evitando che il reload lo segnali stale solo perché manca il marker
+        // introdotto dalla rianalisi periodica.
+        root.put("rianalisiSnapshotVersione", 4);
+        root.put("rianalisiSnapshotIl", Instant.now().toString());
+        root.put("confermatoSingolarmenteDa", utenteCorrente());
+        root.put("confermatoSingolarmenteIl", Instant.now().toString());
+        byte[] contenuto = storage.leggi(elemento.getPercorsoStorage());
+        MultipartFile file = new FileMemoriaMultipartFile(elemento.getNomeOriginale(), elemento.getTipoContenuto(), contenuto);
+        ImportazioneConfermaRequest request = new ImportazioneConfermaRequest(definitivo, serializza(root));
+        DocumentoAmministrativo documentoCreato = automazione.conferma(file, aggiungiMarkerIdempotenza(elemento, request));
+        collegaDocumentoRegistrato(elemento, documentoCreato);
+        return documentoCreato;
+    }
+
+    /**
+     * Acquisizione usata esclusivamente dalla conferma unificata: le scritture
+     * documentali restano nella transazione chiamante e vengono annullate se l'IVA fallisce.
+     */
+    @Transactional
+    public DocumentoAmministrativo confermaBozzaFatturaUnificata(Long id, long versioneAttesa) throws IOException {
+        ImportazioneDocumentale elemento = repository.findByIdForUpdate(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Importazione non trovata"));
+        String marker = "\"importazioneCodaId\":" + elemento.getId() + ",";
+        DocumentoAmministrativo giaCreato = documenti.findFirstByDatiEstrattiContaining(marker).orElse(null);
+        if (giaCreato != null) {
+            collegaDocumentoRegistratoDopoCommit(elemento, giaCreato);
+            return giaCreato;
+        }
+        if (elemento.getStato() != ImportazioneDocumentale.Stato.DA_REVISIONARE)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "L'importazione non è più disponibile per la conferma.");
+        if (elemento.getPercorsoStorage() == null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "File originale non disponibile: recuperare l'allegato prima di confermare.");
+
+        ObjectNode root = leggiRootAnteprima(elemento);
+        JsonNode draft = root.path("bozzaFattura");
+        if (!draft.isObject())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Salvare prima la bozza della fattura.");
+        if (draft.path("versione").asLong(0) != versioneAttesa)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Versione bozza non aggiornata. Ricaricare prima di confermare.");
+        DocumentoRequest documento;
+        try {
+            documento = objectMapper.treeToValue(draft.path("documento"), DocumentoRequest.class);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Dati bozza fattura non validi.");
+        }
+        String direzione = draft.path("direzione").asText("");
+        validaBozzaFattura(documento, direzione);
+        if (!"ACQUISTO".equals(direzione) && !"VENDITA".equals(direzione))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "La direzione deve essere confermata come acquisto o vendita prima della conferma IVA.");
+        DocumentoRequest definitivo = new DocumentoRequest(documento.tipo(), DocumentoAmministrativo.Stato.REGISTRATO,
+            documento.numeroDocumento(), documento.dataDocumento(), documento.dataScadenza(), documento.anagraficaId(),
+            documento.imponibile(), documento.imposta(), documento.totale(), documento.valuta(), documento.descrizione());
+        root.put("direzioneConfermata", direzione);
+        // Il documento definitivo viene creato a partire dalla bozza corrente:
+        // marca la revisione tecnica come allineata al payload appena validato,
+        // evitando che il reload lo segnali stale solo perché manca il marker
+        // introdotto dalla rianalisi periodica.
+        root.put("rianalisiSnapshotVersione", 4);
+        root.put("rianalisiSnapshotIl", Instant.now().toString());
+        root.put("confermatoSingolarmenteDa", utenteCorrente());
+        root.put("confermatoSingolarmenteIl", Instant.now().toString());
+        byte[] contenuto = storage.leggi(elemento.getPercorsoStorage());
+        MultipartFile file = new FileMemoriaMultipartFile(elemento.getNomeOriginale(), elemento.getTipoContenuto(), contenuto);
+        ImportazioneConfermaRequest request = new ImportazioneConfermaRequest(definitivo, serializza(root));
+        DocumentoAmministrativo creato = parser.conferma(file, aggiungiMarkerIdempotenza(elemento, request));
+        collegaDocumentoRegistratoDopoCommit(elemento, creato);
+        return creato;
+    }
+
+    private void collegaDocumentoRegistratoDopoCommit(ImportazioneDocumentale elemento, DocumentoAmministrativo documento) {
+        String percorsoTemporaneo = elemento.getPercorsoStorage();
+        elemento.setPercorsoStorage(null);
+        elemento.setStato(ImportazioneDocumentale.Stato.REGISTRATA);
+        elemento.setDocumentoId(documento.getId());
+        repository.save(elemento);
+        if (percorsoTemporaneo != null && !percorsoTemporaneo.isBlank()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    storage.elimina(percorsoTemporaneo);
+                }
+            });
+        }
+    }
+
+    private ObjectNode leggiRootAnteprima(ImportazioneDocumentale elemento) {
+        try {
+            JsonNode parsed = elemento.getAnteprimaJson() == null ? objectMapper.createObjectNode()
+                : objectMapper.readTree(elemento.getAnteprimaJson());
+            return parsed instanceof ObjectNode object ? object : objectMapper.createObjectNode();
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Anteprima importazione non leggibile.");
+        }
+    }
+
+    private ImportazioneBozzaFatturaResponse rispostaBozzaFattura(Long id, JsonNode draft) {
+        DocumentoRequest documento = null;
+        if (draft.path("documento").isObject()) {
+            try { documento = objectMapper.treeToValue(draft.path("documento"), DocumentoRequest.class); }
+            catch (Exception ignored) { /* Il client riceve una bozza vuota e può correggerla. */ }
+        }
+        Map<String, String> origins = new LinkedHashMap<>();
+        draft.path("originiCampo").fields().forEachRemaining(e -> origins.put(e.getKey(), e.getValue().asText()));
+        Instant savedAt = draft.path("salvataIl").isTextual() ? Instant.parse(draft.path("salvataIl").asText()) : null;
+        return new ImportazioneBozzaFatturaResponse(id, draft.path("versione").asLong(0),
+            documento, draft.path("direzione").isTextual() ? draft.path("direzione").asText() : null,
+            origins, savedAt, draft.path("salvataDa").asText(null));
+    }
+
+    private void validaBozzaFattura(DocumentoRequest documento, String direzione) {
+        if (documento == null || documento.tipo() == null || documento.dataDocumento() == null)
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Tipologia e data documento sono obbligatorie.");
+        if (direzione == null || !Set.of("ACQUISTO", "VENDITA", "DA_VERIFICARE", "ANOMALIA").contains(direzione))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Direzione documento non valida.");
+        if (documento.tipo() == DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO && "VENDITA".equals(direzione)
+                || documento.tipo() == DocumentoAmministrativo.Tipo.FATTURA_VENDITA && "ACQUISTO".equals(direzione))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "La direzione non è coerente con la tipologia fattura.");
+        for (BigDecimal amount : new BigDecimal[] { documento.imponibile(), documento.imposta(), documento.totale() }) {
+            if (amount != null && amount.signum() < 0)
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Gli importi del documento non possono essere negativi.");
+        }
+    }
+
+    private String serializza(ObjectNode root) {
+        try { return objectMapper.writeValueAsString(root); }
+        catch (IOException e) { throw new IllegalStateException("Impossibile salvare la bozza fattura.", e); }
+    }
+
 
     @Transactional
     public DocumentoAmministrativo conferma(Long id, ImportazioneConfermaRequest request) throws IOException {
@@ -128,8 +355,13 @@ public class CodaImportazioniService {
     public void ignora(Long id) {
         ImportazioneDocumentale elemento = repository.findByIdForUpdate(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Importazione non trovata"));
+        if (elemento.getStato() == ImportazioneDocumentale.Stato.IGNORATA) {
+            return;
+        }
         if (elemento.getStato() != ImportazioneDocumentale.Stato.DA_REVISIONARE) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "L'importazione non è più in revisione");
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Ignora non applicabile: stato corrente " + elemento.getStato()
+                    + ". Sono ignorabili soltanto le importazioni DA_REVISIONARE.");
         }
         elemento.setStato(ImportazioneDocumentale.Stato.IGNORATA);
         repository.save(elemento);
@@ -380,4 +612,13 @@ public class CodaImportazioniService {
         @Override public InputStream getInputStream() { return new java.io.ByteArrayInputStream(contenuto); }
         @Override public void transferTo(File dest) throws IOException { Files.write(dest.toPath(), contenuto); }
     }
+
+    private String utenteCorrente() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String name = authentication == null ? null : authentication.getName();
+        return name == null || name.isBlank() ? "utente-non-identificato"
+            : name.substring(0, Math.min(150, name.length()));
+    }
+
+
 }

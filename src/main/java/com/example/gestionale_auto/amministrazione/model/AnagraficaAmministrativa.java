@@ -11,7 +11,7 @@ import lombok.Setter;
 import java.time.Instant;
 
 @Entity
-@Table(name = "admin_anagrafiche", schema = "gestionale_auto",
+@Table(name = "admin_anagrafiche",
        indexes = {@Index(name = "idx_admin_anagrafica_denominazione", columnList = "denominazione")})
 @Getter
 @Setter
