@@ -1,75 +1,89 @@
-# Inventario DDL legacy — PR #161 tranche B4
+# Inventario DDL legacy — Fase C catalogo/DDL
 
-## Metodo e limiti
+**Riferimento:** branch `release/allineamento-schema-core-2027-01-01`, PR #161.  
+**Metodo:** lettura statica di tutte le classi JPA del branch e del DDL storico già disponibile. Nessun accesso TiDB/Render/Vercel e nessuna query su dati reali.
 
-Inventario statico delle annotazioni JPA presenti sul branch, non introspezione del database. Non sono state eseguite query TiDB, migration, reset, deploy o prove su dati reali. Il catalogo JDBC di riferimento del progetto è quello selezionato dalla connessione; non va introdotto un catalogo hardcoded.
+## Esito del censimento
 
-## Entità con `@Table(schema = "gestionale_auto")`
+La precedente documentazione B4 riportava 23 entità con `@Table(schema="gestionale_auto")`. Il sorgente effettivo ne conteneva **22**: `RegistrazioneIva` era già senza qualificatore e la matrice precedente la contava erroneamente. Le 22 annotazioni residue sono state rimosse. La tabella continua a essere quella indicata da `@Table(name=...)`; cambia soltanto la risoluzione del namespace, ora demandata al catalogo JDBC corrente.
 
-Le 23 entità individuate nel branch:
+Le entità `RegimeIvaVeicolo` e `RegistrazioneIva` erano già senza schema esplicito e restano tali. Le altre entità non qualificate (vetrina, movimenti, permute ed esempi IVA) non sono state modificate.
 
-| Entità | Tabella |
-|---|---|
-| `User` | `users` |
-| `Auto` | `auto` |
-| `MovimentoF24` | `iva_movimenti_f24` |
-| `RegistrazioneIva` | `iva_registrazioni` |
-| `PrimaNota` | `prima_nota` |
-| `RigaPrimaNota` | `prima_nota_righe` |
-| `ContoContabile` | `conti_contabili` |
-| `PeriodoContabile` | `periodi_contabili` |
-| `CausaleContabile` | `causali_contabili` |
-| `EventoRegistrazioneIva` | `iva_registrazioni_eventi` |
-| `RegolaClassificazioneIva` | `iva_regole_classificazione` |
-| `LiquidazionePeriodicaIva` | `iva_liquidazioni_periodiche` |
-| `EventoOperazioneMargineIva` | `iva_operazioni_margine_eventi` |
-| `LiquidazioneMargineGlobale` | `iva_liquidazioni_margine_globale` |
-| `RigaCausaleContabile` | `causali_contabili_righe` |
-| `EventoPeriodoContabile` | `periodi_contabili_eventi` |
-| `AllegatoAmministrativo` | `admin_documenti_allegati` |
-| `DocumentoAmministrativo` | `admin_documenti` |
-| `ImportazioneDocumentale` | `importazioni_documentali` |
-| `AnagraficaAmministrativa` | `admin_anagrafiche` |
-| `ConfigurazioneIva` | `iva_configurazioni` |
-| `OperazioneMargineIva` | `iva_operazioni_margine` |
-| `RigaRegistrazioneIva` | `iva_registrazioni_righe` |
+## Inventario delle 22 entità corrette
 
-`RegimeIvaVeicolo` non dichiara più il parametro schema nel branch corrente. Il reset fisico è separato e già usa `Connection.getCatalog()`; la stringa di schema eventualmente presente nel servizio reset non è un mapping JPA.
+Le colonne seguenti sono i nomi fisici risultanti dalle annotazioni JPA e dalla physical naming strategy Spring/Hibernate (camelCase → snake_case dove non è specificato `@Column(name=...)`). Le FK elencate sono le associazioni JPA esplicite; i campi scalari `Long` non sono FK JPA.
 
-## Cosa può fare Hibernate `ddl-auto=update`
+| Entità | Tabella | Colonne mappate | FK JPA |
+|---|---|---|---|
+| `User` | `users` | id, username, email, password, nome_completo, enabled, account_non_expired, account_non_locked, credentials_non_expired, created_at, updated_at, last_login_at | — |
+| `Auto` | `auto` | id, marca, modello, targa, numero_telaio, data_acquisto, anno_immatricolazione, data_scadenza_revisione, chilometraggio, potenza_kw, cilindrata_cc, carburante, cambio, colore, stato | — |
+| `AnagraficaAmministrativa` | `admin_anagrafiche` | id, denominazione, ruolo, partita_iva, codice_fiscale, indirizzo, comune, cap, provincia, email, telefono, pec, codice_sdi, note, creato_il, modificato_il | — |
+| `DocumentoAmministrativo` | `admin_documenti` | id, tipo, stato, numero_documento, data_documento, data_scadenza, anagrafica_id, imponibile, imposta, totale, valuta, descrizione, dati_estratti, creato_il, modificato_il | anagrafica_id → admin_anagrafiche.id |
+| `AllegatoAmministrativo` | `admin_documenti_allegati` | id, documento_id, nome_originale, percorso_storage, tipo_contenuto, dimensione_bytes, sha256, caricato_il | documento_id → admin_documenti.id |
+| `ImportazioneDocumentale` | `importazioni_documentali` | id, nome_originale, tipo_contenuto, dimensione_bytes, sha256, percorso_storage, stato, anteprima_json, errore, documento_id, creato_il, modificato_il | documento_id è scalare; nessuna FK JPA |
+| `ContoContabile` | `conti_contabili` | id, codice, descrizione, classe, tipo_partitario, movimentabile, attivo, creato_il, modificato_il, conto_padre_id | conto_padre_id → conti_contabili.id |
+| `CausaleContabile` | `causali_contabili` | id, codice, descrizione, tipo_documento, attiva, autocontabilizza, versione, anagrafica_id, creata_il, modificata_il | anagrafica_id → admin_anagrafiche.id |
+| `RigaCausaleContabile` | `causali_contabili_righe` | id, causale_id, numero_riga, fonte_importo, verso, descrizione, conto_id, associa_anagrafica_documento | causale_id → causali_contabili.id; conto_id → conti_contabili.id |
+| `PrimaNota` | `prima_nota` | id, data_registrazione, descrizione, origine, riferimento_origine, chiave_idempotenza, storno, motivo_storno, motivo_annullamento, utente_annullamento, annullata_il, stato, utente_creazione, utente_contabilizzazione, contabilizzata_il, documento_id, storno_di_id, creato_il, modificato_il | documento_id → admin_documenti.id; storno_di_id → prima_nota.id |
+| `RigaPrimaNota` | `prima_nota_righe` | id, prima_nota_id, conto_id, anagrafica_id, conto_codice_snapshot, conto_descrizione_snapshot, numero_riga, descrizione, dare, avere | prima_nota_id → prima_nota.id; conto_id → conti_contabili.id; anagrafica_id → admin_anagrafiche.id |
+| `PeriodoContabile` | `periodi_contabili` | id, anno, data_inizio, data_fine, stato, chiuso_il, chiuso_da, creato_il, modificato_il | — |
+| `EventoPeriodoContabile` | `periodi_contabili_eventi` | id, periodo_id, tipo, utente, motivo, creato_il | periodo_id → periodi_contabili.id |
+| `ConfigurazioneIva` | `iva_configurazioni` | id, partita_iva, regime_fiscale, metodo_margine, periodicita, regime_versamento_trimestrale, stato, valida_dal, note, creato_il, modificato_il | — |
+| `OperazioneMargineIva` | `iva_operazioni_margine` | id, tipo, data_operazione, anno_protocollo, numero_protocollo, importo_lordo, aliquota_iva, riferimento_riga, note, stato, metodo_margine_snapshot, riferimento_normativo, creata_da, validata_da, validata_il, auto_id, documento_id, creata_il, modificata_il | auto_id → auto.id; documento_id → admin_documenti.id |
+| `EventoOperazioneMargineIva` | `iva_operazioni_margine_eventi` | id, operazione_id, tipo, utente, motivo, creato_il | operazione_id → iva_operazioni_margine.id |
+| `RigaRegistrazioneIva` | `iva_registrazioni_righe` | id, registrazione_id, numero_riga, aliquota_iva, natura, imponibile, imposta, esigibilita_iva, trattamento, percentuale_detraibilita, riferimento_normativo, dati_originali | registrazione_id → iva_registrazioni.id |
+| `EventoRegistrazioneIva` | `iva_registrazioni_eventi` | id, registrazione_id, tipo, utente, motivo, dati_precedenti, dati_successivi, creato_il | registrazione_id → iva_registrazioni.id |
+| `LiquidazionePeriodicaIva` | `iva_liquidazioni_periodiche` | id, dal, al, periodicita, stato, credito_precedente, saldo, importo_da_versare, credito_da_riportare, dati_snapshot, creata_da, confermata_da, confermata_il, annullata_da, annullata_il, motivo_annullamento, creata_il, modificata_il | — |
+| `LiquidazioneMargineGlobale` | `iva_liquidazioni_margine_globale` | id, dal, al, periodicita, stato, riporto_negativo_iniziale, margine_del_periodo, margine_dopo_riporto, margine_positivo_lordo, eccedenza_negativa_da_riportare, dati_snapshot, creata_da, confermata_da, confermata_il, annullata_da, annullata_il, motivo_annullamento, creata_il, modificata_il | — |
+| `MovimentoF24` | `iva_movimenti_f24` | id, liquidazione_id, data_pagamento, protocollo, codice_tributo, anno_riferimento, importo_debito, importo_credito, stato, note, creato_da, validato_da, validato_il, annullato_da, annullato_il, motivo_annullamento, creato_il | liquidazione_id → iva_liquidazioni_periodiche.id |
+| `RegolaClassificazioneIva` | `iva_regole_classificazione` | id, codice_regola, versione, nome, stato, valida_dal, valida_al, piva_fornitore, direzione, tipo_documento, natura, aliquota, descrizione_contiene, veicolo_id, trattamento, classificazione, percentuale_detraibilita, priorita, approvata_da, approvata_il, creata_da, creata_il, modificata_il, audit_json | veicolo_id è scalare; nessuna FK JPA |
 
-Il runner `ApprovedSchemaMigration` applica soltanto il DDL allowlistato di Tranche A sul catalogo JDBC corrente. Questo non disabilita Hibernate DDL.
+## Risoluzione catalogo e configurazioni
 
-Con `ddl-auto=update`, Hibernate può autonomamente:
-- tentare di creare tabelle entity mancanti;
-- aggiungere colonne mappate mancanti;
-- creare indici e vincoli derivati da `@Table`, `@Column`, `@JoinColumn`, `@Index`, `@UniqueConstraint`;
-- tentare di creare/risolvere foreign key tra entità;
-- operare su un namespace qualificato dalle annotazioni `schema="gestionale_auto"`, distinto dal catalogo JDBC corrente su MySQL/TiDB.
+| Ambiente | Configurazione rilevata | Risoluzione |
+|---|---|---|
+| Produzione | `application.properties`: `spring.datasource.url=${DATABASE_URL}`, driver MySQL, MySQLDialect; nessun `hibernate.default_schema` / `default_catalog` | Catalogo scelto dal JDBC URL/connessione. Nessun nome DB codificato nel mapping |
+| Sviluppo locale | `application-dev.properties`: URL MySQL locale `gestionale_auto_dev`; nessun default schema Hibernate | Catalogo scelto dall'URL locale |
+| Staging H2 separato | Nessun `application-staging.properties` trovato | Nessun profilo staging di prodotto da modificare o introdurre |
+| Test H2 | URL H2 con creazione sintetica schema; ora `src/test/resources/application.properties` imposta `hibernate.default_schema=gestionale_auto` | Schema H2 di test scelto dalla configurazione test, non dalle entità |
 
-Queste operazioni possono coinvolgere le 23 tabelle sopra, oltre alle entità senza schema esplicito, e non sono governate dalla allowlist del runner. L'assenza di un'annotazione schema non implica assenza di DDL: conta anche la mappatura completa delle entità.
+## Query native e reset fisico
 
-## Rischio deploy preciso
+La ricerca del codice non ha individuato query native di produzione che qualificano le tabelle con `gestionale_auto.`. I repository JPA usano JPQL/metodi derivati o query non qualificate. La stringa trovata nel test `ResetFisicoDocumentiServiceTest` è test-only.
 
-Il branch contiene ancora 23 mapping legacy che qualificano il namespace `gestionale_auto`. Il catalogo atteso dalla connessione è quello corrente del progetto (non va codificato nel sorgente). Senza introspezione read-only del catalogo reale non è possibile certificare che tutte le 23 tabelle siano risolvibili tramite il namespace qualificato.
+`ResetFisicoDocumentiService` resta invariato. La costante `SCHEMA="gestionale_auto"` è usata come fallback per metadata e qualificazione H2; per MySQL/TiDB il servizio usa `Connection.getCatalog()` tramite `catalogoCorrente()` e qualifica la tabella con il catalogo effettivo. Il reset fisico, i blocker FK, la preview, il backup firmato, l'autorizzazione admin e le conferme non sono stati modificati.
 
-In avvio, Hibernate può quindi:
-1. fallire il bootstrap perché il namespace qualificato non esiste o non è accessibile;
-2. tentare DDL in un namespace differente da quello selezionato dalla connessione;
-3. non vedere correttamente tabelle/constraint preesistenti e tentare creazioni o aggiornamenti non previsti.
+## DDL automatico e readiness
 
-`LiquidazionePeriodicaIva` è particolarmente rilevante: le entità B3 rettifica/differimento/F24 hanno relazioni JPA verso di essa. Il mapping legacy esplicito può influire sulla risoluzione delle FK e sulle query delle nuove funzioni.
+`spring.jpa.hibernate.ddl-auto` ora ha default `none`; l'override esistente `SPRING_JPA_HIBERNATE_DDL_AUTO` continua a consentire `none` o `validate`. Non sono state aggiunte variabili e non sono state lette/modificate variabili Render. Un override già presente nell'ambiente può ancora prevalere: il valore effettivo di produzione resta da verificare in sede di deploy.
 
-## Perché non sono state rimosse le annotazioni in B4
+`validate` non è certificato. Il solo inventario DDL storico disponibile documenta questi disallineamenti:
+- `auto`: il mapping usa `potenza_kw` e `cilindrata_cc`; il DDL storico riporta anche le colonne legacy `potenzakW` e `cilindrataCc`, non mappate. Le due colonne snake_case risultavano presenti.
+- `auto_vetrina`: `pubblicata_fb` è presente nel DDL storico ma non è mappata da JPA.
+- `movimenti_veicolo`: `iva`, `fattura_id` e `created_at` sono presenti nel DDL storico ma non mappate; `id` è BIGINT UNSIGNED mentre Java usa Long; `veicolo_id` non ha FK fisica.
+- `importazioni_documentali.documento_id` è scalare e il DDL storico non aveva FK verso `admin_documenti.id`.
+- Il mapping JPA non descrive ogni colonna legacy non mappata; colonne extra non sono necessariamente un errore di validate. Mancano comunque metadati strutturali aggiornati per certificare tutti i tipi, indici, unique e FK delle tabelle preesistenti.
 
-Rimuovere `schema` da tutte le 23 entità senza verificare il catalogo reale e senza una matrice completa di test di bootstrap/DDL potrebbe cambiare il target delle query e delle FK. Non è stato quindi considerato sicuro modificare in massa i mapping legacy in una tranche che non può accedere a TiDB. Le nuove entity B1–B4 non introducono nuove annotazioni `schema="gestionale_auto"` né nuove query native con tale prefisso.
+Non si aggiungono FK ai movimenti, non si eliminano colonne/indici legacy e non si cambia la semantica delle relazioni. La modalità `none` evita DDL Hibernate; `validate` potrà essere abilitata soltanto dopo confronto completo con un dump strutturale read-only aggiornato.
 
-## Mitigazione obbligatoria prima del deploy
+## Bootstrap sintetico e idempotenza
 
-1. Eseguire un inventario read-only di `SELECT DATABASE()`, tabelle, colonne, indici e FK nel catalogo corrente, senza esportare dati applicativi.
-2. Confrontare il risultato con i mapping delle 23 entità e con il DDL allowlistato Tranche A.
-3. In ambiente isolato con copia strutturale, provare bootstrap e validazione JPA dopo rimozione controllata dei qualificatori non compatibili; includere test di relazioni/lock di `LiquidazionePeriodicaIva`.
-4. Solo dopo tale prova, pianificare una modifica separata e revisionata per rimuovere i qualificatori sicuri. Non sostituirli con un catalogo hardcoded.
-5. Non procedere al deploy se Hibernate tenta DDL non allowlistato o se il namespace non è coerente.
+- Test H2 con nomi database sintetici contenenti trattini.
+- Schema H2 `gestionale_auto` selezionato dal runner/configurazione di test.
+- `ApprovedSchemaMigration` implementa anche `HibernatePropertiesCustomizer`: Hibernate lo acquisisce durante la costruzione dell'EntityManagerFactory e l'InitializingBean completa il runner prima del bootstrap JPA.
+- Metadata H2 filtrati per schema corrente; schema H2 assente → fail-closed, niente fallback silenzioso su PUBLIC.
+- Test delle FK additive verso `iva_registrazioni_righe`, `iva_liquidazioni_periodiche`, `iva_riconciliazioni_annuali`, `importazioni_documentali` e `importazioni_zip_batch`.
+- Seconda esecuzione del runner: 11 tabelle additive presenti, nessuna duplicazione.
+- Test di contratto riflessivo fallisce se una qualsiasi entità JPA torna a dichiarare `@Table(schema=...)`.
 
-Rollback: ripristinare il commit precedente dei mapping se la modifica è soltanto sorgente; non eseguire rollback DDL automatico. Le modifiche DDL applicate da Hibernate o dal runner richiedono piano separato e backup verificato.
+Questi test sono sintetici H2. Non equivalgono a un test TiDB/MySQL reale, che è escluso dai vincoli della Fase C.
+
+## Residui e condizioni di deploy
+
+1. Confermare in modo read-only il catalogo effettivo della connessione produzione e l'assenza di tabelle omonime in namespace diversi.
+2. Ottenere un dump strutturale aggiornato (solo DDL/metadata) per certificare tutte le colonne, tipi, indici e FK; senza questo, `validate` resta non certificato.
+3. Verificare che l'eventuale override Render preesistente di `SPRING_JPA_HIBERNATE_DDL_AUTO` sia `none` o `validate`; nessuna modifica variabili è stata eseguita.
+4. Eseguire bootstrap/validate su copia strutturale MySQL/TiDB isolata, senza dati applicativi.
+5. Solo dopo esito positivo, pianificare deploy separato e monitorato.
+
+Rollback: revert dei commit sorgente; nessun DDL reale è stato eseguito. Non rimuovere tabelle additive Tranche A e non eseguire rollback DDL automatici.
