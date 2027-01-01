@@ -545,9 +545,13 @@ class ResetFisicoDocumentiServiceTest {
     }
 
     @Test
-    void ignoredQueueWithoutCompleteXmlSnapshotRemainsBlocking() throws Exception {
+    void ignoredQueueWithoutCompleteXmlSnapshotRemainsBlockingEvenWithEquivalentHash() throws Exception {
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,'{}')");
-        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (30,10,'IGNORATA','ignored.xml',NULL,NULL,'{}')");
+        String attachmentPath = "r2:amministrazione/00000000-0000-0000-0000-000000000001/known.pdf";
+        String hash = sha256("file-fixture");
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'known.pdf',?,?)", attachmentPath, hash);
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (30,10,'IGNORATA','ignored.xml',NULL,?,'{}')", hash);
+        when(storage.apriStream(anyString())).thenAnswer(inv -> new ByteArrayInputStream("file-fixture".getBytes(StandardCharsets.UTF_8)));
         Map<String,Object> preview = service.anteprima();
         byte[] backup = service.backup((String) preview.get("token"));
         assertFalse(service.backupCompleto(backup));
