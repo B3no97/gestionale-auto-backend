@@ -1818,4 +1818,45 @@ class RevisioneIvaServiceTest {
         assertEquals(new BigDecimal("0.00"), group.get("cassaPrevidenzialeDaAggiungere"));
     }
 
+    @Test
+    void riconciliaSnapshotLegacyDaXmlCanonicoEIdempotente() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotRiepiloghiRiordinatiParserV2());
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        var method = RevisioneIvaService.class.getDeclaredMethod("riconciliaSnapshotLegacy", DocumentoAmministrativo.class);
+        method.setAccessible(true);
+
+        method.invoke(service, d);
+        JsonNode refreshed = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals(4, refreshed.path("campiDocumento").path("versioneParserIva").asInt());
+        assertEquals(4, refreshed.path("rianalisiSnapshotVersione").asInt());
+        assertTrue(refreshed.path("campiDocumento").path("hashRiepiloghiIva").asText().matches("[0-9a-f]{64}"));
+        assertEquals(1, refreshed.path("auditRevisioneIva").path("eventiRiconciliazione").size());
+
+        method.invoke(service, d);
+        JsonNode repeated = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals(1, repeated.path("auditRevisioneIva").path("eventiRiconciliazione").size());
+        verify(documents, times(1)).save(any());
+    }
+
+    @Test
+    void riconciliaSnapshotLegacyBloccaDifferenzaFiscaleReale() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotRiepiloghiRiordinatiParserV2()
+            .replace("\\"imponibile\\":\\"50\\"", "\\"imponibile\\":\\"55\\""));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        var method = RevisioneIvaService.class.getDeclaredMethod("riconciliaSnapshotLegacy", DocumentoAmministrativo.class);
+        method.setAccessible(true);
+
+        var error = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> method.invoke(service, d));
+        assertInstanceOf(ResponseStatusException.class, error.getCause());
+        assertTrue(error.getCause().getMessage().contains("ANALISI_IVA_DATI_MODIFICATI"));
+        verify(documents, never()).save(any());
+    }
+
 }
