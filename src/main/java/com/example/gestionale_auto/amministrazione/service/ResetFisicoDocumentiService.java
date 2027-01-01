@@ -33,23 +33,27 @@ import javax.crypto.spec.SecretKeySpec;
 @RequiredArgsConstructor
 @Slf4j
 public class ResetFisicoDocumentiService {
-    private static final String SCHEMA = "gestionale_auto";
+    private static final String SCHEMA = "gestionale_auto"; // Fallback H2 legacy; MySQL/TiDB usa Connection.getCatalog().
     private static final long TOKEN_TTL_SECONDS = 300;
     private static final long BACKUP_PROOF_TTL_SECONDS = 1800;
     private static final String CONFERMA = "RESET FISICO DOCUMENTI";
+    // Ordine FK: figli prima dei parent. Regimi veicolo eliminati, veicoli preservati.
     private static final List<String> RESET_TABLES = List.of(
-        "iva_registrazioni_eventi", "iva_registrazioni_righe", "iva_registrazioni",
-        "admin_documenti_allegati", "importazioni_documentali", "admin_documenti"
+        "iva_riconciliazioni_acconti", "iva_prove_pagamento_documento", "iva_operazioni_idempotenti",
+        "iva_registrazioni_eventi", "iva_registrazioni_righe", "iva_regimi_veicoli", "iva_registrazioni",
+        "iva_operazioni_margine_eventi", "iva_operazioni_margine", "iva_movimenti_f24",
+        "iva_liquidazioni_rettifiche", "iva_differimenti_trimestrali", "iva_proposte_f24_annuali",
+        "iva_proposte_f24", "iva_riconciliazioni_annuali", "iva_liquidazioni_margine_globale",
+        "iva_liquidazioni_periodiche", "importazioni_zip_batch_voci", "importazioni_zip_batch",
+        "importazioni_zip_orphan_scan", "iva_esempi_apprendimento", "admin_documenti_allegati",
+        "importazioni_documentali", "admin_documenti"
     );
-    private static final List<String> BLOCKER_TABLES = List.of(
-        "iva_operazioni_margine", "iva_liquidazioni_periodiche", "iva_liquidazioni_margine_globale",
-        "iva_movimenti_f24", "prima_nota", "prima_nota_righe", "iva_operazioni_margine_eventi", "iva_esempi_apprendimento"
-    );
-    private static final List<String> BACKUP_TABLES = List.of(
-        "admin_documenti", "admin_documenti_allegati", "importazioni_documentali",
-        "iva_registrazioni", "iva_registrazioni_righe", "iva_registrazioni_eventi",
-        "admin_anagrafiche"
-    );
+    // Prima nota resta fuori ambito: i riferimenti effettivi ai documenti sono bloccanti.
+    private static final List<String> BLOCKER_TABLES = List.of("prima_nota", "prima_nota_righe");
+    private static final List<String> BACKUP_TABLES = new ArrayList<>() {{
+        addAll(RESET_TABLES);
+        add("admin_anagrafiche");
+    }};
 
     private final JdbcTemplate jdbc;
     private final DataSource dataSource;
@@ -87,10 +91,13 @@ public class ResetFisicoDocumentiService {
                 manifest.put("creatoIl", Instant.now().toString());
                 manifest.put("catalogoDatabase", catalogoManifest());
                 manifest.put("tabelle", new LinkedHashMap<>());
+                Map<String, Object> integritaTabelle = new LinkedHashMap<>();
                 for (String table : BACKUP_TABLES) {
                     if (!tabellaEsiste(table)) continue;
                     List<Map<String, Object>> rows = jdbc.queryForList("SELECT * FROM " + q(table));
+                    byte[] tableJson = mapper.writeValueAsBytes(rows);
                     ((Map<String, Object>) manifest.get("tabelle")).put(table, rows);
+                    integritaTabelle.put(table, Map.of("stato", "INCLUSO", "righe", rows.size(), "sha256", sha256Bytes(tableJson)));
                     for (Map<String, Object> row : rows) {
                         String path = valorePath(row);
                         if (path == null) {
@@ -122,10 +129,18 @@ public class ResetFisicoDocumentiService {
                         }
                     }
                 }
+                manifest.put("integritaTabelle", integritaTabelle);
                 manifest.put("allegati", fileManifest);
+                boolean fileCompleti = fileManifest.stream().allMatch(x ->
+                    "INCLUSO".equals(x.get("stato")) || "NESSUN_FILE_STORAGE".equals(x.get("stato")));
+                boolean tabelleComplete = RESET_TABLES.stream().allMatch(t ->
+                    !tabellaEsiste(t) || integritaTabelle.containsKey(t));
+                manifest.put("backupCompleto", fileCompleti && tabelleComplete);
                 byte[] json = mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(manifest);
                 put(zip, "backup.json", json);
-                Map<String, Object> sums = Map.of("backupJsonSha256", sha256(json),
+                Map<String, Object> sums = Map.of("backupJsonSha256", sha256Bytes(json),
+                    "backupCompleto", fileCompleti && tabelleComplete,
+                    "tabelleIncluse", integritaTabelle.size(), "tabelleAmbito", RESET_TABLES.size(),
                     "fileInclusi", fileManifest.stream().filter(x -> "INCLUSO".equals(x.get("stato"))).count(),
                     "fileNonInclusi", fileManifest.stream().filter(x -> !"INCLUSO".equals(x.get("stato"))).count());
                 put(zip, "manifest.json", mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(sums));
@@ -135,7 +150,8 @@ public class ResetFisicoDocumentiService {
             if (!fingerprintPrima.equals(fingerprintDopo))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "I dati sono cambiati durante la generazione del backup: ripetere anteprima e download.");
             boolean completo = fileManifest.stream().allMatch(x ->
-                "INCLUSO".equals(x.get("stato")) || "NESSUN_FILE_STORAGE".equals(x.get("stato")));
+                "INCLUSO".equals(x.get("stato")) || "NESSUN_FILE_STORAGE".equals(x.get("stato")))
+                && RESET_TABLES.stream().allMatch(this::tabellaEsiste);
             if (completo) {
                 backupProofs.put(chiaveBackup(sha256Bytes(result)),
                     new BackupProof(attore(), fingerprintPrima, Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond()));
@@ -246,9 +262,13 @@ public class ResetFisicoDocumentiService {
     }
 
     private boolean percorsoAncoraReferenziato(String path) {
-        for (String table : List.of("admin_documenti_allegati", "importazioni_documentali")) {
-            if (tabellaEsiste(table)) {
-                Long count = jdbc.queryForObject("SELECT COUNT(*) FROM " + q(table) + " WHERE percorso_storage = ?",
+        for (String[] source : List.of(
+                new String[]{"admin_documenti_allegati", "percorso_storage"},
+                new String[]{"importazioni_documentali", "percorso_storage"},
+                new String[]{"iva_prove_pagamento_documento", "percorso_prova"})) {
+            String table = source[0], column = source[1];
+            if (tabellaEsiste(table) && colonnaEsiste(table, column)) {
+                Long count = jdbc.queryForObject("SELECT COUNT(*) FROM " + q(table) + " WHERE " + column + " = ?",
                     Long.class, path);
                 if (count != null && count > 0) return true;
             }
@@ -299,11 +319,10 @@ public class ResetFisicoDocumentiService {
 
     private Map<String, Long> conteggi() {
         Map<String, Long> result = new LinkedHashMap<>();
-        for (String table : List.of("admin_documenti", "admin_documenti_allegati", "importazioni_documentali",
-                "iva_registrazioni", "iva_registrazioni_righe", "iva_registrazioni_eventi",
-                "iva_operazioni_margine", "iva_liquidazioni_periodiche", "iva_liquidazioni_margine_globale",
-                "iva_movimenti_f24", "prima_nota", "prima_nota_righe", "iva_operazioni_margine_eventi", "iva_esempi_apprendimento",
-                "iva_regole_classificazione", "admin_anagrafiche")) {
+        LinkedHashSet<String> tablesToCount = new LinkedHashSet<>(RESET_TABLES);
+        tablesToCount.addAll(BLOCKER_TABLES);
+        tablesToCount.addAll(List.of("iva_regole_classificazione", "iva_configurazioni", "admin_anagrafiche", "auto", "users"));
+        for (String table : tablesToCount) {
             result.put(table, tabellaEsiste(table) ? jdbc.queryForObject("SELECT COUNT(*) FROM " + q(table), Long.class) : 0L);
         }
         for (String stato : List.of("BOZZA", "REGISTRATO", "ARCHIVIATO")) {
@@ -339,7 +358,7 @@ public class ResetFisicoDocumentiService {
         // invece di lasciare che una DELETE fallisca o cancelli dati estranei.
         Set<String> gestite = new HashSet<>(RESET_TABLES);
         gestite.addAll(BLOCKER_TABLES);
-        gestite.add("admin_anagrafiche");
+        gestite.addAll(List.of("admin_anagrafiche", "auto", "users", "iva_regole_classificazione", "iva_configurazioni"));
         for (String parent : RESET_TABLES) {
             for (String dipendenza : dipendenzeEsterne(parent)) {
                 String tabellaFiglia = dipendenza.substring(0, dipendenza.indexOf('.'));
@@ -457,10 +476,14 @@ public class ResetFisicoDocumentiService {
 
     private List<String> raccogliPercorsiStorage() {
         List<String> result = new ArrayList<>();
-        for (String table : List.of("admin_documenti_allegati", "importazioni_documentali")) {
-            if (!tabellaEsiste(table)) continue;
-            for (Map<String, Object> row : jdbc.queryForList("SELECT percorso_storage FROM " + q(table) + " WHERE percorso_storage IS NOT NULL")) {
-                Object value = row.get("percorso_storage");
+        for (String[] source : List.of(
+                new String[]{"admin_documenti_allegati", "percorso_storage"},
+                new String[]{"importazioni_documentali", "percorso_storage"},
+                new String[]{"iva_prove_pagamento_documento", "percorso_prova"})) {
+            String table = source[0], column = source[1];
+            if (!tabellaEsiste(table) || !colonnaEsiste(table, column)) continue;
+            for (Map<String, Object> row : jdbc.queryForList("SELECT " + column + " FROM " + q(table) + " WHERE " + column + " IS NOT NULL")) {
+                Object value = row.get(column);
                 if (value != null && !value.toString().isBlank()) result.add(value.toString());
             }
         }
@@ -468,7 +491,7 @@ public class ResetFisicoDocumentiService {
     }
 
     private String valorePath(Map<String, Object> row) {
-        for (String key : List.of("percorso_storage", "percorsoStorage")) {
+        for (String key : List.of("percorso_storage", "percorsoStorage", "percorso_prova", "percorsoProva")) {
             Object value = row.get(key);
             if (value != null && !value.toString().isBlank()) return value.toString();
         }
@@ -506,6 +529,24 @@ public class ResetFisicoDocumentiService {
             return false;
         } catch (SQLException e) {
             throw new IllegalStateException("Impossibile verificare tabella " + table, e);
+        }
+    }
+
+    private boolean colonnaEsiste(String table, String column) {
+        if (!table.matches("[a-z0-9_]+") || !column.matches("[a-z0-9_]+"))
+            throw new IllegalArgumentException("Identificatore SQL non valido");
+        try (Connection c = dataSource.getConnection()) {
+            DatabaseMetaData md = c.getMetaData();
+            String catalog = isMySqlCompatible(md) ? catalogoCorrente(c) : null;
+            String schema = isMySqlCompatible(md) ? null : SCHEMA;
+            try (ResultSet rs = md.getColumns(catalog, schema, table, column)) {
+                if (rs.next()) return true;
+            }
+            try (ResultSet rs = md.getColumns(catalog, schema, table.toUpperCase(Locale.ROOT), column.toUpperCase(Locale.ROOT))) {
+                return rs.next();
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Impossibile verificare colonna " + table + "." + column, e);
         }
     }
 
@@ -559,8 +600,7 @@ public class ResetFisicoDocumentiService {
         Map<String, Object> snapshot = new LinkedHashMap<>();
         LinkedHashSet<String> tables = new LinkedHashSet<>(RESET_TABLES);
         tables.addAll(BLOCKER_TABLES);
-        tables.add("admin_anagrafiche");
-        tables.add("iva_regole_classificazione");
+        tables.addAll(List.of("admin_anagrafiche", "iva_regole_classificazione", "iva_configurazioni"));
         for (String table : tables) {
             if (tabellaEsiste(table)) {
                 snapshot.put(table, jdbc.queryForList("SELECT * FROM " + q(table) + " ORDER BY id"));
