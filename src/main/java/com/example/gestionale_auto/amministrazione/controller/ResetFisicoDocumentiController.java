@@ -40,14 +40,12 @@ public class ResetFisicoDocumentiController {
 
     @GetMapping(value = "/backup", produces = "application/zip")
     public ResponseEntity<StreamingResponseBody> backup(@RequestParam(required = false) String previewToken) {
-        String proof = reset.preparaBackupProof(previewToken);
-        StreamingResponseBody body = output -> reset.backupTo(previewToken, proof, output);
+        StreamingResponseBody body = output -> reset.backupTo(previewToken, output);
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType("application/zip"))
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                 .filename("vecto-backup-documenti.zip", StandardCharsets.UTF_8).build().toString())
             .header(HttpHeaders.CACHE_CONTROL, "private, no-store, max-age=0")
-            .header("X-Vecto-Backup-Proof", proof)
             .header("X-Vecto-Backup-Complete", "streaming-manifest-v2")
             .header("X-Vecto-Backup-Manifest", "manifest.json")
             .header("X-Content-Type-Options", "nosniff")
