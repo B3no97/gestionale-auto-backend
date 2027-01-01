@@ -29,4 +29,12 @@ public record RegimeIvaVeicoloResponse(
     Instant validatoIl,
     Instant modificatoIl
 ) {
+    public RegimeIvaVeicoloResponse(Long id, Long autoId, String targa, String marca, String modello,
+            Long documentoAcquistoId, ProvenienzaAcquisto provenienzaAcquisto, TrattamentoIva trattamento,
+            MetodoMargine metodoMargine, StatoVerificaIva statoVerifica, String riferimentoDocumentale,
+            String noteVerifica, Instant validatoIl, Instant modificatoIl) {
+        this(id, autoId, targa, marca, modello, documentoAcquistoId, provenienzaAcquisto, trattamento,
+            metodoMargine, statoVerifica, riferimentoDocumentale, noteVerifica, false, false, false,
+            null, null, null, validatoIl, modificatoIl);
+    }
 }

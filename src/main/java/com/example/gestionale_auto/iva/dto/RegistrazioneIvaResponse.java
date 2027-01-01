@@ -26,4 +26,14 @@ public record RegistrazioneIvaResponse(
     List<RigaRegistrazioneIvaResponse> righe,
     Instant creatoIl,
     Instant modificatoIl
-) {}
+) {
+    public RegistrazioneIvaResponse(Long id, Long documentoId, String numeroDocumento, LocalDate dataDocumento,
+            RegistrazioneIva.Direzione direzione, LocalDate dataRegistrazione, String registroProtocollo,
+            Integer annoProtocollo, Long numeroProtocollo, String tipoDocumentoXml, String valuta,
+            StatoRegistrazioneIva stato, String avvisi, List<RigaRegistrazioneIvaResponse> righe,
+            Instant creatoIl, Instant modificatoIl) {
+        this(id, documentoId, numeroDocumento, dataDocumento, direzione, dataRegistrazione, null, null,
+            registroProtocollo, annoProtocollo, numeroProtocollo, tipoDocumentoXml, valuta, stato, avvisi,
+            righe, creatoIl, modificatoIl);
+    }
+}
