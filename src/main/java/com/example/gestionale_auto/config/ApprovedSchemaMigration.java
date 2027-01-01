@@ -14,16 +14,25 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Applies only the explicitly reviewed additive schema tranche before Hibernate starts.
- * It deliberately has no schema-history table and never changes existing column definitions.
- */
+/** Applies reviewed additive DDL before Hibernate starts. No migration-history table is created. */
 @Component
 public class ApprovedSchemaMigration implements InitializingBean {
     private static final Pattern DIRECTIVE = Pattern.compile("-- @(column|index) ([a-zA-Z0-9_]+) ([a-zA-Z0-9_]+)");
+    private static final Pattern CREATE_TABLE = Pattern.compile("(?is)^CREATE\\s+TABLE\\s+IF\\s+NOT\\s+EXISTS\\s+`?([a-zA-Z0-9_]+)`?.*");
+    private static final Map<String, Set<String>> PREREQUISITES = Map.of(
+            "iva_riconciliazioni_acconti", Set.of("iva_registrazioni_righe"),
+            "iva_liquidazioni_rettifiche", Set.of("iva_liquidazioni_periodiche"),
+            "iva_differimenti_trimestrali", Set.of("iva_liquidazioni_periodiche"),
+            "iva_proposte_f24", Set.of("iva_liquidazioni_periodiche"),
+            "iva_proposte_f24_annuali", Set.of("iva_riconciliazioni_annuali"),
+            "importazioni_zip_batch_voci", Set.of("importazioni_zip_batch", "importazioni_documentali")
+    );
+
     private final DataSource dataSource;
 
     public ApprovedSchemaMigration(DataSource dataSource) {
@@ -37,8 +46,9 @@ public class ApprovedSchemaMigration implements InitializingBean {
             if (catalog == null || catalog.isBlank()) {
                 throw new IllegalStateException("Il datasource non espone un catalogo JDBC corrente.");
             }
-            String product = connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT);
-            String resource = product.contains("h2")
+            boolean h2 = isH2(connection);
+            if (h2) selectExistingApplicationSchema(connection, catalog);
+            String resource = h2
                     ? "db/migration/h2/V20270101_01__approved_schema_tranche_a.sql"
                     : "db/migration/tidb/V20270101_01__approved_schema_tranche_a.sql";
             apply(connection, resource, catalog);
@@ -52,46 +62,110 @@ public class ApprovedSchemaMigration implements InitializingBean {
             StringBuilder sql = new StringBuilder();
             String kind = null, table = null, object = null;
             while ((line = reader.readLine()) != null) {
-                Matcher matcher = DIRECTIVE.matcher(line.trim());
-                if (matcher.matches()) {
-                    kind = matcher.group(1);
-                    table = matcher.group(2);
-                    object = matcher.group(3);
+                Matcher directive = DIRECTIVE.matcher(line.trim());
+                if (directive.matches()) {
+                    kind = directive.group(1);
+                    table = directive.group(2);
+                    object = directive.group(3);
                     continue;
                 }
                 String trimmed = line.trim();
                 if (trimmed.isEmpty() || trimmed.startsWith("--")) continue;
-                sql.append(line).append('\n');
+                sql.append(line).append('\\n');
                 if (trimmed.endsWith(";")) {
                     String statement = sql.toString().trim();
                     statement = statement.substring(0, statement.length() - 1).trim();
-                    if (kind == null || exists(connection, catalog, kind, table, object)) {
-                        if (kind == null) execute(connection, statement);
+                    if (kind != null) {
+                        if (tableExists(connection, catalog, table) &&
+                                !objectExists(connection, catalog, kind, table, object)) {
+                            execute(connection, statement);
+                        }
                     } else {
-                        execute(connection, statement);
+                        Matcher create = CREATE_TABLE.matcher(statement);
+                        if (!create.matches() || prerequisitesExist(connection, catalog, create.group(1))) {
+                            execute(connection, statement);
+                        }
                     }
                     sql.setLength(0);
                     kind = table = object = null;
                 }
             }
-            if (!sql.toString().isBlank()) throw new IllegalStateException("Statement SQL senza terminatore ';' in " + resource);
+            if (!sql.toString().isBlank()) {
+                throw new IllegalStateException("Statement SQL senza terminatore ';' in " + resource);
+            }
         }
     }
 
-    private boolean exists(Connection connection, String catalog, String kind, String table, String object)
-            throws SQLException {
+    private boolean prerequisitesExist(Connection connection, String catalog, String table) throws SQLException {
+        for (String prerequisite : PREREQUISITES.getOrDefault(table, Set.of())) {
+            if (!tableExists(connection, catalog, prerequisite)) return false;
+        }
+        return true;
+    }
+
+    private void selectExistingApplicationSchema(Connection connection, String catalog) throws SQLException {
+        try (ResultSet schemas = connection.getMetaData().getSchemas(catalog, null)) {
+            while (schemas.next()) {
+                String schema = schemas.getString("TABLE_SCHEM");
+                if ("gestionale_auto".equalsIgnoreCase(schema)) {
+                    connection.setSchema(schema);
+                    return;
+                }
+            }
+        }
+    }
+
+    private boolean tableExists(Connection connection, String catalog, String table) throws SQLException {
         DatabaseMetaData metadata = connection.getMetaData();
-        if ("column".equals(kind)) {
-            try (ResultSet rs = metadata.getColumns(catalog, null, table, object)) {
+        if (isH2(connection)) {
+            try (ResultSet rs = metadata.getTables(catalog, connection.getSchema(),
+                    table.toUpperCase(Locale.ROOT), new String[]{"TABLE"})) {
                 return rs.next();
             }
         }
-        try (ResultSet rs = metadata.getIndexInfo(catalog, null, table, false, false)) {
-            while (rs.next()) {
-                if (object.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
+        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?";
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, catalog);
+            statement.setString(2, table);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next() && rs.getInt(1) > 0;
             }
         }
-        return false;
+    }
+
+    private boolean objectExists(Connection connection, String catalog, String kind, String table, String object)
+            throws SQLException {
+        DatabaseMetaData metadata = connection.getMetaData();
+        if (isH2(connection)) {
+            String schema = connection.getSchema();
+            if ("column".equals(kind)) {
+                try (ResultSet rs = metadata.getColumns(catalog, schema,
+                        table.toUpperCase(Locale.ROOT), object.toUpperCase(Locale.ROOT))) {
+                    return rs.next();
+                }
+            }
+            try (ResultSet rs = metadata.getIndexInfo(catalog, schema,
+                    table.toUpperCase(Locale.ROOT), false, false)) {
+                while (rs.next()) if (object.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
+                return false;
+            }
+        }
+        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA."
+                + ("column".equals(kind) ? "COLUMNS" : "STATISTICS")
+                + " WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND "
+                + ("column".equals(kind) ? "COLUMN_NAME" : "INDEX_NAME") + " = ?";
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, catalog);
+            statement.setString(2, table);
+            statement.setString(3, object);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next() && rs.getInt(1) > 0;
+            }
+        }
+    }
+
+    private boolean isH2(Connection connection) throws SQLException {
+        return connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("h2");
     }
 
     private void execute(Connection connection, String sql) throws SQLException {
