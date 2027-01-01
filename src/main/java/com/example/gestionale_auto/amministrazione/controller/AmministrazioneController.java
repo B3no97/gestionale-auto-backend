@@ -259,6 +259,12 @@ public class AmministrazioneController {
         return ResponseEntity.status(202).body(zipBatch.processa(archivio));
     }
 
+    @GetMapping("/importazioni/zip-batch/{id}")
+    @PreAuthorize("hasRole('USER')")
+    public com.example.gestionale_auto.amministrazione.service.ImportazioneZipBatchService.StatoBatch statoZipBatch(@PathVariable Long id) {
+        return zipBatch.stato(id);
+    }
+
     @PostMapping("/importazioni/zip-orphan-scan")
     @PreAuthorize("hasRole('USER')")
     public com.example.gestionale_auto.amministrazione.dto.OrphanScanResponse dryRunOrphanScan() {
