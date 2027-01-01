@@ -710,22 +710,31 @@ public class ResetFisicoDocumentiService {
             rows.put(table, tabellaEsiste(table) ? jdbc.queryForList("SELECT * FROM " + q(table)) : List.of());
         }
         List<Map<String,Object>> items = new ArrayList<>();
+        Set<String> verifiedStorageHashes = new HashSet<>();
         for (String table : List.of("admin_documenti_allegati", "importazioni_documentali",
                 "iva_prove_pagamento_documento")) {
             for (Map<String,Object> row : rows.getOrDefault(table, List.of())) {
                 String path = valorePath(row);
                 String id = Objects.toString(row.get("id"), "sconosciuto");
                 String state = Objects.toString(row.get("stato"), "NON_APPLICABILE");
-                boolean equivalent = contenutoDbEquivalente(table, row, rows);
+                boolean equivalentDb = contenutoDbEquivalente(table, row, rows);
+                Object expectedValue = row.containsKey("sha256_prova") ? row.get("sha256_prova") : row.get("sha256");
+                String expected = expectedValue == null ? "" : expectedValue.toString().trim();
+                boolean reliable = expected.matches("(?i)[0-9a-f]{64}");
+                boolean equivalentHash = reliable && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
                 if (path == null) {
                     Map<String,Object> item = new LinkedHashMap<>();
                     item.put("table", table); item.put("tipo", table); item.put("id", id);
                     item.put("statoDocumentoCoda", state);
-                    item.put("stato", equivalent ? "ECCEZIONE_DB_VERIFICATO" : "PERCORSO_ASSENTE_BLOCCANTE");
-                    item.put("categoria", equivalent ? "ASSENTE_STORICO_CON_EQUIVALENTE_DB" : "ASSENTE_UNICO_NON_RECUPERABILE");
-                    item.put("motivazione", equivalent ? "Snapshot XML completo incluso e fingerprintato nel backup."
+                    item.put("stato", equivalentDb ? "ECCEZIONE_DB_VERIFICATO"
+                        : equivalentHash ? "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO" : "PERCORSO_ASSENTE_BLOCCANTE");
+                    item.put("categoria", equivalentDb ? "ASSENTE_STORICO_CON_EQUIVALENTE_DB"
+                        : equivalentHash ? "ASSENTE_CON_EQUIVALENTE_HASH_VERIFICATO" : "ASSENTE_UNICO_NON_RECUPERABILE");
+                    item.put("motivazione", equivalentDb ? "Snapshot XML completo incluso e fingerprintato nel backup."
+                        : equivalentHash ? "Hash atteso corrispondente a un originale incluso e verificato."
                         : "Percorso storage assente senza equivalente verificato.");
-                    if (equivalent) item.put("snapshotSha256", fingerprintSnapshotDb(row, rows));
+                    if (equivalentDb) item.put("snapshotSha256", fingerprintSnapshotDb(row, rows));
+                    if (equivalentHash) item.put("sha256Equivalente", expected.toLowerCase(Locale.ROOT));
                     items.add(item);
                     continue;
                 }
@@ -734,16 +743,16 @@ public class ResetFisicoDocumentiService {
                 item.put("statoDocumentoCoda", state); item.put("pathSha256", sha256(path));
                 try (InputStream input = storage.apriStream(path)) {
                     StreamCopy copied = copiaEHash(input, OutputStream.nullOutputStream());
-                    Object expectedValue = row.containsKey("sha256_prova") ? row.get("sha256_prova") : row.get("sha256");
-                    String expected = expectedValue == null ? "" : expectedValue.toString().trim();
-                    boolean reliable = expected.matches("(?i)[0-9a-f]{64}");
                     boolean matches = reliable && expected.equalsIgnoreCase(copied.sha256());
+                    if (matches) verifiedStorageHashes.add(copied.sha256().toLowerCase(Locale.ROOT));
+                    equivalentHash = reliable && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
                     if (matches) {
                         item.put("stato", "INCLUSO"); item.put("categoria", "PRESENTE_VERIFICATO");
-                    } else if (equivalent) {
-                        item.put("stato", "ECCEZIONE_HASH_CON_DB_VERIFICATO");
-                        item.put("categoria", "HASH_DISCORDANTE_RECUPERABILE_DA_DB");
-                        item.put("snapshotSha256", fingerprintSnapshotDb(row, rows));
+                    } else if (equivalentDb || equivalentHash) {
+                        item.put("stato", equivalentDb ? "ECCEZIONE_HASH_CON_DB_VERIFICATO" : "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO");
+                        item.put("categoria", equivalentDb ? "HASH_DISCORDANTE_RECUPERABILE_DA_DB" : "HASH_EQUIVALENTE_VERIFICATO");
+                        if (equivalentDb) item.put("snapshotSha256", fingerprintSnapshotDb(row, rows));
+                        else item.put("sha256Equivalente", expected.toLowerCase(Locale.ROOT));
                     } else {
                         item.put("stato", reliable ? "HASH_DISCORDANTE_BLOCCANTE" : "HASH_ATTESO_NON_AFFIDABILE_BLOCCANTE");
                         item.put("categoria", reliable ? "HASH_DISCORDANTE_UNICO" : "HASH_ATTESO_NON_AFFIDABILE");
@@ -752,10 +761,11 @@ public class ResetFisicoDocumentiService {
                     item.put("sha256Letto", copied.sha256());
                     item.put("bytes", copied.bytes());
                     item.put("motivazione", matches ? "Originale leggibile e SHA-256 coincidente."
-                        : equivalent ? "Record coda con snapshot XML completo incluso e fingerprintato."
+                        : equivalentDb ? "Record coda con snapshot XML completo incluso e fingerprintato."
+                        : equivalentHash ? "Originale equivalente con SHA-256 già verificato e incluso."
                         : "Originale letto ma hash non verificabile e nessun equivalente DB completo.");
                 } catch (Exception ex) {
-                    if (equivalent && "IGNORATA".equalsIgnoreCase(state)) {
+                    if (equivalentDb && "IGNORATA".equalsIgnoreCase(state)) {
                         item.put("stato", "ECCEZIONE_DB_VERIFICATO");
                         item.put("categoria", "IGNORATA_NON_LEGGIBILE_CON_SNAPSHOT_XML");
                         item.put("snapshotSha256", fingerprintSnapshotDb(row, rows));
