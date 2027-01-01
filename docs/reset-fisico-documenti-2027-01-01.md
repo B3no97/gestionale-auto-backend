@@ -1,3 +1,5 @@
+> **Aggiornamento streaming v2:** questo documento descrive il contratto precedente basato su ZIP in memoria e header `X-Vecto-Backup-SHA256`. Per il contratto corrente, che lo sostituisce (route invariata, query `previewToken`, marker `complete.marker`, campo POST `backupProof`), fare riferimento a [reset-fisico-documenti-backup-streaming-2027-01-01.md](reset-fisico-documenti-backup-streaming-2027-01-01.md). Non utilizzare più l'header SHA-256 globale o il campo `backupSha256` descritti sotto.
+
 # Reset fisico documenti e IVA — perimetro ampliato 2027-01-01
 
 ## Stato e vincoli
