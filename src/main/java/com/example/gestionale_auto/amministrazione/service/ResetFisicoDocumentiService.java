@@ -239,7 +239,7 @@ public class ResetFisicoDocumentiService {
                             boolean matches = reliable && expected.equalsIgnoreCase(copied.sha256());
                             if (matches && !"iva_prove_pagamento_documento".equals(table))
                                 verifiedStorageHashes.add(copied.sha256().toLowerCase(Locale.ROOT));
-                            boolean equivalentHash = reliable && !"IGNORATA".equalsIgnoreCase(state)
+                            boolean equivalentHash = reliable && !"IGNORATA".equalsIgnoreCase(statoRiga)
                     && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
                             if (!matches && !equivalentHash) {
                                 fileManifest.add(Map.of("table", table, "id", id, "tipo", table,
