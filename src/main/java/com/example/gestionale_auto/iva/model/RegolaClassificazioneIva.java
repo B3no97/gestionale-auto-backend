@@ -8,7 +8,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "iva_regole_classificazione", schema = "gestionale_auto",
+@Table(name = "iva_regole_classificazione",
     indexes = {@Index(name = "idx_iva_regole_stato_priorita", columnList = "stato,priorita"),
                @Index(name = "idx_iva_regole_codice_versione", columnList = "codice_regola,versione")})
 @Getter @Setter @NoArgsConstructor
