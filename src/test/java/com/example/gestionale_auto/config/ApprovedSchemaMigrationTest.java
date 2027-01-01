@@ -74,6 +74,26 @@ class ApprovedSchemaMigrationTest {
     }
 
     @Test
+    void emptyExtensionSchemaCreatesAllApprovedTablesWhenCoreParentsExist() throws Exception {
+        JdbcDataSource empty = new JdbcDataSource();
+        empty.setURL("jdbc:h2:mem:vecto-empty-" + java.util.UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
+        empty.setUser("sa");
+        ApprovedSchemaMigration runner = new ApprovedSchemaMigration(empty);
+        try (Connection c = empty.getConnection(); Statement s = c.createStatement()) {
+            s.execute("CREATE TABLE `iva_registrazioni_righe` (`id` BIGINT PRIMARY KEY)");
+            s.execute("CREATE TABLE `iva_liquidazioni_periodiche` (`id` BIGINT PRIMARY KEY)");
+            s.execute("CREATE TABLE `importazioni_documentali` (`id` BIGINT PRIMARY KEY)");
+            runner.apply(c, "db/migration/h2/V20270101_01__approved_schema_tranche_a.sql", c.getCatalog());
+            for (String table : new String[]{"iva_operazioni_idempotenti", "iva_prove_pagamento_documento",
+                    "importazioni_zip_orphan_scan", "iva_riconciliazioni_acconti", "iva_liquidazioni_rettifiche",
+                    "iva_differimenti_trimestrali", "iva_riconciliazioni_annuali", "iva_proposte_f24",
+                    "iva_proposte_f24_annuali", "importazioni_zip_batch", "importazioni_zip_batch_voci"}) {
+                assertTrue(tableExists(c, table), "Tabella non creata nello schema vuoto: " + table);
+            }
+        }
+    }
+
+    @Test
     void usesCurrentJdbcCatalogForMetadata() throws Exception {
         try (Connection c = dataSource.getConnection()) {
             String catalog = c.getCatalog();
