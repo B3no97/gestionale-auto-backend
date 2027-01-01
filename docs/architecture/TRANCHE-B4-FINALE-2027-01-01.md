@@ -40,10 +40,12 @@ Mitigazione: inventario schema read-only, confronto mapping, prova isolata, rimo
 
 ## Test sintetici aggiunti
 
-- Persistenza H2 di batch ZIP, lease scaduto e checkpoint entry univoco.
-- Persistenza H2 di orphan scan e report che dichiara `cancellazioniEseguite=false`.
-- Test unitario orphan audit con inventory R2 sintetico: candidati calcolati e verificato zero invocazioni delete.
-- Test semantici margine: privato coerente ammesso, cedente incompatibile e attestazione incoerente respinti fail-closed.
+- `ImportazioniZipBatchJpaIntegrationTest`: dedup SHA-256 archivio, vincolo univoco `(batch_id, percorso_entry)`, lease scaduto e persistenza report orphan dry-run.
+- `ImportazioneZipBatchServiceTest`: ripresa dopo lease scaduto, entry già completata saltata e nessun nuovo inserimento coda.
+- `ImportazioneZipOrphanAuditServiceTest`: inventory R2 sintetico, riferimenti inclusi e zero invocazioni delete.
+- `FiscaleAvanzatoIvaControllerHistoryTest`: mapping delle quattro GET di consultazione.
+- `AccontiIvaControllerIdempotencyTest`: retry upload prova pagamento restituisce il risultato persistito; file differente con la stessa chiave genera 409.
+- `RegimeIvaVeicoloEvidenceTest`: provenienza/cedente/attestazione coerenti e casi contraddittori fail-closed.
 - Test H2 preesistenti di persistenza idempotenza, vincoli e proposte; la suite completa viene eseguita da CI sul commit finale.
 
 ## Residui e limiti
