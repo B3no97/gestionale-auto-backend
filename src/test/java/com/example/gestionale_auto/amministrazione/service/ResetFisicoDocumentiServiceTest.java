@@ -592,6 +592,20 @@ class ResetFisicoDocumentiServiceTest {
         assertEquals(2, proof.split("\\.").length);
     }
 
+    @Test
+    void inProcessBackupProofCacheIsBoundedToOneHundredEntries() throws Exception {
+        java.lang.reflect.Method register = ResetFisicoDocumentiService.class
+            .getDeclaredMethod("registraBackupProof", String.class, String.class);
+        register.setAccessible(true);
+        for (int i = 0; i < 101; i++) {
+            register.invoke(service, "synthetic-proof-" + i, "synthetic-fingerprint");
+        }
+        java.lang.reflect.Field field = ResetFisicoDocumentiService.class.getDeclaredField("backupProofs");
+        field.setAccessible(true);
+        Map<?,?> proofs = (Map<?,?>) field.get(service);
+        assertEquals(100, proofs.size());
+    }
+
     private String unzip(byte[] bytes) throws Exception {
         StringBuilder all = new StringBuilder();
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8)) {
