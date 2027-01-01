@@ -19,7 +19,7 @@ Nessun merge, deploy, accesso TiDB, reset, reimport o dato reale.
 
 - Mapping/repository per `importazioni_zip_orphan_scan`.
 - Enumerazione read-only degli oggetti privati R2 con `ListObjectsV2`.
-- Confronto con riferimenti `r2:` in `importazioni_documentali.percorso_storage` e `admin_documenti_allegati.percorso_storage`.
+- Confronto con riferimenti `r2:` in `importazioni_documentali.percorso_storage`, `admin_documenti_allegati.percorso_storage` e `iva_prove_pagamento_documento.percorso_prova`.
 - Report con conteggi, percorsi candidati, hash SHA-256, operatore e data; API POST `/api/amministrazione/importazioni/zip-orphan-scan` e GET storico.
 - Nessun metodo di cancellazione è invocato. Se il provider R2 non è disponibile, l'endpoint restituisce 503 senza registrare una scansione.
 
@@ -49,8 +49,8 @@ Mitigazione: inventario schema read-only, confronto mapping, prova isolata, rimo
 ## Residui e limiti
 
 1. Il resume ZIP richiede che il chiamante ripresenti il file originale con lo stesso hash. Il file archivio non viene persistito nel bucket; se il client non lo conserva, il batch non è riprendibile.
-2. Orphan audit copre il bucket documenti R2 e i riferimenti delle due tabelle amministrative indicate. Non enumera il bucket Supabase legacy, bucket immagini pubbliche, filesystem temporaneo o oggetti esterni al prefisso `amministrazione/`.
-3. L'audit produce candidati, non prova definitiva di orfanità: riferimenti in tabelle diverse dalle due incluse potrebbero esistere. Nessuna cancellazione automatica.
+2. Orphan audit copre il bucket documenti R2 e i riferimenti delle tre tabelle indicate: `importazioni_documentali`, `admin_documenti_allegati` e `iva_prove_pagamento_documento`. Non enumera il bucket Supabase legacy, bucket immagini pubbliche, filesystem temporaneo o oggetti esterni al prefisso `amministrazione/`.
+3. L'audit produce candidati, non prova definitiva di orfanità: riferimenti in tabelle diverse dalle tre incluse potrebbero esistere. Nessuna cancellazione automatica.
 4. Semantica margine è volutamente conservativa e basata su categorie/termini ammessi; casi documentali particolari devono restare da verificare finché un operatore non completa la valutazione.
 5. Le 23 annotazioni legacy `schema="gestionale_auto"` restano un rischio pre-deploy; consultare la mitigazione documentata. Non sono state eseguite migration B4.
 
