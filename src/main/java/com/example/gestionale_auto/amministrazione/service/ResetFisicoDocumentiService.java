@@ -91,6 +91,7 @@ public class ResetFisicoDocumentiService {
         try {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             List<Map<String, Object>> fileManifest = new ArrayList<>();
+            boolean backupCompletoCalcolato = false;
             Map<String, List<Map<String, Object>>> righeTabelle = new LinkedHashMap<>();
             // Le tabelle documenti sono iterate dopo allegati/coda nell'ordine FK: precarica
             // lo snapshot padre per poter validare le eccezioni DB già durante l'analisi dei figli.
@@ -177,7 +178,8 @@ public class ResetFisicoDocumentiService {
                 boolean tabelleComplete = RESET_TABLES.stream().allMatch(t ->
                     tabellaEsiste(t) && integritaTabelle.containsKey(t)
                         && "INCLUSO".equals(((Map<?, ?>) integritaTabelle.get(t)).get("stato")));
-                manifest.put("backupCompleto", fileCompleti && tabelleComplete);
+                backupCompletoCalcolato = fileCompleti && tabelleComplete;
+                manifest.put("backupCompleto", backupCompletoCalcolato);
                 byte[] json = mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(manifest);
                 put(zip, "backup.json", json);
                 Map<String, Object> sums = new LinkedHashMap<>();
@@ -196,10 +198,10 @@ public class ResetFisicoDocumentiService {
             String fingerprintDopo = sha256(conteggi().toString() + "|" + hashDati());
             if (!fingerprintPrima.equals(fingerprintDopo))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "I dati sono cambiati durante la generazione del backup: ripetere anteprima e download.");
-            boolean completo = fileManifest.stream().allMatch(x ->
-                "INCLUSO".equals(x.get("stato")) || "ECCEZIONE_DB_VERIFICATO".equals(x.get("stato"))
-                    || "ECCEZIONE_HASH_CON_DB_VERIFICATO".equals(x.get("stato")))
-                && RESET_TABLES.stream().allMatch(this::tabellaEsiste);
+            boolean completo = backupCompletoCalcolato;
+            if (!completo) log.warn("VECTO_BACKUP_INCOMPLETE actor={} fileStates={} missingTables={}",
+                attore(), riepilogoDiagnostica(fileManifest),
+                RESET_TABLES.stream().filter(t -> !tabellaEsiste(t)).toList());
             if (completo) {
                 backupProofs.put(chiaveBackup(sha256Bytes(result)),
                     new BackupProof(attore(), fingerprintPrima, Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond()));
