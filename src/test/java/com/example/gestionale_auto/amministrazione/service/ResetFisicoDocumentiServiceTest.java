@@ -514,6 +514,15 @@ class ResetFisicoDocumentiServiceTest {
         assertEquals(50L, byQueueState.get("REGISTRATA").values().stream().mapToLong(Long::longValue).sum());
         assertEquals(679L, diagnostic.get("attesi"));
         assertEquals(102L, diagnostic.get("presentiVerificati"));
+        @SuppressWarnings("unchecked")
+        java.util.List<Map<String,Object>> exceptionGroups =
+            (java.util.List<Map<String,Object>>) diagnostic.get("eccezioniPerCategoriaStatoTabella");
+        assertEquals(576L, exceptionGroups.stream()
+            .filter(group -> "ASSENTE_STORICO_CON_EQUIVALENTE_DB".equals(group.get("categoria")))
+            .mapToLong(group -> ((Number) group.get("conteggio")).longValue()).sum());
+        assertEquals(1L, exceptionGroups.stream()
+            .filter(group -> "IGNORATA_NON_LEGGIBILE_CON_SNAPSHOT_XML".equals(group.get("categoria")))
+            .mapToLong(group -> ((Number) group.get("conteggio")).longValue()).sum());
         assertEquals(577L, diagnostic.get("eccezioniEsplicite"));
         assertEquals(0L, diagnostic.get("mancanti"));
         assertEquals(0L, diagnostic.get("nonLeggibili"));
