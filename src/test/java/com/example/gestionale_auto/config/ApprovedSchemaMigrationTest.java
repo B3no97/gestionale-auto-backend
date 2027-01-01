@@ -60,7 +60,6 @@ class ApprovedSchemaMigrationTest {
             assertTrue(indexExists(c, "iva_operazioni_idempotenti", "idx_iva_idempotenza_creata"));
             assertTrue(indexExists(c, "iva_prove_pagamento_documento", "idx_iva_prova_pagamento_doc"));
             assertFalse(tableExists(c, "gestionale_auto"));
-            assertFalse(tableExists(c, "gestionale_auto"));
         }
     }
 
