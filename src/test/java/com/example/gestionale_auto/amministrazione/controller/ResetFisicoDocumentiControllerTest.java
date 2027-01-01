@@ -18,7 +18,7 @@ class ResetFisicoDocumentiControllerTest {
         ResetAdminAuthorizationService authorization = mock(ResetAdminAuthorizationService.class);
         ResetFisicoDocumentiController controller = new ResetFisicoDocumentiController(reset, authorization);
         doAnswer(invocation -> {
-            OutputStream output = invocation.getArgument(2);
+            OutputStream output = invocation.getArgument(1);
             output.write(new byte[] { 0x50, 0x4b, 0x03, 0x04 });
             return null;
         }).when(reset).backupTo(eq("preview-token"), any(OutputStream.class));
