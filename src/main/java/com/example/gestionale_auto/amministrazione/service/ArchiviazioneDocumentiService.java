@@ -478,8 +478,12 @@ public class ArchiviazioneDocumentiService {
         List<ArchiviazioneDocumentiPreviewResponse.Collegamento> collegamenti = new ArrayList<>();
         collegamenti.add(new ArchiviazioneDocumentiPreviewResponse.Collegamento("SNAPSHOT_REVISIONE_IVA",
             statoRevisione.isBlank() ? "NON_PRESENTE" : statoRevisione, statoRevisione.isBlank() ? 0 : 1,
-            statoRevisione.startsWith("CONFERMATA") && !registrazioneIvaTerminale
-                ? "Revisione IVA confermata senza registrazione terminale: verificare il flusso fiscale."
+            statoRevisione.startsWith("CONFERMATA")
+                ? (iva.isEmpty()
+                    ? "Revisione IVA confermata senza registrazione collegata: verificare il flusso fiscale."
+                    : registrazioneIvaTerminale
+                        ? "Snapshot storico conservato; registrazione IVA terminale."
+                        : "Registrazione IVA persistente attiva; archiviazione bloccata.")
                 : "Snapshot storico conservato; vincoli valutati sulle registrazioni IVA persistenti."));
         collegamenti.add(new ArchiviazioneDocumentiPreviewResponse.Collegamento("REGISTRAZIONI_IVA",
             iva.isEmpty() ? "ASSENTE" : iva.stream().map(r -> r.getStato().name()).distinct().sorted().toList().toString(),
