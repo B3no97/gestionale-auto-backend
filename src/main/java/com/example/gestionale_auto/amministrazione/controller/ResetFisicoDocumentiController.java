@@ -2,7 +2,7 @@ package com.example.gestionale_auto.amministrazione.controller;
 
 import com.example.gestionale_auto.amministrazione.service.ResetFisicoDocumentiService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.io.ByteArrayResource;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -39,18 +39,20 @@ public class ResetFisicoDocumentiController {
     }
 
     @GetMapping(value = "/backup", produces = "application/zip")
-    public ResponseEntity<ByteArrayResource> backup(@RequestParam(required = false) String previewToken) {
-        byte[] zip = reset.backup(previewToken);
+    public ResponseEntity<StreamingResponseBody> backup(@RequestParam(required = false) String previewToken) {
+        String proof = reset.preparaBackupProof(previewToken);
+        StreamingResponseBody body = output -> reset.backupTo(previewToken, proof, output);
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType("application/zip"))
-            .contentLength(zip.length)
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                 .filename("vecto-backup-documenti.zip", StandardCharsets.UTF_8).build().toString())
             .header(HttpHeaders.CACHE_CONTROL, "private, no-store, max-age=0")
-            .header("X-Vecto-Backup-SHA256", reset.hashBackup(zip))
-            .header("X-Vecto-Backup-Complete", Boolean.toString(reset.backupCompleto(zip)))
+            .header("X-Vecto-Backup-Proof", proof)
+            .header("X-Vecto-Backup-Complete", "streaming-manifest-v2")
+            .header("X-Vecto-Backup-Manifest", "manifest.json")
+            .header("X-Vecto-Backup-SHA256", "INTERNAL_FILE_HASHES")
             .header("X-Content-Type-Options", "nosniff")
-            .body(new ByteArrayResource(zip));
+            .body(body);
     }
 
     @PostMapping("/esegui")
