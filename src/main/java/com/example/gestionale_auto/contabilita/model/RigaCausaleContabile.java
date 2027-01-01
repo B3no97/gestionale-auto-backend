@@ -6,7 +6,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "causali_contabili_righe", schema = "gestionale_auto",
+@Table(name = "causali_contabili_righe",
        uniqueConstraints = @UniqueConstraint(name = "uk_causale_numero_riga", columnNames = {"causale_id", "numero_riga"}),
        indexes = @Index(name = "idx_causale_riga_conto", columnList = "conto_id"))
 @Getter
