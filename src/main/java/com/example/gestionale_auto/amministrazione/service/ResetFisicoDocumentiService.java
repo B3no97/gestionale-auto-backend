@@ -111,9 +111,9 @@ public class ResetFisicoDocumentiService {
 
     /** Token firmato, legato a admin, fingerprint e scadenza; la prova diventa valida solo a stream ZIP concluso. */
     public String preparaBackupProof(String previewToken) {
-        Map<String, Long> counts = conteggi();
-        String fingerprint = sha256(counts.toString() + "|" + hashDati());
-        verificaToken(previewToken, counts, fingerprint);
+        // Il token anteprima è già firmato e contiene il fingerprint; la verifica dei dati correnti
+        // avviene una sola volta all'avvio dello stream ZIP, evitando una rilettura preliminare.
+        String fingerprint = fingerprintDaTokenPreview(previewToken);
         long expires = Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond();
         String payload = "v2|" + expires + "|" + attore() + "|" + fingerprint + "|" + UUID.randomUUID();
         String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes(StandardCharsets.UTF_8));
@@ -140,8 +140,12 @@ public class ResetFisicoDocumentiService {
     private BackupGeneration generaBackup(String previewToken, String proofToken, OutputStream output) {
         Map<String, Long> counts = conteggi();
         String fingerprintPrima = sha256(counts.toString() + "|" + hashDati());
-        if (previewToken != null && !previewToken.isBlank()) verificaToken(previewToken, counts, fingerprintPrima);
-        if (proofToken != null) verificaBackupProofToken(proofToken, fingerprintPrima);
+        if (proofToken != null) {
+            verificaToken(previewToken, counts, fingerprintPrima);
+            verificaBackupProofToken(proofToken, fingerprintPrima);
+        } else if (previewToken != null && !previewToken.isBlank()) {
+            verificaToken(previewToken, counts, fingerprintPrima);
+        }
         List<Map<String, Object>> fileManifest = new ArrayList<>();
         Set<String> verifiedStorageHashes = new HashSet<>();
         boolean backupCompletoCalcolato = false;
@@ -349,6 +353,21 @@ public class ResetFisicoDocumentiService {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                 "BACKUP_STREAM_FAILED: generazione backup interrotta nella fase GENERAZIONE_ZIP.", ex);
         }
+    }
+
+    private String fingerprintDaTokenPreview(String token) {
+        if (token == null || token.isBlank() || jwtSecret == null || jwtSecret.length() < 32)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Token preview non valido o JWT_SECRET non configurato in modo sicuro.");
+        try {
+            String[] parts = token.split("\\.", 2);
+            String payload = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8);
+            String[] fields = payload.split("\\|", 3);
+            if (fields.length != 3 || Instant.now().getEpochSecond() > Long.parseLong(fields[0])
+                    || !MessageDigestSupport.equal(parts[1], firma(payload)) || !fields[1].equals(attore()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Token preview scaduto o non appartenente all'admin corrente.");
+            return fields[2];
+        } catch (ResponseStatusException ex) { throw ex; }
+        catch (Exception ex) { throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Token preview non valido."); }
     }
 
     private void verificaBackupProofToken(String token, String fingerprint) {
