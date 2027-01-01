@@ -330,7 +330,6 @@ class MovimentoF24ServiceTest {
             LocalDate.of(2026,3,31),new BigDecimal("150.00"));
         when(liquidazioni.findById(70L)).thenReturn(Optional.of(q1));
         MovimentoF24 pending = new MovimentoF24();
-        when(proposals.findByChiaveIdempotenza(anyString())).thenReturn(Optional.empty());
         when(movimenti.findAllByCodiceTributoAndAnnoRiferimentoAndStato("6031",2026,StatoMovimentoF24.DA_VERIFICARE))
             .thenReturn(java.util.List.of(pending));
         assertThrows(ResponseStatusException.class,()->service.generaPropostaDaLiquidazione(70L));
