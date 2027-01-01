@@ -261,6 +261,35 @@ class CodaImportazioniServiceTest {
     }
 
     @Test
+    void confermaUnificataRiprendeDocumentoPreesistenteSenzaRicrearlo() throws Exception {
+        ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
+        DocumentoAmministrativoRepository documenti = mock(DocumentoAmministrativoRepository.class);
+        StorageDocumentiService storage = mock(StorageDocumentiService.class);
+        ImportazioneDocumentoService parser = mock(ImportazioneDocumentoService.class);
+        ImportazioneAutomaticaService automazione = mock(ImportazioneAutomaticaService.class);
+        ImportazioneDocumentale elemento = new ImportazioneDocumentale();
+        elemento.setId(7L);
+        elemento.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
+        elemento.setPercorsoStorage("r2:fattura.xml");
+        DocumentoAmministrativo esistente = mock(DocumentoAmministrativo.class);
+        when(esistente.getId()).thenReturn(41L);
+        when(repository.findByIdForUpdate(7L)).thenReturn(Optional.of(elemento));
+        when(documenti.findFirstByDatiEstrattiContaining("\\"importazioneCodaId\\":7,")).thenReturn(Optional.of(esistente));
+        when(repository.save(any(ImportazioneDocumentale.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CodaImportazioniService service = new CodaImportazioniService(
+            parser, mock(ImportazioneZipService.class), automazione, repository, documenti, storage, new ObjectMapper());
+
+        DocumentoAmministrativo result = service.confermaBozzaFatturaUnificata(7L, 3L);
+
+        assertSame(esistente, result);
+        assertEquals(41L, elemento.getDocumentoId());
+        assertEquals(ImportazioneDocumentale.Stato.REGISTRATA, elemento.getStato());
+        verify(parser, never()).conferma(any(MultipartFile.class), any(ImportazioneConfermaRequest.class));
+        verify(storage, never()).leggi(anyString());
+    }
+
+    @Test
     void ignoraSoloImportazioniAncoraInRevisione() {
         ImportazioneDocumentoService parser = mock(ImportazioneDocumentoService.class);
         ImportazioneZipService zip = mock(ImportazioneZipService.class);
