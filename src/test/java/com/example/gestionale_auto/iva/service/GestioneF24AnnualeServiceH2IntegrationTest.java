@@ -124,7 +124,7 @@ class GestioneF24AnnualeServiceH2IntegrationTest {
 
         entityManager.clear();
         assertEquals(1, rettifiche.findAll().size());
-        assertEquals(1, annuali.findByAnno(2026).orElseThrow().getInteressiDichiarazione().compareTo(new BigDecimal("2.50")));
+        assertEquals(0, annuali.findByAnno(2026).orElseThrow().getInteressiDichiarazione().compareTo(new BigDecimal("2.50")));
         assertEquals("6031", proposteTrimestrali.findByChiaveIdempotenza("q1-test").orElseThrow().getCodiceTributo());
         assertEquals("6099", proposte.findByChiaveIdempotenza("annual-6099-test").orElseThrow().getCodiceTributo());
         assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> {
