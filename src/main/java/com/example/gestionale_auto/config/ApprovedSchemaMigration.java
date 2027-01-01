@@ -65,9 +65,9 @@ public class ApprovedSchemaMigration implements InitializingBean {
                 if (trimmed.endsWith(";")) {
                     String statement = sql.toString().trim();
                     statement = statement.substring(0, statement.length() - 1).trim();
-                    if (kind == null || exists(connection, catalog, kind, table, object)) {
-                        if (kind == null) execute(connection, statement);
-                    } else {
+                    if (kind == null) {
+                        execute(connection, statement);
+                    } else if (tableExists(connection, catalog, table) && !exists(connection, catalog, kind, table, object)) {
                         execute(connection, statement);
                     }
                     sql.setLength(0);
