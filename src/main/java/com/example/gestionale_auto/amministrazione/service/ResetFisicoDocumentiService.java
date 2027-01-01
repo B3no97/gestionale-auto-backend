@@ -141,6 +141,7 @@ public class ResetFisicoDocumentiService {
         String fingerprintPrima = sha256(counts.toString() + "|" + hashDati());
         if (proofToken != null) verificaBackupProofToken(proofToken, fingerprintPrima);
         List<Map<String, Object>> fileManifest = new ArrayList<>();
+        Set<String> verifiedStorageHashes = new HashSet<>();
         boolean backupCompletoCalcolato = false;
         Map<String, List<Map<String, Object>>> righeTabelle = new LinkedHashMap<>();
         if (tabellaEsiste("admin_documenti"))
@@ -181,8 +182,12 @@ public class ResetFisicoDocumentiService {
                         String id = Objects.toString(row.get("id"), "sconosciuto");
                         String statoRiga = Objects.toString(row.get("stato"), "NON_APPLICABILE");
                         boolean equivalenteDb = contenutoDbEquivalente(table, row, righeTabelle);
+                        Object expectedValue = row.containsKey("sha256_prova") ? row.get("sha256_prova") : row.get("sha256");
+                        String expected = expectedValue == null ? "" : expectedValue.toString().trim();
+                        boolean hashValido = expected.matches("(?i)[0-9a-f]{64}");
+                        boolean equivalenteHash = hashValido && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
                         if (path == null) {
-                            String stato = equivalenteDb ? "ECCEZIONE_DB_VERIFICATO" : "PERCORSO_ASSENTE_BLOCCANTE";
+                            String stato = equivalenteDb ? "ECCEZIONE_DB_VERIFICATO" : equivalenteHash ? "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO" : "PERCORSO_ASSENTE_BLOCCANTE";
                             Map<String,Object> item = new LinkedHashMap<>();
                             item.put("table", table); item.put("id", id); item.put("tipo", table);
                             item.put("statoDocumentoCoda", statoRiga); item.put("stato", stato);
