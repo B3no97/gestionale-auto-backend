@@ -44,6 +44,7 @@ public class ResetFisicoDocumentiService {
     private static final String SCHEMA = "gestionale_auto"; // Fallback H2 legacy; MySQL/TiDB usa Connection.getCatalog().
     private static final long TOKEN_TTL_SECONDS = 300;
     private static final long BACKUP_PROOF_TTL_SECONDS = 1800;
+    private static final int MAX_BACKUP_PROOFS_IN_PROCESS = 100;
     private static final String CONFERMA = "RESET FISICO DOCUMENTI";
     // Ordine FK: figli prima dei parent. Regimi veicolo eliminati, veicoli preservati.
     private static final List<String> RESET_TABLES = List.of(
@@ -103,8 +104,7 @@ public class ResetFisicoDocumentiService {
         BackupGeneration generated = generaBackup(previewToken, bytes, false);
         byte[] result = bytes.toByteArray();
         if (generated.completo()) {
-            backupProofs.put(chiaveBackup(sha256Bytes(result)),
-                new BackupProof(attore(), generated.fingerprint(), Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond()));
+            registraBackupProof(chiaveBackup(sha256Bytes(result)), generated.fingerprint());
         }
         return result;
     }
@@ -117,9 +117,20 @@ public class ResetFisicoDocumentiService {
                 attore(), generated.diagnostica(),
                 RESET_TABLES.stream().filter(t -> !tabellaEsiste(t)).toList());
         } else {
-            backupProofs.put(chiaveBackup(generated.proofToken()),
-                new BackupProof(attore(), generated.fingerprint(), Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond()));
+            registraBackupProof(chiaveBackup(generated.proofToken()), generated.fingerprint());
         }
+    }
+
+    private void registraBackupProof(String key, String fingerprint) {
+        long now = Instant.now().getEpochSecond();
+        backupProofs.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= now);
+        if (backupProofs.size() >= MAX_BACKUP_PROOFS_IN_PROCESS) {
+            String oldest = backupProofs.entrySet().stream()
+                .min(Comparator.comparingLong(entry -> entry.getValue().expiresAt()))
+                .map(Map.Entry::getKey).orElse(null);
+            if (oldest != null) backupProofs.remove(oldest);
+        }
+        backupProofs.put(key, new BackupProof(attore(), fingerprint, now + BACKUP_PROOF_TTL_SECONDS));
     }
 
     private record BackupGeneration(boolean completo, String fingerprint, Map<String,Object> diagnostica, String proofToken) {}
