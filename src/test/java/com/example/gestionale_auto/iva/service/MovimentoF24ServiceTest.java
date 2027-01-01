@@ -316,4 +316,24 @@ class MovimentoF24ServiceTest {
         return value;
     }
 
+    @Test
+    void bloccaPropostaTrimestraleSeEsisteMovimentoF24NonValidato() {
+        PropostaF24IvaRepository proposals = mock(PropostaF24IvaRepository.class);
+        ConfigurazioneIvaRepository configRepo = mock(ConfigurazioneIvaRepository.class);
+        ReflectionTestUtils.setField(service, "proposte", proposals);
+        ReflectionTestUtils.setField(service, "configurazioni", configRepo);
+        ConfigurazioneIva config = new ConfigurazioneIva();
+        config.setStato(StatoConfigurazioneIva.CONFERMATA); config.setPeriodicita(PeriodicitaIva.TRIMESTRALE);
+        config.setRegimeVersamentoTrimestrale(RegimeVersamentoTrimestrale.SPECIALE_ART74_COMMA4);
+        when(configRepo.findById(1L)).thenReturn(Optional.of(config));
+        LiquidazionePeriodicaIva q1 = liquidazioneTrimestrale(70L, LocalDate.of(2026,1,1),
+            LocalDate.of(2026,3,31),new BigDecimal("150.00"));
+        when(liquidazioni.findById(70L)).thenReturn(Optional.of(q1));
+        MovimentoF24 pending = new MovimentoF24();
+        when(movimenti.findAllByCodiceTributoAndAnnoRiferimentoAndStato("6031",2026,StatoMovimentoF24.DA_VERIFICARE))
+            .thenReturn(java.util.List.of(pending));
+        assertThrows(ResponseStatusException.class,()->service.generaPropostaDaLiquidazione(70L));
+        verify(proposals,never()).saveAndFlush(any(PropostaF24Iva.class));
+    }
+
 }
