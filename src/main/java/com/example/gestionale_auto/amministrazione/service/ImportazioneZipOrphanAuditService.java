@@ -3,6 +3,10 @@ import com.example.gestionale_auto.amministrazione.dto.OrphanScanResponse;
 import com.example.gestionale_auto.amministrazione.model.ImportazioneZipOrphanScan;
 import com.example.gestionale_auto.amministrazione.repository.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.example.gestionale_auto.service.R2StorageService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service; import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -13,6 +17,13 @@ public class ImportazioneZipOrphanAuditService {
  private final ImportazioneZipOrphanScanRepository scans;
  private final ImportazioneDocumentaleRepository importazioni;
  private final ObjectMapper mapper;
+ private final ObjectProvider<R2StorageService> r2Storage;
+ @Transactional public OrphanScanResponse dryRunStorage(){
+  R2StorageService r2=r2Storage.getIfAvailable();
+  if(r2==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Inventario R2 non disponibile: dry-run non eseguito.");
+  List<String> keys=r2.listPrivateDocumentKeys().stream().map(k->"r2:"+k).toList();
+  return dryRun(keys);
+ }
  @Transactional public OrphanScanResponse dryRun(List<String> objects){
   Set<String> supplied=new TreeSet<>(); if(objects!=null)for(String p:objects)if(p!=null&&!p.isBlank())supplied.add(p.trim());
   Set<String> refs=new HashSet<>(); importazioni.findAll().stream().map(x->x.getPercorsoStorage()).filter(Objects::nonNull).forEach(refs::add);
