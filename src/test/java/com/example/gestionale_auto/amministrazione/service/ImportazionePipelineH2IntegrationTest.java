@@ -206,7 +206,7 @@ class ImportazionePipelineH2IntegrationTest {
         assertEquals(4, snapshot.path("rianalisiSnapshotVersione").asInt());
         assertEquals(1, snapshot.path("versioneHashRiepiloghiIva").asInt());
         assertTrue(snapshot.path("hashRiepiloghiIva").asText().matches("[0-9a-f]{64}"));
-        assertEquals(Boolean.FALSE, revisioneIva.anteprimaDocumento(documento.getId()).get("snapshotStale"));
+        assertEquals(Boolean.FALSE, revisioneIva.dettaglio(documento.getId()).get("snapshotStale"));
     }
 
     @Test
