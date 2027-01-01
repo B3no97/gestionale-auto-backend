@@ -49,14 +49,14 @@ public class ImportazioneZipBatchService {
      voci.saveAndFlush(row); locked.setLeaseScadeIl(Instant.now().plus(LEASE));batches.save(locked);return true;
     });
     if(!daProcessare) return;
-    ImportazioneCodaView queued=coda.acquisisciZipEntry(voce,hash);
+    ImportazioneCodaView queued=(voce.preview()==null||voce.file()==null)?null:coda.acquisisciZipEntry(voce,hash);
     String entryHash=voce.file()==null?null:sha256Unchecked(voce.file());
     tx.execute(s->{
      ImportazioneZipBatch locked=batches.findByIdForUpdate(batch.getId()).orElseThrow();verificaLease(locked,token);
      ImportazioneZipBatchVoce row=voci.findByBatchIdAndPercorsoEntry(batch.getId(),voce.percorsoEntry()).orElseThrow();
-     row.setSha256Entry(entryHash);row.setImportazioneId(queued.id());
-     row.setErrore(queued.errore());
-     row.setStato(queued.errore()==null?"COMPLETATA":"ERRORE");voci.save(row);
+     row.setSha256Entry(entryHash);row.setImportazioneId(queued==null?null:queued.id());
+     row.setErrore(queued==null?voce.errore():queued.errore());
+     row.setStato(queued!=null&&queued.errore()==null?"COMPLETATA":"ERRORE");voci.save(row);
      locked.setVociCompletate((int)voci.countByBatchIdAndStato(batch.getId(),"COMPLETATA"));
      locked.setVociErrore((int)voci.countByBatchIdAndStato(batch.getId(),"ERRORE"));
      locked.setTotaleVoci((int)voci.countByBatchIdAndStato(batch.getId(),"COMPLETATA")
