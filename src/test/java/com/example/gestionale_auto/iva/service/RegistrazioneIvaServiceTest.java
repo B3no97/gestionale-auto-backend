@@ -154,6 +154,46 @@ class RegistrazioneIvaServiceTest {
     }
 
     @Test
+    void creaBozzaPropagaClassificazioneEsplicitaDallaRevisionePerOgniRiepilogo() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(42L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setDatiEstratti("""
+            {
+              "campiDocumento":{"tipoDocumento":"TD01"},
+              "direzioneConfermata":"ACQUISTO",
+              "riepiloghiIva":[
+                {"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00"},
+                {"aliquotaIva":"10.00","imponibile":"50.00","imposta":"5.00"}
+              ],
+              "revisioneIva":{
+                "stato":"CONFERMATA_STAGING",
+                "direzione":"ACQUISTO",
+                "righe":[
+                  {"numeroRiga":1,"trattamento":"ORDINARIO","classificazione":"SPESA_DETRAIBILE","percentualeDetraibilita":100},
+                  {"numeroRiga":2,"trattamento":"ORDINARIO","classificazione":"SPESA_INDETRAIBILE","percentualeDetraibilita":0}
+                ]
+              }
+            }
+            """);
+        when(documenti.findById(42L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(42L)).thenReturn(Optional.empty());
+        when(registrazioni.save(any(RegistrazioneIva.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.creaBozzaDaDocumento(42L);
+
+        assertEquals(2, response.righe().size());
+        assertEquals(com.example.gestionale_auto.iva.model.TrattamentoRigaIva.ORDINARIO,
+            response.righe().get(0).trattamento());
+        assertEquals(new java.math.BigDecimal("100"), response.righe().get(0).percentualeDetraibilita());
+        assertEquals(com.example.gestionale_auto.iva.model.TrattamentoRigaIva.ORDINARIO,
+            response.righe().get(1).trattamento());
+        assertEquals(new java.math.BigDecimal("0"), response.righe().get(1).percentualeDetraibilita());
+    }
+
+    @Test
     void confermaEsplicitaSingolaValidaXmlConRiepiloghiSenzaAbilitareGateAggregato() throws Exception {
         DocumentoAmministrativo documento = new DocumentoAmministrativo();
         documento.setId(71L);
