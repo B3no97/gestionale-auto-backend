@@ -5,6 +5,7 @@ import com.example.gestionale_auto.amministrazione.dto.ImportazioneCodaView;
 import com.example.gestionale_auto.amministrazione.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
@@ -34,7 +35,12 @@ public class ImportazioneZipBatchService {
   if(archivio==null||archivio.isEmpty()||archivio.getSize()>20L*1024*1024)
    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Archivio ZIP assente o oltre 20 MB.");
   String hash=sha256(archivio); String token=UUID.randomUUID().toString();
-  ImportazioneZipBatch batch=tx.execute(s->acquisisci(hash,archivio,token));
+  ImportazioneZipBatch batch;
+  try { batch=tx.execute(s->acquisisci(hash,archivio,token)); }
+  catch(DataIntegrityViolationException duplicateArchiveRace) {
+   // Unique hash constraint serializes simultaneous first uploads; retry lookup in a fresh transaction.
+   batch=tx.execute(s->acquisisci(hash,archivio,token));
+  }
   if(batch==null) throw new ResponseStatusException(HttpStatus.CONFLICT,"Batch ZIP già in elaborazione da un altro worker: riprovare dopo la scadenza lease.");
   try {
    zip.processa(archivio,voce->{
