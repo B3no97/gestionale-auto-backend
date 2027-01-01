@@ -45,15 +45,18 @@ import static org.junit.jupiter.api.Assertions.*;
  "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ArchiviazioneDocumentiService.class, CodaImportazioniService.class, ArchiviazioneDocumentiH2IntegrationTest.JsonConfig.class})
+@Import({ArchiviazioneDocumentiService.class, CodaImportazioniService.class, com.example.gestionale_auto.iva.service.RegistrazioneIvaService.class, ArchiviazioneDocumentiH2IntegrationTest.JsonConfig.class})
 class ArchiviazioneDocumentiH2IntegrationTest {
  @TestConfiguration static class JsonConfig { @Bean ObjectMapper objectMapper() { return new ObjectMapper(); } }
  @Autowired private ArchiviazioneDocumentiService service;
+ @Autowired private com.example.gestionale_auto.iva.service.RegistrazioneIvaService registrazioneIvaService;
  @Autowired private CodaImportazioniService codaService;
  @MockBean private ImportazioneDocumentoService parser;
  @MockBean private ImportazioneZipService zip;
  @MockBean private ImportazioneAutomaticaService automazione;
  @MockBean private StorageDocumentiService storage;
+ @MockBean private com.example.gestionale_auto.iva.service.ProtocolloIvaService protocolliIva;
+ @MockBean private com.example.gestionale_auto.iva.service.ApprovazioneAggregataIvaService approvazioneAggregataIva;
  @Autowired private DocumentoAmministrativoRepository documenti;
  @Autowired private ImportazioneDocumentaleRepository importazioni;
  @Autowired private AllegatoAmministrativoRepository allegati;
@@ -245,6 +248,54 @@ class ArchiviazioneDocumentiH2IntegrationTest {
   assertEquals(1, snapshot.path("auditRevisioneIva").size());
   assertEquals(1, snapshot.path("auditArchiviazioneDocumenti").size());
   assertEquals(StatoRegistrazioneIva.STORNATA, registrazioni.findByDocumentoId(d.getId()).orElseThrow().getStato());
+ }
+
+ @Test
+ @Transactional(propagation = Propagation.NOT_SUPPORTED)
+ void stornoRegistrazioneRealeAggiornaSnapshotEConsenteArchiviazione() throws Exception {
+  DocumentoAmministrativo d = new DocumentoAmministrativo();
+  d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+  d.setStato(DocumentoAmministrativo.Stato.REGISTRATO);
+  d.setNumeroDocumento("STORNO-IVA-INTEGRATO");
+  d.setDataDocumento(LocalDate.of(2027, 1, 1));
+  d.setTotale(new BigDecimal("122.00")); d.setValuta("EUR");
+  d.setDatiEstratti("""
+      {"revisioneIva":{"stato":"CONFERMATA_STAGING"},
+       "auditRevisioneIva":[{"azione":"CONFERMA","utente":"test"}]}
+      """);
+  d = documenti.saveAndFlush(d);
+  ImportazioneDocumentale q = new ImportazioneDocumentale();
+  q.setNomeOriginale("storno-iva.xml"); q.setTipoContenuto("application/xml");
+  q.setDimensioneBytes(100); q.setSha256("c".repeat(64));
+  q.setStato(ImportazioneDocumentale.Stato.REGISTRATA); q.setDocumentoId(d.getId());
+  importazioni.saveAndFlush(q);
+
+  RegistrazioneIva iva = new RegistrazioneIva();
+  iva.setDocumento(d); iva.setDataRegistrazione(d.getDataDocumento());
+  iva.setDirezione(RegistrazioneIva.Direzione.ACQUISTO);
+  iva.setStato(StatoRegistrazioneIva.VALIDATA);
+  iva = registrazioni.saveAndFlush(iva);
+
+  var prima = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(List.of(d.getId()), null));
+  assertEquals(0, prima.archiviabili());
+  assertTrue(prima.elementi().get(0).blocchi().stream()
+      .anyMatch(x -> x.contains("registrazione IVA non stornata")));
+
+  var storno = registrazioneIvaService.storna(iva.getId(), "Storno protocollo sintetico");
+  assertEquals(StatoRegistrazioneIva.STORNATA, storno.stato());
+  DocumentoAmministrativo aggiornato = documenti.findById(d.getId()).orElseThrow();
+  JsonNode snapshotStorno = new ObjectMapper().readTree(aggiornato.getDatiEstratti());
+  assertEquals("STORNATA_STAGING", snapshotStorno.path("revisioneIva").path("stato").asText());
+  assertEquals(1, snapshotStorno.path("auditRevisioneIva").size());
+  assertEquals("STORNO", snapshotStorno.path("auditRegistrazioneIva").get(0).path("azione").asText());
+
+  var dopo = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(List.of(d.getId()), null));
+  assertEquals(1, dopo.archiviabili());
+  var esito = service.esegui(new ArchiviazioneDocumentiExecuteRequest(List.of(d.getId()), null,
+      dopo.previewToken(), "Storno IVA completato", UUID.randomUUID().toString(), null));
+  assertEquals(1, esito.archiviati());
+  assertEquals(DocumentoAmministrativo.Stato.ARCHIVIATO,
+      documenti.findById(d.getId()).orElseThrow().getStato());
  }
 
  @Test
