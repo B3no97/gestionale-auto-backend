@@ -116,7 +116,7 @@ Response 202: `batchId`, `hashArchivio`, `stato`, `vociTotali`, `completate`, `e
 Le entry valide vengono inserite nella coda esistente `DA_REVISIONARE`; nessuna conferma automatica o massiva. Il file ZIP deve essere ripresentato al retry: non viene archiviato in storage dal coordinator.
 
 ### Orphan audit dry-run
-`POST /api/amministrazione/importazioni/zip-orphan-scan` senza body: enumera gli oggetti privati R2 e confronta i riferimenti `r2:` in `importazioni_documentali.percorso_storage` e `admin_documenti_allegati.percorso_storage`.
+`POST /api/amministrazione/importazioni/zip-orphan-scan` senza body: enumera gli oggetti privati R2 e confronta i riferimenti `r2:` in `importazioni_documentali.percorso_storage`, `admin_documenti_allegati.percorso_storage` e `iva_prove_pagamento_documento.percorso_prova`.
 
 Response `OrphanScanResponse`: ID scan, conteggi, percorsi candidati e `cancellazioniEseguite=false`. Se il provider R2 non è disponibile restituisce 503 e non registra una scansione.
 
