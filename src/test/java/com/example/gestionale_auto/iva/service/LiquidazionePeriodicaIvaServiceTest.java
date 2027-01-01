@@ -23,9 +23,8 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.any;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class LiquidazionePeriodicaIvaServiceTest {
@@ -161,5 +160,98 @@ class LiquidazionePeriodicaIvaServiceTest {
         assertNotNull(bozza.getAnnullataIl());
         assertEquals("utente-non-identificato", bozza.getAnnullataDa());
     }
+
+    @Test
+    void rettificaConservaOriginaliEGeneraVersioniAppendOnlyConCascataCredito() {
+        LiquidazionePeriodicaIva gennaio = liquidazioneConfermata(101L, dal, al, new BigDecimal("0.00"));
+        LocalDate febbraioDal = LocalDate.of(2026, 2, 1);
+        LocalDate febbraioAl = LocalDate.of(2026, 2, 28);
+        LiquidazionePeriodicaIva febbraio = liquidazioneConfermata(102L, febbraioDal, febbraioAl, BigDecimal.ZERO);
+        when(liquidazioni.findById(101L)).thenReturn(Optional.of(gennaio));
+        when(liquidazioni.findAllByDalGreaterThanEqualOrderByDalAsc(dal)).thenReturn(List.of(gennaio, febbraio));
+        when(documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class), any(Pageable.class))).thenReturn(Page.empty());
+        when(registrazioni.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class))).thenReturn(List.of());
+        when(operazioniMargine.findAllByDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class))).thenReturn(List.of());
+        when(liquidazioniMargine.findByDalAndAl(any(LocalDate.class), any(LocalDate.class))).thenReturn(Optional.empty());
+        when(registroIvaService.registro(dal, al)).thenReturn(new RegistroIvaRiepilogoResponse(
+            dal, al, BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("100.00"), BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, List.of()));
+        when(registroIvaService.registro(febbraioDal, febbraioAl)).thenReturn(new RegistroIvaRiepilogoResponse(
+            febbraioDal, febbraioAl, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            new BigDecimal("30.00"), BigDecimal.ZERO, List.of()));
+        LiquidazioneRettificaIvaRepository versions = org.mockito.Mockito.mock(LiquidazioneRettificaIvaRepository.class);
+        when(versions.countByLiquidazioneId(101L)).thenReturn(0L);
+        when(versions.countByLiquidazioneId(102L)).thenReturn(0L);
+        when(versions.save(any(LiquidazioneRettificaIva.class))).thenAnswer(invocation -> {
+            LiquidazioneRettificaIva saved = invocation.getArgument(0);
+            saved.setId(saved.getLiquidazione().getId() + 1000L);
+            return saved;
+        });
+        ReflectionTestUtils.setField(service, "rettifiche", versions);
+
+        var versionsCreated = service.rettifica(101L, "TEST rettifica base");
+
+        assertEquals(2, versionsCreated.size());
+        assertEquals(101L, versionsCreated.get(0).liquidazioneId());
+        assertEquals(102L, versionsCreated.get(1).liquidazioneId());
+        assertEquals(new BigDecimal("-100.00"), versionsCreated.get(0).saldo());
+        assertEquals(new BigDecimal("30.00"), versionsCreated.get(1).creditoPrecedente().add(versionsCreated.get(1).saldo()));
+        assertEquals("TEST rettifica base", versionsCreated.get(0).motivo());
+        assertTrue(versionsCreated.get(1).motivo().contains("cascata"));
+        assertEquals(64, versionsCreated.get(0).hashSnapshot().length());
+        assertEquals(64, versionsCreated.get(1).hashSnapshot().length());
+        assertEquals(StatoLiquidazionePeriodicaIva.CONFERMATA, gennaio.getStato());
+        assertEquals(StatoLiquidazionePeriodicaIva.CONFERMATA, febbraio.getStato());
+        verify(liquidazioni, org.mockito.Mockito.never()).save(any(LiquidazionePeriodicaIva.class));
+        verify(versions, times(2)).save(any(LiquidazioneRettificaIva.class));
+    }
+
+    @Test
+    void rettificaPeriodoSuccessivoUsaCreditoDellaVersionePrecedentePiuRecente() {
+        LocalDate gennaioDal = LocalDate.of(2026, 1, 1);
+        LocalDate gennaioAl = LocalDate.of(2026, 1, 31);
+        LocalDate febbraioDal = LocalDate.of(2026, 2, 1);
+        LocalDate febbraioAl = LocalDate.of(2026, 2, 28);
+        LiquidazionePeriodicaIva gennaio = liquidazioneConfermata(101L, gennaioDal, gennaioAl, BigDecimal.ZERO);
+        LiquidazionePeriodicaIva febbraio = liquidazioneConfermata(102L, febbraioDal, febbraioAl, BigDecimal.ZERO);
+        when(liquidazioni.findById(102L)).thenReturn(Optional.of(febbraio));
+        when(liquidazioni.findAllByDalGreaterThanEqualOrderByDalAsc(febbraioDal)).thenReturn(List.of(febbraio));
+        when(liquidazioni.findTopByStatoNotAndAlBeforeOrderByAlDesc(
+            StatoLiquidazionePeriodicaIva.ANNULLATA, febbraioDal)).thenReturn(Optional.of(gennaio));
+        when(documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class), any(Pageable.class))).thenReturn(Page.empty());
+        when(registrazioni.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class))).thenReturn(List.of());
+        when(operazioniMargine.findAllByDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class))).thenReturn(List.of());
+        when(liquidazioniMargine.findByDalAndAl(any(LocalDate.class), any(LocalDate.class))).thenReturn(Optional.empty());
+        when(registroIvaService.registro(febbraioDal, febbraioAl)).thenReturn(new RegistroIvaRiepilogoResponse(
+            febbraioDal, febbraioAl, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            new BigDecimal("30.00"), BigDecimal.ZERO, List.of()));
+        LiquidazioneRettificaIvaRepository versions = org.mockito.Mockito.mock(LiquidazioneRettificaIvaRepository.class);
+        LiquidazioneRettificaIva previousVersion = new LiquidazioneRettificaIva();
+        previousVersion.setLiquidazione(gennaio);
+        previousVersion.setVersione(1);
+        previousVersion.setCreditoDaRiportare(new BigDecimal("100.00"));
+        when(versions.findTopByLiquidazioneIdOrderByVersioneDesc(101L)).thenReturn(Optional.of(previousVersion));
+        when(versions.countByLiquidazioneId(102L)).thenReturn(0L);
+        when(versions.save(any(LiquidazioneRettificaIva.class))).thenAnswer(invocation -> {
+            LiquidazioneRettificaIva saved = invocation.getArgument(0);
+            saved.setId(1102L);
+            return saved;
+        });
+        ReflectionTestUtils.setField(service, "rettifiche", versions);
+
+        var result = service.rettifica(102L, "TEST rettifica periodo successivo");
+
+        assertEquals(1, result.size());
+        assertEquals(new BigDecimal("100.00"), result.get(0).creditoPrecedente());
+        assertEquals(new BigDecimal("-70.00"), result.get(0).saldo());
+        assertEquals(new BigDecimal("70.00"), result.get(0).creditoDaRiportare());
+    }
+
 
 }
