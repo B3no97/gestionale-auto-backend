@@ -692,7 +692,7 @@ public class RegistrazioneIvaService {
         int numeroRiga = 0;
         for (JsonNode riepilogo : riepiloghi) {
             numeroRiga++;
-            JsonNode decisioneRiga = revisioneDisponibile ? righeRevisione.get(numeroRiga - 1) : objectMapper.missingNode();
+            JsonNode decisioneRiga = revisioneDisponibile ? righeRevisione.get(numeroRiga - 1) : com.fasterxml.jackson.databind.node.MissingNode.getInstance();
             if (revisioneDisponibile && decisioneRiga.path("numeroRiga").asInt(-1) != numeroRiga) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Revisione IVA non allineata: numero riga atteso " + numeroRiga + ". Riaprire e salvare la classificazione.");
