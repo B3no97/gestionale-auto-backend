@@ -104,7 +104,7 @@ class ResetFisicoDocumentiServiceTest {
     @Test
     void backupContainsSnapshotsAndPrivateAttachmentBytesAndResetPreservesMasterData() throws Exception {
         jdbc.update("INSERT INTO gestionale_auto.admin_anagrafiche VALUES (1,'Fornitore')");
-        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,1,'REGISTRATO',NULL,'{\\\"snapshot\\\":true}')");
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,1,'REGISTRATO',NULL,'{\"snapshot\":true}')");
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'atto.pdf','r2:amministrazione/uuid/atto.pdf','790bde0887757b7ac9e967c7bc5279dd48376c6b9e687acd2e076f9c9cd14ffd')");
         jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (30,10,'REGISTRATA','fattura.xml','r2:amministrazione/uuid/fattura.xml','790bde0887757b7ac9e967c7bc5279dd48376c6b9e687acd2e076f9c9cd14ffd','{}')");
         jdbc.update("INSERT INTO gestionale_auto.iva_registrazioni VALUES (40,10)");
@@ -202,12 +202,12 @@ class ResetFisicoDocumentiServiceTest {
 
     @Test
     void previewAndBackupProofAreInvalidatedWhenContentChangesWithoutCountChange() {
-        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (1,NULL,'REGISTRATO',NULL,'{\\\"v\\\":1}')");
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (1,NULL,'REGISTRATO',NULL,'{\"v\":1}')");
         Map<String, Object> firstPreview = service.anteprima();
         byte[] firstBackup = service.backup((String) firstPreview.get("token"));
         String firstBackupSha = service.hashBackup(firstBackup);
 
-        jdbc.update("UPDATE gestionale_auto.admin_documenti SET dati_estratti='{" + "\\\"v\\\":2" + "}' WHERE id=1");
+        jdbc.update("UPDATE gestionale_auto.admin_documenti SET dati_estratti='{" + "\"v\":2" + "}' WHERE id=1");
         assertThrows(ResponseStatusException.class, () -> service.backup((String) firstPreview.get("token")));
 
         Map<String, Object> secondPreview = service.anteprima();
@@ -349,7 +349,7 @@ class ResetFisicoDocumentiServiceTest {
 
     @Test
     void confirmedQueueWithoutTemporaryObjectIsCompleteOnlyWithVerifiedXmlSnapshot() throws Exception {
-        String xmlSnapshot = "{\\\"xmlCompleto\\\":{\\\"FatturaElettronica\\\":{\\\"FatturaElettronicaBody\\\":{}}}}";
+        String xmlSnapshot = "{\"xmlCompleto\":{\"FatturaElettronica\":{\"FatturaElettronicaBody\":{}}}}";
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,?)", xmlSnapshot);
         jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (20,10,'REGISTRATA','invoice.xml',NULL,NULL,'{}')");
         Map<String,Object> preview = service.anteprima();
@@ -385,7 +385,7 @@ class ResetFisicoDocumentiServiceTest {
 
     @Test
     void mismatchedAttachmentHashIsExplicitExceptionWhenCompleteXmlSnapshotExists() throws Exception {
-        String xmlSnapshot = "{\\\"xmlCompleto\\\":{\\\"FatturaElettronica\\\":{\\\"FatturaElettronicaBody\\\":{}}}}";
+        String xmlSnapshot = "{\"xmlCompleto\":{\"FatturaElettronica\":{\"FatturaElettronicaBody\":{}}}}";
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,?)", xmlSnapshot);
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'invoice.xml','r2:amministrazione/00000000-0000-0000-0000-000000000001/invoice.xml','0000000000000000000000000000000000000000000000000000000000000000')");
         when(storage.leggi(anyString())).thenReturn("file-fixture".getBytes(StandardCharsets.UTF_8));
