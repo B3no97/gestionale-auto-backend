@@ -580,7 +580,7 @@ public class ResetFisicoDocumentiService {
                     String expected = expectedValue == null ? "" : expectedValue.toString().trim();
                     boolean valid = expected.matches("(?i)[0-9a-f]{64}") && expected.equalsIgnoreCase(actual);
                     if (valid) {
-                        item.put("stato", "PRESENTE_VERIFICATO");
+                        item.put("stato", "INCLUSO");
                         item.put("categoria", "PRESENTE_VERIFICATO");
                     } else if (equivalent) {
                         item.put("stato", "ECCEZIONE_HASH_CON_DB_VERIFICATO");
