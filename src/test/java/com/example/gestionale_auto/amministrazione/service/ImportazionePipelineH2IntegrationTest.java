@@ -149,6 +149,22 @@ class ImportazionePipelineH2IntegrationTest {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void refreshAnalisiAggiornaVersioneHashEStatoNonStale() throws Exception {
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        DocumentoAmministrativo documento = parser.conferma(richiesta(preview, null));
+
+        revisioneIva.aggiornaRiferimentoAnalisi(documento.getId());
+
+        DocumentoAmministrativo aggiornato = documenti.findById(documento.getId()).orElseThrow();
+        ObjectNode snapshot = (ObjectNode) mapper.readTree(aggiornato.getDatiEstratti());
+        assertEquals(4, snapshot.path("rianalisiSnapshotVersione").asInt());
+        assertEquals(1, snapshot.path("versioneHashRiepiloghiIva").asInt());
+        assertTrue(snapshot.path("hashRiepiloghiIva").asText().matches("[0-9a-f]{64}"));
+        assertEquals(Boolean.FALSE, revisioneIva.anteprimaDocumento(documento.getId()).get("snapshotStale"));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void fatturaAcquistoConfigurataGeneraEContabilizzaScritturaQuadrata() throws Exception {
         Configurazione cfg = configuraContabilita(true);
         creaPeriodoAperto();
