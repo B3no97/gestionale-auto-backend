@@ -1856,6 +1856,10 @@ class RevisioneIvaServiceTest {
         var error = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> method.invoke(service, d));
         assertInstanceOf(ResponseStatusException.class, error.getCause());
         assertTrue(error.getCause().getMessage().contains("ANALISI_IVA_DATI_MODIFICATI"));
+        assertTrue(error.getCause().getMessage().contains("hashSnapshot="));
+        assertTrue(error.getCause().getMessage().contains("hashCanonico="));
+        assertTrue(error.getCause().getMessage().contains("versioneParser="));
+        assertTrue(error.getCause().getMessage().contains("rianalizzare il documento"));
         verify(documents, never()).save(any());
     }
 
