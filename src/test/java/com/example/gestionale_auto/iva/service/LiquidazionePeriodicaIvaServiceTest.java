@@ -254,4 +254,15 @@ class LiquidazionePeriodicaIvaServiceTest {
     }
 
 
+    private LiquidazionePeriodicaIva liquidazioneConfermata(Long id, LocalDate inizio, LocalDate fine, BigDecimal credito) {
+        LiquidazionePeriodicaIva value = new LiquidazionePeriodicaIva();
+        value.setId(id); value.setDal(inizio); value.setAl(fine);
+        value.setPeriodicita(PeriodicitaIva.MENSILE);
+        value.setStato(StatoLiquidazionePeriodicaIva.CONFERMATA);
+        value.setCreditoPrecedente(credito); value.setSaldo(BigDecimal.ZERO);
+        value.setImportoDaVersare(BigDecimal.ZERO); value.setCreditoDaRiportare(BigDecimal.ZERO);
+        value.setDatiSnapshot("{}"); value.setCreataDa("test");
+        return value;
+    }
+
 }
