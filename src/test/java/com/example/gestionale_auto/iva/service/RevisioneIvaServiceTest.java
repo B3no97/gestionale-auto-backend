@@ -1885,15 +1885,15 @@ class RevisioneIvaServiceTest {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
         String prefixed = snapshotRiepiloghiRiordinatiParserV2()
-            .replace("\\\"DatiRiepilogo\\\"", "\\\"ns2:DatiRiepilogo\\\"")
-            .replace("\\\"DettaglioLinee\\\"", "\\\"ns2:DettaglioLinee\\\"")
-            .replace("\\\"AliquotaIVA\\\"", "\\\"ns2:AliquotaIVA\\\"")
-            .replace("\\\"Natura\\\"", "\\\"ns2:Natura\\\"")
-            .replace("\\\"ImponibileImporto\\\"", "\\\"ns2:ImponibileImporto\\\"")
-            .replace("\\\"Imposta\\\"", "\\\"ns2:Imposta\\\"")
-            .replace("\\\"EsigibilitaIVA\\\"", "\\\"ns2:EsigibilitaIVA\\\"")
-            .replace("\\\"NumeroLinea\\\"", "\\\"ns2:NumeroLinea\\\"")
-            .replace("\\\"PrezzoTotale\\\"", "\\\"ns2:PrezzoTotale\\\"");
+            .replace("\"DatiRiepilogo\"", "\"ns2:DatiRiepilogo\"")
+            .replace("\"DettaglioLinee\"", "\"ns2:DettaglioLinee\"")
+            .replace("\"AliquotaIVA\"", "\"ns2:AliquotaIVA\"")
+            .replace("\"Natura\"", "\"ns2:Natura\"")
+            .replace("\"ImponibileImporto\"", "\"ns2:ImponibileImporto\"")
+            .replace("\"Imposta\"", "\"ns2:Imposta\"")
+            .replace("\"EsigibilitaIVA\"", "\"ns2:EsigibilitaIVA\"")
+            .replace("\"NumeroLinea\"", "\"ns2:NumeroLinea\"")
+            .replace("\"PrezzoTotale\"", "\"ns2:PrezzoTotale\"");
         d.setDatiEstratti(prefixed);
         when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         RevisioneIvaService service = service(documents,
