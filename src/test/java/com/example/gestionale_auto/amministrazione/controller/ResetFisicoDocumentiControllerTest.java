@@ -26,7 +26,7 @@ class ResetFisicoDocumentiControllerTest {
 
         var response = controller.backup("preview-token");
         assertEquals(MediaType.parseMediaType("application/zip"), response.getHeaders().getContentType());
-        assertNull(response.getHeaders().getContentLength());
+        assertEquals(-1L, response.getHeaders().getContentLength());
         assertTrue(response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION)
             .contains("vecto-backup-documenti.zip"));
         assertEquals("signed-proof", response.getHeaders().getFirst("X-Vecto-Backup-Proof"));
