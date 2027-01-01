@@ -35,6 +35,6 @@ La risposta è `application/zip`, `Cache-Control: private, no-store, max-age=0`,
 - Status 0, timeout, ZIP troncato e errori HTTP/server sono classificati con codici specifici lato frontend; nessun generico `0 Unknown`.
 
 ## Limiti residui
-- La prova server-side resta in memoria nel processo Render e scade; restart o bilanciamento della richiesta `/esegui` su altra istanza può far rifiutare la prova e richiedere un nuovo download. Nessun reset può procedere senza prova presente e coerente.
+- La prova server-side resta in memoria nel processo Render per 30 minuti; le prove scadute vengono pulite a ogni registrazione e la mappa è limitata a 100 prove (in caso di pressione vengono evitate le più prossime alla scadenza). Restart o bilanciamento della richiesta `/esegui` su altra istanza può far rifiutare la prova e richiedere un nuovo download. Nessun reset può procedere senza prova presente e coerente.
 - I limiti infrastrutturali hard del proxy/Render possono interrompere una risposta lunga anche con flush e timeout applicativi estesi; il frontend rileva ZIP incompleto e non abilita reset.
 - Le righe di riferimenti file e `admin_documenti` sono caricate in memoria per cross-reference; i file originali e il resto delle tabelle non vengono materializzati come byte[]/liste complete.
