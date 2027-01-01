@@ -98,6 +98,7 @@ class ResetFisicoDocumentiControllerSecurityTest {
             .andExpect(status().isOk());
         mvc.perform(post("/api/amministrazione/reset-fisico-documenti/retry-storage").contentType("application/json").content("{}"))
             .andExpect(status().isOk());
+        verify(reset).validaTokenPreview("test-preview");
         verify(reset).backupTo(eq("test-preview"), any());
         verify(reset).anteprima();
         verify(reset).esegui(null, null, null);
