@@ -314,8 +314,7 @@ public class RevisioneIvaService {
 
     @Transactional
     public Map<String, Object> dettaglio(Long documentoId) {
-        DocumentoAmministrativo documento = documenti.findByIdForUpdate(documentoId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Documento non trovato."));
+        DocumentoAmministrativo documento = carica(documentoId);
         riconciliaSnapshotLegacy(documento);
         List<com.example.gestionale_auto.model.Auto> autos = autoRepository.findAll();
         Set<Long> autoIds = autos.stream().map(com.example.gestionale_auto.model.Auto::getId)
