@@ -150,7 +150,7 @@ class ResetFisicoDocumentiServiceTest {
         assertTrue(zipContents.contains("fattura.xml"));
         assertTrue(zipContents.contains("iva_registrazioni"));
         assertTrue(zipContents.contains("file-fixture"));
-        assertTrue(zipContents.contains("backupJsonSha256"));
+        assertTrue(zipContents.contains("versioneFormato"));
         assertTrue(zipContents.contains("integritaTabelle"));
         assertTrue(zipContents.contains("iva_regimi_veicoli"));
         String backupSha = service.hashBackup(backup);
@@ -376,7 +376,7 @@ class ResetFisicoDocumentiServiceTest {
     void r2AttachmentWithMatchingRawBytesHashIsIncluded() throws Exception {
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,'{}')");
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'r2.pdf','r2:amministrazione/00000000-0000-0000-0000-000000000001/r2.pdf','790bde0887757b7ac9e967c7bc5279dd48376c6b9e687acd2e076f9c9cd14ffd')");
-        when(storage.leggi(anyString())).thenReturn("file-fixture".getBytes(StandardCharsets.UTF_8));
+        when(storage.apriStream(anyString())).thenAnswer(inv -> new ByteArrayInputStream("file-fixture".getBytes(StandardCharsets.UTF_8)));
         Map<String,Object> preview = service.anteprima();
         byte[] backup = service.backup((String) preview.get("token"));
         assertTrue(service.backupCompleto(backup));
@@ -384,29 +384,29 @@ class ResetFisicoDocumentiServiceTest {
     }
 
     @Test
-    void mismatchedAttachmentHashIsExplicitExceptionWhenCompleteXmlSnapshotExists() throws Exception {
+    void mismatchedAttachmentHashRemainsBlockingEvenWhenXmlSnapshotExists() throws Exception {
         String xmlSnapshot = "{\"xmlCompleto\":{\"FatturaElettronica\":{\"FatturaElettronicaBody\":{}}}}";
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,?)", xmlSnapshot);
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'invoice.xml','r2:amministrazione/00000000-0000-0000-0000-000000000001/invoice.xml','0000000000000000000000000000000000000000000000000000000000000000')");
-        when(storage.leggi(anyString())).thenReturn("file-fixture".getBytes(StandardCharsets.UTF_8));
+        when(storage.apriStream(anyString())).thenAnswer(inv -> new ByteArrayInputStream("file-fixture".getBytes(StandardCharsets.UTF_8)));
         Map<String,Object> preview = service.anteprima();
         byte[] backup = service.backup((String) preview.get("token"));
-        assertTrue(service.backupCompleto(backup));
-        assertTrue(unzip(backup).contains("ECCEZIONE_HASH_CON_DB_VERIFICATO"));
+        assertFalse(service.backupCompleto(backup));
+        assertTrue(unzip(backup).contains("HASH_DISCORDANTE_BLOCCANTE"));
     }
 
 
 
     @Test
-    void legacyUnreliableExpectedHashIsDistinctAndRequiresVerifiedXmlSnapshot() throws Exception {
+    void legacyUnreliableAttachmentHashRemainsBlockingEvenWithXmlSnapshot() throws Exception {
         String xmlSnapshot = "{\"xmlCompleto\":{\"FatturaElettronica\":{\"FatturaElettronicaBody\":{}}}}";
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,?)", xmlSnapshot);
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'invoice.xml','r2:amministrazione/00000000-0000-0000-0000-000000000001/invoice.xml','legacy-hash')");
-        when(storage.leggi(anyString())).thenReturn("file-fixture".getBytes(StandardCharsets.UTF_8));
+        when(storage.apriStream(anyString())).thenAnswer(inv -> new ByteArrayInputStream("file-fixture".getBytes(StandardCharsets.UTF_8)));
         Map<String,Object> preview = service.anteprima();
         byte[] backup = service.backup((String) preview.get("token"));
-        assertTrue(service.backupCompleto(backup), unzip(backup));
-        assertTrue(unzip(backup).contains("HASH_ATTESO_NON_AFFIDABILE_RECUPERABILE_DA_DB"));
+        assertFalse(service.backupCompleto(backup), unzip(backup));
+        assertTrue(unzip(backup).contains("HASH_ATTESO_NON_AFFIDABILE_BLOCCANTE"));
     }
 
     @Test
@@ -414,7 +414,7 @@ class ResetFisicoDocumentiServiceTest {
         String xmlSnapshot = "{\"xmlCompleto\":{\"FatturaElettronica\":{\"FatturaElettronicaBody\":{}}}}";
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,?)", xmlSnapshot);
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'invoice.pdf','r2:amministrazione/00000000-0000-0000-0000-000000000001/invoice.pdf','0000000000000000000000000000000000000000000000000000000000000000')");
-        when(storage.leggi(anyString())).thenReturn("file-fixture".getBytes(StandardCharsets.UTF_8));
+        when(storage.apriStream(anyString())).thenAnswer(inv -> new ByteArrayInputStream("file-fixture".getBytes(StandardCharsets.UTF_8)));
         Map<String,Object> preview = service.anteprima();
         byte[] backup = service.backup((String) preview.get("token"));
         assertFalse(service.backupCompleto(backup));
@@ -425,7 +425,7 @@ class ResetFisicoDocumentiServiceTest {
     void mismatchedUniqueAttachmentHashRemainsBlocking() throws Exception {
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,'{}')");
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'unique.pdf','r2:amministrazione/00000000-0000-0000-0000-000000000001/unique.pdf','0000000000000000000000000000000000000000000000000000000000000000')");
-        when(storage.leggi(anyString())).thenReturn("file-fixture".getBytes(StandardCharsets.UTF_8));
+        when(storage.apriStream(anyString())).thenAnswer(inv -> new ByteArrayInputStream("file-fixture".getBytes(StandardCharsets.UTF_8)));
         Map<String,Object> preview = service.anteprima();
         byte[] backup = service.backup((String) preview.get("token"));
         assertFalse(service.backupCompleto(backup));
@@ -436,7 +436,7 @@ class ResetFisicoDocumentiServiceTest {
     void missingPaymentProofAlwaysBlocksWithoutEquivalentEvidence() throws Exception {
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,'{}')");
         jdbc.update("INSERT INTO gestionale_auto.iva_prove_pagamento_documento VALUES (90,10,'r2:amministrazione/00000000-0000-0000-0000-000000000001/proof.pdf','790bde0887757b7ac9e967c7bc5279dd48376c6b9e687acd2e076f9c9cd14ffd')");
-        when(storage.leggi(anyString())).thenThrow(new java.io.IOException("not found"));
+        when(storage.apriStream(anyString())).thenThrow(new java.io.IOException("not found"));
         Map<String,Object> preview = service.anteprima();
         byte[] backup = service.backup((String) preview.get("token"));
         assertFalse(service.backupCompleto(backup));
