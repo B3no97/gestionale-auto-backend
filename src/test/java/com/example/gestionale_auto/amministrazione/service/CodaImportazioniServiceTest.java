@@ -215,6 +215,46 @@ class CodaImportazioniServiceTest {
     }
 
     @Test
+    void confermaUnificataUsaAcquisizioneNellaTransazioneChiamanteSenzaAutomazioneSeparata() throws Exception {
+        ImportazioneDocumentoService parser = mock(ImportazioneDocumentoService.class);
+        ImportazioneDocumentaleRepository repository = mock(ImportazioneDocumentaleRepository.class);
+        StorageDocumentiService storage = mock(StorageDocumentiService.class);
+        ImportazioneAutomaticaService automazione = mock(ImportazioneAutomaticaService.class);
+        ImportazioneDocumentale elemento = new ImportazioneDocumentale();
+        elemento.setId(7L);
+        elemento.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
+        elemento.setNomeOriginale("fattura.xml");
+        elemento.setTipoContenuto("application/xml");
+        elemento.setPercorsoStorage("r2:fattura.xml");
+        elemento.setSha256("abc123");
+        elemento.setAnteprimaJson("""
+            {"bozzaFattura":{"versione":3,"direzione":"ACQUISTO","documento":{
+              "tipo":"FATTURA_ACQUISTO","numeroDocumento":"PROVA-1","dataDocumento":"2027-01-01",
+              "imponibile":100.00,"imposta":22.00,"totale":122.00,"valuta":"EUR"}}}
+            """);
+        DocumentoAmministrativo documento = mock(DocumentoAmministrativo.class);
+        when(documento.getId()).thenReturn(41L);
+        when(repository.findByIdForUpdate(7L)).thenReturn(Optional.of(elemento));
+        when(repository.findFirstByDatiEstrattiContaining(anyString())).thenReturn(Optional.empty());
+        when(repository.save(any(ImportazioneDocumentale.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(storage.leggi("r2:fattura.xml")).thenReturn("<FatturaElettronica/>".getBytes(StandardCharsets.UTF_8));
+        when(parser.conferma(any(MultipartFile.class), any(ImportazioneConfermaRequest.class))).thenReturn(documento);
+
+        CodaImportazioniService service = new CodaImportazioniService(
+            parser, mock(ImportazioneZipService.class), automazione, repository,
+            mock(DocumentoAmministrativoRepository.class), storage, new ObjectMapper());
+
+        DocumentoAmministrativo result = service.confermaBozzaFatturaUnificata(7L, 3L);
+
+        assertSame(documento, result);
+        assertEquals(ImportazioneDocumentale.Stato.REGISTRATA, elemento.getStato());
+        assertEquals(41L, elemento.getDocumentoId());
+        verify(parser).conferma(any(MultipartFile.class), any(ImportazioneConfermaRequest.class));
+        verify(automazione, never()).conferma(any(MultipartFile.class), any(ImportazioneConfermaRequest.class));
+        verify(storage, never()).elimina("r2:fattura.xml");
+    }
+
+    @Test
     void ignoraSoloImportazioniAncoraInRevisione() {
         ImportazioneDocumentoService parser = mock(ImportazioneDocumentoService.class);
         ImportazioneZipService zip = mock(ImportazioneZipService.class);
