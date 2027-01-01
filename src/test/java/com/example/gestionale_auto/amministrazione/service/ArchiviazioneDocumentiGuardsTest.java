@@ -59,6 +59,20 @@ class ArchiviazioneDocumentiGuardsTest {
       .elementi().get(0).blocchi();
  }
 
+ @Test void consenteArchiviazioneSenzaRegistrazioneIvaSeAllegatoOriginaleEConservato() {
+  when(importazioni.findAllByDocumentoId(7L)).thenReturn(List.of());
+  AllegatoAmministrativo originale = new AllegatoAmministrativo();
+  when(allegati.findAllByDocumentoIdOrderByCaricatoIlDesc(7L)).thenReturn(List.of(originale));
+
+  var preview = service.anteprima(new ArchiviazioneDocumentiPreviewRequest(List.of(7L), null));
+
+  assertEquals(1, preview.archiviabili());
+  assertTrue(preview.elementi().get(0).blocchi().isEmpty());
+  assertTrue(preview.elementi().get(0).avvisi().stream()
+      .anyMatch(x -> x.contains("Documento senza elemento di coda")));
+  verify(registrazioni).findByDocumentoId(7L);
+ }
+
  @Test void bloccaSnapshotIvaConfermata() {
   documento.setDatiEstratti("{\"revisioneIva\":{\"stato\":\"CONFERMATA_STAGING\"}}");
   assertTrue(blockers().stream().anyMatch(x -> x.contains("Revisione IVA confermata")));

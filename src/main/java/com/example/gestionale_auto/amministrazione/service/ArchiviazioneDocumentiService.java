@@ -398,10 +398,16 @@ public class ArchiviazioneDocumentiService {
 
         if (documento.getStato() == DocumentoAmministrativo.Stato.ARCHIVIATO) blocchi.add("Documento già archiviato.");
         if (isTest(documento)) blocchi.add("Documento TEST escluso dalla rimozione batch.");
-        if (queue.isEmpty()) blocchi.add("Origine importazione non verificabile: il documento non ha un elemento di coda collegato.");
+        if (queue.isEmpty() && files.isEmpty()) {
+            blocchi.add("Origine importazione non verificabile: per archiviare è necessario conservare almeno un allegato documentale o un collegamento di coda.");
+        } else if (queue.isEmpty()) {
+            avvisi.add("Documento senza elemento di coda: archiviazione consentita perché l'allegato originale è conservato; provenienza non verificabile automaticamente.");
+        }
         if (queue.stream().anyMatch(q -> q.getStato() != ImportazioneDocumentale.Stato.REGISTRATA
-                && q.getStato() != ImportazioneDocumentale.Stato.ARCHIVIATA)) {
-            blocchi.add("Stato coda non coerente con un documento registrato: verificare manualmente il collegamento.");
+                && q.getStato() != ImportazioneDocumentale.Stato.ARCHIVIATA
+                && !(q.getStato() == ImportazioneDocumentale.Stato.DA_REVISIONARE
+                    && Objects.equals(q.getDocumentoId(), documento.getId()) && !files.isEmpty()))) {
+            blocchi.add("Stato coda non coerente con il documento collegato: completare o correggere il collegamento prima dell'archiviazione.");
         }
 
         String origine = "IMPORTAZIONE_STORICA_NON_CLASSIFICATA";

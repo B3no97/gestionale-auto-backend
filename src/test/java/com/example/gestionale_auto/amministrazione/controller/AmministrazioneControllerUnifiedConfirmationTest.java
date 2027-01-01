@@ -40,7 +40,7 @@ class AmministrazioneControllerUnifiedConfirmationTest {
         ConfermaIvaSingolaService iva = mock(ConfermaIvaSingolaService.class);
         DocumentoAmministrativo documento = mock(DocumentoAmministrativo.class);
         when(documento.getId()).thenReturn(41L);
-        when(coda.confermaBozzaFattura(7L, 3L)).thenReturn(documento);
+        when(coda.confermaBozzaFatturaUnificata(7L, 3L)).thenReturn(documento);
         when(iva.conferma(eq(41L), any())).thenThrow(new ResponseStatusException(
             org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "IVA non valida"));
 
@@ -52,7 +52,7 @@ class AmministrazioneControllerUnifiedConfirmationTest {
             new RevisioneIvaDocumentoRequest("ACQUISTO", "verifica sintetica", List.of()), null);
         assertThrows(ResponseStatusException.class,
             () -> controller(coda, iva).confermaFatturaUnificata(7L, request));
-        verify(coda).confermaBozzaFattura(7L, 3L);
+        verify(coda).confermaBozzaFatturaUnificata(7L, 3L);
         verify(iva).conferma(eq(41L), any());
     }
 }

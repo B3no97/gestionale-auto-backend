@@ -5,6 +5,8 @@ import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaReque
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
 import com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa;
 import com.example.gestionale_auto.amministrazione.model.DocumentoAmministrativo;
+import com.example.gestionale_auto.amministrazione.model.ImportazioneDocumentale;
+import com.example.gestionale_auto.amministrazione.repository.ImportazioneDocumentaleRepository;
 import com.example.gestionale_auto.amministrazione.repository.AnagraficaAmministrativaRepository;
 import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministrativoRepository;
 import com.example.gestionale_auto.contabilita.model.*;
@@ -28,6 +30,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -38,7 +42,7 @@ import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @DataJpaTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:importazione-pipeline-e2e;MODE=MySQL;DB_CLOSE_DELAY=-1;INIT=CREATE SCHEMA IF NOT EXISTS gestionale_auto",
@@ -52,7 +56,7 @@ import static org.mockito.Mockito.when;
 @Import({ImportazioneDocumentoService.class, ImportazioneTransazioniService.class,
     ImportazioneAutomaticaService.class, PropostaContabileService.class,
     ContabilitaService.class, AmministrazioneService.class, RiconoscimentoAnagraficaService.class,
-    RevisioneIvaService.class, ImportazionePipelineH2IntegrationTest.Config.class})
+    RevisioneIvaService.class, CodaImportazioniService.class, ImportazionePipelineH2IntegrationTest.Config.class})
 class ImportazionePipelineH2IntegrationTest {
     @Autowired private ImportazioneDocumentoService parser;
     @Autowired private ImportazioneAutomaticaService automazione;
@@ -64,6 +68,10 @@ class ImportazionePipelineH2IntegrationTest {
     @Autowired private PeriodoContabileRepository periodi;
     @Autowired private PrimaNotaRepository primeNote;
     @Autowired private RevisioneIvaService revisioneIva;
+    @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired private CodaImportazioniService codaImportazioni;
+    @Autowired private ImportazioneDocumentaleRepository importazioni;
+    @MockBean private ImportazioneZipService zipImportazioni;
 
     @MockBean private StorageDocumentiService storage;
     @MockBean private MargineGlobaleSimulator simulatoreMargine;
@@ -122,6 +130,86 @@ class ImportazionePipelineH2IntegrationTest {
         assertEquals(new BigDecimal("22.00"), anteprima.get("creditoDaRiportareProposto"));
         assertEquals(1, documenti.count());
         assertEquals(1, primeNote.count());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void erroreIvaDopoAcquisizioneAnnullaDocumentoEAnagraficaNellaStessaTransazione() throws Exception {
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        ImportazioneConfermaRequest request = richiesta(preview, null);
+        assertEquals(0, documenti.count());
+        assertEquals(0, anagrafiche.count());
+
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        assertThrows(ResponseStatusException.class, () -> transaction.execute(status -> {
+            parser.conferma(request);
+            // Simula un errore della fase IVA successiva alla creazione documento/anagrafica.
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
+                "IVA sintetica forzata non valida");
+        }));
+
+        assertEquals(0, documenti.count(), "Il documento deve essere rollbackato insieme alla conferma IVA.");
+        assertEquals(0, anagrafiche.count(), "L'anagrafica creata durante l'acquisizione deve essere rollbackata.");
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void erroreIvaUnificatoRollbackaDocumentoAnagraficaEStatoCodaConOriginaleConservato() throws Exception {
+        mapper.findAndRegisterModules();
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        ObjectNode root = mapper.valueToTree(preview);
+        ObjectNode draft = root.putObject("bozzaFattura");
+        draft.put("versione", 1);
+        draft.put("direzione", "ACQUISTO");
+        draft.set("documento", mapper.valueToTree(
+            documentoDaPreview(preview, DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO)));
+        ImportazioneDocumentale elemento = new ImportazioneDocumentale();
+        elemento.setNomeOriginale("fattura-sintetica.xml");
+        elemento.setTipoContenuto("application/xml");
+        elemento.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
+        elemento.setPercorsoStorage("r2:originale/fattura-sintetica.xml");
+        elemento.setSha256("abc123");
+        elemento.setAnteprimaJson(mapper.writeValueAsString(root));
+        elemento = importazioni.saveAndFlush(elemento);
+        Long importazioneId = elemento.getId();
+        when(storage.leggi("r2:originale/fattura-sintetica.xml")).thenReturn(xmlAcquisto().getBytes());
+        when(storage.salva(any())).thenReturn("r2:allegato/nuovo-documento.xml");
+
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        assertThrows(ResponseStatusException.class, () -> transaction.execute(status -> {
+            try {
+                codaImportazioni.confermaBozzaFatturaUnificata(importazioneId, 1L);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            // Simula il fallimento della validazione IVA dopo le scritture documentali.
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
+                "IVA sintetica forzata non valida");
+        }));
+
+        assertEquals(0, documenti.count());
+        assertEquals(0, anagrafiche.count());
+        ImportazioneDocumentale ripristinata = importazioni.findById(importazioneId).orElseThrow();
+        assertEquals(ImportazioneDocumentale.Stato.DA_REVISIONARE, ripristinata.getStato());
+        assertEquals("r2:originale/fattura-sintetica.xml", ripristinata.getPercorsoStorage());
+        verify(storage, never()).elimina("r2:originale/fattura-sintetica.xml");
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void refreshAnalisiAggiornaVersioneHashEStatoNonStale() throws Exception {
+        ImportazionePreview preview = parser.analizza(xmlAcquisto());
+        DocumentoAmministrativo documento = parser.conferma(richiesta(preview, null));
+
+        revisioneIva.aggiornaRiferimentoAnalisi(documento.getId());
+
+        DocumentoAmministrativo aggiornato = documenti.findById(documento.getId()).orElseThrow();
+        ObjectNode snapshot = (ObjectNode) mapper.readTree(aggiornato.getDatiEstratti());
+        assertEquals(4, snapshot.path("rianalisiSnapshotVersione").asInt());
+        assertEquals(4, snapshot.path("campiDocumento").path("versioneParserIva").asInt());
+        assertEquals(1, snapshot.path("campiDocumento").path("versioneHashRiepiloghiIva").asInt());
+        assertTrue(snapshot.path("campiDocumento").path("hashRiepiloghiIva").asText().matches("[0-9a-f]{64}"));
+        assertEquals(Boolean.FALSE, revisioneIva.dettaglio(documento.getId()).get("snapshotStale"));
     }
 
     @Test
@@ -477,6 +565,6 @@ class ImportazionePipelineH2IntegrationTest {
 
     @TestConfiguration
     static class Config {
-        @Bean ObjectMapper objectMapper() { return new ObjectMapper(); }
+        @Bean ObjectMapper objectMapper() { return new ObjectMapper().findAndRegisterModules(); }
     }
 }

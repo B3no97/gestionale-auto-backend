@@ -20,6 +20,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -186,6 +188,12 @@ public class CodaImportazioniService {
             documento.numeroDocumento(), documento.dataDocumento(), documento.dataScadenza(), documento.anagraficaId(),
             documento.imponibile(), documento.imposta(), documento.totale(), documento.valuta(), documento.descrizione());
         root.put("direzioneConfermata", direzione);
+        // Il documento definitivo viene creato a partire dalla bozza corrente:
+        // marca la revisione tecnica come allineata al payload appena validato,
+        // evitando che il reload lo segnali stale solo perché manca il marker
+        // introdotto dalla rianalisi periodica.
+        root.put("rianalisiSnapshotVersione", 4);
+        root.put("rianalisiSnapshotIl", Instant.now().toString());
         root.put("confermatoSingolarmenteDa", utenteCorrente());
         root.put("confermatoSingolarmenteIl", Instant.now().toString());
         byte[] contenuto = storage.leggi(elemento.getPercorsoStorage());
@@ -194,6 +202,79 @@ public class CodaImportazioniService {
         DocumentoAmministrativo documentoCreato = automazione.conferma(file, aggiungiMarkerIdempotenza(elemento, request));
         collegaDocumentoRegistrato(elemento, documentoCreato);
         return documentoCreato;
+    }
+
+    /**
+     * Acquisizione usata esclusivamente dalla conferma unificata: le scritture
+     * documentali restano nella transazione chiamante e vengono annullate se l'IVA fallisce.
+     */
+    @Transactional
+    public DocumentoAmministrativo confermaBozzaFatturaUnificata(Long id, long versioneAttesa) throws IOException {
+        ImportazioneDocumentale elemento = repository.findByIdForUpdate(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Importazione non trovata"));
+        String marker = "\"importazioneCodaId\":" + elemento.getId() + ",";
+        DocumentoAmministrativo giaCreato = documenti.findFirstByDatiEstrattiContaining(marker).orElse(null);
+        if (giaCreato != null) {
+            collegaDocumentoRegistratoDopoCommit(elemento, giaCreato);
+            return giaCreato;
+        }
+        if (elemento.getStato() != ImportazioneDocumentale.Stato.DA_REVISIONARE)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "L'importazione non è più disponibile per la conferma.");
+        if (elemento.getPercorsoStorage() == null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "File originale non disponibile: recuperare l'allegato prima di confermare.");
+
+        ObjectNode root = leggiRootAnteprima(elemento);
+        JsonNode draft = root.path("bozzaFattura");
+        if (!draft.isObject())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Salvare prima la bozza della fattura.");
+        if (draft.path("versione").asLong(0) != versioneAttesa)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Versione bozza non aggiornata. Ricaricare prima di confermare.");
+        DocumentoRequest documento;
+        try {
+            documento = objectMapper.treeToValue(draft.path("documento"), DocumentoRequest.class);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Dati bozza fattura non validi.");
+        }
+        String direzione = draft.path("direzione").asText("");
+        validaBozzaFattura(documento, direzione);
+        if (!"ACQUISTO".equals(direzione) && !"VENDITA".equals(direzione))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "La direzione deve essere confermata come acquisto o vendita prima della conferma IVA.");
+        DocumentoRequest definitivo = new DocumentoRequest(documento.tipo(), DocumentoAmministrativo.Stato.REGISTRATO,
+            documento.numeroDocumento(), documento.dataDocumento(), documento.dataScadenza(), documento.anagraficaId(),
+            documento.imponibile(), documento.imposta(), documento.totale(), documento.valuta(), documento.descrizione());
+        root.put("direzioneConfermata", direzione);
+        // Il documento definitivo viene creato a partire dalla bozza corrente:
+        // marca la revisione tecnica come allineata al payload appena validato,
+        // evitando che il reload lo segnali stale solo perché manca il marker
+        // introdotto dalla rianalisi periodica.
+        root.put("rianalisiSnapshotVersione", 4);
+        root.put("rianalisiSnapshotIl", Instant.now().toString());
+        root.put("confermatoSingolarmenteDa", utenteCorrente());
+        root.put("confermatoSingolarmenteIl", Instant.now().toString());
+        byte[] contenuto = storage.leggi(elemento.getPercorsoStorage());
+        MultipartFile file = new FileMemoriaMultipartFile(elemento.getNomeOriginale(), elemento.getTipoContenuto(), contenuto);
+        ImportazioneConfermaRequest request = new ImportazioneConfermaRequest(definitivo, serializza(root));
+        DocumentoAmministrativo creato = parser.conferma(file, aggiungiMarkerIdempotenza(elemento, request));
+        collegaDocumentoRegistratoDopoCommit(elemento, creato);
+        return creato;
+    }
+
+    private void collegaDocumentoRegistratoDopoCommit(ImportazioneDocumentale elemento, DocumentoAmministrativo documento) {
+        String percorsoTemporaneo = elemento.getPercorsoStorage();
+        elemento.setPercorsoStorage(null);
+        elemento.setStato(ImportazioneDocumentale.Stato.REGISTRATA);
+        elemento.setDocumentoId(documento.getId());
+        repository.save(elemento);
+        if (percorsoTemporaneo != null && !percorsoTemporaneo.isBlank()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    storage.elimina(percorsoTemporaneo);
+                }
+            });
+        }
     }
 
     private ObjectNode leggiRootAnteprima(ImportazioneDocumentale elemento) {

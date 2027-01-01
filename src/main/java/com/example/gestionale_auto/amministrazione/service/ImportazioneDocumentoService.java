@@ -194,7 +194,13 @@ public class ImportazioneDocumentoService {
             }
             if ("DA_VERIFICARE".equals(direzione)) avvisi.add("Direzione non riconosciuta: nessuna delle parti corrisponde alla P.IVA/CF di M&C Auto (02774460204). Selezionare manualmente acquisto o vendita.");
             if ("ANOMALIA".equals(direzione)) avvisi.add("Anomalia: la P.IVA/CF di M&C Auto compare sia nel cedente sia nel cessionario. Verificare il documento.");
-            if (!namespaceCoerente(root)) avvisi.add("Alcuni elementi XML non dichiarano il namespace FatturaPA atteso. Il contenuto è stato letto per nome locale: verificare la conformità del file.");
+            if (!namespaceCoerente(root)) {
+                if (root.getNamespaceURI() == null || root.getNamespaceURI().isBlank()) {
+                    avvisi.add("namespace FatturaPA assente: XML accettato per compatibilità con il tracciato legacy, ma la conformità namespace non è verificabile.");
+                } else {
+                    avvisi.add("Namespace XML misto o non FatturaPA: verificare gli elementi con namespace esterno al tracciato.");
+                }
+            }
             if (first(root, "Signature") != null) avvisi.add("Il file contiene una firma XML, ma VECTO non ne verifica la validità crittografica.");
             documento.put("versioneParserIva", 4);
             documento.put("conteggioRigheDettaglio", righe.size());
@@ -402,13 +408,30 @@ public class ImportazioneDocumentoService {
 
     private boolean namespaceCoerente(Element root) {
         String namespace = root.getNamespaceURI();
-        if (namespace == null || !(namespace.contains("FatturaElettronica") || namespace.contains("/fatture/"))) return false;
+        if (namespace == null || namespace.isBlank()
+                || !(namespace.contains("FatturaElettronica") || namespace.contains("/fatture/"))) return false;
         NodeList nodes = root.getElementsByTagName("*");
         for (int i = 0; i < nodes.getLength(); i++) {
             Element element = (Element) nodes.item(i);
-            if (!"Signature".equals(local(element)) && !namespace.equals(element.getNamespaceURI())) return false;
+            // XMLDSig is a valid foreign namespace. Its complete subtree is outside the FatturaPA payload.
+            if (isInsideSignature(element)) continue;
+            String elementNamespace = element.getNamespaceURI();
+            // A prefixed root may legally be paired with unqualified child names in legacy emitters.
+            // DOM namespace-aware lookup still resolves the FatturaPA/default-namespace variant.
+            if (elementNamespace == null || elementNamespace.isBlank() || namespace.equals(elementNamespace)) continue;
+            return false;
         }
         return true;
+    }
+
+    private boolean isInsideSignature(Element element) {
+        Node current = element;
+        while (current instanceof Element parent) {
+            if ("Signature".equals(local(parent))
+                    && "http://www.w3.org/2000/09/xmldsig#".equals(parent.getNamespaceURI())) return true;
+            current = parent.getParentNode();
+        }
+        return false;
     }
 
     private void verificaPagamenti(Map<String, Object> documento, List<Map<String, Object>> pagamenti, List<String> avvisi) {
