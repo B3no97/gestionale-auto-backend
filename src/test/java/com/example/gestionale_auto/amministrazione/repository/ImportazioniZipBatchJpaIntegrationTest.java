@@ -23,30 +23,34 @@ class ImportazioniZipBatchJpaIntegrationTest {
  @Autowired private ImportazioneZipBatchVoceRepository voci;
  @Autowired private ImportazioneZipOrphanScanRepository scans;
 
- @Test void dedupArchivioShaLeaseScadutoECheckpointEntrySonoPersistenti(){
-  var batch=new ImportazioneZipBatch();batch.setHashArchivio("a".repeat(64));batch.setNomeOriginale("archivio.zip");
-  batch.setDimensioneBytes(1024);batch.setPercorsoArchivio("reupload-required:"+"a".repeat(64));
-  batch.setStato("INTERROTTO");batch.setLeaseToken("old-token");batch.setLeaseScadeIl(Instant.now().minusSeconds(10));
-  batch.setCreatoDa("operatore");batch=batches.saveAndFlush(batch);
-  var voce=new ImportazioneZipBatchVoce();voce.setBatch(batch);voce.setPercorsoEntry("fatture/a.xml");
-  voce.setNomeOriginale("a.xml");voce.setSha256Entry("b".repeat(64));voce.setStato("COMPLETATA");voce.setTentativi(1);
-  voci.saveAndFlush(voce);
+ private ImportazioneZipBatch batch(String hash){
+  var b=new ImportazioneZipBatch();b.setHashArchivio(hash);b.setNomeOriginale("archivio.zip");
+  b.setDimensioneBytes(1024);b.setPercorsoArchivio("reupload-required:"+hash);
+  b.setStato("INTERROTTO");b.setLeaseToken("old-token");b.setLeaseScadeIl(Instant.now().minusSeconds(10));
+  b.setCreatoDa("operatore");return b;
+ }
+
+ @Test void dedupArchivioShaELeaseScadutoSonoPersistenti(){
+  var saved=batches.saveAndFlush(batch("a".repeat(64)));
   var loaded=batches.findByHashArchivio("a".repeat(64)).orElseThrow();
-  assertTrue(loaded.getLeaseScadeIl().isBefore(Instant.now()));
-  assertEquals("COMPLETATA",voci.findByBatchIdAndPercorsoEntry(loaded.getId(),"fatture/a.xml").orElseThrow().getStato());
-  var duplicateEntry=new ImportazioneZipBatchVoce();duplicateEntry.setBatch(loaded);duplicateEntry.setPercorsoEntry("fatture/a.xml");
-  duplicateEntry.setNomeOriginale("a.xml");duplicateEntry.setStato("ERRORE");
-  assertThrows(DataIntegrityViolationException.class,()->voci.saveAndFlush(duplicateEntry));
-  var duplicateArchive=new ImportazioneZipBatch();duplicateArchive.setHashArchivio("a".repeat(64));
-  duplicateArchive.setNomeOriginale("same.zip");duplicateArchive.setDimensioneBytes(1024);
-  duplicateArchive.setPercorsoArchivio("reupload-required:"+"a".repeat(64));duplicateArchive.setStato("IN_ATTESA");
-  duplicateArchive.setCreatoDa("operatore");
-  assertThrows(DataIntegrityViolationException.class,()->batches.saveAndFlush(duplicateArchive));
+  assertEquals(saved.getId(),loaded.getId());assertTrue(loaded.getLeaseScadeIl().isBefore(Instant.now()));
+  assertThrows(DataIntegrityViolationException.class,()->batches.saveAndFlush(batch("a".repeat(64))));
+ }
+
+ @Test void checkpointEntryUnivocoPerBatchEPath(){
+  var b=batches.saveAndFlush(batch("b".repeat(64)));
+  var voce=new ImportazioneZipBatchVoce();voce.setBatch(b);voce.setPercorsoEntry("fatture/a.xml");
+  voce.setNomeOriginale("a.xml");voce.setSha256Entry("c".repeat(64));voce.setStato("COMPLETATA");voce.setTentativi(1);
+  voci.saveAndFlush(voce);
+  assertEquals("COMPLETATA",voci.findByBatchIdAndPercorsoEntry(b.getId(),"fatture/a.xml").orElseThrow().getStato());
+  var duplicate=new ImportazioneZipBatchVoce();duplicate.setBatch(b);duplicate.setPercorsoEntry("fatture/a.xml");
+  duplicate.setNomeOriginale("a.xml");duplicate.setStato("ERRORE");
+  assertThrows(DataIntegrityViolationException.class,()->voci.saveAndFlush(duplicate));
  }
 
  @Test void orphanAuditReportRimaneDryRunESenzaDelete(){
   var scan=new ImportazioneZipOrphanScan();scan.setOperatore("operatore");scan.setOggettiScansionati(2);
-  scan.setRiferimentiDb(1);scan.setCandidatiOrfani(1);scan.setReportSha256("c".repeat(64));
+  scan.setRiferimentiDb(1);scan.setCandidatiOrfani(1);scan.setReportSha256("d".repeat(64));
   scan.setReportJson("{\"cancellazioniEseguite\":false,\"candidatiOrfani\":[\"r2:amministrazione/orphan.pdf\"]}");
   var saved=scans.saveAndFlush(scan);var loaded=scans.findById(saved.getId()).orElseThrow();
   assertEquals(1,loaded.getCandidatiOrfani());assertTrue(loaded.getReportJson().contains("\"cancellazioniEseguite\":false"));
