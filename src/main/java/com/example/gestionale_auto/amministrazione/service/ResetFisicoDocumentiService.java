@@ -1136,15 +1136,31 @@ public class ResetFisicoDocumentiService {
     }
 
     private String hashPreservati() {
-        Map<String, Object> snapshot = new LinkedHashMap<>();
-        for (String table : PRESERVED_TABLES) {
-            if (tabellaEsiste(table))
-                snapshot.put(table, jdbc.queryForList("SELECT * FROM " + q(table) + " ORDER BY id"));
-        }
         try {
-            return sha256(mapper.writeValueAsString(snapshot));
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (DigestOutputStream digestOut = new DigestOutputStream(OutputStream.nullOutputStream(), digest);
+                 JsonGenerator generator = mapper.getFactory().createGenerator(digestOut)) {
+                generator.setCodec(mapper);
+                generator.writeStartObject();
+                for (String table : PRESERVED_TABLES) {
+                    if (!tabellaEsiste(table)) continue;
+                    generator.writeFieldName(table);
+                    generator.writeStartArray();
+                    try (java.util.stream.Stream<Map<String,Object>> rows =
+                            jdbc.queryForStream("SELECT * FROM " + q(table) + " ORDER BY id", new ColumnMapRowMapper())) {
+                        rows.forEach(row -> {
+                            try { generator.writeObject(row); }
+                            catch (IOException ex) { throw new java.io.UncheckedIOException(ex); }
+                        });
+                    }
+                    generator.writeEndArray();
+                }
+                generator.writeEndObject();
+                generator.flush();
+            }
+            return HexFormat.of().formatHex(digest.digest());
         } catch (Exception e) {
-            throw new IllegalStateException("Impossibile verificare le tabelle preservate", e);
+            throw new IllegalStateException("Impossibile verificare le tabelle preservate in streaming", e);
         }
     }
 
