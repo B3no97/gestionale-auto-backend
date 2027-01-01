@@ -239,6 +239,9 @@ public class AmministrazioneController {
                 "La decisione IVA è obbligatoria per la conferma della fattura.");
         }
         DocumentoAmministrativo documento = codaImportazioni.confermaBozzaFatturaUnificata(id, request.versioneAttesa());
+        // Il marker e l'hash vengono calcolati sui riepiloghi effettivi della bozza
+        // appena acquisita, non su uno snapshot precedente rimasto in memoria UI.
+        revisioneIva.aggiornaRiferimentoAnalisi(documento.getId());
         try {
             if (request.prevalidazioneN5() != null) {
                 revisioneIva.prevalidaN5(documento.getId(), request.prevalidazioneN5());
