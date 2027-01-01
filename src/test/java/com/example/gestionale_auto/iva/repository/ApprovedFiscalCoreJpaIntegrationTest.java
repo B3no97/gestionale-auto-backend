@@ -9,9 +9,6 @@ class ApprovedFiscalCoreJpaIntegrationTest {
  @Autowired private OperazioneIdempotenteIvaRepository idempotenza;
  @Autowired private RiconciliazioneAccontoIvaRepository acconti;
  @Autowired private ProvaPagamentoDocumentoRepository prove;
- @Autowired private com.example.gestionale_auto.amministrazione.repository.ImportazioneZipBatchRepository zipBatches;
- @Autowired private com.example.gestionale_auto.amministrazione.repository.ImportazioneZipBatchVoceRepository zipVoci;
- @Autowired private com.example.gestionale_auto.amministrazione.repository.ImportazioneZipOrphanScanRepository orphanScans;
  @Autowired private PlatformTransactionManager transactionManager;
  @Test void idempotenzaPersistitaERilettaSuH2(){var e=new OperazioneIdempotenteIva();e.setAmbito("TEST_B2");e.setChiave("key-1");e.setHashRichiesta("a".repeat(64));e.setStato("COMPLETATA");e.setTipoRisposta("java.util.Map");e.setRispostaJson("{\"esito\":\"ok\"}");e.setCreataIl(Instant.now());var saved=idempotenza.saveAndFlush(e);idempotenza.flush();var loaded=idempotenza.findByAmbitoAndChiave("TEST_B2","key-1").orElseThrow();assertEquals(saved.getId(),loaded.getId());assertEquals("{\"esito\":\"ok\"}",loaded.getRispostaJson());}
  @Test void collisionePrimaScritturaChiaveIdempotenzaVieneRifiutataDaVincoloUnivocoH2(){
