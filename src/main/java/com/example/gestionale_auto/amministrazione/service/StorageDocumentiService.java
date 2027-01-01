@@ -29,7 +29,11 @@ import java.util.UUID;
 @Slf4j
 public class StorageDocumentiService {
     private static final long MAX_BYTES = 15L * 1024 * 1024;
-    private static final OkHttpClient HTTP = new OkHttpClient();
+    private static final OkHttpClient HTTP = new OkHttpClient.Builder()
+        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(5, java.util.concurrent.TimeUnit.MINUTES)
+        .callTimeout(10, java.util.concurrent.TimeUnit.MINUTES)
+        .build();
 
     private final SupabaseConfig config;
     private final ObjectProvider<R2StorageService> r2Storage;
