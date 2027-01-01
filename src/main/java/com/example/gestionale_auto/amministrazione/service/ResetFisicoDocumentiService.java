@@ -207,7 +207,8 @@ public class ResetFisicoDocumentiService {
                         Object expectedValue = row.containsKey("sha256_prova") ? row.get("sha256_prova") : row.get("sha256");
                         String expected = expectedValue == null ? "" : expectedValue.toString().trim();
                         boolean hashValido = expected.matches("(?i)[0-9a-f]{64}");
-                        boolean equivalenteHash = hashValido && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
+                        boolean equivalenteHash = hashValido && !"IGNORATA".equalsIgnoreCase(statoRiga)
+                            && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
                         if (path == null) {
                             String stato = equivalenteDb ? "ECCEZIONE_DB_VERIFICATO" : equivalenteHash ? "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO" : "PERCORSO_ASSENTE_BLOCCANTE";
                             Map<String,Object> item = new LinkedHashMap<>();
@@ -238,7 +239,8 @@ public class ResetFisicoDocumentiService {
                             boolean matches = reliable && expected.equalsIgnoreCase(copied.sha256());
                             if (matches && !"iva_prove_pagamento_documento".equals(table))
                                 verifiedStorageHashes.add(copied.sha256().toLowerCase(Locale.ROOT));
-                            boolean equivalentHash = reliable && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
+                            boolean equivalentHash = reliable && !"IGNORATA".equalsIgnoreCase(state)
+                    && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
                             if (!matches && !equivalentHash) {
                                 fileManifest.add(Map.of("table", table, "id", id, "tipo", table,
                                     "statoDocumentoCoda", statoRiga, "pathSha256", pathHash,
