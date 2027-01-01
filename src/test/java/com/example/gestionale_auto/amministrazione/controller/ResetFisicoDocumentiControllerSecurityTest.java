@@ -90,7 +90,7 @@ class ResetFisicoDocumentiControllerSecurityTest {
     void configuredActiveAdminCanUseAllSensitiveEndpoints() throws Exception {
         when(users.findByUsername("vecto-admin")).thenReturn(Optional.of(user("vecto-admin", true)));
         authenticate("vecto-admin", "ROLE_USER");
-        MvcResult backup = mvc.perform(get("/api/amministrazione/reset-fisico-documenti/backup"))
+        MvcResult backup = mvc.perform(get("/api/amministrazione/reset-fisico-documenti/backup").param("previewToken", "test-preview"))
             .andExpect(request().asyncStarted()).andReturn();
         mvc.perform(asyncDispatch(backup)).andExpect(status().isOk());
         mvc.perform(get("/api/amministrazione/reset-fisico-documenti/anteprima")).andExpect(status().isOk());
@@ -98,7 +98,7 @@ class ResetFisicoDocumentiControllerSecurityTest {
             .andExpect(status().isOk());
         mvc.perform(post("/api/amministrazione/reset-fisico-documenti/retry-storage").contentType("application/json").content("{}"))
             .andExpect(status().isOk());
-        verify(reset).backupTo(eq(null), any());
+        verify(reset).backupTo(eq("test-preview"), any());
         verify(reset).anteprima();
         verify(reset).esegui(null, null, null);
         verify(reset).retryStorage(null, null);
