@@ -383,6 +383,9 @@ public class GestioneF24AnnualeService {
     }
 
     private BigDecimal sommaVersamenti(String code, Integer year) {
+        if (!movimenti.findAllByCodiceTributoAndAnnoRiferimentoAndStato(
+                code, year, StatoMovimentoF24.DA_VERIFICARE).isEmpty())
+            throw conflict("Esistono movimenti F24 " + code + " non validati: riconciliazione/proposta bloccata.");
         return movimenti.findAllByCodiceTributoAndAnnoRiferimentoAndStato(code, year, StatoMovimentoF24.VALIDATO)
             .stream().map(m -> m.getImportoDebito().subtract(m.getImportoCredito()))
             .reduce(ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
