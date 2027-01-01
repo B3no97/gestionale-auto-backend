@@ -1859,4 +1859,54 @@ class RevisioneIvaServiceTest {
         verify(documents, never()).save(any());
     }
 
+    @Test
+    void dettaglioRiconciliaSnapshotLegacyEIlSalvataggioBozzaSuccessivoNonRichiedeRianalisi() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotRiepiloghiRiordinatiParserV2());
+        when(documents.findById(41L)).thenReturn(Optional.of(d));
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+
+        Map<String, Object> detail = service.dettaglio(41L);
+
+        assertNotNull(detail.get("righe"));
+        JsonNode persisted = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals(4, persisted.path("campiDocumento").path("versioneParserIva").asInt());
+        assertEquals(1, persisted.path("auditRiconciliazioneLegacy").path("eventi").size());
+        // Il salvataggio della bozza/nota nella UI opera sul documento già riconciliato
+        // restituito da questo endpoint; non deve essere necessario un reimport.
+        verify(documents, times(1)).save(d);
+    }
+
+    @Test
+    void riconciliaSnapshotLegacySupportaNamespaceXmlPrefissato() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        String prefixed = snapshotRiepiloghiRiordinatiParserV2()
+            .replace("\\\"DatiRiepilogo\\\"", "\\\"ns2:DatiRiepilogo\\\"")
+            .replace("\\\"DettaglioLinee\\\"", "\\\"ns2:DettaglioLinee\\\"")
+            .replace("\\\"AliquotaIVA\\\"", "\\\"ns2:AliquotaIVA\\\"")
+            .replace("\\\"Natura\\\"", "\\\"ns2:Natura\\\"")
+            .replace("\\\"ImponibileImporto\\\"", "\\\"ns2:ImponibileImporto\\\"")
+            .replace("\\\"Imposta\\\"", "\\\"ns2:Imposta\\\"")
+            .replace("\\\"EsigibilitaIVA\\\"", "\\\"ns2:EsigibilitaIVA\\\"")
+            .replace("\\\"NumeroLinea\\\"", "\\\"ns2:NumeroLinea\\\"")
+            .replace("\\\"PrezzoTotale\\\"", "\\\"ns2:PrezzoTotale\\\"");
+        d.setDatiEstratti(prefixed);
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        var method = RevisioneIvaService.class.getDeclaredMethod("riconciliaSnapshotLegacy", DocumentoAmministrativo.class);
+        method.setAccessible(true);
+
+        method.invoke(service, d);
+
+        JsonNode persisted = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals(4, persisted.path("campiDocumento").path("versioneParserIva").asInt());
+        assertEquals(2, persisted.path("riepiloghiIva").size());
+        assertEquals(1, persisted.path("auditRiconciliazioneLegacy").path("eventi").size());
+    }
+
 }
