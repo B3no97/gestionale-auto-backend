@@ -80,23 +80,32 @@ class ApprovedSchemaMigrationTest {
             assertNotNull(catalog);
             assertFalse(catalog.isBlank());
             migration.apply(c, "db/migration/h2/V20270101_01__approved_schema_tranche_a.sql", catalog);
-            try (ResultSet rs = c.getMetaData().getColumns(catalog, c.getSchema(), "IVA_REGISTRAZIONI", "DATA_RICEZIONE")) {
-                assertTrue(rs.next());
-            }
+            assertTrue(columnExists(c, "iva_registrazioni", "data_ricezione"));
         }
     }
 
     private boolean columnExists(Connection c, String table, String column) throws Exception {
-        try (ResultSet rs = c.getMetaData().getColumns(c.getCatalog(), c.getSchema(), table.toUpperCase(java.util.Locale.ROOT), column.toUpperCase(java.util.Locale.ROOT))) { return rs.next(); }
-    }
-    private boolean tableExists(Connection c, String table) throws Exception {
-        try (ResultSet rs = c.getMetaData().getTables(c.getCatalog(), c.getSchema(), table.toUpperCase(java.util.Locale.ROOT), new String[]{"TABLE"})) { return rs.next(); }
-    }
-    private boolean indexExists(Connection c, String table, String index) throws Exception {
-        try (ResultSet rs = c.getMetaData().getIndexInfo(c.getCatalog(), c.getSchema(), table.toUpperCase(java.util.Locale.ROOT), false, false)) {
-            while (rs.next()) if (index.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
+        try (ResultSet rs = c.getMetaData().getColumns(c.getCatalog(), c.getSchema(), null, null)) {
+            while (rs.next()) {
+                if (table.equalsIgnoreCase(rs.getString("TABLE_NAME"))
+                        && column.equalsIgnoreCase(rs.getString("COLUMN_NAME"))) return true;
+            }
             return false;
         }
+    }
+    private boolean tableExists(Connection c, String table) throws Exception {
+        try (ResultSet rs = c.getMetaData().getTables(c.getCatalog(), c.getSchema(), null, new String[]{"TABLE"})) {
+            while (rs.next()) if (table.equalsIgnoreCase(rs.getString("TABLE_NAME"))) return true;
+            return false;
+        }
+    }
+    private boolean indexExists(Connection c, String table, String index) throws Exception {
+        for (String candidate : new String[]{table, table.toUpperCase(java.util.Locale.ROOT), table.toLowerCase(java.util.Locale.ROOT)}) {
+            try (ResultSet rs = c.getMetaData().getIndexInfo(c.getCatalog(), c.getSchema(), candidate, false, false)) {
+                while (rs.next()) if (index.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
+            }
+        }
+        return false;
     }
     private int count(Connection c, String sql) throws Exception {
         try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery(sql)) { rs.next(); return rs.getInt(1); }
