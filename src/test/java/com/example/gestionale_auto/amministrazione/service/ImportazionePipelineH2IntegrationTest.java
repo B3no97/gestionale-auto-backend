@@ -565,6 +565,6 @@ class ImportazionePipelineH2IntegrationTest {
 
     @TestConfiguration
     static class Config {
-        @Bean ObjectMapper objectMapper() { return new ObjectMapper(); }
+        @Bean ObjectMapper objectMapper() { return new ObjectMapper().findAndRegisterModules(); }
     }
 }
