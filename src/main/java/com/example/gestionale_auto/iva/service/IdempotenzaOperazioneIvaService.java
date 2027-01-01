@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -38,7 +39,12 @@ public class IdempotenzaOperazioneIvaService {
         OperazioneIdempotenteIva record = new OperazioneIdempotenteIva();
         record.setAmbito(ambito); record.setChiave(chiave); record.setHashRichiesta(hash);
         record.setStato("IN_CORSO"); record.setCreataIl(Instant.now());
-        repository.saveAndFlush(record);
+        try {
+            repository.saveAndFlush(record);
+        } catch (DataIntegrityViolationException duplicate) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Richiesta concorrente con la stessa chiave idempotenza; ripetere per recuperare l'esito.", duplicate);
+        }
         T risposta = operazione.get();
         try {
             record.setTipoRisposta(tipoRisposta.getName());

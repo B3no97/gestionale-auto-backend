@@ -14,6 +14,18 @@ public record RegimeIvaVeicoloRequest(
     @NotNull StatoVerificaIva statoVerifica,
     Long documentoAcquistoId,
     @Size(max = 255) String riferimentoDocumentale,
-    @Size(max = 4000) String noteVerifica
+    @Size(max = 4000) String noteVerifica,
+    Boolean identitaVeicoloVerificata,
+    Boolean provenienzaVerificata,
+    Boolean mancataDetraibilitaDocumentata,
+    @Size(max = 50) String tipologiaCedente,
+    @Size(max = 500) String riferimentoProva,
+    @Size(max = 1000) String attestazione
 ) {
+    public RegimeIvaVeicoloRequest(ProvenienzaAcquisto provenienzaAcquisto, TrattamentoIva trattamento,
+            MetodoMargine metodoMargine, StatoVerificaIva statoVerifica, Long documentoAcquistoId,
+            String riferimentoDocumentale, String noteVerifica) {
+        this(provenienzaAcquisto, trattamento, metodoMargine, statoVerifica, documentoAcquistoId,
+            riferimentoDocumentale, noteVerifica, false, false, false, null, null, null);
+    }
 }

@@ -14,6 +14,8 @@ public record RegistrazioneIvaResponse(
     LocalDate dataDocumento,
     RegistrazioneIva.Direzione direzione,
     LocalDate dataRegistrazione,
+    LocalDate dataRicezione,
+    LocalDate dataCompetenzaDetrazione,
     String registroProtocollo,
     Integer annoProtocollo,
     Long numeroProtocollo,

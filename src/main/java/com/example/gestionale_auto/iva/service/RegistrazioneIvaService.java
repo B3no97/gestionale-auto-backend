@@ -772,7 +772,7 @@ public class RegistrazioneIvaService {
                 r.getTrattamento(), r.getPercentualeDetraibilita()))
             .toList();
         return new RegistrazioneIvaResponse(e.getId(), d.getId(), d.getNumeroDocumento(),
-            d.getDataDocumento(), e.getDirezione(), e.getDataRegistrazione(), e.getRegistroProtocollo(),
+            d.getDataDocumento(), e.getDirezione(), e.getDataRegistrazione(), e.getDataRicezione(), e.getDataCompetenzaDetrazione(), e.getRegistroProtocollo(),
             e.getAnnoProtocollo(), e.getNumeroProtocollo(), e.getTipoDocumentoXml(),
             e.getValuta(), e.getStato(), e.getAvvisi(), righe, e.getCreatoIl(), e.getModificatoIl());
     }

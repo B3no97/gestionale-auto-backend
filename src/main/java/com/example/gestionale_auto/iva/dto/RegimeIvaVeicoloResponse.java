@@ -20,6 +20,12 @@ public record RegimeIvaVeicoloResponse(
     StatoVerificaIva statoVerifica,
     String riferimentoDocumentale,
     String noteVerifica,
+    boolean identitaVeicoloVerificata,
+    boolean provenienzaVerificata,
+    boolean mancataDetraibilitaDocumentata,
+    String tipologiaCedente,
+    String riferimentoProva,
+    String attestazione,
     Instant validatoIl,
     Instant modificatoIl
 ) {
