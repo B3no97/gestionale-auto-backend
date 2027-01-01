@@ -9,6 +9,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -16,7 +17,10 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Applies only reviewed additive DDL before Hibernate starts. No schema-history table is created. */
+/**
+ * Applies only the explicitly reviewed additive schema tranche before Hibernate starts.
+ * It deliberately has no schema-history table and never changes existing column definitions.
+ */
 @Component
 public class ApprovedSchemaMigration implements InitializingBean {
     private static final Pattern DIRECTIVE = Pattern.compile("-- @(column|index) ([a-zA-Z0-9_]+) ([a-zA-Z0-9_]+)");
@@ -61,67 +65,33 @@ public class ApprovedSchemaMigration implements InitializingBean {
                 if (trimmed.endsWith(";")) {
                     String statement = sql.toString().trim();
                     statement = statement.substring(0, statement.length() - 1).trim();
-                    if (kind == null) {
-                        execute(connection, statement);
-                    } else if (tableExists(connection, catalog, table)
-                            && !objectExists(connection, catalog, kind, table, object)) {
+                    if (kind == null || exists(connection, catalog, kind, table, object)) {
+                        if (kind == null) execute(connection, statement);
+                    } else {
                         execute(connection, statement);
                     }
                     sql.setLength(0);
                     kind = table = object = null;
                 }
             }
-            if (!sql.toString().isBlank()) {
-                throw new IllegalStateException("Statement SQL senza terminatore ';' in " + resource);
-            }
+            if (!sql.toString().isBlank()) throw new IllegalStateException("Statement SQL senza terminatore ';' in " + resource);
         }
     }
 
-    private boolean tableExists(Connection connection, String catalog, String table) throws SQLException {
-        if (isH2(connection)) {
-            try (ResultSet rs = connection.getMetaData().getTables(catalog, "PUBLIC", table, new String[]{"TABLE"})) {
+    private boolean exists(Connection connection, String catalog, String kind, String table, String object)
+            throws SQLException {
+        DatabaseMetaData metadata = connection.getMetaData();
+        if ("column".equals(kind)) {
+            try (ResultSet rs = metadata.getColumns(catalog, null, table, object)) {
                 return rs.next();
             }
         }
-        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?";
-        try (var statement = connection.prepareStatement(sql)) {
-            statement.setString(1, catalog);
-            statement.setString(2, table);
-            try (ResultSet rs = statement.executeQuery()) {
-                return rs.next() && rs.getInt(1) > 0;
+        try (ResultSet rs = metadata.getIndexInfo(catalog, null, table, false, false)) {
+            while (rs.next()) {
+                if (object.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
             }
         }
-    }
-
-    private boolean objectExists(Connection connection, String catalog, String kind, String table, String object)
-            throws SQLException {
-        if (isH2(connection)) {
-            if ("column".equals(kind)) {
-                try (ResultSet rs = connection.getMetaData().getColumns(catalog, "PUBLIC", table, object)) {
-                    return rs.next();
-                }
-            }
-            try (ResultSet rs = connection.getMetaData().getIndexInfo(catalog, "PUBLIC", table, false, false)) {
-                while (rs.next()) if (object.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
-                return false;
-            }
-        }
-        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA."
-                + ("column".equals(kind) ? "COLUMNS" : "STATISTICS")
-                + " WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND "
-                + ("column".equals(kind) ? "COLUMN_NAME" : "INDEX_NAME") + " = ?";
-        try (var statement = connection.prepareStatement(sql)) {
-            statement.setString(1, catalog);
-            statement.setString(2, table);
-            statement.setString(3, object);
-            try (ResultSet rs = statement.executeQuery()) {
-                return rs.next() && rs.getInt(1) > 0;
-            }
-        }
-    }
-
-    private boolean isH2(Connection connection) throws SQLException {
-        return connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("h2");
+        return false;
     }
 
     private void execute(Connection connection, String sql) throws SQLException {
