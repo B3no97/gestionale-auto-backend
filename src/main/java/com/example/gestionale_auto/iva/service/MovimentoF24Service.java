@@ -167,7 +167,12 @@ public class MovimentoF24Service {
         proposta.setScadenza(ScadenzeF24.prossimoGiornoLavorativo(quarter == 4
             ? LocalDate.of(liquidazione.getAl().getYear() + 1, 2, 16)
             : LocalDate.of(liquidazione.getAl().getYear(), quarter * 3 + 2, 16)));
-        return rispostaProposta(proposte.save(proposta));
+        try {
+            return rispostaProposta(proposte.saveAndFlush(proposta));
+        } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Concorrenza sulla proposta F24 trimestrale: esiste già una proposta per la stessa liquidazione.");
+        }
     }
 
     private String sha256(String value) {
