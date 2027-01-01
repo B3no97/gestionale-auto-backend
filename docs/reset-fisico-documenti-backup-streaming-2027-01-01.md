@@ -30,7 +30,7 @@ La risposta è `application/zip`, `Cache-Control: private, no-store, max-age=0`,
 
 ## Streaming e timeout
 - Storage legacy Supabase e R2 espongono InputStream; copia/hash a chunk da 8 KiB, flush progressivo almeno ogni 256 KiB e dopo entry.
-- Tabelle DB non-documentali: query JDBC streaming; il fingerprint usa ResultSet streaming. Le tre tabelle di riferimenti file e `admin_documenti` restano materializzate in memoria per cross-reference, con i volumi correnti attesi (679 riferimenti / 106 documenti).
+- Tabelle DB non-documentali: query JDBC streaming; il fingerprint dati e quello delle tabelle preservate usano ResultSet streaming. Le tre tabelle di riferimenti file e `admin_documenti` restano materializzate in memoria per cross-reference, con i volumi correnti attesi (679 riferimenti / 106 documenti).
 - Timeout Spring MVC async: 15 minuti. Timeout storage: read 5 minuti, call 10 minuti. Frontend: 12 minuti; verifica firma ZIP iniziale, EOCD finale e marker a chunk.
 - Status 0, timeout, ZIP troncato e errori HTTP/server sono classificati con codici specifici lato frontend; nessun generico `0 Unknown`.
 
