@@ -206,7 +206,7 @@ public class CodaImportazioniService {
     public DocumentoAmministrativo confermaBozzaFatturaUnificata(Long id, long versioneAttesa) throws IOException {
         ImportazioneDocumentale elemento = repository.findByIdForUpdate(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Importazione non trovata"));
-        String marker = "\\"importazioneCodaId\\":" + elemento.getId() + ",";
+        String marker = "\"importazioneCodaId\":" + elemento.getId() + ",";
         DocumentoAmministrativo giaCreato = documenti.findFirstByDatiEstrattiContaining(marker).orElse(null);
         if (giaCreato != null) {
             collegaDocumentoRegistratoDopoCommit(elemento, giaCreato);
