@@ -167,8 +167,9 @@ class LiquidazionePeriodicaIvaServiceTest {
         LocalDate febbraioDal = LocalDate.of(2026, 2, 1);
         LocalDate febbraioAl = LocalDate.of(2026, 2, 28);
         LiquidazionePeriodicaIva febbraio = liquidazioneConfermata(102L, febbraioDal, febbraioAl, BigDecimal.ZERO);
-        when(liquidazioni.findById(101L)).thenReturn(Optional.of(gennaio));
+        when(liquidazioni.findByIdForUpdate(101L)).thenReturn(Optional.of(gennaio));
         when(liquidazioni.findAllByDalGreaterThanEqualOrderByDalAsc(dal)).thenReturn(List.of(gennaio, febbraio));
+        when(liquidazioni.findByIdForUpdate(102L)).thenReturn(Optional.of(febbraio));
         when(documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
             any(LocalDate.class), any(LocalDate.class), any(Pageable.class))).thenReturn(Page.empty());
         when(registrazioni.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(
@@ -217,7 +218,7 @@ class LiquidazionePeriodicaIvaServiceTest {
         LocalDate febbraioAl = LocalDate.of(2026, 2, 28);
         LiquidazionePeriodicaIva gennaio = liquidazioneConfermata(101L, gennaioDal, gennaioAl, BigDecimal.ZERO);
         LiquidazionePeriodicaIva febbraio = liquidazioneConfermata(102L, febbraioDal, febbraioAl, BigDecimal.ZERO);
-        when(liquidazioni.findById(102L)).thenReturn(Optional.of(febbraio));
+        when(liquidazioni.findByIdForUpdate(102L)).thenReturn(Optional.of(febbraio));
         when(liquidazioni.findAllByDalGreaterThanEqualOrderByDalAsc(febbraioDal)).thenReturn(List.of(febbraio));
         when(liquidazioni.findTopByStatoNotAndAlBeforeOrderByAlDesc(
             StatoLiquidazionePeriodicaIva.ANNULLATA, febbraioDal)).thenReturn(Optional.of(gennaio));
