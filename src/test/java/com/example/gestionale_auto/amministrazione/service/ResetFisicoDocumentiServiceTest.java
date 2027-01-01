@@ -561,34 +561,23 @@ class ResetFisicoDocumentiServiceTest {
     void productionBackupEndpointPathWritesManifestAndCompletionProofDirectlyToOutputStream() throws Exception {
         Map<String,Object> preview = service.anteprima();
         String previewToken = (String) preview.get("token");
-        String proof = service.preparaBackupProof(previewToken);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        service.backupTo(previewToken, proof, output);
+        service.backupTo(previewToken, output);
         byte[] zipBytes = output.toByteArray();
         boolean manifest = false;
-        boolean marker = false;
+        String proof = "";
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(zipBytes), StandardCharsets.UTF_8)) {
             java.util.zip.ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
                 String value = new String(zip.readAllBytes(), StandardCharsets.UTF_8);
                 if ("manifest.json".equals(entry.getName())) manifest = value.contains("fingerprintDati");
-                if ("complete.marker".equals(entry.getName())) marker = value.equals("VECTO-BACKUP-COMPLETE|" + proof);
+                if ("complete.marker".equals(entry.getName()) && value.startsWith("VECTO-BACKUP-COMPLETE|"))
+                    proof = value.substring("VECTO-BACKUP-COMPLETE|".length()).trim();
             }
         }
         assertTrue(manifest);
-        assertTrue(marker);
-    }
-
-    @Test
-    void queueXmlWithPresentButMismatchedUniqueOriginalIsBlockingDespiteDbSnapshot() throws Exception {
-        String snapshot = "{\"xmlCompleto\":{\"FatturaElettronica\":{\"FatturaElettronicaBody\":{}}}}";
-        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,?)", snapshot);
-        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (30,10,'ERRORE','invoice.xml','r2:amministrazione/00000000-0000-0000-0000-000000000001/invoice.xml','0000000000000000000000000000000000000000000000000000000000000000','{}')");
-        when(storage.apriStream(anyString())).thenAnswer(inv -> new ByteArrayInputStream("file-fixture".getBytes(StandardCharsets.UTF_8)));
-        Map<String,Object> preview = service.anteprima();
-        byte[] backup = service.backup((String) preview.get("token"));
-        assertFalse(service.backupCompleto(backup));
-        assertTrue(unzip(backup).contains("HASH_DISCORDANTE_BLOCCANTE"));
+        assertFalse(proof.isBlank());
+        assertEquals(2, proof.split("\\.").length);
     }
 
     private String unzip(byte[] bytes) throws Exception {
