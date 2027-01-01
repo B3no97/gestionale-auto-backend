@@ -237,7 +237,8 @@ public class ResetFisicoDocumentiService {
                             zip.flush();
                             boolean reliable = expected.matches("(?i)[0-9a-f]{64}");
                             boolean matches = reliable && expected.equalsIgnoreCase(copied.sha256());
-                            if (matches) verifiedStorageHashes.add(copied.sha256().toLowerCase(Locale.ROOT));
+                            if (matches && !"iva_prove_pagamento_documento".equals(table))
+                                verifiedStorageHashes.add(copied.sha256().toLowerCase(Locale.ROOT));
                             boolean equivalentHash = reliable && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
                             if (!matches && !equivalenteDb && !equivalentHash) {
                                 fileManifest.add(Map.of("table", table, "id", id, "tipo", table,
@@ -777,7 +778,8 @@ public class ResetFisicoDocumentiService {
                 try (InputStream input = storage.apriStream(path)) {
                     StreamCopy copied = copiaEHash(input, OutputStream.nullOutputStream());
                     boolean matches = reliable && expected.equalsIgnoreCase(copied.sha256());
-                    if (matches) verifiedStorageHashes.add(copied.sha256().toLowerCase(Locale.ROOT));
+                    if (matches && !"iva_prove_pagamento_documento".equals(table))
+                        verifiedStorageHashes.add(copied.sha256().toLowerCase(Locale.ROOT));
                     equivalentHash = reliable && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
                     if (matches) {
                         item.put("stato", "INCLUSO"); item.put("categoria", "PRESENTE_VERIFICATO");
