@@ -208,11 +208,11 @@ public class ResetFisicoDocumentiService {
                             zip.putNextEntry(new ZipEntry(fileEntry));
                             StreamCopy copied = copiaEHash(input, zip);
                             zip.closeEntry();
-                            Object expectedValue = row.containsKey("sha256_prova") ? row.get("sha256_prova") : row.get("sha256");
-                            String expected = expectedValue == null ? "" : expectedValue.toString().trim();
                             boolean reliable = expected.matches("(?i)[0-9a-f]{64}");
                             boolean matches = reliable && expected.equalsIgnoreCase(copied.sha256());
-                            if (!matches && !equivalenteDb) {
+                            if (matches) verifiedStorageHashes.add(copied.sha256().toLowerCase(Locale.ROOT));
+                            boolean equivalentHash = reliable && verifiedStorageHashes.contains(expected.toLowerCase(Locale.ROOT));
+                            if (!matches && !equivalenteDb && !equivalentHash) {
                                 fileManifest.add(Map.of("table", table, "id", id, "tipo", table,
                                     "statoDocumentoCoda", statoRiga, "pathSha256", pathHash,
                                     "sha256Atteso", expected.isBlank() ? "ASSENTE" : expected,
@@ -222,18 +222,21 @@ public class ResetFisicoDocumentiService {
                                     "motivazione", "Originale letto ma hash non verificato e nessun equivalente DB completo."));
                                 continue;
                             }
-                            String state = matches ? "INCLUSO" : "ECCEZIONE_HASH_CON_DB_VERIFICATO";
+                            String state = matches ? "INCLUSO" : equivalenteDb ? "ECCEZIONE_HASH_CON_DB_VERIFICATO" : "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO";
                             Map<String,Object> item = new LinkedHashMap<>();
                             item.put("table", table); item.put("id", id); item.put("tipo", table);
                             item.put("statoDocumentoCoda", statoRiga); item.put("pathSha256", pathHash);
                             item.put("file", fileEntry); item.put("sha256", copied.sha256());
                             item.put("bytes", copied.bytes()); item.put("stato", state);
-                            item.put("categoria", matches ? "PRESENTE_VERIFICATO" : "HASH_DISCORDANTE_RECUPERABILE_DA_DB");
+                            item.put("categoria", matches ? "PRESENTE_VERIFICATO" : equivalenteDb
+                                ? "HASH_DISCORDANTE_RECUPERABILE_DA_DB" : "HASH_EQUIVALENTE_VERIFICATO");
                             item.put("motivazione", matches ? "Originale letto a chunk e SHA-256 coincidente."
-                                : "Hash discordante ma snapshot XML completo incluso e fingerprintato.");
+                                : equivalenteDb ? "Hash discordante ma snapshot XML completo incluso e fingerprintato."
+                                : "Originale equivalente con SHA-256 già verificato e incluso nel backup.");
                             if (!matches) {
                                 item.put("sha256Atteso", expected.isBlank() ? "ASSENTE" : expected);
-                                item.put("snapshotSha256", fingerprintSnapshotDb(row, righeTabelle));
+                                if (equivalenteDb) item.put("snapshotSha256", fingerprintSnapshotDb(row, righeTabelle));
+                                else item.put("sha256Equivalente", expected.toLowerCase(Locale.ROOT));
                             }
                             fileManifest.add(item);
                         } catch (Exception ex) {
