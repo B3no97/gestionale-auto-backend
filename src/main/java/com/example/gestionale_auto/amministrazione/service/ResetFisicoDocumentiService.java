@@ -164,22 +164,42 @@ public class ResetFisicoDocumentiService {
                         integritaTabelle.put(table, Map.of("stato", "TABELLA_ASSENTE_NEL_CATALOGO", "righe", 0, "sha256", sha256("[]")));
                         continue;
                     }
-                    List<Map<String, Object>> rows = jdbc.queryForList("SELECT * FROM " + q(table));
-                    if ("admin_documenti".equals(table)) righeTabelle.put(table, rows);
+                    boolean fileTable = Set.of("importazioni_documentali", "admin_documenti_allegati",
+                        "iva_prove_pagamento_documento").contains(table);
+                    List<Map<String, Object>> rows = fileTable ? jdbc.queryForList("SELECT * FROM " + q(table))
+                        : "admin_documenti".equals(table) ? righeTabelle.getOrDefault(table, List.of()) : null;
                     MessageDigest tableDigest = MessageDigest.getInstance("SHA-256");
                     String tableFile = "tables/" + table + ".json";
                     zip.putNextEntry(new ZipEntry(tableFile));
                     DigestOutputStream tableOut = new DigestOutputStream(new NonClosingOutputStream(zip), tableDigest);
-                    mapper.writeValue(tableOut, rows);
+                    long rowCount;
+                    if (rows != null) {
+                        mapper.writeValue(tableOut, rows);
+                        rowCount = rows.size();
+                    } else {
+                        JsonGenerator tableGenerator = mapper.getFactory().createGenerator(tableOut);
+                        tableGenerator.setCodec(mapper);
+                        tableGenerator.writeStartArray();
+                        java.util.concurrent.atomic.AtomicLong streamedRows = new java.util.concurrent.atomic.AtomicLong();
+                        try (java.util.stream.Stream<Map<String,Object>> rowStream =
+                                jdbc.queryForStream("SELECT * FROM " + q(table), new ColumnMapRowMapper())) {
+                            rowStream.forEach(row -> {
+                                try { tableGenerator.writeObject(row); streamedRows.incrementAndGet(); }
+                                catch (IOException ex) { throw new java.io.UncheckedIOException(ex); }
+                            });
+                        }
+                        tableGenerator.writeEndArray();
+                        tableGenerator.flush();
+                        rowCount = streamedRows.get();
+                    }
                     tableOut.flush();
                     zip.closeEntry();
                     zip.flush(); // Emissione progressiva: evita lunghi periodi senza byte sul socket Render.
                     String tableHash = HexFormat.of().formatHex(tableDigest.digest());
                     ((Map<String, Object>) manifest.get("tabelle")).put(table,
-                        Map.of("file", tableFile, "righe", rows.size(), "sha256", tableHash));
-                    integritaTabelle.put(table, Map.of("stato", "INCLUSO", "righe", rows.size(), "sha256", tableHash));
-                    if (!Set.of("importazioni_documentali", "admin_documenti_allegati",
-                            "iva_prove_pagamento_documento").contains(table)) continue;
+                        Map.of("file", tableFile, "righe", rowCount, "sha256", tableHash));
+                    integritaTabelle.put(table, Map.of("stato", "INCLUSO", "righe", rowCount, "sha256", tableHash));
+                    if (!fileTable) continue;
                     for (Map<String, Object> row : rows) {
                         String path = valorePath(row);
                         String id = Objects.toString(row.get("id"), "sconosciuto");
