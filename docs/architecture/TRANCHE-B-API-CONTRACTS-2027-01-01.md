@@ -111,6 +111,8 @@ Response 202: `batchId`, `hashArchivio`, `stato`, `vociTotali`, `completate`, `e
 
 `GET /api/amministrazione/importazioni/zip-batch/{id}` restituisce `batchId`, `hashArchivio`, `stato`, conteggi, `leaseScadeIl`, `ultimoErrore`.
 
+`GET /api/amministrazione/importazioni/zip-batch/{id}/voci` restituisce l'array `ImportazioneZipBatchVoceResponse` con `percorsoEntry`, `sha256Entry`, `stato`, `importazioneId`, `errore`, `tentativi` e timestamp; consente di riprendere solo le entry `ERRORE` e consultare quelle già completate.
+
 Le entry valide vengono inserite nella coda esistente `DA_REVISIONARE`; nessuna conferma automatica o massiva. Il file ZIP deve essere ripresentato al retry: non viene archiviato in storage dal coordinator.
 
 ### Orphan audit dry-run
