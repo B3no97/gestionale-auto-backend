@@ -213,8 +213,9 @@ class ImportazionePipelineH2IntegrationTest {
         DocumentoAmministrativo aggiornato = documenti.findById(documento.getId()).orElseThrow();
         ObjectNode snapshot = (ObjectNode) mapper.readTree(aggiornato.getDatiEstratti());
         assertEquals(4, snapshot.path("rianalisiSnapshotVersione").asInt());
-        assertEquals(1, snapshot.path("versioneHashRiepiloghiIva").asInt());
-        assertTrue(snapshot.path("hashRiepiloghiIva").asText().matches("[0-9a-f]{64}"));
+        assertEquals(4, snapshot.path("campiDocumento").path("versioneParserIva").asInt());
+        assertEquals(1, snapshot.path("campiDocumento").path("versioneHashRiepiloghiIva").asInt());
+        assertTrue(snapshot.path("campiDocumento").path("hashRiepiloghiIva").asText().matches("[0-9a-f]{64}"));
         assertEquals(Boolean.FALSE, revisioneIva.dettaglio(documento.getId()).get("snapshotStale"));
     }
 

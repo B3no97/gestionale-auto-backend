@@ -2023,10 +2023,16 @@ public class RevisioneIvaService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "ANALISI_IVA_ASSENTE: il documento non contiene riepiloghi IVA analizzabili; verificare l'XML prima della conferma.");
         }
+        JsonNode campiNode = root.path("campiDocumento");
+        if (!(campiNode instanceof ObjectNode campi)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "ANALISI_IVA_NON_VALIDA: i campi XML non sono disponibili per aggiornare il riferimento di analisi.");
+        }
+        campi.put("versioneParserIva", 4);
+        campi.put("hashRiepiloghiIva", hashRiepiloghiIva(riepiloghi));
+        campi.put("versioneHashRiepiloghiIva", 1);
         root.put("rianalisiSnapshotVersione", 4);
         root.put("rianalisiSnapshotIl", Instant.now().toString());
-        root.put("hashRiepiloghiIva", hashRiepiloghiIva(riepiloghi));
-        root.put("versioneHashRiepiloghiIva", 1);
         try {
             documento.setDatiEstratti(mapper.writeValueAsString(root));
         } catch (Exception e) {
