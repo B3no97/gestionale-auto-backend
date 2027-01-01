@@ -311,6 +311,8 @@ public class ResetFisicoDocumentiService {
                 Map<String, Object> sums = new LinkedHashMap<>();
                 sums.put("versioneFormato", 2);
                 sums.put("fingerprintDati", fingerprintPrima);
+                sums.put("conteggi", counts);
+                sums.put("integritaTabelle", integritaTabelle);
                 sums.put("backupCompleto", backupCompletoCalcolato);
                 sums.put("tabelleIncluse", integritaTabelle.size());
                 sums.put("tabelleAmbito", RESET_TABLES.size());
