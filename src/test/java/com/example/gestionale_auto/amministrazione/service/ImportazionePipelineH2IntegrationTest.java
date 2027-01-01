@@ -155,6 +155,7 @@ class ImportazionePipelineH2IntegrationTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void erroreIvaUnificatoRollbackaDocumentoAnagraficaEStatoCodaConOriginaleConservato() throws Exception {
+        mapper.findAndRegisterModules();
         ImportazionePreview preview = parser.analizza(xmlAcquisto());
         ObjectNode root = mapper.valueToTree(preview);
         ObjectNode draft = root.putObject("bozzaFattura");
