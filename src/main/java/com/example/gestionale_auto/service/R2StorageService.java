@@ -85,6 +85,12 @@ public class R2StorageService {
             GetObjectRequest.builder().bucket(properties.getDocumentsBucket()).key(key).build());
         return response.asByteArray();
     }
+    /** Read-only inventory for orphan audits; never deletes or mutates objects. */
+    public java.util.List<String> listPrivateDocumentKeys() {
+        return client.listObjectsV2Paginator(software.amazon.awssdk.services.s3.model.ListObjectsV2Request.builder()
+                .bucket(properties.getDocumentsBucket()).prefix(PRIVATE_PREFIX).build())
+            .contents().stream().map(software.amazon.awssdk.services.s3.model.S3Object::key).toList();
+    }
     public void deletePrivateDocument(String key) {
         requirePrefix(key, PRIVATE_PREFIX);
         client.deleteObject(DeleteObjectRequest.builder().bucket(properties.getDocumentsBucket()).key(key).build());
