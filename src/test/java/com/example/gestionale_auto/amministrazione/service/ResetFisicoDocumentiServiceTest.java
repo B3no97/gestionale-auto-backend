@@ -511,6 +511,52 @@ class ResetFisicoDocumentiServiceTest {
         assertTrue(contents.contains("ASSENTE_STORICO_CON_EQUIVALENTE_DB"), contents);
     }
 
+    @Test
+    void missingQueueXmlWithVerifiedEquivalentAttachmentHashIsRecoverableWithoutDbSnapshot() throws Exception {
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,'{}')");
+        String attachmentPath = "r2:amministrazione/00000000-0000-0000-0000-000000000001/source.xml";
+        String bytes = "file-fixture";
+        String hash = sha256(bytes);
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'source.xml',?,?)", attachmentPath, hash);
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (30,10,'ERRORE','missing.xml',NULL,?,'{}')", hash);
+        when(storage.apriStream(anyString())).thenAnswer(inv -> new ByteArrayInputStream(bytes.getBytes(StandardCharsets.UTF_8)));
+        Map<String,Object> preview = service.anteprima();
+        byte[] backup = service.backup((String) preview.get("token"));
+        assertTrue(service.backupCompleto(backup), unzip(backup));
+        assertTrue(unzip(backup).contains("ASSENTE_CON_EQUIVALENTE_HASH_VERIFICATO"));
+    }
+
+    @Test
+    void truncatedQueueXmlSnapshotRemainsBlocking() throws Exception {
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,'{\"_truncated\":true,\"xmlCompleto\":{\"FatturaElettronica\":{}}}')");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (30,10,'ERRORE','missing.xml',NULL,NULL,'{}')");
+        Map<String,Object> preview = service.anteprima();
+        byte[] backup = service.backup((String) preview.get("token"));
+        assertFalse(service.backupCompleto(backup));
+        assertTrue(unzip(backup).contains("PERCORSO_ASSENTE_BLOCCANTE"));
+    }
+
+    @Test
+    void ignoredQueueWithoutCompleteXmlSnapshotRemainsBlocking() throws Exception {
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,'{}')");
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (30,10,'IGNORATA','ignored.xml',NULL,NULL,'{}')");
+        Map<String,Object> preview = service.anteprima();
+        byte[] backup = service.backup((String) preview.get("token"));
+        assertFalse(service.backupCompleto(backup));
+        assertTrue(unzip(backup).contains("PERCORSO_ASSENTE_BLOCCANTE"));
+    }
+
+    @Test
+    void missingUniquePdfAttachmentRemainsBlockingEvenWithXmlSnapshot() throws Exception {
+        String snapshot = "{\"xmlCompleto\":{\"FatturaElettronica\":{\"FatturaElettronicaBody\":{}}}}";
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,?)", snapshot);
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'atto.pdf',NULL,NULL)");
+        Map<String,Object> preview = service.anteprima();
+        byte[] backup = service.backup((String) preview.get("token"));
+        assertFalse(service.backupCompleto(backup));
+        assertTrue(unzip(backup).contains("PERCORSO_ASSENTE_BLOCCANTE"));
+    }
+
     private String unzip(byte[] bytes) throws Exception {
         StringBuilder all = new StringBuilder();
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8)) {
