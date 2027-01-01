@@ -261,9 +261,8 @@ public class AmministrazioneController {
 
     @PostMapping("/importazioni/zip-orphan-scan")
     @PreAuthorize("hasRole('USER')")
-    public com.example.gestionale_auto.amministrazione.dto.OrphanScanResponse dryRunOrphanScan(
-            @Valid @RequestBody com.example.gestionale_auto.amministrazione.dto.OrphanScanRequest request) {
-        return orphanAudit.dryRun(request.oggettiStorage());
+    public com.example.gestionale_auto.amministrazione.dto.OrphanScanResponse dryRunOrphanScan() {
+        return orphanAudit.dryRunStorage();
     }
 
     @GetMapping("/importazioni/zip-orphan-scan")
