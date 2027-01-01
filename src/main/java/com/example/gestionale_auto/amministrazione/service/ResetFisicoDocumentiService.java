@@ -397,24 +397,24 @@ public class ResetFisicoDocumentiService {
         return "";
     }
 
-    public Map<String, Object> esegui(String conferma, String previewToken, String backupSha256) {
+    public Map<String, Object> esegui(String conferma, String previewToken, String backupProof) {
         if (!CONFERMA.equals(conferma))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Inserire esattamente: " + CONFERMA);
         Map<String, Long> counts = conteggi();
         verificaToken(previewToken, counts);
         String dataFingerprint = sha256(counts.toString() + "|" + hashDati());
-        BackupProof backupProof = backupSha256 == null ? null : backupProofs.get(chiaveBackup(backupSha256));
-        if (backupSha256 == null || backupSha256.isBlank() || backupProof == null
-                || backupProof.expiresAt() < Instant.now().getEpochSecond()
-                || !backupProof.fingerprint().equals(dataFingerprint) || !backupProof.username().equals(attore()))
+        BackupProof proofRecord = backupProof == null ? null : backupProofs.get(chiaveBackup(backupProof));
+        if (backupProof == null || backupProof.isBlank() || proofRecord == null
+                || proofRecord.expiresAt() < Instant.now().getEpochSecond()
+                || !proofRecord.fingerprint().equals(dataFingerprint) || !proofRecord.username().equals(attore()))
             throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
-                "Scaricare il backup con questa anteprima e inviare il relativo SHA-256 prima del reset.");
+                "Scaricare il backup con questa anteprima e inviare la prova firmata del backup prima del reset.");
         List<String> blockers = blocchiContabili();
         if (!blockers.isEmpty())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Reset bloccato da collegamenti contabili: " + blockers);
         boolean datiResetPresenti = RESET_TABLES.stream().anyMatch(table -> counts.getOrDefault(table, 0L) > 0);
         if (!datiResetPresenti) {
-            backupProofs.remove(chiaveBackup(backupSha256));
+            backupProofs.remove(chiaveBackup(backupProof));
             Map<String, Long> preservati = new LinkedHashMap<>();
             for (String table : PRESERVED_TABLES)
                 preservati.put(table, counts.getOrDefault(table, 0L));
@@ -461,7 +461,7 @@ public class ResetFisicoDocumentiService {
                 throw new IllegalStateException("Il reset ha modificato il contenuto di una tabella preservata.");
             return paths;
         });
-        backupProofs.remove(chiaveBackup(backupSha256));
+        backupProofs.remove(chiaveBackup(backupProof));
 
         List<String> orfani = new ArrayList<>();
         int eliminati = 0;
