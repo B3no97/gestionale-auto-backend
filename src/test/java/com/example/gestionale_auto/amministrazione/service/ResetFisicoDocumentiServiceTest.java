@@ -396,6 +396,19 @@ class ResetFisicoDocumentiServiceTest {
     }
 
 
+
+    @Test
+    void legacyUnreliableExpectedHashIsDistinctAndRequiresVerifiedXmlSnapshot() throws Exception {
+        String xmlSnapshot = "{\"xmlCompleto\":{\"FatturaElettronica\":{\"FatturaElettronicaBody\":{}}}}";
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,?)", xmlSnapshot);
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti_allegati VALUES (20,10,'invoice.xml','r2:amministrazione/00000000-0000-0000-0000-000000000001/invoice.xml','legacy-hash')");
+        when(storage.leggi(anyString())).thenReturn("file-fixture".getBytes(StandardCharsets.UTF_8));
+        Map<String,Object> preview = service.anteprima();
+        byte[] backup = service.backup((String) preview.get("token"));
+        assertTrue(service.backupCompleto(backup), unzip(backup));
+        assertTrue(unzip(backup).contains("HASH_ATTESO_NON_AFFIDABILE_RECUPERABILE_DA_DB"));
+    }
+
     @Test
     void xmlSnapshotCannotSubstituteForMissingOrMismatchedPdfAttachment() throws Exception {
         String xmlSnapshot = "{\"xmlCompleto\":{\"FatturaElettronica\":{\"FatturaElettronicaBody\":{}}}}";
