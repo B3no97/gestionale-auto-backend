@@ -115,6 +115,8 @@ public class ResetFisicoDocumentiService {
                     ((Map<String, Object>) manifest.get("tabelle")).put(table, rows);
                     integritaTabelle.put(table, Map.of("stato", "INCLUSO", "righe", rows.size(), "sha256", sha256Bytes(tableJson)));
                     for (Map<String, Object> row : rows) {
+                        if (!Set.of("importazioni_documentali", "admin_documenti_allegati",
+                                "iva_prove_pagamento_documento").contains(table)) continue;
                         String path = valorePath(row);
                         String id = Objects.toString(row.get("id"), "sconosciuto");
                         String statoRiga = Objects.toString(row.get("stato"), "NON_APPLICABILE");
