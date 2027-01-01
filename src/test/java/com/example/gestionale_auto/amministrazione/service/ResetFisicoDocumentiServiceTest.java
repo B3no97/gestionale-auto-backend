@@ -579,6 +579,18 @@ class ResetFisicoDocumentiServiceTest {
         assertTrue(marker);
     }
 
+    @Test
+    void queueXmlWithPresentButMismatchedUniqueOriginalIsBlockingDespiteDbSnapshot() throws Exception {
+        String snapshot = "{\"xmlCompleto\":{\"FatturaElettronica\":{\"FatturaElettronicaBody\":{}}}}";
+        jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (10,NULL,'REGISTRATO',NULL,?)", snapshot);
+        jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (30,10,'ERRORE','invoice.xml','r2:amministrazione/00000000-0000-0000-0000-000000000001/invoice.xml','0000000000000000000000000000000000000000000000000000000000000000','{}')");
+        when(storage.apriStream(anyString())).thenAnswer(inv -> new ByteArrayInputStream("file-fixture".getBytes(StandardCharsets.UTF_8)));
+        Map<String,Object> preview = service.anteprima();
+        byte[] backup = service.backup((String) preview.get("token"));
+        assertFalse(service.backupCompleto(backup));
+        assertTrue(unzip(backup).contains("HASH_DISCORDANTE_BLOCCANTE"));
+    }
+
     private String unzip(byte[] bytes) throws Exception {
         StringBuilder all = new StringBuilder();
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8)) {
