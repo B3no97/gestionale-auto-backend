@@ -192,8 +192,20 @@ public class ResetFisicoDocumentiService {
         boolean datiResetPresenti = RESET_TABLES.stream().anyMatch(table -> counts.getOrDefault(table, 0L) > 0);
         if (!datiResetPresenti) {
             backupProofs.remove(chiaveBackup(backupSha256));
-            log.info("VECTO_DOCUMENT_RESET_NOOP actor={} counts=0", attore());
-            return Map.of("esito", "NO_OP", "conteggi", counts, "storageEliminati", 0, "storageOrfani", List.of());
+            Map<String, Long> preservati = new LinkedHashMap<>();
+            for (String table : PRESERVED_TABLES)
+                preservati.put(table, counts.getOrDefault(table, 0L));
+            boolean tutteZero = RESET_TABLES.stream().allMatch(table -> counts.getOrDefault(table, 0L) == 0L);
+            log.info("VECTO_DOCUMENT_RESET_NOOP actor={} counts=0 preserved={}", attore(), preservati);
+            Map<String, Object> noOp = new LinkedHashMap<>();
+            noOp.put("esito", "NO_OP");
+            noOp.put("conteggi", counts);
+            noOp.put("tabelleAmbitoZero", tutteZero);
+            noOp.put("preservati", preservati);
+            noOp.put("preservatiSha256", hashPreservati());
+            noOp.put("storageEliminati", 0);
+            noOp.put("storageOrfani", List.of());
+            return noOp;
         }
 
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
