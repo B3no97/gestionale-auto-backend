@@ -75,7 +75,7 @@ public class ResetFisicoDocumentiService {
         response.put("scadenzaToken", Instant.now().plusSeconds(TOKEN_TTL_SECONDS).toString());
         response.put("token", token(counts));
         response.put("resetConsentito", blockers.isEmpty());
-        response.put("preservati", List.of("veicoli", "utenti", "configurazioni", "anagrafiche"));
+        response.put("preservati", List.of("veicoli", "utenti", "configurazioni e regole IVA", "conti e causali", "prima nota", "anagrafiche"));
         return response;
     }
 
@@ -213,7 +213,7 @@ public class ResetFisicoDocumentiService {
                 if (after.getOrDefault(table, 0L) != 0L)
                     throw new IllegalStateException("Reset incompleto: " + table + "=" + after.get(table));
             }
-            for (String preserved : List.of("admin_anagrafiche", "auto", "users", "iva_configurazioni", "iva_regole_classificazione")) {
+            for (String preserved : List.of("admin_anagrafiche", "auto", "users", "utenti", "configurazioni", "iva_configurazioni", "iva_regole_classificazione", "conti_contabili", "causali_contabili", "prima_nota", "prima_nota_righe")) {
                 if (!Objects.equals(counts.getOrDefault(preserved, 0L), after.getOrDefault(preserved, 0L)))
                     throw new IllegalStateException("Il reset ha modificato una tabella preservata: " + preserved);
             }
@@ -338,7 +338,7 @@ public class ResetFisicoDocumentiService {
         Map<String, Long> result = new LinkedHashMap<>();
         LinkedHashSet<String> tablesToCount = new LinkedHashSet<>(RESET_TABLES);
         tablesToCount.addAll(BLOCKER_TABLES);
-        tablesToCount.addAll(List.of("iva_regole_classificazione", "iva_configurazioni", "admin_anagrafiche", "auto", "users"));
+        tablesToCount.addAll(List.of("iva_regole_classificazione", "iva_configurazioni", "admin_anagrafiche", "auto", "users", "utenti", "configurazioni", "conti_contabili", "causali_contabili"));
         for (String table : tablesToCount) {
             result.put(table, tabellaEsiste(table) ? jdbc.queryForObject("SELECT COUNT(*) FROM " + q(table), Long.class) : 0L);
         }
@@ -371,7 +371,7 @@ public class ResetFisicoDocumentiService {
         // invece di lasciare che una DELETE fallisca o cancelli dati estranei.
         Set<String> gestite = new HashSet<>(RESET_TABLES);
         gestite.addAll(BLOCKER_TABLES);
-        gestite.addAll(List.of("admin_anagrafiche", "auto", "users", "iva_regole_classificazione", "iva_configurazioni"));
+        gestite.addAll(List.of("admin_anagrafiche", "auto", "users", "utenti", "configurazioni", "conti_contabili", "causali_contabili", "iva_regole_classificazione", "iva_configurazioni"));
         for (String parent : RESET_TABLES) {
             for (String dipendenza : dipendenzeEsterne(parent)) {
                 String tabellaFiglia = dipendenza.substring(0, dipendenza.indexOf('.'));
@@ -613,7 +613,7 @@ public class ResetFisicoDocumentiService {
         Map<String, Object> snapshot = new LinkedHashMap<>();
         LinkedHashSet<String> tables = new LinkedHashSet<>(RESET_TABLES);
         tables.addAll(BLOCKER_TABLES);
-        tables.addAll(List.of("admin_anagrafiche", "iva_regole_classificazione", "iva_configurazioni", "auto", "users"));
+        tables.addAll(List.of("admin_anagrafiche", "iva_regole_classificazione", "iva_configurazioni", "auto", "users", "utenti", "configurazioni", "conti_contabili", "causali_contabili"));
         for (String table : tables) {
             if (tabellaEsiste(table)) {
                 snapshot.put(table, jdbc.queryForList("SELECT * FROM " + q(table) + " ORDER BY id"));
