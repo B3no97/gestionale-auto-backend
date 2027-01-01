@@ -12,6 +12,8 @@ import com.example.gestionale_auto.exception.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -136,7 +138,16 @@ public class AmministrazioneService {
             a.setTipoContenuto(file.getContentType());
             a.setDimensioneBytes(file.getSize());
             a.setSha256(hash);
-            return allegati.save(a);
+            AllegatoAmministrativo salvato = allegati.save(a);
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        if (status != STATUS_COMMITTED) storage.elimina(path);
+                    }
+                });
+            }
+            return salvato;
         } catch (RuntimeException ex) {
             storage.elimina(path);
             throw ex;

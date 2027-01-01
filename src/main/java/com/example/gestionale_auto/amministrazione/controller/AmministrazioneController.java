@@ -238,12 +238,22 @@ public class AmministrazioneController {
             throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "La decisione IVA è obbligatoria per la conferma della fattura.");
         }
-        DocumentoAmministrativo documento = codaImportazioni.confermaBozzaFattura(id, request.versioneAttesa());
-        if (request.prevalidazioneN5() != null) {
-            revisioneIva.prevalidaN5(documento.getId(), request.prevalidazioneN5());
+        DocumentoAmministrativo documento = codaImportazioni.confermaBozzaFatturaUnificata(id, request.versioneAttesa());
+        try {
+            if (request.prevalidazioneN5() != null) {
+                revisioneIva.prevalidaN5(documento.getId(), request.prevalidazioneN5());
+            }
+            Map<String, Object> iva = confermaIvaSingola.conferma(documento.getId(), request.decisioneIva());
+            return ResponseEntity.ok(ConfermaFatturaUnificataResponse.da(documento, iva));
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            throw new org.springframework.web.server.ResponseStatusException(e.getStatusCode(),
+                "Conferma unificata non completata nella fase IVA: " + e.getReason()
+                    + " Le modifiche documentali della richiesta sono state annullate; ripetere la conferma dopo la correzione.");
+        } catch (RuntimeException e) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Conferma unificata non completata nella fase IVA per un errore di validazione o registrazione. "
+                    + "Le modifiche documentali della richiesta sono state annullate; verificare la revisione e riprovare.");
         }
-        Map<String, Object> iva = confermaIvaSingola.conferma(documento.getId(), request.decisioneIva());
-        return ResponseEntity.ok(ConfermaFatturaUnificataResponse.da(documento, iva));
     }
 
     @PostMapping(value = "/importazioni/acquisisci", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
