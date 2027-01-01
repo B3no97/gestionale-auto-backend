@@ -1,6 +1,8 @@
 package com.example.gestionale_auto.amministrazione.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.JsonGenerator;
+import org.springframework.jdbc.core.ColumnMapRowMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -1005,19 +1007,34 @@ public class ResetFisicoDocumentiService {
     }
 
     private String hashDati() {
-        Map<String, Object> snapshot = new LinkedHashMap<>();
-        LinkedHashSet<String> tables = new LinkedHashSet<>(RESET_TABLES);
-        tables.addAll(BLOCKER_TABLES);
-        tables.addAll(PRESERVED_TABLES);
-        for (String table : tables) {
-            if (tabellaEsiste(table)) {
-                snapshot.put(table, jdbc.queryForList("SELECT * FROM " + q(table) + " ORDER BY id"));
-            }
-        }
         try {
-            return sha256(mapper.writeValueAsString(snapshot));
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (DigestOutputStream digestOut = new DigestOutputStream(OutputStream.nullOutputStream(), digest);
+                 JsonGenerator generator = mapper.getFactory().createGenerator(digestOut)) {
+                generator.setCodec(mapper);
+                generator.writeStartObject();
+                LinkedHashSet<String> tables = new LinkedHashSet<>(RESET_TABLES);
+                tables.addAll(BLOCKER_TABLES);
+                tables.addAll(PRESERVED_TABLES);
+                for (String table : tables) {
+                    if (!tabellaEsiste(table)) continue;
+                    generator.writeFieldName(table);
+                    generator.writeStartArray();
+                    try (java.util.stream.Stream<Map<String,Object>> rows =
+                            jdbc.queryForStream("SELECT * FROM " + q(table) + " ORDER BY id", new ColumnMapRowMapper())) {
+                        rows.forEach(row -> {
+                            try { generator.writeObject(row); }
+                            catch (IOException ex) { throw new java.io.UncheckedIOException(ex); }
+                        });
+                    }
+                    generator.writeEndArray();
+                }
+                generator.writeEndObject();
+                generator.flush();
+            }
+            return HexFormat.of().formatHex(digest.digest());
         } catch (Exception e) {
-            throw new IllegalStateException("Impossibile calcolare impronta dati reset", e);
+            throw new IllegalStateException("Impossibile calcolare impronta dati reset in streaming", e);
         }
     }
 
