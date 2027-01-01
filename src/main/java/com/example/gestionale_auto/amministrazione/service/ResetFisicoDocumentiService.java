@@ -147,7 +147,8 @@ public class ResetFisicoDocumentiService {
                 boolean fileCompleti = fileManifest.stream().allMatch(x ->
                     "INCLUSO".equals(x.get("stato")) || "NESSUN_FILE_STORAGE".equals(x.get("stato")));
                 boolean tabelleComplete = RESET_TABLES.stream().allMatch(t ->
-                    !tabellaEsiste(t) || integritaTabelle.containsKey(t));
+                    tabellaEsiste(t) && integritaTabelle.containsKey(t)
+                        && "INCLUSO".equals(((Map<?, ?>) integritaTabelle.get(t)).get("stato")));
                 manifest.put("backupCompleto", fileCompleti && tabelleComplete);
                 byte[] json = mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(manifest);
                 put(zip, "backup.json", json);
@@ -163,7 +164,8 @@ public class ResetFisicoDocumentiService {
             if (!fingerprintPrima.equals(fingerprintDopo))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "I dati sono cambiati durante la generazione del backup: ripetere anteprima e download.");
             boolean completo = fileManifest.stream().allMatch(x ->
-                "INCLUSO".equals(x.get("stato")) || "NESSUN_FILE_STORAGE".equals(x.get("stato")));
+                "INCLUSO".equals(x.get("stato")) || "NESSUN_FILE_STORAGE".equals(x.get("stato")))
+                && RESET_TABLES.stream().allMatch(this::tabellaEsiste);
             if (completo) {
                 backupProofs.put(chiaveBackup(sha256Bytes(result)),
                     new BackupProof(attore(), fingerprintPrima, Instant.now().plusSeconds(BACKUP_PROOF_TTL_SECONDS).getEpochSecond()));
