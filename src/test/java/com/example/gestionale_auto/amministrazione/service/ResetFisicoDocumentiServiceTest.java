@@ -557,6 +557,28 @@ class ResetFisicoDocumentiServiceTest {
         assertTrue(unzip(backup).contains("PERCORSO_ASSENTE_BLOCCANTE"));
     }
 
+    @Test
+    void productionBackupEndpointPathWritesManifestAndCompletionProofDirectlyToOutputStream() throws Exception {
+        Map<String,Object> preview = service.anteprima();
+        String previewToken = (String) preview.get("token");
+        String proof = service.preparaBackupProof(previewToken);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        service.backupTo(previewToken, proof, output);
+        byte[] zipBytes = output.toByteArray();
+        boolean manifest = false;
+        boolean marker = false;
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(zipBytes), StandardCharsets.UTF_8)) {
+            java.util.zip.ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                String value = new String(zip.readAllBytes(), StandardCharsets.UTF_8);
+                if ("manifest.json".equals(entry.getName())) manifest = value.contains("fingerprintDati");
+                if ("complete.marker".equals(entry.getName())) marker = value.equals("VECTO-BACKUP-COMPLETE|" + proof);
+            }
+        }
+        assertTrue(manifest);
+        assertTrue(marker);
+    }
+
     private String unzip(byte[] bytes) throws Exception {
         StringBuilder all = new StringBuilder();
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes), StandardCharsets.UTF_8)) {
