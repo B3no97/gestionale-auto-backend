@@ -1818,4 +1818,146 @@ class RevisioneIvaServiceTest {
         assertEquals(new BigDecimal("0.00"), group.get("cassaPrevidenzialeDaAggiungere"));
     }
 
+    @Test
+    void riconciliaSnapshotLegacyDaXmlCanonicoEIdempotente() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotRiepiloghiRiordinatiParserV2());
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        var method = RevisioneIvaService.class.getDeclaredMethod("riconciliaSnapshotLegacy", DocumentoAmministrativo.class);
+        method.setAccessible(true);
+
+        method.invoke(service, d);
+        JsonNode refreshed = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals(4, refreshed.path("campiDocumento").path("versioneParserIva").asInt());
+        assertEquals(4, refreshed.path("rianalisiSnapshotVersione").asInt());
+        assertTrue(refreshed.path("campiDocumento").path("hashRiepiloghiIva").asText().matches("[0-9a-f]{64}"));
+        assertEquals(1, refreshed.path("auditRiconciliazioneLegacy").path("eventi").size());
+
+        method.invoke(service, d);
+        JsonNode repeated = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals(1, repeated.path("auditRiconciliazioneLegacy").path("eventi").size());
+        verify(documents, times(1)).save(any());
+    }
+
+    @Test
+    void riconciliaSnapshotLegacyBloccaDifferenzaFiscaleReale() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotRiepiloghiRiordinatiParserV2()
+            .replace("\"imponibile\":\"50\"", "\"imponibile\":\"55\""));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        var method = RevisioneIvaService.class.getDeclaredMethod("riconciliaSnapshotLegacy", DocumentoAmministrativo.class);
+        method.setAccessible(true);
+
+        var error = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> method.invoke(service, d));
+        assertInstanceOf(ResponseStatusException.class, error.getCause());
+        assertTrue(error.getCause().getMessage().contains("ANALISI_IVA_DATI_MODIFICATI"));
+        assertTrue(error.getCause().getMessage().contains("hashSnapshot="));
+        assertTrue(error.getCause().getMessage().contains("hashCanonico="));
+        assertTrue(error.getCause().getMessage().contains("versioneParser="));
+        assertTrue(error.getCause().getMessage().contains("rianalizzare il documento"));
+        verify(documents, never()).save(any());
+    }
+
+    @Test
+    void dettaglioRiconciliaSnapshotLegacyEIlSalvataggioBozzaSuccessivoNonRichiedeRianalisi() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotRiepiloghiRiordinatiParserV2());
+        when(documents.findById(41L)).thenReturn(Optional.of(d));
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+
+        Map<String, Object> detail = service.dettaglio(41L);
+
+        assertNotNull(detail.get("righe"));
+        JsonNode persisted = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals(4, persisted.path("campiDocumento").path("versioneParserIva").asInt());
+        assertEquals(1, persisted.path("auditRiconciliazioneLegacy").path("eventi").size());
+        // Il salvataggio della bozza/nota nella UI opera sul documento già riconciliato
+        // restituito da questo endpoint; non deve essere necessario un reimport.
+        verify(documents, times(1)).save(d);
+    }
+
+    @Test
+    void riconciliaSnapshotLegacySupportaNamespaceXmlPrefissato() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        DocumentoAmministrativo d = document();
+        String prefixed = snapshotRiepiloghiRiordinatiParserV2()
+            .replace("\"DatiRiepilogo\"", "\"ns2:DatiRiepilogo\"")
+            .replace("\"DettaglioLinee\"", "\"ns2:DettaglioLinee\"")
+            .replace("\"AliquotaIVA\"", "\"ns2:AliquotaIVA\"")
+            .replace("\"Natura\"", "\"ns2:Natura\"")
+            .replace("\"ImponibileImporto\"", "\"ns2:ImponibileImporto\"")
+            .replace("\"Imposta\"", "\"ns2:Imposta\"")
+            .replace("\"EsigibilitaIVA\"", "\"ns2:EsigibilitaIVA\"")
+            .replace("\"NumeroLinea\"", "\"ns2:NumeroLinea\"")
+            .replace("\"PrezzoTotale\"", "\"ns2:PrezzoTotale\"");
+        d.setDatiEstratti(prefixed);
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+        var method = RevisioneIvaService.class.getDeclaredMethod("riconciliaSnapshotLegacy", DocumentoAmministrativo.class);
+        method.setAccessible(true);
+
+        method.invoke(service, d);
+
+        JsonNode persisted = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals(4, persisted.path("campiDocumento").path("versioneParserIva").asInt());
+        assertEquals(2, persisted.path("riepiloghiIva").size());
+        assertEquals(1, persisted.path("auditRiconciliazioneLegacy").path("eventi").size());
+    }
+
+
+    private String snapshotLegacyUnaRigaOrdinaria() {
+        return """
+            {
+              "campiDocumento": {
+                "versioneParserIva": 2,
+                "importoTotaleDocumento": "122.00",
+                "datiGeneraliCompleti": {"DatiGeneraliDocumento": {}},
+                "datiBeniServiziCompleti": {
+                  "DatiRiepilogo": [
+                    {"AliquotaIVA":"22.00","ImponibileImporto":"100.00","Imposta":"22.00","EsigibilitaIVA":"I"}
+                  ],
+                  "DettaglioLinee": [
+                    {"NumeroLinea":"1","PrezzoTotale":"100.00","AliquotaIVA":"22.00"}
+                  ]
+                }
+              },
+              "riepiloghiIva": [
+                {"aliquotaIva":"22.00","imponibile":"100.00","imposta":"22.00","esigibilitaIva":"I"}
+              ]
+            }
+            """;
+    }
+
+    @Test
+    void confermaRevisioneRiconciliaLegacyPrimaDiValidareERegistraUnaSolaRevisione() throws Exception {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        LiquidazionePeriodicaIvaRepository vatPeriods = mock(LiquidazionePeriodicaIvaRepository.class);
+        LiquidazioneMargineGlobaleRepository marginPeriods = mock(LiquidazioneMargineGlobaleRepository.class);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotLegacyUnaRigaOrdinaria());
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        periodoAperto(vatPeriods, marginPeriods);
+
+        RevisioneIvaService service = service(documents, vatPeriods, marginPeriods);
+        service.conferma(41L, venditaOrdinaria());
+
+        JsonNode persisted = new ObjectMapper().readTree(d.getDatiEstratti());
+        assertEquals(4, persisted.path("campiDocumento").path("versioneParserIva").asInt());
+        assertEquals("CONFERMATA_STAGING", persisted.path("revisioneIva").path("stato").asText());
+        assertEquals(1, persisted.path("auditRiconciliazioneLegacy").path("eventi").size());
+        assertEquals(1, persisted.path("auditRevisioneIva").size());
+        verify(documents, times(2)).save(d);
+    }
+
+
 }

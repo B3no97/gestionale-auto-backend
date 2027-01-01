@@ -48,8 +48,9 @@ class ConfermaIvaSingolaServiceTest {
 
         assertSame(validated, result.get("registrazione"));
         assertEquals(false, result.get("idempotente"));
-        verify(registrazioni).applicaDateDaConfermaSingola(89L, LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 4));
-        verify(registrazioni).validaDaConfermaSingola(89L, "Conferma IVA singola da revisione fattura");
+        verify(registrazioni, times(1)).creaBozzaDaDocumento(42L);
+        verify(registrazioni, times(1)).applicaDateDaConfermaSingola(89L, LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 4));
+        verify(registrazioni, times(1)).validaDaConfermaSingola(89L, "Conferma IVA singola da revisione fattura");
         verify(registrazioni, never()).valida(anyLong(), anyString());
     }
 
