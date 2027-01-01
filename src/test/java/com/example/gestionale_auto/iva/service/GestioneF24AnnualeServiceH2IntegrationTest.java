@@ -32,6 +32,8 @@ class GestioneF24AnnualeServiceH2IntegrationTest {
     @Autowired private TestEntityManager entityManager;
     @Autowired private IvaDifferimentoTrimestraleRepository differimenti;
     @Autowired private IvaRiconciliazioneAnnualeRepository annuali;
+    @Autowired private LiquidazioneRettificaIvaRepository rettifiche;
+    @Autowired private PropostaF24IvaRepository proposteTrimestrali;
     @Autowired private PropostaF24AnnualeIvaRepository proposte;
     @Autowired private LiquidazionePeriodicaIvaRepository liquidazioni;
     @Autowired private ConfigurazioneIvaRepository configurazioni;
@@ -78,6 +80,60 @@ class GestioneF24AnnualeServiceH2IntegrationTest {
         assertEquals(new BigDecimal("140.00"), persistedQ2.getImportoDaVersare());
         assertEquals("[1,2]", persistedQ2.getLiquidazioniOrigineJson());
         assertEquals(64, persistedQ2.getHashSnapshot().length());
+    }
+
+    @Test
+    void persisteTutteLeTabelleFiscalCoreApprovateConRelazioniEUnivocita() {
+        LiquidazionePeriodicaIva liquidation = liquidazione(LocalDate.of(2026,1,1),
+            LocalDate.of(2026,3,31),"150.00","fiscal-core");
+        liquidazione = liquidazioni.saveAndFlush(liquidation);
+
+        LiquidazioneRettificaIva correction = new LiquidazioneRettificaIva();
+        correction.setLiquidazione(liquidation); correction.setVersione(1);
+        correction.setPeriodoDal(liquidation.getDal()); correction.setPeriodoAl(liquidation.getAl());
+        correction.setCreditoPrecedente(BigDecimal.ZERO); correction.setSaldo(new BigDecimal("150.00"));
+        correction.setImportoDaVersare(new BigDecimal("150.00")); correction.setCreditoDaRiportare(BigDecimal.ZERO);
+        correction.setDatiSnapshot("{}"); correction.setHashSnapshot("a".repeat(64));
+        correction.setMotivo("test"); correction.setCreataDa("test-h2");
+        rettifiche.saveAndFlush(correction);
+
+        IvaRiconciliazioneAnnuale annual = new IvaRiconciliazioneAnnuale();
+        annual.setAnno(2026); annual.setSaldoDichiarazione(new BigDecimal("250.00"));
+        annual.setInteressiDichiarazione(new BigDecimal("2.50")); annual.setAccontoDichiarato(BigDecimal.ZERO);
+        annual.setVersamentiPeriodiciDichiarati(new BigDecimal("150.00"));
+        annual.setRiferimentoDichiarazione("fixture"); annual.setHashDichiarazione("b".repeat(64));
+        annual.setStato("CONFERMATA"); annual.setCreataDa("test-h2");
+        annual = annuali.saveAndFlush(annual);
+
+        PropostaF24Iva quarterly = new PropostaF24Iva();
+        quarterly.setLiquidazione(liquidation); quarterly.setChiaveIdempotenza("q1-test");
+        quarterly.setCodiceTributo("6031"); quarterly.setAnnoRiferimento(2026);
+        quarterly.setImpostaBase(new BigDecimal("150.00")); quarterly.setInteressi(new BigDecimal("1.50"));
+        quarterly.setImportoTotale(new BigDecimal("151.50")); quarterly.setHashLiquidazione("c".repeat(64));
+        quarterly.setScadenza(LocalDate.of(2026,5,18)); quarterly.setAcconto6035Applicato(BigDecimal.ZERO);
+        proposteTrimestrali.saveAndFlush(quarterly);
+
+        PropostaF24AnnualeIva annualProposal = new PropostaF24AnnualeIva();
+        annualProposal.setRiconciliazione(annual); annualProposal.setAnnoRiferimento(2026);
+        annualProposal.setCodiceTributo("6099"); annualProposal.setMetodoCalcolo("DICHIARAZIONE");
+        annualProposal.setBaseCalcolo(new BigDecimal("250.00")); annualProposal.setPercentualeCalcolo(new BigDecimal("100.00"));
+        annualProposal.setImportoProposto(new BigDecimal("250.00")); annualProposal.setImportoGiaVersato(BigDecimal.ZERO);
+        annualProposal.setRiferimentoProva("fixture"); annualProposal.setHashProva("d".repeat(64));
+        annualProposal.setChiaveIdempotenza("annual-6099-test"); annualProposal.setScadenza(LocalDate.of(2027,3,16));
+        proposte.saveAndFlush(annualProposal);
+
+        entityManager.clear();
+        assertEquals(1, rettifiche.findAll().size());
+        assertEquals(1, annuali.findByAnno(2026).orElseThrow().getInteressiDichiarazione().compareTo(new BigDecimal("2.50")));
+        assertEquals("6031", proposteTrimestrali.findByChiaveIdempotenza("q1-test").orElseThrow().getCodiceTributo());
+        assertEquals("6099", proposte.findByChiaveIdempotenza("annual-6099-test").orElseThrow().getCodiceTributo());
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> {
+            IvaRiconciliazioneAnnuale duplicate = new IvaRiconciliazioneAnnuale();
+            duplicate.setAnno(2026); duplicate.setSaldoDichiarazione(BigDecimal.ONE);
+            duplicate.setAccontoDichiarato(BigDecimal.ZERO); duplicate.setVersamentiPeriodiciDichiarati(BigDecimal.ZERO);
+            duplicate.setRiferimentoDichiarazione("duplicate"); duplicate.setHashDichiarazione("e".repeat(64));
+            duplicate.setCreataDa("test-h2"); annuali.saveAndFlush(duplicate);
+        });
     }
 
     private LiquidazionePeriodicaIva liquidazione(LocalDate dal, LocalDate al, String importo, String snapshot) {
