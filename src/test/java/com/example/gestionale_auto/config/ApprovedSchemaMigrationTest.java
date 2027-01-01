@@ -23,6 +23,9 @@ class ApprovedSchemaMigrationTest {
         try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
             s.execute("CREATE TABLE `iva_registrazioni` (`id` BIGINT PRIMARY KEY, `data_registrazione` DATE)");
             s.execute("CREATE TABLE `iva_regimi_veicoli` (`id` BIGINT PRIMARY KEY, `trattamento` VARCHAR(24))");
+            s.execute("CREATE TABLE `iva_registrazioni_righe` (`id` BIGINT PRIMARY KEY)");
+            s.execute("CREATE TABLE `iva_liquidazioni_periodiche` (`id` BIGINT PRIMARY KEY)");
+            s.execute("CREATE TABLE `importazioni_documentali` (`id` BIGINT PRIMARY KEY)");
             s.execute("INSERT INTO `iva_registrazioni` VALUES (7, DATE '2026-12-01')");
         }
     }
@@ -38,9 +41,25 @@ class ApprovedSchemaMigrationTest {
             assertTrue(tableExists(c, "iva_operazioni_idempotenti"));
             assertTrue(tableExists(c, "iva_prove_pagamento_documento"));
             assertTrue(tableExists(c, "importazioni_zip_orphan_scan"));
+            for (String table : new String[]{"iva_riconciliazioni_acconti", "iva_liquidazioni_rettifiche",
+                    "iva_differimenti_trimestrali", "iva_riconciliazioni_annuali", "iva_proposte_f24",
+                    "iva_proposte_f24_annuali", "importazioni_zip_batch", "importazioni_zip_batch_voci"}) {
+                assertTrue(tableExists(c, table), "Tabella non creata: " + table);
+            }
+            assertTrue(columnExists(c, "iva_riconciliazioni_annuali", "interessi_dichiarazione"));
+            assertTrue(columnExists(c, "iva_proposte_f24", "scadenza"));
+            assertTrue(columnExists(c, "iva_proposte_f24", "acconto_6035_applicato"));
+            assertTrue(indexExists(c, "iva_riconciliazioni_acconti", "idx_iva_acconto_veicolo"));
+            assertTrue(indexExists(c, "iva_liquidazioni_rettifiche", "idx_iva_liq_rettifica_periodo"));
+            assertTrue(indexExists(c, "iva_differimenti_trimestrali", "idx_iva_differimento_stato_scadenza"));
+            assertTrue(indexExists(c, "iva_riconciliazioni_annuali", "idx_iva_riconciliazione_annuale_stato"));
+            assertTrue(indexExists(c, "iva_proposte_f24", "idx_iva_proposta_f24_liquidazione"));
+            assertTrue(indexExists(c, "iva_proposte_f24_annuali", "idx_iva_proposta_f24_annuale_anno"));
+            assertTrue(indexExists(c, "importazioni_zip_batch", "idx_importazioni_zip_stato"));
+            assertTrue(indexExists(c, "importazioni_zip_batch_voci", "idx_importazioni_zip_voci_stato"));
             assertTrue(indexExists(c, "iva_operazioni_idempotenti", "idx_iva_idempotenza_creata"));
             assertTrue(indexExists(c, "iva_prove_pagamento_documento", "idx_iva_prova_pagamento_doc"));
-            assertFalse(tableExists(c, "iva_riconciliazioni_acconti"));
+            assertFalse(tableExists(c, "gestionale_auto"));
             assertFalse(tableExists(c, "gestionale_auto"));
         }
     }
@@ -51,7 +70,7 @@ class ApprovedSchemaMigrationTest {
             migration.apply(c, "db/migration/h2/V20270101_01__approved_schema_tranche_a.sql", c.getCatalog());
             migration.apply(c, "db/migration/h2/V20270101_01__approved_schema_tranche_a.sql", c.getCatalog());
             assertEquals(1, count(c, "SELECT COUNT(*) FROM `iva_registrazioni`"));
-            assertEquals(3, count(c, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME IN ('IVA_OPERAZIONI_IDEMPOTENTI','IVA_PROVE_PAGAMENTO_DOCUMENTO','IMPORTAZIONI_ZIP_ORPHAN_SCAN')"));
+            assertEquals(11, count(c, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME IN ('IVA_OPERAZIONI_IDEMPOTENTI','IVA_PROVE_PAGAMENTO_DOCUMENTO','IMPORTAZIONI_ZIP_ORPHAN_SCAN','IVA_RICONCILIAZIONI_ACCONTI','IVA_LIQUIDAZIONI_RETTIFICHE','IVA_DIFFERIMENTI_TRIMESTRALI','IVA_RICONCILIAZIONI_ANNUALI','IVA_PROPOSTE_F24','IVA_PROPOSTE_F24_ANNUALI','IMPORTAZIONI_ZIP_BATCH','IMPORTAZIONI_ZIP_BATCH_VOCI')"));
         }
     }
 
