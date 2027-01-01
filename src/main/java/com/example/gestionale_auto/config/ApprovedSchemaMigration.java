@@ -117,43 +117,37 @@ public class ApprovedSchemaMigration implements InitializingBean {
 
     private boolean tableExists(Connection connection, String catalog, String table) throws SQLException {
         if (isH2(connection)) {
-            try (ResultSet rs = connection.getMetaData().getTables(null, connection.getSchema(), null, new String[]{"TABLE"})) {
-                while (rs.next()) if (table.equalsIgnoreCase(rs.getString("TABLE_NAME"))) return true;
-                return false;
+            String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? AND LOWER(TABLE_NAME) = LOWER(?)";
+            try (var statement = connection.prepareStatement(sql)) {
+                statement.setString(1, connection.getSchema());
+                statement.setString(2, table);
+                try (ResultSet rs = statement.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
             }
         }
         String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?";
         try (var statement = connection.prepareStatement(sql)) {
             statement.setString(1, catalog);
             statement.setString(2, table);
-            try (ResultSet rs = statement.executeQuery()) {
-                return rs.next() && rs.getInt(1) > 0;
-            }
+            try (ResultSet rs = statement.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
         }
     }
 
     private boolean objectExists(Connection connection, String catalog, String kind, String table, String object)
             throws SQLException {
+        String sql;
         if (isH2(connection)) {
-            DatabaseMetaData metadata = connection.getMetaData();
-            String schema = connection.getSchema();
-            if ("column".equals(kind)) {
-                try (ResultSet rs = metadata.getColumns(null, schema, null, null)) {
-                    while (rs.next()) {
-                        if (table.equalsIgnoreCase(rs.getString("TABLE_NAME"))
-                                && object.equalsIgnoreCase(rs.getString("COLUMN_NAME"))) return true;
-                    }
-                    return false;
-                }
+            sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA."
+                    + ("column".equals(kind) ? "COLUMNS" : "INDEXES")
+                    + " WHERE TABLE_SCHEMA = ? AND LOWER(TABLE_NAME) = LOWER(?) AND LOWER("
+                    + ("column".equals(kind) ? "COLUMN_NAME" : "INDEX_NAME") + ") = LOWER(?)";
+            try (var statement = connection.prepareStatement(sql)) {
+                statement.setString(1, connection.getSchema());
+                statement.setString(2, table);
+                statement.setString(3, object);
+                try (ResultSet rs = statement.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
             }
-            for (String candidate : new String[]{table, table.toUpperCase(Locale.ROOT), table.toLowerCase(Locale.ROOT)}) {
-                try (ResultSet rs = metadata.getIndexInfo(null, schema, candidate, false, false)) {
-                    while (rs.next()) if (object.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
-                }
-            }
-            return false;
         }
-        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA."
+        sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA."
                 + ("column".equals(kind) ? "COLUMNS" : "STATISTICS")
                 + " WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND "
                 + ("column".equals(kind) ? "COLUMN_NAME" : "INDEX_NAME") + " = ?";
@@ -161,9 +155,7 @@ public class ApprovedSchemaMigration implements InitializingBean {
             statement.setString(1, catalog);
             statement.setString(2, table);
             statement.setString(3, object);
-            try (ResultSet rs = statement.executeQuery()) {
-                return rs.next() && rs.getInt(1) > 0;
-            }
+            try (ResultSet rs = statement.executeQuery()) { return rs.next() && rs.getInt(1) > 0; }
         }
     }
 
