@@ -54,17 +54,41 @@ Gli script seguenti sono stati letti dal branch staging; sono documentazione/mig
 
 Nessuna di queste tabelle/colonne deve essere creata con ddl-auto in produzione. Prima di ogni approvazione servono verifica dello schema reale, DDL MySQL/TiDB compatibile, rollback, backup, stima lock/tempo e piano di rilascio separato.
 
-## Esito implementativo fase 1
+## Esito implementativo fase 1 — aggiornamento
 
-Per rispettare il vincolo "nessun nuovo schema" non è stato portato codice IVA che richieda le entità/colonne elencate. In particolare non sono stati copiati i servizi di rettifica, differimento, F24 annuale, ledger acconti, prove pagamento e idempotenza persistente. Le modifiche staging al servizio registrazione non sono state copiate integralmente perché usano i due nuovi campi data su `iva_registrazioni`; le modifiche a `LiquidazionePeriodicaIvaService` e `MovimentoF24Service` sono accoppiate ai nuovi repository/ledger.
+### Portato in questa tranche senza schema
 
-Il parser ACI/PRA è privo di persistenza, ma non è stato copiato da solo: senza integrazione OCR nella pipeline main non abilita un flusso utente completo. La pipeline importazioni è intrecciata con controller, storage, coda e contratti già pubblicati su main; non si sostituisce in blocco.
+- `RegistrazioneIvaService.creaDaSnapshot`: legge e conserva `campiDocumento.tipoDocumento` nel campo già esistente `iva_registrazioni.tipo_documento_xml`; riconosce TD04/TD08 come note credito e TD05/TD09 come note debito.
+- Normalizzazione fiscale del segno: TD04/TD08 produce imponibile e imposta negativi; TD05/TD09 produce imponibile e imposta positivi, indipendentemente dal segno fornito nel riepilogo XML. I valori originali XML restano invariati in `dati_originali`.
+- `validaInterna`: rifiuta tipologia ambigua, note credito con importi non negativi, note debito con importi non positivi e documenti ordinari con importi negativi. Il gate resta sulla validazione della singola registrazione già esistente; nessun percorso massivo è stato aggiunto.
+- Aggiunti quattro test mirati per TD04, TD08, TD05 e TD09, incluso il controllo che lo snapshot XML originale non venga alterato.
+
+Il protocollo non è stato modificato: la validazione continua a chiamare il `ProtocolloIvaService` già presente su main, che assegna il progressivo acquisti/vendite esistente. È stato escluso il controllo cronologico aggiuntivo visto su staging perché rompeva il test E2E corrente (registrazioni retrodatate legittime nel collaudo) e non era necessario per la semantica dei quattro tipi documento.
+
+### Non portato / bloccato
+
+- Propagazione completa della classificazione confermata verso la registrazione: staging aggiunge `data_ricezione` e `data_competenza_detrazione` a `iva_registrazioni`; non sono state copiate.
+- Rettifiche e versioni delle liquidazioni: richiedono `iva_liquidazioni_rettifiche`.
+- Differimenti trimestrali: richiedono `iva_differimenti_trimestrali`.
+- Proposte F24 trimestrali: richiedono `iva_proposte_f24` e due colonne su quella tabella.
+- F24 annuale: richiede `iva_riconciliazioni_annuali`, `iva_proposte_f24_annuali` e `interessi_dichiarazione`.
+- Idempotenza persistente: richiede `iva_operazioni_idempotenti`.
+- Acconti TD02/TD03: richiedono `iva_riconciliazioni_acconti`.
+- Prove pagamento: richiedono `iva_prove_pagamento_documento`.
+- ZIP batch: richiede `importazioni_zip_batch` e `importazioni_zip_batch_voci`.
+- Orphan audit ZIP: richiede `importazioni_zip_orphan_scan`.
+- Verifiche regime margine basate su prove: richiedono le sei colonne aggiuntive di `iva_regimi_veicoli`.
+
+### Parser ACI/PRA
+
+Il parser `AciPraAttoParser` presente su staging è una classe di parsing pura, ma non è stato portato. La ricerca nel repository non ha individuato un punto di invocazione/wiring della classe nel percorso di importazione staging, e il main non espone un contratto equivalente che possa consumare direttamente il suo `ImportazionePreview` con evidenze OCR. Portare solo la classe non attiverebbe il parsing; collegarla alla pipeline main richiederebbe modifiche a orchestrazione OCR, gestione delle varianti e serializzazione della preview. Non è stato dimostrato che tali modifiche siano isolate da storage/coda/contratti e test esistenti, quindi resta una tranche separata, non forzata.
 
 Nessun DDL, nessuna variabile ambiente, nessuna modifica H2/seed/guard/workflow staging, nessuna modifica ai dati reali. Nessun merge su main.
 
-## Verifiche ancora necessarie
+## Verifiche CI e residue
 
-- La suite CI della branch release deve passare dopo questo commit.
-- Prima di un porting di sola logica senza schema: estrarre patch mirate per segno TD04/TD08/TD05/TD09 e protocolli; verificare che usino solo colonne già presenti e aggiungere test dedicati.
-- La propagazione classificazione → registrazione richiede approvazione esplicita delle due colonne data oppure redesign su JSON già esistente.
-- Rettifiche/differimenti/F24/acconti/idempotenza/ZIP batch rimangono dietro schema gate.
+- CI #2641 sul commit iniziale `0c48cc16a42c066bd32517f0fd8f91d2242a780d`: success, 468 test.
+- I primi tentativi del porting hanno evidenziato e corretto un errore di escaping nella dichiarazione del repository; un tentativo intermedio di portare il controllo cronologico protocollo ha evidenziato un conflitto con il collaudo E2E e tale controllo è stato rimosso.
+- La suite completa sul nuovo HEAD deve terminare verde prima di considerare conclusa la fase.
+- La propagazione classificazione → registrazione e tutte le funzioni elencate sopra restano dietro schema gate.
+
