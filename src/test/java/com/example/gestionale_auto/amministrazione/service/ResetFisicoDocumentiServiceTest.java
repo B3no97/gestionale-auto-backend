@@ -60,7 +60,8 @@ class ResetFisicoDocumentiServiceTest {
             st.execute("CREATE TABLE gestionale_auto.auto (id BIGINT PRIMARY KEY)");
             st.execute("CREATE TABLE gestionale_auto.utenti (id BIGINT PRIMARY KEY)");
             st.execute("CREATE TABLE gestionale_auto.configurazioni (id BIGINT PRIMARY KEY)");
-            st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD documento_id BIGINT, ADD auto_id BIGINT");
+            st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD documento_id BIGINT");
+            st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD auto_id BIGINT");
             st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD CONSTRAINT fk_reset_margine_doc FOREIGN KEY (documento_id) REFERENCES gestionale_auto.admin_documenti(id)");
             st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine ADD CONSTRAINT fk_reset_margine_auto FOREIGN KEY (auto_id) REFERENCES gestionale_auto.auto(id)");
             st.execute("ALTER TABLE gestionale_auto.iva_operazioni_margine_eventi ADD CONSTRAINT fk_reset_margine_evento FOREIGN KEY (operazione_id) REFERENCES gestionale_auto.iva_operazioni_margine(id)");
