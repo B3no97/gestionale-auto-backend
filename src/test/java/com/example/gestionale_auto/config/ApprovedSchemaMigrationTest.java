@@ -68,6 +68,29 @@ class ApprovedSchemaMigrationTest {
         }
     }
 
+
+    @Test
+    void emptySchemaCreatesIndependentApprovedTablesAndDefersLegacyColumns() throws Exception {
+        JdbcDataSource empty = new JdbcDataSource();
+        empty.setURL("jdbc:h2:mem:vecto-empty-" + java.util.UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
+        empty.setUser("sa");
+        ApprovedSchemaMigration runner = new ApprovedSchemaMigration(empty);
+        try (Connection c = empty.getConnection()) {
+            runner.apply(c, "db/migration/h2/V20270101_01__approved_schema_tranche_a.sql", c.getCatalog());
+            assertTrue(tableExists(c, "iva_operazioni_idempotenti"));
+            assertTrue(tableExists(c, "iva_prove_pagamento_documento"));
+            assertTrue(tableExists(c, "importazioni_zip_orphan_scan"));
+            assertFalse(tableExists(c, "iva_registrazioni"));
+            try (Statement s = c.createStatement()) {
+                s.execute("CREATE TABLE `iva_registrazioni` (`id` BIGINT PRIMARY KEY)");
+                s.execute("CREATE TABLE `iva_regimi_veicoli` (`id` BIGINT PRIMARY KEY)");
+            }
+            runner.apply(c, "db/migration/h2/V20270101_01__approved_schema_tranche_a.sql", c.getCatalog());
+            assertTrue(columnExists(c, "iva_registrazioni", "data_ricezione"));
+            assertTrue(columnExists(c, "iva_regimi_veicoli", "attestazione"));
+        }
+    }
+
     private boolean columnExists(Connection c, String table, String column) throws Exception {
         try (ResultSet rs = c.getMetaData().getColumns(c.getCatalog(), null, table, column)) { return rs.next(); }
     }

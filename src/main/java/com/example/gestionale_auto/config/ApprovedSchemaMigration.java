@@ -65,9 +65,9 @@ public class ApprovedSchemaMigration implements InitializingBean {
                 if (trimmed.endsWith(";")) {
                     String statement = sql.toString().trim();
                     statement = statement.substring(0, statement.length() - 1).trim();
-                    if (kind == null) {
-                        execute(connection, statement);
-                    } else if (tableExists(connection, catalog, table) && !exists(connection, catalog, kind, table, object)) {
+                    if (kind == null || exists(connection, catalog, kind, table, object)) {
+                        if (kind == null) execute(connection, statement);
+                    } else {
                         execute(connection, statement);
                     }
                     sql.setLength(0);
@@ -80,25 +80,18 @@ public class ApprovedSchemaMigration implements InitializingBean {
 
     private boolean exists(Connection connection, String catalog, String kind, String table, String object)
             throws SQLException {
-        boolean h2 = connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("h2");
-        String sql;
+        DatabaseMetaData metadata = connection.getMetaData();
         if ("column".equals(kind)) {
-            sql = h2
-                    ? "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_CATALOG = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?"
-                    : "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?";
-        } else {
-            sql = h2
-                    ? "SELECT COUNT(*) FROM INFORMATION_SCHEMA.INDEXES WHERE TABLE_CATALOG = ? AND TABLE_NAME = ? AND INDEX_NAME = ?"
-                    : "SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME = ?";
-        }
-        try (java.sql.PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, catalog);
-            statement.setString(2, table);
-            statement.setString(3, object);
-            try (ResultSet rs = statement.executeQuery()) {
-                return rs.next() && rs.getInt(1) > 0;
+            try (ResultSet rs = metadata.getColumns(catalog, null, table, object)) {
+                return rs.next();
             }
         }
+        try (ResultSet rs = metadata.getIndexInfo(catalog, null, table, false, false)) {
+            while (rs.next()) {
+                if (object.equalsIgnoreCase(rs.getString("INDEX_NAME"))) return true;
+            }
+        }
+        return false;
     }
 
     private void execute(Connection connection, String sql) throws SQLException {
