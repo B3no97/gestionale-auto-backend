@@ -180,8 +180,11 @@ public class ResetFisicoDocumentiService {
                         try (java.util.stream.Stream<Map<String,Object>> rowStream =
                                 jdbc.queryForStream("SELECT * FROM " + q(table), new ColumnMapRowMapper())) {
                             rowStream.forEach(row -> {
-                                try { tableGenerator.writeObject(row); streamedRows.incrementAndGet(); }
-                                catch (IOException ex) { throw new java.io.UncheckedIOException(ex); }
+                                try {
+                                    long count = streamedRows.incrementAndGet();
+                                    tableGenerator.writeObject(row);
+                                    if (count % 500 == 0) tableGenerator.flush();
+                                } catch (IOException ex) { throw new java.io.UncheckedIOException(ex); }
                             });
                         }
                         tableGenerator.writeEndArray();
@@ -349,11 +352,17 @@ public class ResetFisicoDocumentiService {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         byte[] buffer = new byte[8192];
         long total = 0;
+        long pendingFlush = 0;
         int read;
         while ((read = input.read(buffer)) != -1) {
             output.write(buffer, 0, read);
             digest.update(buffer, 0, read);
             total += read;
+            pendingFlush += read;
+            if (pendingFlush >= 256 * 1024) {
+                output.flush();
+                pendingFlush = 0;
+            }
         }
         return new StreamCopy(HexFormat.of().formatHex(digest.digest()), total);
     }
