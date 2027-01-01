@@ -161,16 +161,8 @@ class ImportazionePipelineH2IntegrationTest {
         ObjectNode draft = root.putObject("bozzaFattura");
         draft.put("versione", 1);
         draft.put("direzione", "ACQUISTO");
-        ObjectNode documentoBozza = draft.putObject("documento");
-        documentoBozza.put("tipo", "FATTURA_ACQUISTO");
-        documentoBozza.put("stato", "REGISTRATO");
-        documentoBozza.put("numeroDocumento", Objects.toString(preview.campiDocumento().get("numero")));
-        documentoBozza.put("dataDocumento", Objects.toString(preview.campiDocumento().get("data")));
-        documentoBozza.put("imponibile", new BigDecimal(Objects.toString(preview.campiDocumento().get("imponibile"))));
-        documentoBozza.put("imposta", new BigDecimal(Objects.toString(preview.campiDocumento().get("imposta"))));
-        documentoBozza.put("totale", new BigDecimal(Objects.toString(preview.campiDocumento().get("totale"))));
-        documentoBozza.put("valuta", "EUR");
-        documentoBozza.put("descrizione", "Documento sintetico di rollback");
+        draft.set("documento", mapper.valueToTree(
+            documentoDaPreview(preview, DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO)));
         ImportazioneDocumentale elemento = new ImportazioneDocumentale();
         elemento.setNomeOriginale("fattura-sintetica.xml");
         elemento.setTipoContenuto("application/xml");
