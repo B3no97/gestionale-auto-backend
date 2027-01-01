@@ -445,8 +445,14 @@ public class ArchiviazioneDocumentiService {
             root = mapper.createObjectNode();
         }
         String statoRevisione = root.path("revisioneIva").path("stato").asText("");
-        if (statoRevisione.startsWith("CONFERMATA")) {
-            blocchi.add("Revisione IVA confermata nello snapshot: riaprire/annullare con motivazione e completare il flusso previsto prima dell'archiviazione.");
+        // Lo snapshot conserva la conferma storica; lo stato della registrazione persistente
+        // è la fonte autorevole per decidere se esiste ancora un vincolo IVA attivo.
+        // Gli snapshot legacy CONFERMATA_STAGING restano archiviabili se la registrazione
+        // collegata è già STORNATA/ANNULLATA.
+        boolean registrazioneIvaTerminale = !iva.isEmpty() && iva.stream().allMatch(r ->
+            r.getStato() == StatoRegistrazioneIva.STORNATA || r.getStato() == StatoRegistrazioneIva.ANNULLATA);
+        if (statoRevisione.startsWith("CONFERMATA") && iva.isEmpty()) {
+            blocchi.add("Revisione IVA confermata senza registrazione IVA collegata: verificare il flusso fiscale prima di archiviare.");
         }
         String statoAutomazione = root.path("automazioneContabile").path("stato").asText("");
         if (Set.of("CONTABILIZZATA", "IN_CORSO", "BOZZA_GENERATA").contains(statoAutomazione)) {
@@ -472,8 +478,13 @@ public class ArchiviazioneDocumentiService {
         List<ArchiviazioneDocumentiPreviewResponse.Collegamento> collegamenti = new ArrayList<>();
         collegamenti.add(new ArchiviazioneDocumentiPreviewResponse.Collegamento("SNAPSHOT_REVISIONE_IVA",
             statoRevisione.isBlank() ? "NON_PRESENTE" : statoRevisione, statoRevisione.isBlank() ? 0 : 1,
-            statoRevisione.startsWith("CONFERMATA") ? "Revisione IVA confermata; blocca archiviazione."
-                : "Stato snapshot IVA; la revisione non viene cancellata."));
+            statoRevisione.startsWith("CONFERMATA")
+                ? (iva.isEmpty()
+                    ? "Revisione IVA confermata senza registrazione collegata: verificare il flusso fiscale."
+                    : registrazioneIvaTerminale
+                        ? "Snapshot storico conservato; registrazione IVA terminale."
+                        : "Registrazione IVA persistente attiva; archiviazione bloccata.")
+                : "Snapshot storico conservato; vincoli valutati sulle registrazioni IVA persistenti."));
         collegamenti.add(new ArchiviazioneDocumentiPreviewResponse.Collegamento("REGISTRAZIONI_IVA",
             iva.isEmpty() ? "ASSENTE" : iva.stream().map(r -> r.getStato().name()).distinct().sorted().toList().toString(),
             iva.size(), iva.isEmpty() ? "Nessuna registrazione IVA collegata." : "Registrazioni ed eventi restano conservati."));
@@ -507,10 +518,16 @@ public class ArchiviazioneDocumentiService {
     }
 
     private void verificaCollegamentiAttivi(Long id, ObjectNode root) {
-        if (root.path("revisioneIva").path("stato").asText("").startsWith("CONFERMATA")) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Revisione IVA confermata: ripristino non sicuro.");
+        Optional<RegistrazioneIva> registrazioneIva = registrazioni.findByDocumentoId(id);
+        boolean registrazioneIvaTerminale = registrazioneIva.map(r ->
+            r.getStato() == StatoRegistrazioneIva.STORNATA || r.getStato() == StatoRegistrazioneIva.ANNULLATA).orElse(false);
+        if (root.path("revisioneIva").path("stato").asText("").startsWith("CONFERMATA")
+                && !registrazioneIvaTerminale) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Revisione IVA confermata senza registrazione terminale: ripristino non sicuro.");
         }
-        if (registrazioni.findByDocumentoId(id).filter(r -> r.getStato() != StatoRegistrazioneIva.STORNATA).isPresent()
+        if (registrazioneIva.filter(r -> r.getStato() != StatoRegistrazioneIva.STORNATA
+                    && r.getStato() != StatoRegistrazioneIva.ANNULLATA).isPresent()
                 || margine.findAllByDocumentoId(id).stream().anyMatch(r -> r.getStato() != StatoOperazioneMargineIva.STORNATA)
                 || primeNote.findAllByDocumentoId(id).stream().anyMatch(n -> n.getStato() == StatoPrimaNota.BOZZA || n.getStato() == StatoPrimaNota.CONTABILIZZATA)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Sono presenti collegamenti IVA/contabili attivi: ripristino bloccato.");

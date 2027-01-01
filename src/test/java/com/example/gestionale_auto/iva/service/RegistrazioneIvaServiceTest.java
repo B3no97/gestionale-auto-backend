@@ -56,9 +56,10 @@ class RegistrazioneIvaServiceTest {
     }
 
     @Test
-    void annullaRegistrazioneDaVerificareConservandoAuditEStatoLogico() {
+    void annullaRegistrazioneDaVerificareConservandoAuditEStatoLogico() throws Exception {
         DocumentoAmministrativo documento = new DocumentoAmministrativo();
         documento.setId(501L);
+        documento.setDatiEstratti("{\"revisioneIva\":{\"stato\":\"CONFERMATA_STAGING\"},\"auditRevisioneIva\":[{\"azione\":\"CONFERMA\"}]}");
         RegistrazioneIva registrazione = new RegistrazioneIva();
         registrazione.setId(50L);
         registrazione.setDocumento(documento);
@@ -78,7 +79,43 @@ class RegistrazioneIvaServiceTest {
             assertEquals("operatore-test", captor.getValue().getUtente());
             assertTrue(captor.getValue().getDatiPrecedenti().contains("DA_VERIFICARE"));
             assertTrue(captor.getValue().getDatiSuccessivi().contains("ANNULLATA"));
+            JsonNode snapshot = new ObjectMapper().readTree(documento.getDatiEstratti());
+            assertEquals("ANNULLATA_STAGING", snapshot.path("revisioneIva").path("stato").asText());
+            assertEquals(1, snapshot.path("auditRevisioneIva").size());
+            assertEquals("ANNULLAMENTO", snapshot.path("auditRegistrazioneIva").get(0).path("azione").asText());
+            verify(documenti).save(documento);
         } finally { SecurityContextHolder.clearContext(); }
+    }
+
+    @Test
+    void stornoAggiornaSnapshotSenzaCancellareAuditDiConferma() throws Exception {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(503L);
+        documento.setDatiEstratti("{\"revisioneIva\":{\"stato\":\"CONFERMATA_STAGING\"},\"auditRevisioneIva\":[{\"azione\":\"CONFERMA\"}]}");
+        RegistrazioneIva registrazione = new RegistrazioneIva();
+        registrazione.setId(53L);
+        registrazione.setDocumento(documento);
+        registrazione.setDataRegistrazione(LocalDate.of(2026, 11, 12));
+        registrazione.setStato(StatoRegistrazioneIva.VALIDATA);
+        when(registrazioni.findByIdForUpdate(53L)).thenReturn(Optional.of(registrazione));
+        when(registrazioni.save(any(RegistrazioneIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken("operatore-test", "n/a", java.util.List.of()));
+        try {
+            var response = service.storna(53L, "Storno protocollo errato");
+            assertEquals(StatoRegistrazioneIva.STORNATA, response.stato());
+            JsonNode snapshot = new ObjectMapper().readTree(documento.getDatiEstratti());
+            assertEquals("STORNATA_STAGING", snapshot.path("revisioneIva").path("stato").asText());
+            assertEquals(1, snapshot.path("auditRevisioneIva").size());
+            JsonNode audit = snapshot.path("auditRegistrazioneIva").get(0);
+            assertEquals(53L, audit.path("registrazioneIvaId").asLong());
+            assertEquals("STORNO", audit.path("azione").asText());
+            assertEquals("Storno protocollo errato", audit.path("motivo").asText());
+            verify(documenti).save(documento);
+            verify(eventi).save(any());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
