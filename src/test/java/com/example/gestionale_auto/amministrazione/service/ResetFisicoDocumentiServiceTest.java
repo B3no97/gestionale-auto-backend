@@ -459,6 +459,11 @@ class ResetFisicoDocumentiServiceTest {
     void productionLike577QueueAnd102VerifiedAttachmentsAreCompleteWithExplicitExceptions() throws Exception {
         String snapshot = "{\"xmlCompleto\":{\"FatturaElettronica\":{\"FatturaElettronicaBody\":{\"DatiGeneraliDocumento\":{\"Numero\":\"TEST-1\"}}}}}";
         jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (1,NULL,'REGISTRATO',NULL,?)", snapshot);
+        for (int documentId = 2; documentId <= 106; documentId++) {
+            jdbc.update("INSERT INTO gestionale_auto.admin_documenti VALUES (?,?,?,?,?)",
+                documentId, null, "REGISTRATO", null, "{}");
+        }
+        assertEquals(106L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.admin_documenti", Long.class));
 
         when(storage.apriStream(anyString())).thenAnswer(invocation -> {
             String path = invocation.getArgument(0);
