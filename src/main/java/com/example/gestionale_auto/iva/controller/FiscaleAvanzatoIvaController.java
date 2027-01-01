@@ -23,9 +23,14 @@ public class FiscaleAvanzatoIvaController {
 
     @PostMapping("/liquidazioni-periodiche/{id}/rettifiche")
     @PreAuthorize("hasRole('USER')")
-    public List<LiquidazioneRettificaIvaResponse> rettifica(@PathVariable Long id,
-            @Valid @RequestBody MotivoIvaRequest request) {
-        return liquidazioni.rettifica(id,request.motivo());
+    public RettificheLiquidazioneIvaResponse rettifica(@PathVariable Long id,
+            @Valid @RequestBody MotivoIvaRequest request,
+            @RequestHeader(value="Idempotency-Key", required=false) String key) {
+        String scope="IVA_RETTIFICA:"+id;
+        Map<String,Object> payload=Map.of("liquidazioneId",id,"motivo",request.motivo());
+        return idempotenza.esegui(scope,keyOrDerive(key,scope,payload),payload,
+            RettificheLiquidazioneIvaResponse.class,
+            ()->new RettificheLiquidazioneIvaResponse(liquidazioni.rettifica(id,request.motivo())));
     }
 
     @PostMapping("/liquidazioni-periodiche/{id}/differimento")
