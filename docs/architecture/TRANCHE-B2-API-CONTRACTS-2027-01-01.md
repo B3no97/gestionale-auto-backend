@@ -42,7 +42,7 @@ Errori: 400 chiave idempotenza mancante/non valida; 404 registrazione/riga assen
 ### POST /api/iva/acconti/documenti/{documentoId}/prove-pagamento
 Content-Type `multipart/form-data`; parti `dataPagamento` (ISO date), `riferimentoTransazione` (max 160), `file` (PDF/XML supportato da StorageDocumentiService).
 Risposta 201 `ProvaPagamentoDocumentoResponse`: `id`, `documentoId`, `dataPagamento`, `riferimentoTransazione`, `sha256Prova`, `operatore`, `creataIl`. Il percorso storage non è esposto.
-Errori: 403 operatore non autenticato; 404 documento assente; 409 documento non TD02/TD03; 422 data/riferimento/file non valido; 413 file oltre limite Storage.
+Errori: 403 operatore non autenticato; 404 documento assente; 409 documento non TD02/TD03; 422 data/riferimento non valido; 400 file assente/non valido; 413 file oltre limite Storage.
 
 ### GET /api/iva/acconti/documenti/{documentoId}/prove-pagamento
 Restituisce la lista delle prove in ordine data pagamento decrescente. 404 se il documento non esiste.
