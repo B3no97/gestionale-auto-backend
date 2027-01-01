@@ -299,6 +299,8 @@ public class ResetFisicoDocumentiService {
                         "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO").contains(x.get("stato")));
                 Map<String,Object> diagnostic = riepilogoDiagnostica(fileManifest);
                 manifest.put("diagnosticaFile", diagnostic);
+                manifest.put("eccezioniPerCategoriaStatoTabella", diagnostic.get("eccezioniPerCategoriaStatoTabella"));
+                manifest.put("bloccantiPerCategoriaStatoTabella", diagnostic.get("bloccantiPerCategoriaStatoTabella"));
                 boolean tabelleComplete = RESET_TABLES.stream().allMatch(t ->
                     tabellaEsiste(t) && integritaTabelle.containsKey(t)
                         && "INCLUSO".equals(((Map<?, ?>) integritaTabelle.get(t)).get("stato")));
@@ -892,6 +894,37 @@ public class ResetFisicoDocumentiService {
         return false;
     }
 
+    private List<Map<String,Object>> raggruppaPerCategoriaStatoTabella(List<Map<String,Object>> files, boolean soloEccezioni) {
+        Map<String,List<Map<String,Object>>> grouped = new TreeMap<>();
+        for (Map<String,Object> item : files) {
+            String state = Objects.toString(item.get("stato"), "SCONOSCIUTO");
+            boolean exception = state.startsWith("ECCEZIONE");
+            boolean blocking = !Set.of("INCLUSO", "ECCEZIONE_DB_VERIFICATO",
+                "ECCEZIONE_HASH_CON_DB_VERIFICATO", "ECCEZIONE_HASH_EQUIVALENTE_VERIFICATO").contains(state);
+            if (soloEccezioni ? !exception : !blocking) continue;
+            String table = Objects.toString(item.get("table"), Objects.toString(item.get("tipo"), "SCONOSCIUTO"));
+            String category = Objects.toString(item.get("categoria"), "SCONOSCIUTA");
+            String queueState = Objects.toString(item.get("statoDocumentoCoda"), "NON_APPLICABILE");
+            grouped.computeIfAbsent(table + "|" + category + "|" + queueState + "|" + state, k -> new ArrayList<>()).add(item);
+        }
+        List<Map<String,Object>> result = new ArrayList<>();
+        for (List<Map<String,Object>> group : grouped.values()) {
+            Map<String,Object> first = group.get(0);
+            Map<String,Object> entry = new LinkedHashMap<>();
+            entry.put("tabella", Objects.toString(first.get("table"), Objects.toString(first.get("tipo"), "SCONOSCIUTO")));
+            entry.put("categoria", Objects.toString(first.get("categoria"), "SCONOSCIUTA"));
+            entry.put("statoDocumentoCoda", Objects.toString(first.get("statoDocumentoCoda"), "NON_APPLICABILE"));
+            entry.put("statoFile", Objects.toString(first.get("stato"), "SCONOSCIUTO"));
+            entry.put("conteggio", group.size());
+            entry.put("idCampione", group.stream().map(x -> Objects.toString(x.get("id"), ""))
+                .filter(x -> !x.isBlank()).distinct().limit(20).toList());
+            entry.put("pathSha256Campione", group.stream().map(x -> Objects.toString(x.get("pathSha256"), ""))
+                .filter(x -> !x.isBlank()).distinct().limit(20).toList());
+            result.add(entry);
+        }
+        return result;
+    }
+
     private Map<String,Object> riepilogoDiagnostica(List<Map<String,Object>> files) {
         Map<String,Object> totale = new LinkedHashMap<>();
         Map<String,Map<String,Long>> perTipo = new TreeMap<>();
@@ -917,6 +950,8 @@ public class ResetFisicoDocumentiService {
         totale.put("hashDiscordanti", discordanti); totale.put("nonLeggibili", nonLeggibili);
         totale.put("perTipo", perTipo);
         totale.put("perStatoDocumentoCoda", perStatoDocumentoCoda);
+        totale.put("eccezioniPerCategoriaStatoTabella", raggruppaPerCategoriaStatoTabella(files, true));
+        totale.put("bloccantiPerCategoriaStatoTabella", raggruppaPerCategoriaStatoTabella(files, false));
         totale.put("eccezioni", files.stream().filter(x -> x.get("stato") != null
             && Objects.toString(x.get("stato")).startsWith("ECCEZIONE")).limit(100).toList());
         totale.put("bloccanti", files.stream().filter(x -> !Set.of("INCLUSO","ECCEZIONE_DB_VERIFICATO",
