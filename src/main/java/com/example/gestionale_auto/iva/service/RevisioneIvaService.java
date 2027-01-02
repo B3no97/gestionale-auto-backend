@@ -2244,23 +2244,28 @@ public class RevisioneIvaService {
         result.put("tipoDocumentoXml", root.path("campiDocumento").path("tipoDocumento").asText(
             root.path("tipoDocumentoXmlManuale").asText(root.path("tipoDocumentoXml").asText(""))));
         JsonNode fields = root.path("campiDocumento");
+        boolean riepiloghiManuali = "INSERIMENTO_MANUALE".equals(root.path("origineRiepiloghiIva").asText(""));
         int parserVersion = fields.path("versioneParserIva").asInt(0);
         int snapshotVersion = root.path("rianalisiSnapshotVersione").asInt(0);
-        boolean snapshotStale = !snapshotAssente && (parserVersion < 4 || snapshotVersion < 4);
+        boolean snapshotStale = !snapshotAssente && !riepiloghiManuali
+            && (parserVersion < 4 || snapshotVersion < 4);
         result.put("statoRevisione", revision.path("stato").asText("DA_CONFERMARE"));
         result.put("versioneParserSnapshot", parserVersion);
         result.put("versioneParserCorrente", 4);
         result.put("versioneRianalisiSnapshot", snapshotVersion);
         result.put("snapshotStale", snapshotStale);
         result.put("rianalizzatoIl", root.path("rianalisiSnapshotIl").asText(null));
-        int detailCount = fields.path("datiBeniServiziCompleti").path("DettaglioLinee").size();
         int summaryCount = riepiloghi.isArray() ? riepiloghi.size() : 0;
+        int detailCount = riepiloghiManuali ? summaryCount
+            : fields.path("datiBeniServiziCompleti").path("DettaglioLinee").size();
         JsonNode q = fields.path("quadraturaIva");
         String statoRianalisi = q.path("statoRianalisi").asText("");
         String qState = snapshotAssente || summaryCount == 0 || !q.has("coerente")
             || "NON_RIANALIZZABILE".equals(statoRianalisi) ? "NON_RIANALIZZABILE"
-            : (parserVersion < 4 || snapshotVersion < 4) ? "STALE"
-            : q.path("coerente").asBoolean(false) ? "COERENTE" : "NON_COHERENTE";
+            : riepiloghiManuali
+                ? (q.path("coerente").asBoolean(false) ? "COERENTE" : "NON_COHERENTE")
+                : (parserVersion < 4 || snapshotVersion < 4) ? "STALE"
+                : q.path("coerente").asBoolean(false) ? "COERENTE" : "NON_COHERENTE";
         result.put("statoQuadratura", qState);
         result.put("conteggioRigheDettaglio", detailCount);
         result.put("differenzaConteggioDettaglioRiepilogo", detailCount - summaryCount);

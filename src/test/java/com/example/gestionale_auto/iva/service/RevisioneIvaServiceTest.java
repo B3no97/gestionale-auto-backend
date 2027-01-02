@@ -1984,4 +1984,45 @@ class RevisioneIvaServiceTest {
     }
 
 
+    @Test
+    void manualInvoiceSnapshotIsNotStaleAndHasConsistentReviewRows() {
+        DocumentoAmministrativo d = new DocumentoAmministrativo();
+        d.setId(901L);
+        d.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        d.setDataDocumento(DAL);
+        d.setImponibile(new BigDecimal("100.00"));
+        d.setImposta(new BigDecimal("22.00"));
+        d.setTotale(new BigDecimal("122.00"));
+        var supplier = new com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa();
+        supplier.setId(9L);
+        supplier.setDenominazione("Fornitore sintetico");
+        supplier.setRuolo(com.example.gestionale_auto.amministrazione.model.AnagraficaAmministrativa.Ruolo.FORNITORE);
+        d.setAnagrafica(supplier);
+        d.setDatiEstratti("""
+            {"origineRiepiloghiIva":"INSERIMENTO_MANUALE","direzioneManuale":"ACQUISTO",
+             "tipoDocumentoXmlManuale":"TD01",
+             "riepiloghiIvaManuali":[{"numeroRiga":1,"aliquotaIva":"22.00","natura":null,
+               "imponibile":"100.00","imposta":"22.00"}],
+             "campiDocumento":{"quadraturaIva":{"coerente":true,"statoRianalisi":"INSERIMENTO_MANUALE",
+               "totaleCalcolato":"122.00","totaleDichiarato":"122.00","differenzaTotale":"0.00",
+               "tolleranzaDocumentata":"0.02","gruppi":[],"anomalie":[]}}}
+            """);
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        when(documents.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(d), PageRequest.of(0, 5), 1));
+        when(documents.findAllByDataDocumentoBetweenAndStatoNotAndDatiEstrattiIsNullOrderByDataDocumentoAscIdAsc(
+            eq(DAL), eq(AL), eq(DocumentoAmministrativo.Stato.ARCHIVIATO))).thenReturn(List.of());
+        RevisioneIvaService service = service(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class));
+
+        Map<String, Object> result = service.elenco(DAL, AL);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> item = ((List<Map<String, Object>>) result.get("documenti")).get(0);
+        assertEquals(false, item.get("snapshotStale"));
+        assertEquals("COERENTE", item.get("statoQuadratura"));
+        assertEquals(1, item.get("conteggioRigheDettaglio"));
+        assertEquals(0, item.get("differenzaConteggioDettaglioRiepilogo"));
+        assertEquals(1, ((List<?>) item.get("righe")).size());
+    }
+
 }
