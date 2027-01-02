@@ -39,7 +39,8 @@ class VeicoloImportazioneServiceTest {
 
     @Test void ricercaTargaNonTrovataRitornaListaVuota() {
         when(autos.findAll()).thenReturn(List.of(auto(12,"AB123CD","VIN123")));
-        assertTrue(service.cercaPerTarga("ZZ999ZZ").isEmpty());
+        assertEquals("TARGA_NON_TROVATA", service.cercaPerTarga("ZZ999ZZ", 4).get(0).codiceErrore());
+        assertEquals(4, service.cercaPerTarga("ZZ999ZZ", 4).get(0).riga());
     }
 
     @Test void propostaUnivocaRichiedeComunqueSelezioneEsplicita() {
