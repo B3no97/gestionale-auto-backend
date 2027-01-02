@@ -35,6 +35,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
@@ -108,6 +109,8 @@ class ImportazionePipelineH2IntegrationTest {
 
     @MockBean private StorageDocumentiService storage;
     @MockBean private MargineGlobaleSimulator simulatoreMargine;
+
+    @AfterEach void pulisciSecurityContext() { SecurityContextHolder.clearContext(); }
 
     @BeforeEach
     void pulisceArchivioH2() {
