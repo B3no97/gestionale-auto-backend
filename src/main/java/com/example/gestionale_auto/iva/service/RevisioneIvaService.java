@@ -578,11 +578,11 @@ public class RevisioneIvaService {
         catch (NumberFormatException e) { veicoloId = null; }
         if (veicoloId == null || !autoRepository.existsById(veicoloId)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                "Il veicolo selezionato non esiste nel parco auto VECTO.");
+                "VEICOLO_MANCANTE: il veicolo selezionato non esiste nel parco auto VECTO (riga 1). Nessuna classificazione N5 applicata.");
         }
         if (!metodoMargineGlobaleConfermato(documento.getDataDocumento())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Prevalidazione N5 bloccata: il metodo del margine globale deve essere confermato e valido alla data del documento.");
+                "REGIME_NON_VALIDATO: il metodo del margine globale deve essere confermato e valido alla data del documento. N5 resta DA_VERIFICARE (riga 1).");
         }
         if (request == null || request.veicoloId() == null || request.veicoloId().isBlank()
                 || request.aliquotaMargine() == null || request.aliquotaMargine().signum() <= 0
@@ -599,7 +599,7 @@ public class RevisioneIvaService {
                     && documento.getTipo() != DocumentoAmministrativo.Tipo.FATTURA_VENDITA)
                 || !rows.isArray() || rows.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                "Prevalidazione N5 richiede fattura acquisto/vendita, direzione certa, veicolo, aliquota e motivo.");
+                "PROVE_N5_INCOMPLETE: prevalidazione N5 richiede fattura acquisto/vendita, direzione certa, veicolo, aliquota, motivazione, provenienza e mancata detrazione documentate (riga 1). N5 resta DA_VERIFICARE.");
         }
         for (JsonNode row : rows) {
             if (!"N5".equalsIgnoreCase(row.path("natura").asText(""))
