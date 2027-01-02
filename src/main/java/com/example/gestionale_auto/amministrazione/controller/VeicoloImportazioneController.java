@@ -18,8 +18,9 @@ public class VeicoloImportazioneController {
     }
 
     @GetMapping("/veicoli/ricerca")
-    public List<VeicoloImportazioneView> ricerca(@RequestParam String targa) {
-        return service.cercaPerTarga(targa);
+    public List<VeicoloImportazioneView> ricerca(@RequestParam String targa,
+            @RequestParam(required = false) Integer riga) {
+        return service.cercaPerTarga(targa, riga);
     }
 
     @GetMapping("/{importazioneId}/veicolo-proposto")
