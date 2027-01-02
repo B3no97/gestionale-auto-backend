@@ -120,12 +120,12 @@ public class VeicoloImportazioneService {
 
     private VeicoloImportazioneView view(Auto auto, String stato, String code, String message, Integer row) {
         return new VeicoloImportazioneView(auto.getId(), auto.getTarga(), auto.getNumeroTelaio(),
-            auto.getMarca(), auto.getModello(), auto.getStato() == null ? null : auto.getStato().name(),
-            code, message, row);
+            auto.getMarca(), auto.getModello(), stato,
+            auto.getStato() == null ? null : auto.getStato().name(), code, message, row);
     }
 
     private VeicoloImportazioneView erroreView(String code, String message, Integer row) {
-        return new VeicoloImportazioneView(null, null, null, null, null, "DA_VERIFICARE", code, message, row);
+        return new VeicoloImportazioneView(null, null, null, null, null, "DA_VERIFICARE", null, code, message, row);
     }
 
     private ResponseStatusException errore(HttpStatus status, String code, String message, Integer row) {
