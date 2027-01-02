@@ -128,7 +128,7 @@ class ImportazionePipelineH2IntegrationTest {
     @Test
     void svuotaCodaH2EliminaSoloRecordTemporaneiESecondaEsecuzioneNoOp() throws Exception {
         when(resetAdminAuthorization.isAdmin(any())).thenReturn(true);
-        var auth = new UsernamePasswordAuthenticationToken("vecto-admin", "test");
+        var auth = new UsernamePasswordAuthenticationToken("vecto-admin", "test", List.of());
         SecurityContextHolder.getContext().setAuthentication(auth);
 
         ImportazioneDocumentale row = new ImportazioneDocumentale();
