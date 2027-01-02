@@ -72,7 +72,7 @@ import static org.mockito.Mockito.*;
 @Import({ImportazioneDocumentoService.class, ImportazioneTransazioniService.class,
     ImportazioneAutomaticaService.class, PropostaContabileService.class,
     ContabilitaService.class, AmministrazioneService.class, RiconoscimentoAnagraficaService.class,
-    RevisioneIvaService.class, CodaImportazioniService.class, RegistrazioneIvaService.class, ConfermaIvaSingolaService.class, ImportazionePipelineH2IntegrationTest.Config.class, AmministrazioneController.class})
+    RevisioneIvaService.class, CodaImportazioniService.class, RegistrazioneIvaService.class, ConfermaIvaSingolaService.class, ImportazionePipelineH2IntegrationTest.Config.class, SvuotaCodaImportazioniService.class, AmministrazioneController.class})
 class ImportazionePipelineH2IntegrationTest {
     @Autowired private ImportazioneDocumentoService parser;
     @Autowired private ImportazioneAutomaticaService automazione;
