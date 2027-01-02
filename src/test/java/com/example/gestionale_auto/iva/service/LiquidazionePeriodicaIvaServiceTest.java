@@ -255,6 +255,46 @@ class LiquidazionePeriodicaIvaServiceTest {
     }
 
 
+    @Test
+    void nuovaBozzaRiportaCreditoDallaRettificaPiuRecenteDelPeriodoPrecedente() {
+        LocalDate gennaioDal = LocalDate.of(2026, 1, 1);
+        LocalDate gennaioAl = LocalDate.of(2026, 1, 31);
+        LocalDate febbraioDal = LocalDate.of(2026, 2, 1);
+        LocalDate febbraioAl = LocalDate.of(2026, 2, 28);
+        LiquidazionePeriodicaIva gennaio = liquidazioneConfermata(201L, gennaioDal, gennaioAl, BigDecimal.ZERO);
+        gennaio.setCreditoDaRiportare(new BigDecimal("25.00"));
+        when(liquidazioni.existsByStatoNotAndDalLessThanEqualAndAlGreaterThanEqual(
+            StatoLiquidazionePeriodicaIva.ANNULLATA, febbraioAl, febbraioDal)).thenReturn(false);
+        when(liquidazioni.findTopByStatoNotAndAlBeforeOrderByAlDesc(
+            StatoLiquidazionePeriodicaIva.ANNULLATA, febbraioDal)).thenReturn(Optional.of(gennaio));
+        when(registrazioni.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(febbraioDal, febbraioAl))
+            .thenReturn(List.of());
+        when(operazioniMargine.findAllByDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(febbraioDal, febbraioAl))
+            .thenReturn(List.of());
+        when(documenti.findAllByDataDocumentoBetweenAndDatiEstrattiIsNotNullOrderByDataDocumentoAscIdAsc(
+            any(LocalDate.class), any(LocalDate.class), any(Pageable.class))).thenReturn(Page.empty());
+        when(liquidazioniMargine.findByDalAndAl(febbraioDal, febbraioAl)).thenReturn(Optional.empty());
+        when(registroIvaService.registro(febbraioDal, febbraioAl)).thenReturn(new RegistroIvaRiepilogoResponse(
+            febbraioDal, febbraioAl, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, List.of()));
+        LiquidazioneRettificaIvaRepository versions = mock(LiquidazioneRettificaIvaRepository.class);
+        LiquidazioneRettificaIva latest = new LiquidazioneRettificaIva();
+        latest.setLiquidazione(gennaio);
+        latest.setVersione(2);
+        latest.setCreditoDaRiportare(new BigDecimal("100.00"));
+        when(versions.findTopByLiquidazioneIdOrderByVersioneDesc(201L)).thenReturn(Optional.of(latest));
+        ReflectionTestUtils.setField(service, "rettifiche", versions);
+        when(liquidazioni.save(any(LiquidazionePeriodicaIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.creaBozza(new CreaLiquidazionePeriodicaIvaRequest(
+            febbraioDal, febbraioAl, new BigDecimal("100.00")));
+
+        assertEquals(new BigDecimal("100.00"), response.prospetto().creditoPrecedente());
+        assertEquals(new BigDecimal("-100.00"), response.prospetto().saldo());
+        assertEquals(new BigDecimal("100.00"), response.prospetto().creditoDaRiportare());
+    }
+
+
     private LiquidazionePeriodicaIva liquidazioneConfermata(Long id, LocalDate inizio, LocalDate fine, BigDecimal credito) {
         LiquidazionePeriodicaIva value = new LiquidazionePeriodicaIva();
         value.setId(id); value.setDal(inizio); value.setAl(fine);
