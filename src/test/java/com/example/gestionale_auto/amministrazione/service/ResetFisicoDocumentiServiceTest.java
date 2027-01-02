@@ -632,7 +632,7 @@ class ResetFisicoDocumentiServiceTest {
         }
         assertTrue(manifest);
         assertFalse(proof.isBlank());
-        assertEquals(2, proof.split("\\\\.").length);
+        assertEquals(2, proof.split("\\.").length);
     }
 
     @Test
