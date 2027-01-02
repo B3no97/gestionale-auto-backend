@@ -334,7 +334,7 @@ public class LiquidazionePeriodicaIvaService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Il credito iniziale è determinato automaticamente dalla liquidazione precedente.");
             }
-            return p.getCreditoDaRiportare();
+            return creditoEffettivo(p);
         }
         if (richiesto == null || richiesto.signum() < 0 || richiesto.scale() > 2) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
