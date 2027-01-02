@@ -113,7 +113,7 @@ class LiquidazionePeriodicaIvaServiceTest {
         when(registroIvaService.registro(dal, al)).thenReturn(new RegistroIvaRiepilogoResponse(
             dal, al, new BigDecimal("100.00"), new BigDecimal("22.00"),
             new BigDecimal("300.00"), new BigDecimal("1000.00"),
-            new BigDecimal("220.00"), BigDecimal.ZERO, List.of()));
+            new BigDecimal("100.00"), BigDecimal.ZERO, List.of()));
         when(liquidazioni.save(any(LiquidazionePeriodicaIva.class))).thenAnswer(invocation -> {
             LiquidazionePeriodicaIva entity = invocation.getArgument(0);
             entity.setId(13L);
