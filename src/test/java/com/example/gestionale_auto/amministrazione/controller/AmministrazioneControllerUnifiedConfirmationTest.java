@@ -29,7 +29,8 @@ class AmministrazioneControllerUnifiedConfirmationTest {
             mock(RevisioneIvaService.class),
             mock(ArchiviazioneDocumentiService.class),
             mock(com.example.gestionale_auto.amministrazione.service.ImportazioneZipBatchService.class),
-            mock(com.example.gestionale_auto.amministrazione.service.ImportazioneZipOrphanAuditService.class)
+            mock(com.example.gestionale_auto.amministrazione.service.ImportazioneZipOrphanAuditService.class),
+            mock(com.example.gestionale_auto.amministrazione.service.SvuotaCodaImportazioniService.class)
         );
     }
 
