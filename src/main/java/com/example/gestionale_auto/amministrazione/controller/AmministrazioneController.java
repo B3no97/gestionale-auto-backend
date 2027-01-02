@@ -14,9 +14,6 @@ import com.example.gestionale_auto.amministrazione.dto.ConfermaFatturaUnificataR
 import com.example.gestionale_auto.amministrazione.dto.ConfermaFatturaUnificataResponse;
 import com.example.gestionale_auto.amministrazione.service.CompilazioneManualeAttiService;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
-import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaMassivaRequest;
-import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaMassivaEsito;
-import com.example.gestionale_auto.amministrazione.dto.ImportazioneMassivaRiepilogo;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneCodaView;
 import com.example.gestionale_auto.amministrazione.service.CodaImportazioniService;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
@@ -68,7 +65,6 @@ public class AmministrazioneController {
     private final CompilazioneManualeAttiService compilazioneManuale;
     private final com.example.gestionale_auto.iva.service.ConfermaIvaSingolaService confermaIvaSingola;
     private final com.example.gestionale_auto.iva.service.RevisioneIvaService revisioneIva;
-    private final com.example.gestionale_auto.amministrazione.service.ConfermaMassivaImportazioniService confermaMassiva;
     private final ArchiviazioneDocumentiService archiviazioneDocumenti;
     private final com.example.gestionale_auto.amministrazione.service.ImportazioneZipBatchService zipBatch;
     private final com.example.gestionale_auto.amministrazione.service.ImportazioneZipOrphanAuditService orphanAudit;
@@ -137,18 +133,6 @@ public class AmministrazioneController {
     @GetMapping("/importazioni/coda")
     public List<ImportazioneCodaView> codaImportazioni() {
         return codaImportazioni.coda();
-    }
-
-    @PostMapping("/importazioni/riepilogo-massivo")
-    public ImportazioneMassivaRiepilogo riepilogoImportazioniMassivo(
-            @RequestBody(required = false) Map<String, List<Long>> body) {
-        return confermaMassiva.riepilogo(body == null ? null : body.get("ids"));
-    }
-
-    @PostMapping("/importazioni/conferma-massiva")
-    public ResponseEntity<ImportazioneConfermaMassivaEsito> confermaImportazioniMassivo(
-            @Valid @RequestBody ImportazioneConfermaMassivaRequest request) {
-        return ResponseEntity.ok(confermaMassiva.conferma(request));
     }
 
 
