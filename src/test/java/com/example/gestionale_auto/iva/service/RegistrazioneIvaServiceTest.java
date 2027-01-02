@@ -5,6 +5,8 @@ import com.example.gestionale_auto.amministrazione.repository.DocumentoAmministr
 import com.example.gestionale_auto.iva.model.RegistrazioneIva;
 import com.example.gestionale_auto.iva.model.RigaRegistrazioneIva;
 import com.example.gestionale_auto.iva.dto.AggiornaRegistrazioneIvaRequest;
+import com.example.gestionale_auto.iva.dto.CreaRegistrazioneIvaManualeRequest;
+import com.example.gestionale_auto.iva.model.TrattamentoRigaIva;
 import com.example.gestionale_auto.iva.dto.RigaRegistrazioneIvaRequest;
 import com.example.gestionale_auto.iva.repository.EventoRegistrazioneIvaRepository;
 import com.example.gestionale_auto.iva.model.StatoRegistrazioneIva;
@@ -140,6 +142,55 @@ class RegistrazioneIvaServiceTest {
             .thenReturn(true);
         assertThrows(ResponseStatusException.class, () -> service.annulla(51L, "Test blocco"));
         verify(registrazioni, never()).save(any());
+    }
+
+    @Test
+    void persistePercentualeDetraibilitaParzialeModificataNellaRigaIva() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(432L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        documento.setValuta("EUR");
+        when(documenti.findById(432L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(432L)).thenReturn(Optional.empty());
+        when(registrazioni.save(any(RegistrazioneIva.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+        when(liquidazioniPeriodiche.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
+            StatoLiquidazionePeriodicaIva.CONFERMATA, documento.getDataDocumento(), documento.getDataDocumento()))
+            .thenReturn(false);
+
+        var request = new CreaRegistrazioneIvaManualeRequest(documento.getDataDocumento(),
+            RegistrazioneIva.Direzione.ACQUISTO, "TD01",
+            java.util.List.of(new RigaRegistrazioneIvaRequest(null, 1, new java.math.BigDecimal("22.00"),
+                null, new java.math.BigDecimal("200.00"), new java.math.BigDecimal("44.00"),
+                "I", null, TrattamentoRigaIva.ORDINARIO, new java.math.BigDecimal("37.50"))),
+            "Detraibilità parziale verificata su documento sintetico");
+
+        var response = service.creaBozzaManuale(432L, request);
+
+        assertEquals(new java.math.BigDecimal("37.50"), response.righe().get(0).percentualeDetraibilita());
+        assertEquals(new java.math.BigDecimal("200.00"), response.righe().get(0).imponibile());
+        assertEquals(StatoRegistrazioneIva.DA_VERIFICARE, response.stato());
+        verify(registrazioni).save(any(RegistrazioneIva.class));
+    }
+
+    @Test
+    void bloccaPercentualeDetraibilitaOltreCentoSenzaPersistenza() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(433L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        when(documenti.findById(433L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(433L)).thenReturn(Optional.empty());
+        var request = new CreaRegistrazioneIvaManualeRequest(documento.getDataDocumento(),
+            RegistrazioneIva.Direzione.ACQUISTO, "TD01",
+            java.util.List.of(new RigaRegistrazioneIvaRequest(null, 1, new java.math.BigDecimal("22.00"),
+                null, new java.math.BigDecimal("200.00"), new java.math.BigDecimal("44.00"),
+                "I", null, TrattamentoRigaIva.ORDINARIO, new java.math.BigDecimal("100.01"))),
+            "Percentuale volutamente non valida");
+
+        assertThrows(ResponseStatusException.class, () -> service.creaBozzaManuale(433L, request));
+        verify(registrazioni, never()).save(any(RegistrazioneIva.class));
     }
 
     @Test

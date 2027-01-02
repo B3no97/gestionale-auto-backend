@@ -27,11 +27,25 @@ class AmministrazioneControllerUnifiedConfirmationTest {
             mock(CompilazioneManualeAttiService.class),
             iva,
             mock(RevisioneIvaService.class),
-            mock(ConfermaMassivaImportazioniService.class),
             mock(ArchiviazioneDocumentiService.class),
             mock(com.example.gestionale_auto.amministrazione.service.ImportazioneZipBatchService.class),
-            mock(com.example.gestionale_auto.amministrazione.service.ImportazioneZipOrphanAuditService.class)
+            mock(com.example.gestionale_auto.amministrazione.service.ImportazioneZipOrphanAuditService.class),
+            mock(com.example.gestionale_auto.amministrazione.service.SvuotaCodaImportazioniService.class)
         );
+    }
+
+    @Test
+    void nonEsponeEndpointDiConfermaMassiva() {
+        for (var method : AmministrazioneController.class.getDeclaredMethods()) {
+            String mapping = "";
+            var post = method.getAnnotation(org.springframework.web.bind.annotation.PostMapping.class);
+            if (post != null) mapping = String.join(",", post.value()) + "," + String.join(",", post.path());
+            var request = method.getAnnotation(org.springframework.web.bind.annotation.RequestMapping.class);
+            if (request != null) mapping += String.join(",", request.value()) + "," + String.join(",", request.path());
+            assertFalse(mapping.contains("riepilogo-massivo"), method.getName());
+            assertFalse(mapping.contains("conferma-massiva"), method.getName());
+            assertFalse(method.getName().toLowerCase().contains("confermamassiva"), method.getName());
+        }
     }
 
     @Test

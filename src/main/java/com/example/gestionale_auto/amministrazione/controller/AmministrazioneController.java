@@ -14,9 +14,6 @@ import com.example.gestionale_auto.amministrazione.dto.ConfermaFatturaUnificataR
 import com.example.gestionale_auto.amministrazione.dto.ConfermaFatturaUnificataResponse;
 import com.example.gestionale_auto.amministrazione.service.CompilazioneManualeAttiService;
 import com.example.gestionale_auto.iva.dto.RevisioneIvaDocumentoRequest;
-import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaMassivaRequest;
-import com.example.gestionale_auto.amministrazione.dto.ImportazioneConfermaMassivaEsito;
-import com.example.gestionale_auto.amministrazione.dto.ImportazioneMassivaRiepilogo;
 import com.example.gestionale_auto.amministrazione.dto.ImportazioneCodaView;
 import com.example.gestionale_auto.amministrazione.service.CodaImportazioniService;
 import com.example.gestionale_auto.amministrazione.dto.ImportazionePreview;
@@ -68,10 +65,12 @@ public class AmministrazioneController {
     private final CompilazioneManualeAttiService compilazioneManuale;
     private final com.example.gestionale_auto.iva.service.ConfermaIvaSingolaService confermaIvaSingola;
     private final com.example.gestionale_auto.iva.service.RevisioneIvaService revisioneIva;
-    private final com.example.gestionale_auto.amministrazione.service.ConfermaMassivaImportazioniService confermaMassiva;
     private final ArchiviazioneDocumentiService archiviazioneDocumenti;
     private final com.example.gestionale_auto.amministrazione.service.ImportazioneZipBatchService zipBatch;
     private final com.example.gestionale_auto.amministrazione.service.ImportazioneZipOrphanAuditService orphanAudit;
+    private final com.example.gestionale_auto.amministrazione.service.SvuotaCodaImportazioniService svuotaCodaImportazioni;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.gestionale_auto.amministrazione.service.VeicoloImportazioneService veicoloImportazione;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -134,21 +133,22 @@ public class AmministrazioneController {
     }
 
 
+    /** Svuotamento distruttivo della sola coda temporanea, riservato ad admin attivo. */
+    @GetMapping("/importazioni/coda/svuota/anteprima")
+    @PreAuthorize("@resetAdminAuthorizationService.isAdmin(authentication)")
+    public com.example.gestionale_auto.amministrazione.service.SvuotaCodaImportazioniService.Anteprima anteprimaSvuotaCoda() {
+        return svuotaCodaImportazioni.anteprima();
+    }
+
+    @PostMapping("/importazioni/coda/svuota")
+    @PreAuthorize("@resetAdminAuthorizationService.isAdmin(authentication)")
+    public com.example.gestionale_auto.amministrazione.service.SvuotaCodaImportazioniService.Esito svuotaCoda(@RequestBody Map<String, String> request) {
+        return svuotaCodaImportazioni.esegui(request == null ? null : request.get("conferma"), request == null ? null : request.get("previewToken"));
+    }
+
     @GetMapping("/importazioni/coda")
     public List<ImportazioneCodaView> codaImportazioni() {
         return codaImportazioni.coda();
-    }
-
-    @PostMapping("/importazioni/riepilogo-massivo")
-    public ImportazioneMassivaRiepilogo riepilogoImportazioniMassivo(
-            @RequestBody(required = false) Map<String, List<Long>> body) {
-        return confermaMassiva.riepilogo(body == null ? null : body.get("ids"));
-    }
-
-    @PostMapping("/importazioni/conferma-massiva")
-    public ResponseEntity<ImportazioneConfermaMassivaEsito> confermaImportazioniMassivo(
-            @Valid @RequestBody ImportazioneConfermaMassivaRequest request) {
-        return ResponseEntity.ok(confermaMassiva.conferma(request));
     }
 
 
@@ -242,11 +242,29 @@ public class AmministrazioneController {
         return ResponseEntity.ok(body);
     }
 
+    private Long parseVeicoloId(String value) {
+        try { return value == null ? null : Long.valueOf(value); }
+        catch (NumberFormatException ignored) { return null; }
+    }
+
     @PostMapping(value = "/importazioni/{id}/conferma-unificata", consumes = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('USER')")
     @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<ConfermaFatturaUnificataResponse> confermaFatturaUnificata(@PathVariable Long id,
             @Valid @RequestBody ConfermaFatturaUnificataRequest request) throws IOException {
+        if (request.prevalidazioneN5() != null) {
+            if (veicoloImportazione == null) {
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "REGIME_NON_VALIDATO: verifica del veicolo non disponibile; nessuna classificazione N5 è stata applicata.");
+            }
+            var verificaVeicolo = veicoloImportazione.validaSelezione(id,
+                parseVeicoloId(request.prevalidazioneN5().veicoloId()), 1);
+            if (verificaVeicolo.codiceErrore() != null) {
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    verificaVeicolo.codiceErrore() + ": " + verificaVeicolo.messaggio()
+                        + (verificaVeicolo.riga() == null ? "" : " (riga " + verificaVeicolo.riga() + ")"));
+            }
+        }
         if (request.decisioneIva() == null) {
             throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "La decisione IVA è obbligatoria per la conferma della fattura.");
