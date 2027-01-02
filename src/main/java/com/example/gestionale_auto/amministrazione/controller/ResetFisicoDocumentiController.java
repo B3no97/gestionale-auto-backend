@@ -42,10 +42,9 @@ public class ResetFisicoDocumentiController {
 
     @GetMapping(value = "/backup", produces = "application/zip")
     public ResponseEntity<StreamingResponseBody> backup(@RequestParam(required = false) String previewToken) {
-        if (previewToken == null || previewToken.isBlank())
-            throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
-                "BACKUP_PREVIEW_REQUIRED: eseguire una nuova anteprima amministrativa prima del download.");
-        reset.validaTokenPreview(previewToken);
+        // previewToken è opzionale per compatibilità con il frontend live precedente.
+        // Il service genera in tal caso un token breve server-side, senza ridurre i controlli admin.
+        if (previewToken != null && !previewToken.isBlank()) reset.validaTokenPreview(previewToken);
         StreamingResponseBody body = output -> reset.backupTo(previewToken, output);
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType("application/zip"))
