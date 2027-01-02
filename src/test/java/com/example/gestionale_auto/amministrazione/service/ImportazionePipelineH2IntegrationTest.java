@@ -99,6 +99,11 @@ class ImportazionePipelineH2IntegrationTest {
     @MockBean private com.example.gestionale_auto.amministrazione.service.ArchiviazioneDocumentiService archiviazioneDocumenti;
     @MockBean private ImportazioneZipBatchService importazioneZipBatch;
     @MockBean private ImportazioneZipOrphanAuditService importazioneZipOrphanAudit;
+    @MockBean private ResetAdminAuthorizationService resetAdminAuthorization;
+    @Autowired private SvuotaCodaImportazioniService svuotaCoda;
+    @Autowired private com.example.gestionale_auto.amministrazione.repository.ImportazioneZipBatchRepository batches;
+    @Autowired private com.example.gestionale_auto.amministrazione.repository.ImportazioneZipBatchVoceRepository batchVoci;
+    @Autowired private com.example.gestionale_auto.amministrazione.repository.ImportazioneZipOrphanScanRepository orphanScans;
     @MockBean private ImportazioneZipService zipImportazioni;
 
     @MockBean private StorageDocumentiService storage;
@@ -106,6 +111,7 @@ class ImportazionePipelineH2IntegrationTest {
 
     @BeforeEach
     void pulisceArchivioH2() {
+        batchVoci.deleteAll(); batches.deleteAll(); orphanScans.deleteAll();
         eventiIva.deleteAll();
         registrazioniIva.deleteAll();
         importazioni.deleteAll();
@@ -117,6 +123,53 @@ class ImportazionePipelineH2IntegrationTest {
         conti.deleteAll();
         anagrafiche.deleteAll();
     }
+
+
+    @Test
+    void svuotaCodaH2EliminaSoloRecordTemporaneiESecondaEsecuzioneNoOp() throws Exception {
+        when(resetAdminAuthorization.isAdmin(any())).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken("vecto-admin", "test");
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        ImportazioneDocumentale row = new ImportazioneDocumentale();
+        row.setNomeOriginale("temporaneo.xml"); row.setTipoContenuto("application/xml");
+        row.setDimensioneBytes(10); row.setPercorsoStorage("r2:amministrazione/00000000-0000-0000-0000-000000000001/temp.xml");
+        row.setStato(ImportazioneDocumentale.Stato.DA_REVISIONARE);
+        importazioni.saveAndFlush(row);
+
+        ImportazioneZipBatch batch = new ImportazioneZipBatch();
+        batch.setHashArchivio("a".repeat(64)); batch.setNomeOriginale("demo.zip");
+        batch.setDimensioneBytes(10); batch.setPercorsoArchivio("reupload-required:" + "a".repeat(64));
+        batch.setStato("COMPLETATO"); batch.setCreatoDa("test");
+        batch = batches.saveAndFlush(batch);
+        ImportazioneZipBatchVoce voce = new ImportazioneZipBatchVoce();
+        voce.setBatch(batch); voce.setPercorsoEntry("fattura.xml"); voce.setNomeOriginale("fattura.xml");
+        voce.setStato("COMPLETATA"); voce.setTentativi(1);
+        batchVoci.saveAndFlush(voce);
+
+        ImportazioneZipOrphanScan scan = new ImportazioneZipOrphanScan();
+        scan.setOperatore("test"); scan.setOggettiScansionati(1); scan.setRiferimentiDb(1);
+        scan.setCandidatiOrfani(0); scan.setReportSha256("b".repeat(64)); scan.setReportJson("{}");
+        orphanScans.saveAndFlush(scan);
+
+        var preview = svuotaCoda.anteprima();
+        assertEquals(1L, preview.conteggi().get("importazioni_documentali_totale"));
+        assertEquals(1L, preview.conteggi().get("importazioni_zip_batch"));
+        assertEquals(1L, preview.conteggi().get("importazioni_zip_batch_voci"));
+        assertEquals(1L, preview.conteggi().get("importazioni_zip_orphan_scan"));
+
+        var result = svuotaCoda.esegui(SvuotaCodaImportazioniService.CONFERMA, preview.previewToken());
+        assertEquals("COMPLETATO", result.esito());
+        assertEquals(0, importazioni.count()); assertEquals(0, batches.count());
+        assertEquals(0, batchVoci.count()); assertEquals(0, orphanScans.count());
+        verify(storage).eliminaStrict(row.getPercorsoStorage());
+
+        var secondPreview = svuotaCoda.anteprima();
+        var second = svuotaCoda.esegui(SvuotaCodaImportazioniService.CONFERMA, secondPreview.previewToken());
+        assertEquals("NO_OP", second.esito());
+        assertEquals(0, importazioni.count()); assertEquals(0, batches.count());
+    }
+
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
