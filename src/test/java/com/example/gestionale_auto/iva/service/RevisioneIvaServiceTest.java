@@ -743,6 +743,30 @@ class RevisioneIvaServiceTest {
     }
 
     @Test
+    void prevalidaN5RestituisceCodiceRegimeNonValidatoEStatoDaVerificare() {
+        DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
+        ConfigurazioneIvaRepository config = mock(ConfigurazioneIvaRepository.class);
+        AutoRepository autos = mock(AutoRepository.class);
+        when(autos.existsById(41L)).thenReturn(true);
+        DocumentoAmministrativo d = document();
+        d.setDatiEstratti(snapshotConQuadratura("""
+            {"campiDocumento":{"direzioneSuggerita":"VENDITA","tipoDocumento":"TD01"},
+             "riepiloghiIva":[{"aliquotaIva":"0","natura":"N5","imponibile":"100","imposta":"0","esigibilitaIva":"I"}]}
+            """));
+        when(documents.findByIdForUpdate(41L)).thenReturn(Optional.of(d));
+        when(config.findById(1L)).thenReturn(Optional.empty());
+        RevisioneIvaService service = new RevisioneIvaService(documents,
+            mock(LiquidazionePeriodicaIvaRepository.class), mock(LiquidazioneMargineGlobaleRepository.class),
+            new ObjectMapper(), mock(MargineGlobaleSimulator.class), autos, config);
+        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> service.prevalidaN5(41L,
+            new com.example.gestionale_auto.iva.dto.PrevalidazioneMargineN5Request(
+                "41", new BigDecimal("22"), "Verifica sintetica", "PRIVATO", true, true, "Fascicolo sintetico")));
+        assertTrue(error.getReason().contains("REGIME_NON_VALIDATO"));
+        assertTrue(error.getReason().contains("DA_VERIFICARE"));
+        verify(documents, never()).save(any());
+    }
+
+    @Test
     void prevalidaN5BloccaSeTipoDocumentoXmlNonEIdentificato() {
         DocumentoAmministrativoRepository documents = mock(DocumentoAmministrativoRepository.class);
         DocumentoAmministrativo d = document();
