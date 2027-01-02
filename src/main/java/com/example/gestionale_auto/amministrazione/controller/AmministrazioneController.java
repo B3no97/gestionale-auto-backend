@@ -68,6 +68,7 @@ public class AmministrazioneController {
     private final ArchiviazioneDocumentiService archiviazioneDocumenti;
     private final com.example.gestionale_auto.amministrazione.service.ImportazioneZipBatchService zipBatch;
     private final com.example.gestionale_auto.amministrazione.service.ImportazioneZipOrphanAuditService orphanAudit;
+    private final com.example.gestionale_auto.amministrazione.service.SvuotaCodaImportazioniService svuotaCodaImportazioni;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -129,6 +130,19 @@ public class AmministrazioneController {
         return archiviazioneDocumenti.archiviaCoda(request);
     }
 
+
+    /** Svuotamento distruttivo della sola coda temporanea, riservato ad admin attivo. */
+    @GetMapping("/importazioni/coda/svuota/anteprima")
+    @PreAuthorize("@resetAdminAuthorizationService.isAdmin(authentication)")
+    public com.example.gestionale_auto.amministrazione.service.SvuotaCodaImportazioniService.Anteprima anteprimaSvuotaCoda() {
+        return svuotaCodaImportazioni.anteprima();
+    }
+
+    @PostMapping("/importazioni/coda/svuota")
+    @PreAuthorize("@resetAdminAuthorizationService.isAdmin(authentication)")
+    public com.example.gestionale_auto.amministrazione.service.SvuotaCodaImportazioniService.Esito svuotaCoda(@RequestBody Map<String, String> request) {
+        return svuotaCodaImportazioni.esegui(request == null ? null : request.get("conferma"), request == null ? null : request.get("previewToken"));
+    }
 
     @GetMapping("/importazioni/coda")
     public List<ImportazioneCodaView> codaImportazioni() {
