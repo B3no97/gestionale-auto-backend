@@ -35,6 +35,20 @@ class AmministrazioneControllerUnifiedConfirmationTest {
     }
 
     @Test
+    void nonEsponeEndpointDiConfermaMassiva() {
+        for (var method : AmministrazioneController.class.getDeclaredMethods()) {
+            String mapping = "";
+            var post = method.getAnnotation(org.springframework.web.bind.annotation.PostMapping.class);
+            if (post != null) mapping = String.join(",", post.value()) + "," + String.join(",", post.path());
+            var request = method.getAnnotation(org.springframework.web.bind.annotation.RequestMapping.class);
+            if (request != null) mapping += String.join(",", request.value()) + "," + String.join(",", request.path());
+            assertFalse(mapping.contains("riepilogo-massivo"), method.getName());
+            assertFalse(mapping.contains("conferma-massiva"), method.getName());
+            assertFalse(method.getName().toLowerCase().contains("confermamassiva"), method.getName());
+        }
+    }
+
+    @Test
     void confermaUnificataETransazionaleEPropagaErroreIva() throws Exception {
         CodaImportazioniService coda = mock(CodaImportazioniService.class);
         ConfermaIvaSingolaService iva = mock(ConfermaIvaSingolaService.class);
