@@ -58,8 +58,10 @@ public class VeicoloImportazioneService {
                 + " non risultano nell'inventario VECTO. Verificare i dati o cercare manualmente.", null);
         if (!plate.isBlank() && byPlate.size() > 1 || !vin.isBlank() && byVin.size() > 1)
             return erroreView("VEICOLO_INCOERENTE", "Gli identificativi del documento producono più corrispondenze nell'inventario; collegamento automatico bloccato.", null);
-        if (plateMatch != null && vinMatch != null && !Objects.equals(plateMatch.getId(), vinMatch.getId()))
-            return erroreView("VEICOLO_INCOERENTE", "Targa e numero di telaio del documento identificano veicoli diversi. Correggere i dati prima della selezione.", null);
+        if (!plate.isBlank() && !vin.isBlank()
+                && (plateMatch == null || vinMatch == null
+                    || !Objects.equals(plateMatch.getId(), vinMatch.getId())))
+            return erroreView("VEICOLO_INCOERENTE", "Targa e numero di telaio devono identificare lo stesso veicolo presente nell'inventario. Verificare entrambi gli identificativi prima della selezione.", null);
         Auto match = plateMatch != null ? plateMatch : vinMatch;
         if (match == null) return erroreView("TARGA_NON_TROVATA",
             "Nessun veicolo corrisponde agli identificativi estratti. È richiesta una ricerca e selezione manuale.", null);
