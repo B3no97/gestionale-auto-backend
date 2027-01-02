@@ -69,6 +69,8 @@ public class AmministrazioneController {
     private final com.example.gestionale_auto.amministrazione.service.ImportazioneZipBatchService zipBatch;
     private final com.example.gestionale_auto.amministrazione.service.ImportazioneZipOrphanAuditService orphanAudit;
     private final com.example.gestionale_auto.amministrazione.service.SvuotaCodaImportazioniService svuotaCodaImportazioni;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.gestionale_auto.amministrazione.service.VeicoloImportazioneService veicoloImportazione;
 
     @GetMapping("/anagrafiche")
     public List<AnagraficaAmministrativa> anagrafiche() {
@@ -240,11 +242,29 @@ public class AmministrazioneController {
         return ResponseEntity.ok(body);
     }
 
+    private Long parseVeicoloId(String value) {
+        try { return value == null ? null : Long.valueOf(value); }
+        catch (NumberFormatException ignored) { return null; }
+    }
+
     @PostMapping(value = "/importazioni/{id}/conferma-unificata", consumes = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('USER')")
     @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<ConfermaFatturaUnificataResponse> confermaFatturaUnificata(@PathVariable Long id,
             @Valid @RequestBody ConfermaFatturaUnificataRequest request) throws IOException {
+        if (request.prevalidazioneN5() != null) {
+            if (veicoloImportazione == null) {
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "REGIME_NON_VALIDATO: verifica del veicolo non disponibile; nessuna classificazione N5 è stata applicata.");
+            }
+            var verificaVeicolo = veicoloImportazione.validaSelezione(id,
+                parseVeicoloId(request.prevalidazioneN5().veicoloId()), 1);
+            if (verificaVeicolo.codiceErrore() != null) {
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    verificaVeicolo.codiceErrore() + ": " + verificaVeicolo.messaggio()
+                        + (verificaVeicolo.riga() == null ? "" : " (riga " + verificaVeicolo.riga() + ")"));
+            }
+        }
         if (request.decisioneIva() == null) {
             throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "La decisione IVA è obbligatoria per la conferma della fattura.");
