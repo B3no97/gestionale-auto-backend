@@ -101,6 +101,34 @@ class LiquidazionePeriodicaIvaServiceTest {
     }
 
     @Test
+    void creaBozzaConCreditoQuandoIvaDetraibileSuperaIvaVendite() {
+        when(liquidazioni.existsByStatoNotAndDalLessThanEqualAndAlGreaterThanEqual(
+            StatoLiquidazionePeriodicaIva.ANNULLATA, al, dal)).thenReturn(false);
+        when(liquidazioni.findTopByStatoNotAndAlBeforeOrderByAlDesc(
+            StatoLiquidazionePeriodicaIva.ANNULLATA, dal)).thenReturn(Optional.empty());
+        when(registrazioni.findAllByDataRegistrazioneBetweenOrderByDataRegistrazioneAscIdAsc(dal, al))
+            .thenReturn(List.of());
+        when(operazioniMargine.findAllByDataOperazioneBetweenOrderByDataOperazioneAscIdAsc(dal, al))
+            .thenReturn(List.of());
+        when(registroIvaService.registro(dal, al)).thenReturn(new RegistroIvaRiepilogoResponse(
+            dal, al, new BigDecimal("100.00"), new BigDecimal("22.00"),
+            new BigDecimal("300.00"), new BigDecimal("1000.00"),
+            new BigDecimal("220.00"), BigDecimal.ZERO, List.of()));
+        when(liquidazioni.save(any(LiquidazionePeriodicaIva.class))).thenAnswer(invocation -> {
+            LiquidazionePeriodicaIva entity = invocation.getArgument(0);
+            entity.setId(13L);
+            return entity;
+        });
+
+        var response = service.creaBozza(new CreaLiquidazionePeriodicaIvaRequest(dal, al, BigDecimal.ZERO));
+
+        assertEquals(new BigDecimal("-200.00"), response.prospetto().saldo());
+        assertEquals(new BigDecimal("0.00"), response.prospetto().importoDaVersare());
+        assertEquals(new BigDecimal("200.00"), response.prospetto().creditoDaRiportare());
+        assertEquals(StatoLiquidazionePeriodicaIva.BOZZA, response.stato());
+    }
+
+    @Test
     void bloccaLaLiquidazioneSeCiSonoRegistrazioniDaVerificare() {
         RegistrazioneIva registrazione = new RegistrazioneIva();
         registrazione.setStato(StatoRegistrazioneIva.DA_VERIFICARE);
