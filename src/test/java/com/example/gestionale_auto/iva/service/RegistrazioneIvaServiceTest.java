@@ -175,6 +175,25 @@ class RegistrazioneIvaServiceTest {
     }
 
     @Test
+    void bloccaPercentualeDetraibilitaOltreCentoSenzaPersistenza() {
+        DocumentoAmministrativo documento = new DocumentoAmministrativo();
+        documento.setId(433L);
+        documento.setTipo(DocumentoAmministrativo.Tipo.FATTURA_ACQUISTO);
+        documento.setDataDocumento(LocalDate.of(2026, 12, 10));
+        when(documenti.findById(433L)).thenReturn(Optional.of(documento));
+        when(registrazioni.findByDocumentoId(433L)).thenReturn(Optional.empty());
+        var request = new CreaRegistrazioneIvaManualeRequest(documento.getDataDocumento(),
+            RegistrazioneIva.Direzione.ACQUISTO, "TD01",
+            java.util.List.of(new RigaRegistrazioneIvaRequest(null, 1, new java.math.BigDecimal("22.00"),
+                null, new java.math.BigDecimal("200.00"), new java.math.BigDecimal("44.00"),
+                "I", null, TrattamentoRigaIva.ORDINARIO, new java.math.BigDecimal("100.01"))),
+            "Percentuale volutamente non valida");
+
+        assertThrows(ResponseStatusException.class, () -> service.creaBozzaManuale(433L, request));
+        verify(registrazioni, never()).save(any(RegistrazioneIva.class));
+    }
+
+    @Test
     void creaBozzaConservandoIValoriDeiRiepiloghiSenzaCalcolareImposte() {
         DocumentoAmministrativo documento = new DocumentoAmministrativo();
         documento.setId(41L);
