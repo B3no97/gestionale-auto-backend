@@ -287,7 +287,7 @@ class LiquidazionePeriodicaIvaServiceTest {
         when(liquidazioni.save(any(LiquidazionePeriodicaIva.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         var response = service.creaBozza(new CreaLiquidazionePeriodicaIvaRequest(
-            febbraioDal, febbraioAl, new BigDecimal("100.00")));
+            febbraioDal, febbraioAl, new BigDecimal("25.00")));
 
         assertEquals(new BigDecimal("100.00"), response.prospetto().creditoPrecedente());
         assertEquals(new BigDecimal("-100.00"), response.prospetto().saldo());
