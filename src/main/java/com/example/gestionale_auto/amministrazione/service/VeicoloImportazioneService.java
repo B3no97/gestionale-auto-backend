@@ -31,10 +31,12 @@ public class VeicoloImportazioneService {
         String normalized = normalizzaTarga(targa);
         if (normalized.isBlank()) throw errore(HttpStatus.BAD_REQUEST, "TARGA_OBBLIGATORIA",
             "Inserire una targa da cercare.", null);
-        return autoRepository.findAll().stream()
+        List<VeicoloImportazioneView> found = autoRepository.findAll().stream()
             .filter(auto -> normalizzaTarga(auto.getTarga()).equals(normalized))
             .map(auto -> view(auto, "TROVATO", null, "Veicolo trovato nell'inventario VECTO.", null))
             .toList();
+        return found.isEmpty() ? List.of(erroreView("TARGA_NON_TROVATA",
+            "Nessun veicolo presente nell'inventario VECTO corrisponde alla targa " + targa.trim() + ".", null)) : found;
     }
 
     @Transactional(readOnly = true)
