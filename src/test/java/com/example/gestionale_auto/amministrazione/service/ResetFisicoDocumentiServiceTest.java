@@ -482,7 +482,7 @@ class ResetFisicoDocumentiServiceTest {
         long id = 1;
         for (int n = 0; n < 101; n++, id++) {
             jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (?,?,?,?,?,?,?)",
-                id, 1, "ARCHIVIATA", "archived-" + id + ".xml", null, null, "{}");
+                id, 1, "IGNORATA", "ignored-existing-" + id + ".xml", null, null, "{}");
         }
         jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (?,?,?,?,?,?,?)",
             id++, 1, "DA_REVISIONARE", "review.xml", null, null, "{}");
@@ -495,7 +495,7 @@ class ResetFisicoDocumentiServiceTest {
             id++, 1, "IGNORATA", "ignored.xml", ignoredPath, null, "{}");
         for (int n = 0; n < 50; n++, id++) {
             jdbc.update("INSERT INTO gestionale_auto.importazioni_documentali VALUES (?,?,?,?,?,?,?)",
-                id, 1, "REGISTRATA", "registered-" + id + ".xml", null, null, "{}");
+                id, 1, "ARCHIVIATA", "archived-" + id + ".xml", null, null, "{}");
         }
         assertEquals(577L, id - 1);
 
@@ -507,11 +507,11 @@ class ResetFisicoDocumentiServiceTest {
         assertEquals(577L, jdbc.queryForObject("SELECT COUNT(*) FROM gestionale_auto.importazioni_documentali", Long.class));
         @SuppressWarnings("unchecked")
         Map<String,Map<String,Long>> byQueueState = (Map<String,Map<String,Long>>) diagnostic.get("perStatoDocumentoCoda");
-        assertEquals(101L, byQueueState.get("ARCHIVIATA").values().stream().mapToLong(Long::longValue).sum());
+        assertEquals(50L, byQueueState.get("ARCHIVIATA").values().stream().mapToLong(Long::longValue).sum());
         assertEquals(1L, byQueueState.get("DA_REVISIONARE").values().stream().mapToLong(Long::longValue).sum());
         assertEquals(424L, byQueueState.get("ERRORE").values().stream().mapToLong(Long::longValue).sum());
-        assertEquals(1L, byQueueState.get("IGNORATA").values().stream().mapToLong(Long::longValue).sum());
-        assertEquals(50L, byQueueState.get("REGISTRATA").values().stream().mapToLong(Long::longValue).sum());
+        assertEquals(102L, byQueueState.get("IGNORATA").values().stream().mapToLong(Long::longValue).sum());
+        assertEquals(0L, byQueueState.getOrDefault("REGISTRATA", Map.of()).values().stream().mapToLong(Long::longValue).sum());
         assertEquals(679L, diagnostic.get("attesi"));
         assertEquals(102L, diagnostic.get("presentiVerificati"));
         @SuppressWarnings("unchecked")
@@ -521,7 +521,7 @@ class ResetFisicoDocumentiServiceTest {
             .filter(group -> "ASSENTE_STORICO_CON_EQUIVALENTE_DB".equals(group.get("categoria")))
             .mapToLong(group -> ((Number) group.get("conteggio")).longValue()).sum());
         assertEquals(1L, exceptionGroups.stream()
-            .filter(group -> "IGNORATA_NON_LEGGIBILE_CON_SNAPSHOT_XML".equals(group.get("categoria")))
+            .filter(group -> "NON_LEGGIBILE_CON_SNAPSHOT_XML_COMPLETO".equals(group.get("categoria")))
             .mapToLong(group -> ((Number) group.get("conteggio")).longValue()).sum());
         assertEquals(577L, diagnostic.get("eccezioniEsplicite"));
         assertEquals(0L, diagnostic.get("mancanti"));
@@ -532,7 +532,7 @@ class ResetFisicoDocumentiServiceTest {
         assertTrue(service.backupCompleto(backup), unzip(backup));
         String contents = unzip(backup);
         assertTrue(contents.contains("\"backupCompleto\""), contents);
-        assertTrue(contents.contains("IGNORATA_NON_LEGGIBILE_CON_SNAPSHOT_XML"), contents);
+        assertTrue(contents.contains("NON_LEGGIBILE_CON_SNAPSHOT_XML_COMPLETO"), contents);
         assertTrue(contents.contains("ASSENTE_STORICO_CON_EQUIVALENTE_DB"), contents);
         assertTrue(contents.contains("hashOriginali"), contents);
         assertTrue(contents.contains("hashSnapshot"), contents);
