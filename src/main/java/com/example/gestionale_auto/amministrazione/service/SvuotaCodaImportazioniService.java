@@ -77,10 +77,14 @@ public class SvuotaCodaImportazioniService {
         int filesDeleted = 0;
         int filesPreserved = 0;
         Set<String> paths = new LinkedHashSet<>();
+        Set<String> protectedPaths = new HashSet<>(definitiveStorage);
+        rows.stream().filter(row -> row.getDocumentoId() != null
+                || row.getStato() == ImportazioneDocumentale.Stato.REGISTRATA)
+            .map(ImportazioneDocumentale::getPercorsoStorage).filter(Objects::nonNull).forEach(protectedPaths::add);
         for (ImportazioneDocumentale row : rows) {
             String path = row.getPercorsoStorage();
-            // REGISTRATA o documento_id valorizzato è una traccia di documento definitivo: non toccare il file.
-            if (path == null || path.isBlank() || row.getDocumentoId() != null || definitiveStorage.contains(path)) {
+            // Un path condiviso con una riga registrata o un allegato/prova definitiva non si elimina mai.
+            if (path == null || path.isBlank() || protectedPaths.contains(path)) {
                 if (path != null && !path.isBlank()) filesPreserved++;
                 continue;
             }
