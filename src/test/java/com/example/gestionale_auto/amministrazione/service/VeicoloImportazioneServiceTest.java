@@ -46,7 +46,8 @@ class VeicoloImportazioneServiceTest {
         when(imports.findById(7L)).thenReturn(Optional.of(item("{\"veicolo\":{\"targa\":\"ab123cd\",\"telaio\":\"VIN123\"}}")));
         when(autos.findAll()).thenReturn(List.of(auto(12,"AB123CD","VIN123")));
         var proposal = service.proposta(7L);
-        assertEquals("Disponibile", proposal.stato()); assertEquals(12L, proposal.id());
+        assertEquals("PROPOSTO", proposal.stato());
+        assertEquals("Disponibile", proposal.statoVeicolo()); assertEquals(12L, proposal.id());
         assertTrue(proposal.messaggio().contains("non seleziona"));
     }
 
