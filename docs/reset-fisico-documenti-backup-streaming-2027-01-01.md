@@ -1,9 +1,11 @@
 # Backup reset fisico — contratto streaming v2
 
 ## Perimetro
-La route amministrativa resta `/api/amministrazione/reset-fisico-documenti/backup`. Richiede ora il token dell'anteprima corrente:
+La route amministrativa resta `/api/amministrazione/reset-fisico-documenti/backup`. Accetta il token dell'anteprima corrente:
 
 `GET /api/amministrazione/reset-fisico-documenti/backup?previewToken=<token>`
+
+Per compatibilità con il frontend live precedente, `previewToken` è opzionale. Se omesso, il backend genera internamente un token HMAC a validità breve, legato all'admin autenticato e al fingerprint completo dei dati correnti, quindi applica gli stessi controlli di integrità e genera la prova di backup. L'autorizzazione admin resta obbligatoria e fail-closed: anonimi 401, utenti autenticati non-admin 403. Un token esplicito scaduto, alterato, appartenente a un altro admin o legato a dati cambiati viene rifiutato con diagnostica specifica.
 
 La risposta è `application/zip`, `Cache-Control: private, no-store, max-age=0`, `Content-Disposition: attachment`. Il body è scritto con `StreamingResponseBody`; non viene costruito un byte[] contenente l'intero ZIP o un singolo originale.
 
@@ -24,7 +26,8 @@ La risposta è `application/zip`, `Cache-Control: private, no-store, max-age=0`,
 
 ## Criteri file
 - Allegati amministrativi definitivi e prove pagamento: l'originale deve essere letto e hash-verificato; un duplicato equivalente è accettabile solo se un documento/allegato già incluso ha lo stesso SHA-256 verificato. Uno snapshot XML non sostituisce PDF o binari.
-- Coda XML con percorso assente: eccezione solo per snapshot `xmlCompleto` strutturalmente completo e fingerprintato, negli stati errore/archiviata/registrata/review/ignorata; per ignorata non leggibile vale la stessa condizione XML completa.
+- Coda XML con percorso assente o originale non leggibile: eccezione per snapshot `xmlCompleto` strutturalmente completo e fingerprintato, negli stati errore/archiviata/registrata/review/ignorata. Il criterio è identico per anteprima, manifest e backup; non dipende dallo stato IGNORATA.
+- Lo snapshot sostitutivo è limitato alle importazioni XML e non sostituisce allegati PDF/binari o prove di pagamento. Snapshot troncati/incompleti, hash discordanti senza equivalente affidabile e file unici restano bloccanti.
 - Originale presente ma hash discordante, hash atteso non affidabile, file unico mancante/non leggibile senza equivalente verificato: bloccante. Uno snapshot DB non giustifica un originale presente con hash discordante.
 - Snapshot mancante, vuoto o marcato troncato: bloccante.
 
