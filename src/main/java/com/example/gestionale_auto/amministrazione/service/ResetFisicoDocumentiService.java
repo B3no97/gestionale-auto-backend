@@ -412,18 +412,14 @@ public class ResetFisicoDocumentiService {
         Map<String, Long> counts = conteggi();
         verificaToken(previewToken, counts);
         String dataFingerprint = sha256(counts.toString() + "|" + hashDati());
-        BackupProof proofRecord = backupProof == null ? null : backupProofs.get(chiaveBackup(backupProof));
-        if (backupProof == null || backupProof.isBlank() || proofRecord == null
-                || proofRecord.expiresAt() < Instant.now().getEpochSecond()
-                || !proofRecord.fingerprint().equals(dataFingerprint) || !proofRecord.username().equals(attore()))
-            throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
-                "Scaricare il backup con questa anteprima e inviare la prova firmata del backup prima del reset.");
+        // Il backup è facoltativo: l'esecuzione dipende esclusivamente da conferma,
+        // autorizzazione admin, token anteprima e fingerprint dei dati correnti.
+        // backupProof è mantenuto nel contratto per compatibilità e ignorato.
         List<String> blockers = blocchiContabili();
         if (!blockers.isEmpty())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Reset bloccato da collegamenti contabili: " + blockers);
         boolean datiResetPresenti = RESET_TABLES.stream().anyMatch(table -> counts.getOrDefault(table, 0L) > 0);
         if (!datiResetPresenti) {
-            backupProofs.remove(chiaveBackup(backupProof));
             Map<String, Long> preservati = new LinkedHashMap<>();
             for (String table : PRESERVED_TABLES)
                 preservati.put(table, counts.getOrDefault(table, 0L));
@@ -445,7 +441,7 @@ public class ResetFisicoDocumentiService {
         List<String> storagePaths = tx.execute(status -> {
             Map<String, Long> lockedCounts = conteggi();
             if (!counts.equals(lockedCounts) || !dataFingerprint.equals(sha256(lockedCounts.toString() + "|" + hashDati())))
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Dati o conteggi sono cambiati durante la conferma: eseguire una nuova anteprima e backup.");
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Dati o conteggi sono cambiati durante la conferma: eseguire una nuova anteprima.");
             List<String> lockedBlockers = blocchiContabili();
             if (!lockedBlockers.isEmpty())
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Reset bloccato da collegamenti contabili: " + lockedBlockers);
@@ -470,7 +466,6 @@ public class ResetFisicoDocumentiService {
                 throw new IllegalStateException("Il reset ha modificato il contenuto di una tabella preservata.");
             return paths;
         });
-        backupProofs.remove(chiaveBackup(backupProof));
 
         List<String> orfani = new ArrayList<>();
         int eliminati = 0;
