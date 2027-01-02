@@ -34,7 +34,7 @@ class SvuotaCodaImportazioniServiceTest {
         storage = mock(StorageDocumentiService.class);
         authorization = mock(ResetAdminAuthorizationService.class);
         service = new SvuotaCodaImportazioniService(importazioni,batches,voci,scans,allegati,prove,storage,authorization);
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("vecto-admin","test"));
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("vecto-admin","test", java.util.List.of()));
         when(authorization.isAdmin(any())).thenReturn(true);
         when(importazioni.countByStato(any())).thenReturn(0L);
         when(importazioni.count()).thenReturn(0L);
