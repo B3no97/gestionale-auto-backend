@@ -616,6 +616,26 @@ class ResetFisicoDocumentiServiceTest {
     }
 
     @Test
+    void backupWithoutPreviewTokenGeneratesServerSidePreviewAndCompletionProof() throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        service.backupTo(null, output);
+        boolean manifest = false;
+        String proof = "";
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(output.toByteArray()), StandardCharsets.UTF_8)) {
+            java.util.zip.ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                String value = new String(zip.readAllBytes(), StandardCharsets.UTF_8);
+                if ("manifest.json".equals(entry.getName())) manifest = value.contains("fingerprintDati");
+                if ("complete.marker".equals(entry.getName()) && value.startsWith("VECTO-BACKUP-COMPLETE|"))
+                    proof = value.substring("VECTO-BACKUP-COMPLETE|".length()).trim();
+            }
+        }
+        assertTrue(manifest);
+        assertFalse(proof.isBlank());
+        assertEquals(2, proof.split("\\\\.").length);
+    }
+
+    @Test
     void inProcessBackupProofCacheIsBoundedToOneHundredEntries() throws Exception {
         java.lang.reflect.Method register = ResetFisicoDocumentiService.class
             .getDeclaredMethod("registraBackupProof", String.class, String.class);
