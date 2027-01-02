@@ -10,7 +10,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/amministrazione/importazioni")
 @PreAuthorize("hasRole('USER')")
-public class VeiculoImportacaoController {
+public class VeicoloImportazioneController {
     private final VeicoloImportazioneService service;
 
     public VeiculoImportacaoController(VeicoloImportazioneService service) {
