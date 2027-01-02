@@ -44,6 +44,9 @@ class RegistrazioneIvaServiceManualTest {
         doc.setTipo(DocumentoAmministrativo.Tipo.NOTA_CREDITO);
         doc.setDataDocumento(LocalDate.of(2026, 12, 1));
         doc.setValuta("EUR");
+        doc.setImponibile(new BigDecimal("-100.00"));
+        doc.setImposta(new BigDecimal("-22.00"));
+        doc.setTotale(new BigDecimal("-122.00"));
         when(documents.findById(54L)).thenReturn(Optional.of(doc));
         when(registrations.findByDocumentoId(54L)).thenReturn(Optional.empty());
         when(periods.existsByStatoAndDalLessThanEqualAndAlGreaterThanEqual(
@@ -70,6 +73,8 @@ class RegistrazioneIvaServiceManualTest {
             var snapshot = new ObjectMapper().readTree(doc.getDatiEstratti());
             assertEquals(1, snapshot.path("riepiloghiIvaManuali").size());
             assertEquals("INSERIMENTO_MANUALE", snapshot.path("origineRiepiloghiIva").asText());
+            assertEquals("INSERIMENTO_MANUALE", snapshot.path("campiDocumento").path("quadraturaIva").path("statoRianalisi").asText());
+            assertTrue(snapshot.path("campiDocumento").path("quadraturaIva").path("coerente").asBoolean());
         } catch (Exception e) { fail(e); }
     }
 
