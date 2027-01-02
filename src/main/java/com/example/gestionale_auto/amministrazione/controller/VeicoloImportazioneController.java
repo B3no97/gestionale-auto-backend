@@ -13,7 +13,7 @@ import java.util.List;
 public class VeicoloImportazioneController {
     private final VeicoloImportazioneService service;
 
-    public VeiculoImportacaoController(VeicoloImportazioneService service) {
+    public VeicoloImportazioneController(VeicoloImportazioneService service) {
         this.service = service;
     }
 
