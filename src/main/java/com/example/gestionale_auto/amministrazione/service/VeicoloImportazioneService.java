@@ -27,7 +27,9 @@ public class VeicoloImportazioneService {
     private final ObjectMapper mapper;
 
     @Transactional(readOnly = true)
-    public List<VeicoloImportazioneView> cercaPerTarga(String targa) {
+    public List<VeicoloImportazioneView> cercaPerTarga(String targa) { return cercaPerTarga(targa, null); }
+
+    public List<VeicoloImportazioneView> cercaPerTarga(String targa, Integer riga) {
         String normalized = normalizzaTarga(targa);
         if (normalized.isBlank()) throw errore(HttpStatus.BAD_REQUEST, "TARGA_OBBLIGATORIA",
             "Inserire una targa da cercare.", null);
@@ -36,7 +38,7 @@ public class VeicoloImportazioneService {
             .map(auto -> view(auto, "TROVATO", null, "Veicolo trovato nell'inventario VECTO.", null))
             .toList();
         return found.isEmpty() ? List.of(erroreView("TARGA_NON_TROVATA",
-            "Nessun veicolo presente nell'inventario VECTO corrisponde alla targa " + targa.trim() + ".", null)) : found;
+            "Nessun veicolo presente nell'inventario VECTO corrisponde alla targa " + targa.trim() + ".", riga)) : found;
     }
 
     @Transactional(readOnly = true)
