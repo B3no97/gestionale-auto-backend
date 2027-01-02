@@ -44,7 +44,7 @@ public class SvuotaCodaImportazioniService {
         String token = UUID.randomUUID().toString();
         previews.put(token, new Preview(auth.getName(), counts, Instant.now().plusSeconds(TOKEN_TTL_SECONDS)));
         previews.entrySet().removeIf(e -> e.getValue().expiresAt().isBefore(Instant.now()));
-        return new Anteprima(token, counts, counts.values().stream().mapToLong(Long::longValue).sum(),
+        return new Anteprima(token, counts, totale(counts),
             Instant.now().plusSeconds(TOKEN_TTL_SECONDS), "Saranno eliminate solo le righe della coda e i file temporanei non collegati a documenti definitivi.");
     }
 
@@ -64,7 +64,7 @@ public class SvuotaCodaImportazioniService {
         if (!current.equals(preview.counts()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "CODA_MODIFICATA: i conteggi sono cambiati dopo l'anteprima. Ripetere l'operazione.");
 
-        if (current.values().stream().mapToLong(Long::longValue).sum() == 0) {
+        if (totale(current) == 0) {
             previews.remove(previewToken);
             return new Esito("NO_OP", current, 0, 0, 0, 0, "La coda è già vuota; nessun dato è stato modificato.");
         }
@@ -139,7 +139,17 @@ public class SvuotaCodaImportazioniService {
         try (var files = Files.list(dir)) {
             return (int) files.filter(p -> p.getFileName().toString().startsWith("vecto-documento-"))
                 .filter(p -> { try { return Files.getLastModifiedTime(p).toInstant().isBefore(cutoff); } catch (Exception e) { return false; } }).count();
-        } catch (Exception ignored) { return 0; }
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "TEMP_FILE_SCAN_FAILED: conteggio file temporanei non disponibile.");
+        }
+    }
+
+    private long totale(Map<String, Long> counts) {
+        return counts.getOrDefault("importazioni_documentali_totale", 0L)
+            + counts.getOrDefault("importazioni_zip_batch_voci", 0L)
+            + counts.getOrDefault("importazioni_zip_batch", 0L)
+            + counts.getOrDefault("importazioni_zip_orphan_scan", 0L)
+            + counts.getOrDefault("file_temporanei_scaduti", 0L);
     }
 
     private int eliminaTemporaneiScaduti() {
