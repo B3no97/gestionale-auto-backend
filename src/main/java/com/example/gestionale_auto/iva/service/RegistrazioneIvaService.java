@@ -201,6 +201,30 @@ public class RegistrazioneIvaService {
                 snapshot.put("origineRiepiloghiIva", "INSERIMENTO_MANUALE");
                 snapshot.put("tipoDocumentoXmlManuale", tipo);
                 snapshot.put("direzioneManuale", request.direzione().name());
+                BigDecimal totaleCalcolato = request.righe().stream().map(r -> r.imponibile().add(r.imposta()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, java.math.RoundingMode.HALF_UP);
+                BigDecimal totaleDichiarato = documento.getTotale();
+                BigDecimal differenzaTotale = totaleDichiarato == null ? null
+                    : totaleCalcolato.subtract(totaleDichiarato).setScale(2, java.math.RoundingMode.HALF_UP);
+                boolean quadraturaCoerente = differenzaTotale != null
+                    && differenzaTotale.abs().compareTo(new BigDecimal("0.02")) <= 0;
+                ObjectNode campiDocumento = snapshot.path("campiDocumento") instanceof ObjectNode existingFields
+                    ? existingFields : objectMapper.createObjectNode();
+                ObjectNode quadratura = objectMapper.createObjectNode();
+                quadratura.put("coerente", quadraturaCoerente);
+                quadratura.put("statoRianalisi", "INSERIMENTO_MANUALE");
+                quadratura.put("totaleCalcolato", totaleCalcolato);
+                if (totaleDichiarato == null) quadratura.putNull("totaleDichiarato");
+                else quadratura.put("totaleDichiarato", totaleDichiarato);
+                if (differenzaTotale == null) quadratura.putNull("differenzaTotale");
+                else quadratura.put("differenzaTotale", differenzaTotale);
+                quadratura.put("tolleranzaDocumentata", "0.02");
+                quadratura.set("gruppi", objectMapper.createArrayNode());
+                com.fasterxml.jackson.databind.node.ArrayNode anomalie = objectMapper.createArrayNode();
+                if (!quadraturaCoerente) anomalie.add("Il totale delle righe IVA manuali non coincide con il totale documento entro 0,02 €.");
+                quadratura.set("anomalie", anomalie);
+                campiDocumento.set("quadraturaIva", quadratura);
+                snapshot.set("campiDocumento", campiDocumento);
                 documento.setDatiEstratti(objectMapper.writeValueAsString(snapshot));
                 documenti.save(documento);
             } catch (JsonProcessingException e) {
